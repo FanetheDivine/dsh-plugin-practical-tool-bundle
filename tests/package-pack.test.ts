@@ -22,7 +22,7 @@ const REQUIRED = [
   'dist/mobile.mjs',
   'dist/official-features.mjs',
   'dist/codex-behavior.mjs',
-  'dist/standard-codex.mjs',
+  'dist/lite-send-message.mjs',
   'dist/client.js',
   'assets/launcher.cjs',
   'assets/mobile.css',

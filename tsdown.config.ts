@@ -37,7 +37,7 @@ export default defineConfig([
       mobile: 'src/mobile/index.ts',
       'official-features': 'src/official-features/index.ts',
       'codex-behavior': 'src/codex-behavior/index.ts',
-      'standard-codex': 'src/standard-codex/index.ts',
+      'lite-send-message': 'src/lite-send-message/index.ts',
     },
     outDir: 'dist',
     format: ['esm'],

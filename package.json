@@ -5,7 +5,7 @@
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
-  "description": "六个可以单独开关的小工具：一键清理会话、推理报错自动重试、加载项目 Claude 技能、重启按钮、手机大按钮、官方功能开关；并为标准模式追加 Codex 行为提示词。",
+  "description": "六个可以单独开关的小工具：一键清理会话、推理报错自动重试、加载项目 Claude 技能、重启按钮、手机大按钮、官方功能开关；另有简洁模式预设（16 工具，含 Codex 行为提示词）。",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/FanetheDivine/dsh-plugin-practical-tool-bundle.git"
@@ -72,9 +72,9 @@
       "types": "./dist/codex-behavior.d.ts",
       "import": "./dist/codex-behavior.mjs"
     },
-    "./standard-codex": {
-      "types": "./dist/standard-codex.d.ts",
-      "import": "./dist/standard-codex.mjs"
+    "./lite-send-message": {
+      "types": "./dist/lite-send-message.d.ts",
+      "import": "./dist/lite-send-message.mjs"
     },
     "./client": {
       "types": "./dist/client/index.d.ts",
