@@ -1,0 +1,148 @@
+// 简洁模式声明测试：预设标识、子行清单、空 persona 前缀与已裁模块。
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+/** 仓库根目录。 */
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** 一行 Loader 条目。 */
+interface Row {
+  id?: string;
+  name?: string;
+  group?: boolean;
+  config?: unknown;
+  disabled?: unknown;
+}
+
+/** 预设配置。 */
+interface PresetConfig {
+  id?: string;
+  name?: string;
+  order?: number;
+  plugins?: Row[];
+}
+
+/** 读取补丁的插入行。 */
+function insertRows(): Row[] {
+  const text = readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8').replace(/!!js /g, '');
+  return (parse(text) as Array<{ insert?: Row[] }>).flatMap((item) => item.insert ?? []);
+}
+
+/** 找 lite 预设声明。 */
+function litePreset(): Row {
+  const row = insertRows().find(
+    (item) =>
+      item.name === '@deepseek-ai/dsh-agent-preset' &&
+      (item.config as PresetConfig | undefined)?.id === 'lite',
+  );
+  expect(row).toBeDefined();
+  return row as Row;
+}
+
+/** 预设子行。 */
+function plugins(): Row[] {
+  return (litePreset().config as PresetConfig).plugins ?? [];
+}
+
+/** 已裁掉的模块名。 */
+const REMOVED_MODULES = [
+  '@deepseek-ai/dsh-tool-schedule',
+  '@deepseek-ai/dsh-command-goal',
+  '@deepseek-ai/dsh-tool-goal',
+  '@deepseek-ai/dsh-plan-mode',
+  '@deepseek-ai/dsh-tool-todo',
+  '@deepseek-ai/dsh-tool-present',
+  '@deepseek-ai/dsh-tool-office',
+  '@deepseek-ai/dsh-plugin-manager/tools',
+  '@deepseek-ai/dsh-plugin-market/tools',
+  '@deepseek-ai/dsh-tool-workflow',
+  '@deepseek-ai/dsh-workflow-ptc',
+  '@deepseek-ai/dsh-tool-subagent-control',
+  '@deepseek-ai/dsh-tool-subagent-fork',
+];
+
+describe('简洁模式预设', () => {
+  it('标识为 lite、简洁模式、order 2', () => {
+    const config = litePreset().config as PresetConfig;
+    expect(config.id).toBe('lite');
+    expect(config.name).toBe('简洁模式');
+    expect(config.order).toBe(2);
+  });
+
+  it('子行清单固定', () => {
+    expect(plugins().map((row) => row.id)).toEqual([
+      'persona',
+      'agent-instructions',
+      'time-context',
+      'tool-bash',
+      'tool-pwsh',
+      'tool-fs',
+      'tool-fs-search',
+      'tool-jobs',
+      'skill-filesystem',
+      'tool-skill',
+      'tool-subagent',
+      'lite-send-message',
+      'tool-ask-user',
+      'tool-web',
+      'compaction',
+      'codex-behavior',
+    ]);
+  });
+
+  it('persona 前缀为空，不含模型插值', () => {
+    const persona = plugins().find((row) => row.id === 'persona');
+    expect(persona?.config).toEqual({ prefix: '' });
+    expect(readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8')).not.toContain('{{model}}');
+  });
+
+  it('工具模块与配置保持标准模式口径', () => {
+    const byId = new Map(plugins().map((row) => [row.id, row]));
+    expect(byId.get('tool-fs')?.config).toEqual({ applyPatch: false });
+    expect(byId.get('tool-fs-search')?.config).toEqual({ sampleOverCapGlobResults: false });
+    expect(byId.get('tool-subagent')?.config).toEqual({ provider: 'spawn', toolName: 'subagent' });
+    expect(byId.get('tool-web')?.config).toEqual({ fetch: true, searchTimeoutMs: 60000 });
+    expect(byId.get('agent-instructions')?.config).toEqual({ maxBytes: 65536 });
+    expect(byId.get('tool-bash')?.disabled).toBe("process.platform === 'win32'");
+    expect(byId.get('tool-pwsh')?.disabled).toBe("process.platform !== 'win32'");
+  });
+
+  it('技能目录指向 agent-preset 自带 skills', () => {
+    const skill = plugins().find((row) => row.id === 'skill-filesystem');
+    const dirs =
+      (skill?.config as { customSkillDirs?: string[] } | undefined)?.customSkillDirs ?? [];
+    expect(dirs).toHaveLength(1);
+    expect(dirs[0]).toContain('@deepseek-ai/dsh-agent-preset');
+    expect(dirs[0]).toContain("'skills'");
+  });
+
+  it('compaction 组保留隔离与裁剪阈值', () => {
+    const group = plugins().find((row) => row.id === 'compaction');
+    expect(group?.group).toBe(true);
+    expect(group?.config).toHaveLength(3);
+    const children = (group?.config ?? []) as Row[];
+    const pruner = children.find((row) => row.id === 'tool-result-pruner');
+    expect(pruner?.config).toEqual({ thresholdChars: 8192, headChars: 4096, tailChars: 1024 });
+  });
+
+  it('已裁模块不出现', () => {
+    const names = plugins().map((row) => row.name);
+    for (const module of REMOVED_MODULES) expect(names).not.toContain(module);
+  });
+
+  it('不声明标准模式，也不改写官方声明', () => {
+    const rows = insertRows();
+    expect(rows.some((row) => row.id === 'standard-codex')).toBe(false);
+    expect(rows.some((row) => (row.config as PresetConfig | undefined)?.id === 'standard')).toBe(
+      false,
+    );
+  });
+
+  it('三段行为子行挂在 lite 上', () => {
+    const behavior = plugins().find((row) => row.id === 'codex-behavior');
+    expect(behavior?.name).toBe('dsh-plugin-practical-tool-bundle/codex-behavior');
+  });
+});

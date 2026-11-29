@@ -21,8 +21,8 @@ const BUILD_PRODUCTS = [
   'dist/index.d.ts',
   'dist/codex-behavior.mjs',
   'dist/codex-behavior/index.d.ts',
-  'dist/standard-codex.mjs',
-  'dist/standard-codex/index.d.ts',
+  'dist/lite-send-message.mjs',
+  'dist/lite-send-message/index.d.ts',
   'dist/client/index.d.ts',
 ] as const;
 
