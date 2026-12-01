@@ -1,5 +1,5 @@
-# 本包由一行根行与六行功能行组成：根行提供前端产物与聚合状态路由，六行分别是
-# 一键清理会话、推理报错自动重试、加载项目 Claude 技能、重启按钮、手机大按钮与官方功能开关。停用任一行
+# 本包由一行根行与七行功能行组成：根行提供前端产物与聚合状态路由，七行分别是
+# 一键清理会话、推理报错自动重试、加载项目 Claude 技能、重启按钮、手机大按钮、官方功能开关与精简工具 Schema。停用任一行
 # 只下线该行的路由或 provider，其余行照常运行；前端从根行的状态路由得知哪些行可用。
 # Declaration only; no global/host configuration is touched.
 - insert:
@@ -21,17 +21,20 @@
     # 手机大按钮：≤767px 生效的样式表路由。
     - id: mobile-touch-ui
       name: dsh-plugin-practical-tool-bundle/mobile
-    # 官方功能开关：面板、功能状态路由，与在运行期开关官方行和 preset 子行。
+    # 官方功能开关：面板、功能状态路由，直接写 profile 停用/恢复官方宿主行。
     - id: official-features
       name: dsh-plugin-practical-tool-bundle/official-features
-    # 简洁模式预设：16 个工具，空 persona 前缀，附带三段 Codex 行为提示词。
+    # 精简工具 Schema：在原生工具会话中移除沙箱提权参数并精简 bash/pwsh 顶层描述。
+    - id: slim-tool-schema
+      name: dsh-plugin-practical-tool-bundle/slim-tool-schema
+    # 简洁模式预设：16 个工具，空 persona 前缀，附带两段精简行为提示词与 300 行读上限。
     - id: preset-lite
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: lite
         name: 简洁模式
         order: 2
-        description: 日常写代码的轻量预设：16 个工具，附带 Codex 风格的行为提示词。
+        description: 日常写代码的轻量预设：16 个工具，read 默认上限 300 行，附带精简行为与证据闭环提示词。
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -53,6 +56,7 @@
             name: '@deepseek-ai/dsh-tool-fs'
             config:
               applyPatch: false
+              readLimit: 300
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:

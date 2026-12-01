@@ -93,6 +93,7 @@ const ROW_SUBPATHS = [
   'restart',
   'mobile',
   'official-features',
+  'slim-tool-schema',
 ];
 
 /** 宿主接受的图标大小上限。 */

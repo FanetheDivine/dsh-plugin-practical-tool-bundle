@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH practical tool bundle",
-    "description": "Six tools you can turn on one by one: sweep sessions, retry on reasoning errors, project Claude skills, a restart button, larger touch targets on phones, and official feature switches; plus a concise preset with 16 tools and Codex-style behavior prompts."
+    "description": "Seven tools you can turn on one by one: sweep sessions, retry on reasoning errors, project Claude skills, a restart button, larger touch targets on phones, official feature switches, and slim tool schemas; plus a concise preset with 16 tools, 300-line read limit, and streamlined behavior prompts."
   }
 }

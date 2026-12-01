@@ -15,28 +15,32 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
 
 ## loader 内部 API
 
-- 聚合状态路由读取 `loader.entries()` 的 `disabled` 与 fiber 状态；这两项属于 loader 内部结构。
+- 聚合状态路由与官方功能状态读取 `loader.entries()` 的 `disabled` 与 fiber 状态；这两项属于 loader 内部结构。
 - 宿主升级后字段可能变化，表现是状态路由判断错误：界面该出现时没有出现，或该消失时没有消失。
 - 条目 id 的组路径前缀由 loader 决定，当前是 `include:<行 id>`；前缀风格变化时按最后一段匹配仍然有效，同名行会取第一个匹配。
-- `FiberState` 在运行时不存在，代码按序号 2 判断，改动需要同步核对 cordis 的枚举顺序。
+- `FiberState` 在运行时不存在，代码按序号 1/2 判断，改动需要同步核对 cordis 的枚举顺序。
 
 ## 官方功能管理
 
-- 运行期覆写属宿主内部契约：`loader.update`、`agentPresets.inspectCompositions` 的替代物（本包直接读 preset 声明的 `config.plugins`）与 `app-boot/config-reload` 都可能随宿主升级变化。
-- 覆写是易失的：任何一次配置重组都会还原，本包订阅事件后重新施加；事件未触发或施加失败时，面板会显示真实状态，功能可能回到开启。
-- 启动期重新施加依赖宿主 `appReady` 可选服务。宿主不提供该服务时只有启动那次施加，受管行晚于 2 秒装载完成时，该次启动后功能可能仍为开启。
-- 两次施加的轮数用尽后只写一条 warn，面板不额外提示；用户只能从开关的真实状态判断关闭未生效。
-- 撤销依赖内存里的基线，进程重启后基线丢失，改由记录重新施加；基线只在本次进程内有效。
-- 宿主存储域写入不在写入时校验：写出的对象必须自带格式版本。文件被手工改坏时按无记录运行，切换返回 `store-failed`。
-- `zod` 作为 peer 由宿主提供，与 storage-domain 声明的版本一致；已安装插件是否取得同一份实例需要实机核对。
-- preset 变化只影响之后新建的会话；已存在的会话保持它启动时的组合。
-- 关闭功能不删除数据：已排定的任务在重新开启后继续，`goal` 记录保留。
+- 本行通过宿主 `pluginManager.setPluginEnabled` 直接修改当前 profile 的 `cordis.patch.yml`；无 profile 或未挂载 `pluginManager` 的运行模式退化为只读查看。
+- 停用本行或卸载本包不会自动回滚已写入 `cordis.patch.yml` 的禁用条目，用户需通过面板重新打开或手动编辑 profile 补丁恢复。
+- `plan`（`ui-plan`）与 `present`（`deliverable-file-references`）只停用宿主层行，改不了 `standard`/`ptc`/`cordis` 预设声明中直接挂载的 `/plan`、`exit_plan_mode` 与 `present` 工具。
+- `goal` 宿主行被官方预设强依赖，实测停用会导致 `standard`/`ptc`/`cordis` 三个预设 `broken`，因此不纳入受管清单。
+- `workspace-dependencies` 在 bundle 层使用 `!!js` 条件表达式，本行在恢复启用时通过删除 profile 覆写避免误写 `disabled: false`；若用户在外部手写了 `disabled: false`，需手动清理。
+- 未开启 HMR 的 profile 在切换后需重启 DSH 生效；高优先级覆盖层（home patch 或 `--patch`）优先于 profile 补丁。
+
+## 精简工具 Schema
+
+- 启用后在所有原生会话中无条件清理沙箱提权参数的风险说明见 [README.md](../README.md#精简工具-schema)。
+- 依赖 `agent/created`、`agent/disposed`、`tools/change` 与 `agent.ctx.tools.register` 的作用域覆盖语义；宿主升级调整作用域阴影或工具名时需同步核对。
+- 通过匹配模块名 `/tool-executor-(?!native\b)/` 跳过 PTC 等自定义执行器预设；若第三方自定义执行器不遵循该命名规则，可能被误识别为 native。
+- `bash` 与 `pwsh` 精简顶层描述为静态英文文案，宿主大幅调整这两个工具的核心调用约定时需同步更新。
 
 ## 简洁模式预设
 
 - lite 的模块清单是官方 standard 的子集，宿主升级后需要核对新增工具与配置变化。
 - `lite-send-message` 复制官方 `send_message` 的参数与执行语义，宿主改动时需要同步。
-- 三段提示词是固定英文文本，修改时同步测试与文档。
+- 两段行为提示词是固定英文文本，修改时同步测试与文档。
 - 预设改动只影响新建会话。
 
 ## 共享宿主实例

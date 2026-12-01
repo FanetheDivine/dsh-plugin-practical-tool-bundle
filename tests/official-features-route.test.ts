@@ -1,248 +1,233 @@
-// 官方功能路由测试：状态读取、切换、错误码与回滚。全部依赖注入，不启动宿主。
-import { describe, expect, it } from 'vitest';
-import { createSnapshot } from '../src/official-features/apply.ts';
+// 官方功能路由与服务测试：通过 pluginManager 写入 profile、条件行保护、停用不回滚与错误处理。
+import { describe, expect, it, vi } from 'vitest';
+
 import { FEATURE_IDS } from '../src/official-features/catalog.ts';
 import {
+  apply,
   type CapturedRoute,
   createFeatureService,
+  type PluginManagerLike,
   registerOfficialFeatureRoutes,
 } from '../src/official-features/index.ts';
-import type { OffStore } from '../src/official-features/store.ts';
 import { OFFICIAL_FEATURES_PATH } from '../src/rows.ts';
-import { makeLoader } from './helpers.ts';
+import { makeCtx, makeLoader } from './helpers.ts';
 
-/** 内存记录：可注入写入失败。 */
-function makeStore(initial: string[] = [], options: { writeError?: unknown } = {}) {
-  let off = [...initial];
-  const store: OffStore = {
-    read: () => [...off],
-    write: async (next) => {
-      if (options.writeError !== undefined) throw options.writeError;
-      off = [...next];
-    },
-    close: async () => {},
-  };
-  return { store, peek: () => [...off] };
-}
-
-/** 假 connection：收集注册的路由。 */
+/** 造一套假 connection。 */
 function makeConnection() {
   const routes: CapturedRoute[] = [];
+  let unregistered = 0;
   return {
     routes,
+    unregistered: () => unregistered,
     connection: {
       fetch: {
         register(route: CapturedRoute) {
           routes.push(route);
-          return () => undefined;
+          return () => {
+            unregistered += 1;
+          };
         },
       },
     },
   };
 }
 
-/** 造一套接线完整、可直接调用路由的装置。 */
+/** 造一套接线完整的测试装置。 */
 function harness(
   options: {
-    entries?: ReturnType<typeof makeLoader>;
-    off?: string[];
-    writeError?: unknown;
     loaderMissing?: boolean;
+    managerMissing?: boolean;
+    profileDisabled?: string[];
+    workspaceActive?: boolean;
+    setPluginResult?: Awaited<ReturnType<PluginManagerLike['setPluginEnabled']>>;
+    withHmr?: boolean;
   } = {},
 ) {
-  const loader =
-    options.entries ??
-    makeLoader([
-      { id: 'include:schedule', disabled: false, fiber: { state: 2 } },
-      { id: 'include:ui-schedule', disabled: false, fiber: { state: 2 } },
-      { id: 'include:goal', disabled: false, fiber: { state: 2 } },
-      { id: 'include:goal-round-driver', disabled: false, fiber: { state: 2 } },
-      { id: 'include:ui-goal', disabled: false, fiber: { state: 2 } },
-      { id: 'include:tool-todo', disabled: false, fiber: { state: 2 } },
-      { id: 'include:plan-mode', disabled: false, fiber: { state: 2 } },
-      { id: 'include:ui-plan', disabled: false, fiber: { state: 2 } },
-      { id: 'include:deliverable-file-references', disabled: false, fiber: { state: 2 } },
-    ]);
-  const { store, peek } = makeStore(options.off, { writeError: options.writeError });
+  const loader = makeLoader([
+    { id: 'include:schedule', disabled: false, fiber: { state: 2 } },
+    { id: 'include:ui-schedule', disabled: false, fiber: { state: 2 } },
+    { id: 'include:ui-plan', disabled: false, fiber: { state: 2 } },
+    { id: 'include:deliverable-file-references', disabled: false, fiber: { state: 2 } },
+    { id: 'include:harness-dev-context', disabled: false, fiber: { state: 2 } },
+    { id: 'include:mcp-resources', disabled: false, fiber: { state: 2 } },
+    {
+      id: 'include:workspace-dependencies',
+      disabled: options.workspaceActive !== true,
+      fiber: options.workspaceActive === true ? { state: 2 } : undefined,
+    },
+  ]);
+
+  const profileDisabled = new Set(options.profileDisabled ?? []);
+  const managerCalls: Array<{ entryId: string; enabled: boolean }> = [];
+  const manager: PluginManagerLike = {
+    async setPluginEnabled(entryId, enabled) {
+      managerCalls.push({ entryId, enabled });
+      if (options.setPluginResult !== undefined) return options.setPluginResult;
+      const rowId = entryId.includes(':') ? entryId.slice(entryId.lastIndexOf(':') + 1) : entryId;
+      await loader.update(entryId, { disabled: !enabled });
+      if (enabled) profileDisabled.delete(rowId);
+      else profileDisabled.add(rowId);
+      return { application: 'applied' };
+    },
+  };
+
+  const clearedRows: string[] = [];
+  let reconciled = 0;
+  const hmr =
+    options.withHmr === false
+      ? undefined
+      : {
+          runExclusive: <T>(op: () => Promise<T>) => op(),
+          reconcileProfile: async () => {
+            reconciled += 1;
+          },
+        };
+
   const { connection, routes } = makeConnection();
   const service = createFeatureService({
-    loader: options.loaderMissing === true ? undefined : loader,
-    store,
-    snapshot: createSnapshot(),
-    waitMs: 0,
+    loader: () => (options.loaderMissing ? undefined : loader),
+    pluginManager: () => (options.managerMissing ? undefined : manager),
+    profileContext: () => ({ patchPath: '/virtual/cordis.patch.yml' }),
+    hmr: () => hmr,
+    readDisabledIds: () => new Set(profileDisabled),
+    clearOverride: async (_path, rowId) => {
+      clearedRows.push(rowId);
+      const existed = profileDisabled.delete(rowId);
+      if (existed && options.workspaceActive === true) {
+        await loader.update(`include:${rowId}`, { disabled: false });
+      }
+      return existed;
+    },
   });
+
   registerOfficialFeatureRoutes(connection, service);
   const route = routes[0];
-  if (route === undefined) throw new Error('routes not registered');
-  // 一条路径一条注册：GET 与 POST 由同一个处理器按方法分发。
-  const get = {
-    fetch: () => route.fetch(new Request(`http://127.0.0.1${OFFICIAL_FEATURES_PATH}`)),
-  };
-  const post = { fetch: (request: Request) => route.fetch(request) };
-  return { loader, routes, get, post, service, peek };
-}
+  if (route === undefined) throw new Error('route not registered');
 
-/** 把响应读成对象。 */
-async function bodyOf(response: Response | Promise<Response>) {
-  return (await (await response).json()) as Record<string, unknown>;
-}
-
-/** 造一个带请求体的 Request。 */
-function requestOf(payload: unknown, method = 'POST'): Request {
-  return new Request(`http://127.0.0.1${OFFICIAL_FEATURES_PATH}`, {
-    method,
-    body: JSON.stringify(payload),
-    headers: { 'content-type': 'application/json' },
-  });
-}
-
-describe('官方功能路由注册', () => {
-  it('注册到本包命名空间的一个路径，覆盖 GET 与 POST', () => {
-    const { routes } = harness();
-    expect(routes).toHaveLength(1);
-    expect(routes[0]?.path).toBe(OFFICIAL_FEATURES_PATH);
-    expect([...(routes[0]?.methods ?? [])].sort()).toEqual(['GET', 'POST']);
-    expect(OFFICIAL_FEATURES_PATH.startsWith('/api/dsh-practical-tools/')).toBe(true);
-  });
-});
-
-describe('GET 官方功能状态', () => {
-  it('按固定顺序回答五个功能', async () => {
-    const { get } = harness();
-    const body = await bodyOf(get.fetch());
-    expect(body.ok).toBe(true);
-    expect(body.busy).toBe(false);
-    const features = body.features as Array<{ id: string; on: boolean }>;
-    expect(features.map((item) => item.id)).toEqual([...FEATURE_IDS]);
-    expect(features.every((item) => item.on === true)).toBe(true);
-  });
-
-  it('宿主行被停用后该功能显示为关', async () => {
-    const { get, loader } = harness();
-    await loader.update('include:schedule', { disabled: true });
-    await loader.update('include:ui-schedule', { disabled: true });
-    const body = await bodyOf(get.fetch());
-    const schedule = (body.features as Array<{ id: string; on: boolean }>).find(
-      (item) => item.id === 'schedule',
+  const get = () => route.fetch(new Request(`http://127.0.0.1${OFFICIAL_FEATURES_PATH}`));
+  const post = (payload: unknown) =>
+    route.fetch(
+      new Request(`http://127.0.0.1${OFFICIAL_FEATURES_PATH}`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        headers: { 'content-type': 'application/json' },
+      }),
     );
-    expect(schedule?.on).toBe(false);
-  });
 
-  it('loader 不可用时 features 为 null，面板据此保持当前显示', async () => {
-    const { get } = harness({ loaderMissing: true });
-    const body = await bodyOf(get.fetch());
-    expect(body.ok).toBe(true);
-    expect(body.features).toBeNull();
-    expect(body.busy).toBe(false);
-  });
-});
+  return { loader, routes, get, post, managerCalls, clearedRows, reconciled: () => reconciled };
+}
 
-describe('POST 切换官方功能', () => {
-  it('关闭后在记录里留下该功能，并停用它的受管宿主行', async () => {
-    const { post, peek, loader } = harness();
-    const response = await post.fetch(requestOf({ id: 'schedule', enabled: false }));
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as {
+describe('official-features 路由与 profile 写入', () => {
+  it('GET 按声明顺序返回 6 项功能、行明细、disabledRows 与 writable', async () => {
+    const h = harness();
+    const res = await h.get();
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
       ok: boolean;
+      writable: boolean;
+      disabledRows: string[];
+      features: Array<{ id: string; on: boolean; unavailable: boolean }>;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.writable).toBe(true);
+    expect(body.features.map((f) => f.id)).toEqual([...FEATURE_IDS]);
+    expect(body.features.find((f) => f.id === 'workspaceDependencies')?.unavailable).toBe(true);
+    expect(body.disabledRows).toEqual([]);
+  });
+
+  it('POST 关闭 schedule 调用 pluginManager.setPluginEnabled 禁用两行并汇总到 disabledRows', async () => {
+    const h = harness();
+    const res = await h.post({ id: 'schedule', enabled: false });
+    expect(res.status).toBe(200);
+    expect(h.managerCalls).toEqual([
+      { entryId: 'include:schedule', enabled: false },
+      { entryId: 'include:ui-schedule', enabled: false },
+    ]);
+    const body = (await res.json()) as {
+      ok: boolean;
+      disabledRows: string[];
       features: Array<{ id: string; on: boolean }>;
     };
     expect(body.ok).toBe(true);
-    expect(body.features.find((item) => item.id === 'schedule')?.on).toBe(false);
-    expect(peek()).toEqual(['schedule']);
-    expect(loader.entry('include:schedule')?.disabled).toBe(true);
-    expect(loader.entry('include:ui-schedule')?.disabled).toBe(true);
+    expect(body.features.find((f) => f.id === 'schedule')?.on).toBe(false);
+    expect(body.disabledRows).toEqual(['schedule', 'ui-schedule']);
   });
 
-  it('打开时清除记录并恢复受管行', async () => {
-    const { post, peek, loader } = harness({ off: ['schedule'] });
-    await post.fetch(requestOf({ id: 'schedule', enabled: false }));
-    const response = await post.fetch(requestOf({ id: 'schedule', enabled: true }));
-    expect(response.status).toBe(200);
-    expect(peek()).toEqual([]);
-    expect(loader.entry('include:schedule')?.disabled).toBe(false);
+  it('POST 恢复条件停用行 workspaceDependencies 只清除 profile 覆写而不调用 setPluginEnabled(true)', async () => {
+    const h = harness({ workspaceActive: true, profileDisabled: ['workspace-dependencies'] });
+    // 先把 loader 里置为禁用，模拟已手动关闭
+    await h.loader.update('include:workspace-dependencies', { disabled: true });
+    const res = await h.post({ id: 'workspaceDependencies', enabled: true });
+    expect(res.status).toBe(200);
+    expect(h.managerCalls).toEqual([]);
+    expect(h.clearedRows).toEqual(['workspace-dependencies']);
+    expect(h.reconciled()).toBe(1);
   });
 
-  it('未知功能 id 返回 400 invalid-request', async () => {
-    const { post, peek } = harness();
-    const response = await post.fetch(requestOf({ id: 'nope', enabled: true }));
-    expect(response.status).toBe(400);
-    expect(await bodyOf(response)).toMatchObject({ ok: false, error: 'invalid-request' });
-    expect(peek()).toEqual([]);
+  it('非 Desktop 下 workspaceDependencies 为 conditional-off 时拒绝切换并返回 409 unavailable', async () => {
+    const h = harness({ workspaceActive: false });
+    const res = await h.post({ id: 'workspaceDependencies', enabled: true });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ ok: false, error: 'unavailable' });
+    expect(h.managerCalls).toEqual([]);
   });
 
-  it('enabled 不是布尔返回 400 invalid-request', async () => {
-    const { post } = harness();
-    const response = await post.fetch(requestOf({ id: 'goal', enabled: 'yes' }));
-    expect(response.status).toBe(400);
-    expect(await bodyOf(response)).toMatchObject({ ok: false, error: 'invalid-request' });
+  it('无 pluginManager 时 GET 标记 writable: false，POST 返回 409 unavailable', async () => {
+    const h = harness({ managerMissing: true });
+    const getBody = (await (await h.get()).json()) as { writable: boolean };
+    expect(getBody.writable).toBe(false);
+    const postRes = await h.post({ id: 'plan', enabled: false });
+    expect(postRes.status).toBe(409);
+    expect(await postRes.json()).toMatchObject({ ok: false, error: 'unavailable' });
   });
 
-  it('请求体不是 JSON 返回 400 invalid-request', async () => {
-    const { post } = harness();
-    const response = await post.fetch(
-      new Request(`http://127.0.0.1${OFFICIAL_FEATURES_PATH}`, {
-        method: 'POST',
-        body: 'not json',
-      }),
-    );
-    expect(response.status).toBe(400);
+  it('非 HMR profile 返回 restartRequired: true', async () => {
+    const h = harness({
+      setPluginResult: { application: 'restart-required', restartReason: 'no-hmr' },
+    });
+    const res = await h.post({ id: 'mcpResources', enabled: false });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, restartRequired: true });
   });
 
-  it('记录写入失败返回 409 store-failed，且不施加任何改动', async () => {
-    const { post, loader } = harness({ writeError: new Error('backend down') });
-    const response = await post.fetch(requestOf({ id: 'schedule', enabled: false }));
-    expect(response.status).toBe(409);
-    expect(await bodyOf(response)).toMatchObject({ ok: false, error: 'store-failed' });
-    expect(loader.calls).toEqual([]);
-  });
-
-  it('施加失败返回 500 apply-failed，并回滚记录', async () => {
-    const loader = makeLoader([{ id: 'include:schedule', disabled: false, fiber: { state: 2 } }]);
-    const applyFailed = Object.assign(loader, {
-      update: async () => {
-        throw new Error('loader rejected');
+  it('pluginManager 报告 failed 时返回 500 apply-failed', async () => {
+    const h = harness({
+      setPluginResult: {
+        application: 'failed',
+        error: { code: 'operation-error', diagnostic: 'locked' },
       },
     });
-    const { post, peek } = harness({ entries: applyFailed });
-    const response = await post.fetch(requestOf({ id: 'schedule', enabled: false }));
-    expect(response.status).toBe(500);
-    const body = await bodyOf(response);
-    expect(body).toMatchObject({ ok: false, error: 'apply-failed' });
-    expect(String(body.message)).toContain('loader rejected');
-    expect(peek()).toEqual([]);
+    const res = await h.post({ id: 'harnessDevContext', enabled: false });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ ok: false, error: 'apply-failed', message: 'locked' });
   });
 
-  it('外部把受管行改回启用后，再次读取反映新状态', async () => {
-    const { get, loader, post } = harness();
-    await post.fetch(requestOf({ id: 'goal', enabled: false }));
-    let body = await bodyOf(get.fetch());
-    expect(
-      (body.features as Array<{ id: string; on: boolean }>).find((i) => i.id === 'goal')?.on,
-    ).toBe(false);
-    await loader.update('include:goal', { disabled: false });
-    body = await bodyOf(get.fetch());
-    expect(
-      (body.features as Array<{ id: string; on: boolean }>).find((i) => i.id === 'goal')?.on,
-    ).toBe(true);
+  it('非法请求体与未知功能 id 返回 400 invalid-request', async () => {
+    const h = harness();
+    expect((await h.post({ id: 'goal', enabled: false })).status).toBe(400);
+    expect((await h.post({ id: 'schedule', enabled: 'no' })).status).toBe(400);
   });
 
-  it('记录损坏时切换返回 409，读取仍回答真实状态', async () => {
-    const { post, get } = harness({ writeError: new Error('invalid-record') });
-    const response = await post.fetch(requestOf({ id: 'task', enabled: false }));
-    expect(response.status).toBe(409);
-    const body = await bodyOf(get.fetch());
-    expect(body.ok).toBe(true);
-    expect(
-      (body.features as Array<{ id: string; on: boolean }>).find((i) => i.id === 'task')?.on,
-    ).toBe(true);
-  });
-
-  it('连续两次切换后最终状态与最后一次请求一致', async () => {
-    const { post, peek } = harness();
-    await Promise.all([
-      post.fetch(requestOf({ id: 'goal', enabled: false })),
-      post.fetch(requestOf({ id: 'goal', enabled: true })),
-    ]);
-    expect(peek()).toEqual([]);
+  it('停用 official-features 行只注销路由，不回滚 profile 禁用配置', () => {
+    const ctx = makeCtx();
+    const { connection, routes, unregistered } = makeConnection();
+    const setPluginEnabled = vi.fn();
+    Object.assign(ctx as unknown as Record<string, unknown>, {
+      inject(_deps: string[], cb: (inner: unknown) => void) {
+        cb({
+          ...ctx,
+          connection,
+          get(key: string) {
+            if (key === 'pluginManager') return { setPluginEnabled };
+            return undefined;
+          },
+        });
+      },
+    });
+    apply(ctx);
+    expect(routes).toHaveLength(1);
+    ctx._dispose();
+    expect(unregistered()).toBe(1);
+    expect(setPluginEnabled).not.toHaveBeenCalled();
   });
 });

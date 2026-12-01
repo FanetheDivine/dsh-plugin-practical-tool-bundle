@@ -1,6 +1,6 @@
 /**
- * 官方功能开关面板：五个功能各一行，含说明与开关，状态取自宿主路由。
- * 导出 installOfficialFeatures、OfficialFeaturesPanel 与纯展示组件 FeaturesView；文案由槽位注入的 t 提供。
+ * 官方功能开关面板：展示六项直接引入 DSH 的宿主行功能、每项的实际变更内容与局限说明、
+ * 对应宿主行 id 与状态，以及当前已禁用的受管宿主行汇总。状态与写入经宿主路由直连 profile。
  */
 import type { Context } from '@deepseek-ai/cordis';
 // Type-only：拉取 plugins.row.config 槽位声明与其 owner props。
@@ -26,17 +26,32 @@ const SETTLE_TIMEOUT = 2000;
 /** 等待期间的重读间隔。 */
 const SETTLE_POLL = 300;
 
-/** 面板里的一行。 */
+/** 单条受管宿主行的状态分类。 */
+export type ManagedRowStatus = 'active' | 'disabled' | 'conditional-off' | 'missing';
+
+/** 单条受管宿主行状态。 */
+export interface ManagedRowInfo {
+  readonly id: string;
+  readonly status: ManagedRowStatus;
+  readonly profileDisabled?: boolean;
+}
+
+/** 面板里的一行功能。 */
 export interface FeatureRow {
   readonly id: string;
   readonly on: boolean;
+  readonly rows?: readonly ManagedRowInfo[];
+  readonly unavailable?: boolean;
 }
 
 /** 路由回答。 */
 interface FeaturesPayload {
   readonly ok?: boolean;
   readonly features?: FeatureRow[] | null;
+  readonly disabledRows?: string[];
+  readonly writable?: boolean;
   readonly busy?: boolean;
+  readonly restartRequired?: boolean;
   readonly error?: string;
   readonly message?: string;
 }
@@ -50,24 +65,44 @@ export interface FeaturesApi {
 /** 功能名的字典键。 */
 const LABEL_KEY: Readonly<Record<string, PracticalToolKey>> = {
   schedule: 'officialFeatures.feature.schedule',
-  goal: 'officialFeatures.feature.goal',
-  task: 'officialFeatures.feature.task',
   plan: 'officialFeatures.feature.plan',
   present: 'officialFeatures.feature.present',
+  harnessDevContext: 'officialFeatures.feature.harnessDevContext',
+  mcpResources: 'officialFeatures.feature.mcpResources',
+  workspaceDependencies: 'officialFeatures.feature.workspaceDependencies',
 };
 
-/** 功能关闭后果说明的字典键。 */
-const DETAIL_KEY: Readonly<Record<string, PracticalToolKey>> = {
-  schedule: 'officialFeatures.detail.schedule',
-  goal: 'officialFeatures.detail.goal',
-  task: 'officialFeatures.detail.task',
-  plan: 'officialFeatures.detail.plan',
-  present: 'officialFeatures.detail.present',
+/** 关闭后实际变更内容的字典键。 */
+const CHANGE_KEY: Readonly<Record<string, PracticalToolKey>> = {
+  schedule: 'officialFeatures.change.schedule',
+  plan: 'officialFeatures.change.plan',
+  present: 'officialFeatures.change.present',
+  harnessDevContext: 'officialFeatures.change.harnessDevContext',
+  mcpResources: 'officialFeatures.change.mcpResources',
+  workspaceDependencies: 'officialFeatures.change.workspaceDependencies',
+};
+
+/** 改不了的范围与注意事项的字典键。 */
+const LIMIT_KEY: Readonly<Record<string, PracticalToolKey>> = {
+  schedule: 'officialFeatures.limit.schedule',
+  plan: 'officialFeatures.limit.plan',
+  present: 'officialFeatures.limit.present',
+  harnessDevContext: 'officialFeatures.limit.harnessDevContext',
+  mcpResources: 'officialFeatures.limit.mcpResources',
+  workspaceDependencies: 'officialFeatures.limit.workspaceDependencies',
+};
+
+/** 宿主行状态到文案键的映射。 */
+const ROW_STATUS_KEY: Readonly<Record<ManagedRowStatus, PracticalToolKey>> = {
+  active: 'officialFeatures.rowStatus.active',
+  disabled: 'officialFeatures.rowStatus.disabled',
+  'conditional-off': 'officialFeatures.rowStatus.conditionalOff',
+  missing: 'officialFeatures.rowStatus.missing',
 };
 
 /** 路由错误码到文案键；未列出的值用通用文案。 */
 const ERROR_KEY: Readonly<Record<string, PracticalToolKey>> = {
-  'store-failed': 'officialFeatures.error.store',
+  unavailable: 'officialFeatures.error.unavailable',
   'apply-failed': 'officialFeatures.error.apply',
 };
 
@@ -141,8 +176,12 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /** 一次切换的结果。 */
 export interface ToggleOutcome {
-  /** 最近一次读到的行；接口没有给出行时为 `null`。 */
+  /** 最近一次读到的功能列表；接口没有给出时为 `null`。 */
   readonly rows: FeatureRow[] | null;
+  /** 最近一次读到的已禁用行列表。 */
+  readonly disabledRows: string[];
+  /** 是否需要重启才能生效（未启用 HMR 时为 true）。 */
+  readonly restartRequired: boolean;
   /** 时限内真实状态是否已与目标一致。 */
   readonly settled: boolean;
 }
@@ -155,14 +194,24 @@ export interface ToggleOptions {
   readonly now?: () => number;
 }
 
+/** 从载荷安全提取已禁用行列表。 */
+function extractDisabledRows(payload: FeaturesPayload): string[] {
+  if (Array.isArray(payload.disabledRows)) {
+    return payload.disabledRows.filter((item): item is string => typeof item === 'string');
+  }
+  if (!Array.isArray(payload.features)) return [];
+  const ids: string[] = [];
+  for (const feature of payload.features) {
+    for (const row of feature.rows ?? []) {
+      if (row.status === 'disabled' && !ids.includes(row.id)) ids.push(row.id);
+    }
+  }
+  return ids;
+}
+
 /**
- * 切换一个功能，并轮询到真实状态与目标一致或超出时限。
+ * 切换一个功能，并在支持热重载时轮询到真实状态一致或超出时限。
  * 切换请求失败时抛出，由调用者显示错误。
- * @param api - 面板接口。
- * @param id - 功能标识。
- * @param enabled - 目标状态。
- * @param options - 时限与延迟，测试可注入。
- * @returns 最近一次行状态与是否已一致。
  */
 export async function toggleAndSettle(
   api: FeaturesApi,
@@ -177,48 +226,99 @@ export async function toggleAndSettle(
 
   const payload = await api.toggle(id, enabled);
   let rows = Array.isArray(payload.features) ? payload.features : null;
+  let disabledRows = extractDisabledRows(payload);
+  const restartRequired = payload.restartRequired === true;
+
+  if (restartRequired) {
+    return { rows, disabledRows, restartRequired: true, settled: true };
+  }
+
   const matches = (list: FeatureRow[] | null) =>
     list?.find((item) => item.id === id)?.on === enabled;
-  if (matches(rows)) return { rows, settled: true };
+  if (matches(rows)) return { rows, disabledRows, restartRequired: false, settled: true };
 
   const deadline = now() + timeoutMs;
   for (;;) {
-    if (now() >= deadline) return { rows, settled: false };
+    if (now() >= deadline) return { rows, disabledRows, restartRequired: false, settled: false };
     await wait(intervalMs);
     const current = await api.read();
     if (Array.isArray(current.features)) rows = current.features;
-    if (matches(rows)) return { rows, settled: true };
+    disabledRows = extractDisabledRows(current);
+    if (matches(rows)) return { rows, disabledRows, restartRequired: false, settled: true };
   }
 }
 
-/** 一行：功能名、关闭后果说明与开关。 */
+/** 单条受管宿主行状态徽章。 */
+function ManagedRowBadge({ item, t }: { item: ManagedRowInfo; t: TranslateNS<typeof NS> }) {
+  const statusStyle =
+    item.status === 'disabled'
+      ? styles.chipDisabled
+      : item.status === 'active'
+        ? styles.chipActive
+        : styles.chipMuted;
+  return (
+    <span style={{ ...styles.chip, ...statusStyle }}>
+      <code style={styles.code}>{item.id}</code>
+      <span>{t(ROW_STATUS_KEY[item.status])}</span>
+    </span>
+  );
+}
+
+/** 一行功能：标题、变更内容、范围说明、对应宿主行状态与开关。 */
 function FeatureSwitch({
   row,
   t,
   busy,
+  writable,
   onToggle,
 }: {
   row: FeatureRow;
   t: TranslateNS<typeof NS>;
   busy: boolean;
+  writable: boolean;
   onToggle(id: string, enabled: boolean): void;
 }) {
   const label = t(LABEL_KEY[row.id] ?? 'officialFeatures.title');
-  const detailKey = DETAIL_KEY[row.id];
+  const changeKey = CHANGE_KEY[row.id];
+  const limitKey = LIMIT_KEY[row.id];
+  const disabled = busy || !writable || row.unavailable === true;
   return (
     <div style={styles.row}>
       <div style={styles.text}>
         <span style={styles.label}>{label}</span>
-        {detailKey === undefined ? null : <span style={styles.detail}>{t(detailKey)}</span>}
+        {changeKey === undefined ? null : (
+          <span style={styles.detail}>
+            <strong>{t('officialFeatures.changePrefix')}</strong>
+            {t(changeKey)}
+          </span>
+        )}
+        {limitKey === undefined ? null : (
+          <span style={styles.limit}>
+            <strong>{t('officialFeatures.limitPrefix')}</strong>
+            {t(limitKey)}
+          </span>
+        )}
+        {row.rows !== undefined && row.rows.length > 0 ? (
+          <div style={styles.rowChips}>
+            <span style={styles.rowsLabel}>{t('officialFeatures.rowsLabel')}:</span>
+            {row.rows.map((item) => (
+              <ManagedRowBadge key={item.id} item={item} t={t} />
+            ))}
+          </div>
+        ) : null}
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={row.on}
         aria-label={label}
-        disabled={busy}
+        disabled={disabled}
         onClick={() => onToggle(row.id, !row.on)}
-        style={{ ...styles.switch, ...(row.on ? styles.switchOn : styles.switchOff) }}
+        style={{
+          ...styles.switch,
+          ...(row.on ? styles.switchOn : styles.switchOff),
+          ...(disabled ? styles.switchDisabled : {}),
+        }}
       >
         <span style={{ ...styles.knob, ...(row.on ? styles.knobOn : {}) }} />
       </button>
@@ -226,7 +326,7 @@ function FeatureSwitch({
   );
 }
 
-/** 面板：列出五个功能，切换后等待真实状态。 */
+/** 面板：列出六项官方宿主功能与当前已禁用宿主行汇总。 */
 export function OfficialFeaturesPanel({
   t,
   view,
@@ -245,8 +345,11 @@ export function FeaturesBody({
   api?: FeaturesApi;
 }) {
   const [rows, setRows] = useState<FeatureRow[] | null>(null);
+  const [disabledRows, setDisabledRows] = useState<string[]>([]);
+  const [writable, setWritable] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [restartRequired, setRestartRequired] = useState(false);
   const [error, setError] = useState<PracticalToolKey | null>(null);
   const live = useRef(true);
 
@@ -257,6 +360,8 @@ export function FeaturesBody({
       if (!live.current) return;
       if (Array.isArray(payload.features)) {
         setRows(payload.features);
+        setDisabledRows(extractDisabledRows(payload));
+        if (typeof payload.writable === 'boolean') setWritable(payload.writable);
         setLoadFailed(false);
       } else {
         setLoadFailed(true);
@@ -285,7 +390,7 @@ export function FeaturesBody({
     };
   }, [refresh]);
 
-  /** 切换一个功能，并在时限内等到真实状态。 */
+  /** 切换一个功能，并更新真实状态与已禁用行列表。 */
   const onToggle = useCallback(
     async (id: string, enabled: boolean) => {
       setBusy(true);
@@ -294,6 +399,8 @@ export function FeaturesBody({
         const outcome = await toggleAndSettle(api, id, enabled);
         if (!live.current) return;
         if (outcome.rows !== null) setRows(outcome.rows);
+        setDisabledRows(outcome.disabledRows);
+        if (outcome.restartRequired) setRestartRequired(true);
       } catch (failure) {
         if (!live.current) return;
         setError(errorKey(failure instanceof FeaturesError ? failure.code : undefined));
@@ -315,8 +422,11 @@ export function FeaturesBody({
     <FeaturesView
       t={t}
       rows={rows}
+      disabledRows={disabledRows}
+      writable={writable}
       loadFailed={loadFailed}
       busy={busy}
+      restartRequired={restartRequired}
       error={error}
       onToggle={(id, enabled) => void onToggle(id, enabled)}
       onRetry={() => void onRetry()}
@@ -328,20 +438,26 @@ export function FeaturesBody({
 export interface FeaturesViewProps {
   readonly t: TranslateNS<typeof NS>;
   readonly rows: FeatureRow[] | null;
+  readonly disabledRows: readonly string[];
+  readonly writable?: boolean;
   readonly loadFailed: boolean;
   readonly busy: boolean;
+  readonly restartRequired?: boolean;
   /** 切换失败的文案键；没有失败时为 null。 */
   readonly error: PracticalToolKey | null;
   onToggle(id: string, enabled: boolean): void;
   onRetry(): void;
 }
 
-/** 纯展示：提示、加载中或读取失败、五行开关、切换中与切换失败。 */
+/** 纯展示：顶部说明、已禁用宿主行汇总、六项开关与错误/重启提示。 */
 export function FeaturesView({
   t,
   rows,
+  disabledRows,
+  writable = true,
   loadFailed,
   busy,
+  restartRequired = false,
   error,
   onToggle,
   onRetry,
@@ -355,6 +471,26 @@ export function FeaturesView({
   return (
     <div style={styles.panel}>
       <div style={styles.hint}>{t('officialFeatures.hint')}</div>
+      {!writable ? <div style={styles.notice}>{t('officialFeatures.readOnly')}</div> : null}
+      {restartRequired ? (
+        <div style={styles.notice}>{t('officialFeatures.restartRequired')}</div>
+      ) : null}
+      {state === 'ready' ? (
+        <div style={styles.summaryBox}>
+          <div style={styles.summaryTitle}>{t('officialFeatures.disabledHeading')}</div>
+          {disabledRows.length === 0 ? (
+            <div style={styles.detail}>{t('officialFeatures.disabledNone')}</div>
+          ) : (
+            <div style={styles.rowChips}>
+              {disabledRows.map((id) => (
+                <code key={id} style={styles.disabledPill}>
+                  {id}
+                </code>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
       {state === 'loading' ? <div style={styles.hint}>{t('officialFeatures.loading')}</div> : null}
       {state === 'failed' ? (
         <div style={styles.error}>
@@ -365,7 +501,14 @@ export function FeaturesView({
       {rows === null
         ? null
         : rows.map((row) => (
-            <FeatureSwitch key={row.id} row={row} t={t} busy={busy} onToggle={onToggle} />
+            <FeatureSwitch
+              key={row.id}
+              row={row}
+              t={t}
+              busy={busy}
+              writable={writable}
+              onToggle={onToggle}
+            />
           ))}
       {busy ? <div style={styles.hint}>{t('officialFeatures.busy')}</div> : null}
       {error === null ? null : (
@@ -392,21 +535,53 @@ const styles = {
     color: 'var(--dsw-alias-label-secondary)',
     lineHeight: 1.6,
   } as CSSProperties,
+  notice: {
+    padding: '6px 10px',
+    borderRadius: 8,
+    border: '1px solid var(--dsw-alias-border-l1)',
+    background: 'var(--dsw-alias-bg-layer-2, transparent)',
+    color: 'var(--dsw-alias-label-primary)',
+    fontSize: 12,
+    lineHeight: 1.5,
+  } as CSSProperties,
+  summaryBox: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 6,
+    padding: '8px 10px',
+    borderRadius: 8,
+    border: '1px solid var(--dsw-alias-border-l1)',
+    background: 'var(--dsw-alias-bg-layer-2, transparent)',
+  } as CSSProperties,
+  summaryTitle: {
+    fontSize: 12,
+    fontWeight: 600,
+    color: 'var(--dsw-alias-label-primary)',
+  } as CSSProperties,
+  disabledPill: {
+    display: 'inline-block',
+    padding: '1px 6px',
+    borderRadius: 6,
+    fontSize: 12,
+    border: '1px solid var(--dsw-alias-border-l1)',
+    color: 'var(--dsw-alias-state-error-primary, var(--dsw-alias-label-primary))',
+  } as CSSProperties,
   row: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
-    padding: '6px 0',
+    padding: '8px 0',
     borderTop: '1px solid var(--dsw-alias-border-l1)',
   } as CSSProperties,
   text: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 2,
+    gap: 3,
     minWidth: 0,
   } as CSSProperties,
   label: {
+    fontWeight: 500,
     lineHeight: 1.5,
   } as CSSProperties,
   detail: {
@@ -414,11 +589,51 @@ const styles = {
     fontSize: 12,
     lineHeight: 1.5,
   } as CSSProperties,
+  limit: {
+    color: 'var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary))',
+    fontSize: 12,
+    lineHeight: 1.5,
+  } as CSSProperties,
+  rowChips: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 2,
+  } as CSSProperties,
+  rowsLabel: {
+    color: 'var(--dsw-alias-label-secondary)',
+    fontSize: 11,
+  } as CSSProperties,
+  chip: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '1px 6px',
+    borderRadius: 6,
+    fontSize: 11,
+    border: '1px solid var(--dsw-alias-border-l1)',
+  } as CSSProperties,
+  chipActive: {
+    color: 'var(--dsw-alias-label-primary)',
+  } as CSSProperties,
+  chipDisabled: {
+    color: 'var(--dsw-alias-state-error-primary, var(--dsw-alias-label-secondary))',
+  } as CSSProperties,
+  chipMuted: {
+    color: 'var(--dsw-alias-label-secondary)',
+    opacity: 0.8,
+  } as CSSProperties,
+  code: {
+    fontFamily: 'monospace',
+    fontSize: 11,
+  } as CSSProperties,
   switch: {
     position: 'relative',
     flex: 'none',
     width: 36,
     height: 20,
+    marginTop: 2,
     border: 'none',
     borderRadius: 999,
     padding: 0,
@@ -430,6 +645,10 @@ const styles = {
   } as CSSProperties,
   switchOff: {
     background: 'var(--dsw-alias-border-l1)',
+  } as CSSProperties,
+  switchDisabled: {
+    opacity: 0.45,
+    cursor: 'not-allowed',
   } as CSSProperties,
   knob: {
     position: 'absolute',
@@ -469,7 +688,7 @@ export const ROW_CONFIG_KEY = `${PLUGIN_NAME}#${ROW_IDS.officialFeatures}`;
 
 /**
  * 把面板注册到 Plugins 页的行配置槽位。
- * 行停用时注册随 fiber 释放，入口随之消失。
+ * 行停用时注册随 fiber 释放，入口随之消失；已写入 profile 的禁用项保持原样。
  * @param ctx - 前端上下文。
  */
 export function installOfficialFeatures(ctx: Context): void {

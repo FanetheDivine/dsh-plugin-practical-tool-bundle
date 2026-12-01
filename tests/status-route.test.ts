@@ -80,6 +80,7 @@ describe('状态路由', () => {
       restart: false,
       mobile: false,
       officialFeatures: false,
+      slimToolSchema: false,
     });
   });
 
@@ -95,6 +96,7 @@ describe('状态路由', () => {
       restart: null,
       mobile: null,
       officialFeatures: null,
+      slimToolSchema: null,
     });
   });
 });

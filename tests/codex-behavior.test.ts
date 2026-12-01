@@ -1,8 +1,8 @@
-// 行为子行测试：三段 section 的名称、段序与逐字文本。
+// 行为子行测试：两段精简 section 的名称、段序、证据闭环规则与词数上限。
 import { describe, expect, it } from 'vitest';
 
 import { apply, inject, name, SECTIONS } from '../src/codex-behavior/index.ts';
-import { PROGRESS_UPDATES, RESPONSIVENESS, STOP_LOSS } from '../src/codex-behavior/prompts.ts';
+import { CONCISE_UPDATES, EVIDENCE_AND_STOP_LOSS } from '../src/codex-behavior/prompts.ts';
 import { makeCtx } from './helpers.ts';
 
 /** 一次 section 注册。 */
@@ -37,50 +37,49 @@ describe('codex-behavior', () => {
     expect(inject).toEqual(['systemPrompt']);
   });
 
-  it('注册三段，名称与段序固定', () => {
+  it('注册两段，名称与段序固定', () => {
     const host = makeHost();
     apply(host.ctx);
     expect(host.sections.map((section) => section.name)).toEqual([
-      'codex:responsiveness',
-      'codex:progress-updates',
-      'codex:stop-loss',
+      'codex:concise-updates',
+      'codex:evidence-stop-loss',
     ]);
-    expect(host.sections.map((section) => section.order)).toEqual([100, 110, 120]);
+    expect(host.sections.map((section) => section.order)).toEqual([100, 110]);
   });
 
   it('文本与常量逐字一致', () => {
     const host = makeHost();
     apply(host.ctx);
     expect(host.sections.map((section) => section.text)).toEqual([
-      RESPONSIVENESS,
-      PROGRESS_UPDATES,
-      STOP_LOSS,
+      CONCISE_UPDATES,
+      EVIDENCE_AND_STOP_LOSS,
     ]);
     expect(SECTIONS.map((section) => section.text)).toEqual([
-      RESPONSIVENESS,
-      PROGRESS_UPDATES,
-      STOP_LOSS,
+      CONCISE_UPDATES,
+      EVIDENCE_AND_STOP_LOSS,
     ]);
   });
 
   it('文本不含模型插值与模型名', () => {
-    for (const text of [RESPONSIVENESS, PROGRESS_UPDATES, STOP_LOSS]) {
+    for (const text of [CONCISE_UPDATES, EVIDENCE_AND_STOP_LOSS]) {
       expect(text).not.toContain('{{');
       expect(text).not.toMatch(/mock-model|GPT-?5|DeepSeek-?V\d|claude/i);
     }
   });
 
-  it('三段标题与 Codex 原文一致', () => {
-    expect(RESPONSIVENESS).toContain('## Responsiveness');
-    expect(RESPONSIVENESS).toContain('### Preamble messages');
-    expect(PROGRESS_UPDATES).toContain('### Sharing progress updates');
-    expect(STOP_LOSS).toContain('### Stop-loss and convergence');
+  it('包含证据闭环与止损收敛规则，且词数控制在精简目标内', () => {
+    expect(CONCISE_UPDATES).toContain('## Concise updates');
+    expect(EVIDENCE_AND_STOP_LOSS).toContain('## Evidence and stop-loss');
+    expect(EVIDENCE_AND_STOP_LOSS).toMatch(/real command output and exit code/i);
+    expect(EVIDENCE_AND_STOP_LOSS).toMatch(/at most twice/i);
+    const words = `${CONCISE_UPDATES} ${EVIDENCE_AND_STOP_LOSS}`.trim().split(/\s+/).length;
+    expect(words).toBeLessThan(120);
   });
 
-  it('卸载时释放三段注册', () => {
+  it('卸载时释放两段注册', () => {
     const host = makeHost();
     apply(host.ctx);
     host.ctx._dispose();
-    expect(host.disposed()).toBe(3);
+    expect(host.disposed()).toBe(2);
   });
 });
