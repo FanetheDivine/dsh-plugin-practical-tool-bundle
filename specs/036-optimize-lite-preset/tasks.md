@@ -18,11 +18,11 @@
 
 **Goal**: 实现独立可开关功能行 `slim-tool-schema`，对所有 native 会话始终移除 `bash`/`pwsh`/`edit`/`write` 的 `sandbox_permissions`/`justification` 参数并精简 `bash`/`pwsh` 顶层描述，跳过 PTC 会话，支持热停用恢复。
 
-- [ ] T005 新增 `src/slim-tool-schema/transform.ts`（纯函数：参数裁剪、`bash`/`pwsh` 精简顶层描述）与 `src/slim-tool-schema/index.ts`（`agent/created` + 已有 Agent 作用域影子挂载、PTC 跳过、`tools/change` 防重入同步、卸载清理）
-- [ ] T006 [P] 新增 `rows/slim-tool-schema/icon.svg`、`rows/slim-tool-schema/locale/zh.json`、`rows/slim-tool-schema/locale/en.json`
-- [ ] T007 更新 `src/rows.ts`、`src/row-status.ts`、`cordis.patch.yml`、`tsdown.config.ts`、`package.json` 接入 `slim-tool-schema` 行与导出
-- [ ] T008 新增 `tests/slim-tool-schema.test.ts` 并更新 `tests/row-status.test.ts`、`tests/status-route.test.ts`、`tests/metadata.test.ts`、`tests/package-pack.test.ts`
-- [ ] T009 运行 `pnpm format && pnpm check` 验证 Phase 2 并提交本阶段 commit
+- [x] T005 新增 `src/slim-tool-schema/transform.ts`（纯函数：参数裁剪、`bash`/`pwsh` 精简顶层描述）与 `src/slim-tool-schema/index.ts`（`agent/created` + 已有 Agent 作用域影子挂载、PTC 跳过、`tools/change` 防重入同步、卸载清理）
+- [x] T006 [P] 新增 `rows/slim-tool-schema/icon.svg`、`rows/slim-tool-schema/locale/zh.json`、`rows/slim-tool-schema/locale/en.json`
+- [x] T007 更新 `src/rows.ts`、`src/row-status.ts`、`cordis.patch.yml`、`tsdown.config.ts`、`package.json` 接入 `slim-tool-schema` 行与导出
+- [x] T008 新增 `tests/slim-tool-schema.test.ts` 并更新 `tests/row-status.test.ts`、`tests/status-route.test.ts`、`tests/metadata.test.ts`、`tests/package-pack.test.ts`
+- [x] T009 运行 `pnpm format && pnpm check` 验证 Phase 2 并提交本阶段 commit
 
 ---
 

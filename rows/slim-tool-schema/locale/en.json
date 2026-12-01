@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Slim tool schemas",
+    "description": "Always strips sandbox_permissions and justification from bash, pwsh, edit, and write schemas and trims top-level bash/pwsh descriptions in native sessions. Disable to restore official schemas."
+  }
+}

@@ -33,6 +33,7 @@ export const ROW_IDS = {
   restart: 'restart-button',
   mobile: 'mobile-touch-ui',
   officialFeatures: 'official-features',
+  slimToolSchema: 'slim-tool-schema',
 } as const;
 
 /** 状态路由回答中使用的行名。 */
@@ -42,7 +43,8 @@ export type RowName =
   | 'claudeSkills'
   | 'restart'
   | 'mobile'
-  | 'officialFeatures';
+  | 'officialFeatures'
+  | 'slimToolSchema';
 
 /** 行名到 profile 行 id 的映射。 */
 export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
@@ -52,4 +54,5 @@ export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
   restart: ROW_IDS.restart,
   mobile: ROW_IDS.mobile,
   officialFeatures: ROW_IDS.officialFeatures,
+  slimToolSchema: ROW_IDS.slimToolSchema,
 };

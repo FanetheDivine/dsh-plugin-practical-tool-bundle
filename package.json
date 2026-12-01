@@ -68,6 +68,12 @@
     },
     "./official-features/locale/*.json": "./rows/official-features/locale/*.json",
     "./official-features/icon": "./rows/official-features/icon.svg",
+    "./slim-tool-schema": {
+      "types": "./dist/slim-tool-schema.d.ts",
+      "import": "./dist/slim-tool-schema.mjs"
+    },
+    "./slim-tool-schema/locale/*.json": "./rows/slim-tool-schema/locale/*.json",
+    "./slim-tool-schema/icon": "./rows/slim-tool-schema/icon.svg",
     "./codex-behavior": {
       "types": "./dist/codex-behavior.d.ts",
       "import": "./dist/codex-behavior.mjs"

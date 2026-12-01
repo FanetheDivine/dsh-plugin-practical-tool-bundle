@@ -21,6 +21,7 @@ const REQUIRED = [
   'dist/restart.mjs',
   'dist/mobile.mjs',
   'dist/official-features.mjs',
+  'dist/slim-tool-schema.mjs',
   'dist/codex-behavior.mjs',
   'dist/lite-send-message.mjs',
   'dist/client.js',
@@ -38,6 +39,7 @@ const REQUIRED = [
     'restart',
     'mobile',
     'official-features',
+    'slim-tool-schema',
   ].flatMap((subpath) => [
     `rows/${subpath}/locale/en.json`,
     `rows/${subpath}/locale/zh.json`,
