@@ -24,14 +24,14 @@
     # 官方功能开关：面板、功能状态路由，与在运行期开关官方行和 preset 子行。
     - id: official-features
       name: dsh-plugin-practical-tool-bundle/official-features
-    # 简洁模式预设：16 个工具，空 persona 前缀，附带三段 Codex 行为提示词。
+    # 简洁模式预设：16 个工具，空 persona 前缀，附带两段精简行为提示词与 300 行读上限。
     - id: preset-lite
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: lite
         name: 简洁模式
         order: 2
-        description: 日常写代码的轻量预设：16 个工具，附带 Codex 风格的行为提示词。
+        description: 日常写代码的轻量预设：16 个工具，read 默认上限 300 行，附带精简行为与证据闭环提示词。
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -53,6 +53,7 @@
             name: '@deepseek-ai/dsh-tool-fs'
             config:
               applyPatch: false
+              readLimit: 300
           - id: tool-fs-search
             name: '@deepseek-ai/dsh-tool-fs-search'
             config:

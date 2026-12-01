@@ -99,9 +99,9 @@ describe('简洁模式预设', () => {
     expect(readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8')).not.toContain('{{model}}');
   });
 
-  it('工具模块与配置保持标准模式口径', () => {
+  it('工具模块与配置符合简洁模式口径（readLimit 300）', () => {
     const byId = new Map(plugins().map((row) => [row.id, row]));
-    expect(byId.get('tool-fs')?.config).toEqual({ applyPatch: false });
+    expect(byId.get('tool-fs')?.config).toEqual({ applyPatch: false, readLimit: 300 });
     expect(byId.get('tool-fs-search')?.config).toEqual({ sampleOverCapGlobResults: false });
     expect(byId.get('tool-subagent')?.config).toEqual({ provider: 'spawn', toolName: 'subagent' });
     expect(byId.get('tool-web')?.config).toEqual({ fetch: true, searchTimeoutMs: 60000 });
