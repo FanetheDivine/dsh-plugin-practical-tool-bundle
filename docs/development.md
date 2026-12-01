@@ -41,7 +41,7 @@
 
 | 构建组 | 入口 | 产物 |
 | --- | --- | --- |
-| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/official-features/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
+| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/official-features/index.ts`、`src/slim-tool-schema/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
 | 浏览器 | `src/client/index.ts` | `dist/client.js` |
 
 - 宿主构建用对象形式的 `entry`，产物名与 `package.json` 的 `exports` 子路径一一对应。
@@ -98,8 +98,11 @@
 | `tests/reasoning-reset.test.ts` | 失败分类、去推理块、投影、每步一次 |
 | `tests/claude-skills.test.ts` | 项目根查找、frontmatter、技能过滤、provider 注册 |
 | `tests/mobile.test.ts` | 宽度替换、响应头、读取失败 |
-| `tests/official-features-*.test.ts` | 官方功能状态、运行期开关、存储、重组与路由 |
-| `tests/client-official-features.test.ts` | 官方功能面板、字典与切换交互 |
+| `tests/official-features-*.test.ts` | 官方宿主功能状态、profile 补丁覆写、条件行保护与路由 |
+| `tests/slim-tool-schema.test.ts` | 工具 Schema 裁剪、描述精简、PTC 跳过与热卸载恢复 |
+| `tests/codex-behavior.test.ts` | 简洁模式两段精简行为提示词与证据闭环规则 |
+| `tests/lite-preset.test.ts` | 简洁模式预设声明、`readLimit: 300` 与已裁模块 |
+| `tests/client-official-features.test.ts` | 官方功能面板、字典、变更/局限说明与已禁用行汇总 |
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
 | `tests/client-mobile.test.ts` | 本地 link 与远程 fetch 注入 |
@@ -183,13 +186,17 @@ src/
 │   └── provider.ts         # 技能目录扫描与监听
 ├── restart/index.ts        # 重启路由
 ├── mobile/index.ts         # 手机样式表路由
-├── official-features/      # 官方功能状态、运行期开关、存储与路由
+├── official-features/      # 官方宿主功能声明表、状态、profile 补丁辅助与路由
+├── slim-tool-schema/       # 原生工具 Schema 作用域影子裁剪
+├── codex-behavior/         # 简洁模式两段精简行为提示词
+├── lite-send-message/      # 简洁模式 send_message 子行
 └── client/
     ├── index.ts            # 前端入口
     ├── locales.ts          # 中英文字典
     ├── status.ts           # 状态轮询与界面装卸
     ├── sweeper.tsx         # 扫帚按钮与面板
     ├── restart.tsx         # 重启按钮、对话框与遮罩
+    ├── official-features.tsx # 官方功能开关配置面板
     └── mobile.ts           # 手机样式表挂载
 dist/                       # 构建产物
 scripts/release-archive.mjs # 发布时归档 CHANGELOG

@@ -42,7 +42,7 @@
 
 **Goal**: 同步全部文档与总包元数据，通过 `pnpm full-check`，并在隔离临时 profile 上执行完整的后端与浏览器真机测试，产出真机验收报告并清理临时环境。
 
-- [ ] T015 更新 `README.md`（含用户明确要求的两条说明：始终清理沙箱参数的已知风险提示、去除 `bash` 的 `description` 入参字段的预期功能说明）、`locale/{zh,en}.json`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md`、`AGENTS.md`
-- [ ] T016 运行 `pnpm format && pnpm full-check` 确认 typecheck、lint、code test、build 与 dist/pack test 全绿
-- [ ] T017 在隔离临时 profile 上运行完整真机端到端测试（装载 7 行 + `preset-lite`、`codex-behavior` 两段与 `readLimit: 300`、`slim-tool-schema` 在 `lite`/`standard`/`ptc` 的启停与真实工具调用、`official-features` 写 `cordis.patch.yml`/预设健康/重启保持/停用不回滚/条件行保护、Playwright 浏览器验证配置页 UI 与零控制台报错），写入 `specs/036-optimize-lite-preset/real-device-report.md` 并清理临时 profile
-- [ ] T018 运行最终 `pnpm format && pnpm full-check` 并提交本阶段 commit
+- [x] T015 更新 `README.md`（含用户明确要求的两条说明：始终清理沙箱参数的已知风险提示、去除 `bash` 的 `description` 入参字段的预期功能说明）、`locale/{zh,en}.json`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md`、`AGENTS.md`
+- [x] T016 运行 `pnpm format && pnpm full-check` 确认 typecheck、lint、code test、build 与 dist/pack test 全绿
+- [x] T017 在隔离临时 profile 上运行完整真机端到端测试（装载 7 行 + `preset-lite`、`codex-behavior` 两段与 `readLimit: 300`、`slim-tool-schema` 在 `lite`/`standard`/`ptc` 的启停与真实工具调用、`official-features` 写 `cordis.patch.yml`/预设健康/重启保持/停用不回滚/条件行保护、Playwright 浏览器验证配置页 UI 与零控制台报错），写入 `specs/036-optimize-lite-preset/real-device-report.md` 并清理临时 profile
+- [x] T018 运行最终 `pnpm format && pnpm full-check` 并提交本阶段 commit

@@ -2,7 +2,7 @@
 
 ## 包结构
 
-一个 npm 包承载七个宿主行、一个预设声明与两个预设子行。宿主按 `cordis.patch.yml` 的 `name` 分别 import 各入口。
+一个 npm 包承载八个宿主行、一个预设声明与两个预设子行。宿主按 `cordis.patch.yml` 的 `name` 分别 import 各入口。
 
 | 入口 | 行 id | 作用 |
 | --- | --- | --- |
@@ -12,8 +12,9 @@
 | `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源 |
 | `dist/restart.mjs` | `restart-button` | 重启路由 |
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
-| `dist/official-features.mjs` | `official-features` | 官方功能状态路由与运行期开关 |
-| `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的三段 Codex 行为提示词 |
+| `dist/official-features.mjs` | `official-features` | 官方宿主功能状态路由与 profile 写入 |
+| `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
+| `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的两段精简行为提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器半部：四块界面与状态轮询 |
 
@@ -21,14 +22,25 @@
 
 ## 简洁模式预设
 
-`preset-lite` 声明位于 `cordis.patch.yml` 的 insert 列表，`id` 为 `lite`，`order` 为 2。官方 `standard.patch.yml` 不改动，标准模式不受本包影响。
+`preset-lite` 声明位于 `cordis.patch.yml` 的 insert 列表，`id` 为 `lite`，`order` 为 2。官方 `standard.patch.yml` 保持原样，标准模式不受本包影响。
 
-- `plugins` 为保留模块清单：persona、项目指令、时间、bash/pwsh、文件、搜索、后台任务、技能、工具技能、`tool-subagent`、`lite-send-message`、提问、网络与压缩组。
-- persona 前缀为空串，系统提示词只保留宿主身份句。
-- `codex-behavior` 注册三段提示词：`codex:responsiveness` 段序 100、`codex:progress-updates` 110、`codex:stop-loss` 120，位于工具规则之前。
+- `plugins` 为保留模块清单：persona、项目指令、时间、bash/pwsh、文件（`applyPatch: false`、`readLimit: 300`）、搜索、后台任务、技能、工具技能、`tool-subagent`、`lite-send-message`、提问、网络与压缩组。
+- persona 前缀为空串，系统提示词保留宿主身份句与保留模块的官方工具指引段。
+- `codex-behavior` 注册两段精简提示词：`codex:concise-updates` 段序 100、`codex:evidence-stop-loss` 段序 110，位于工具规则之前。
 - `lite-send-message` 注册 `send_message` 工具与 `lite-send-message:identity` 身份上下文；根代理与子代理按名称互相回话。
 - 预设贡献 16 个工具名；会话工具目录另含宿主全局行提供的工具。
 - 预设改动只影响新建会话。
+
+## 精简工具 Schema 行
+
+`slim-tool-schema` 是独立的宿主功能行，依赖 `tools` 与 `agents`。
+
+- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与 `tools/change`。
+- 通过 `agentPresets.inspectCompositions(agent.ctx)` 识别使用非 native 执行器（如 `@deepseek-ai/dsh-tool-executor-ptc`）的会话并跳过。
+- 对其余原生会话，在 `agent.ctx` 作用域内通过 `tools.register()` 为可见的 `bash`、`pwsh`、`edit`、`write` 注册影子定义，覆盖外层/预设层的同名定义。
+- 影子定义仅浅克隆并裁剪 `parameters`（移除 `sandbox_permissions` 与 `justification`）与 `bash`/`pwsh` 顶层 `description`，完整复用原定义的 `execute`、`output`、`presentCall`、`presentResult`、`isConcurrencySafe` 等全部回调。
+- `tools/change` 触发时由防重入守卫保护，先释放旧影子再重读底层定义，跟进 `jobs` 变化引发的工具重建。
+- 停用本行时 `ctx.effect` 释放全部影子注册，立即无损恢复官方原始 Schema。
 
 ## 行与路由
 
@@ -41,8 +53,8 @@
 | `GET /restart/info` | `restart-button` | 当前进程标识与运行形态 |
 | `POST /restart` | `restart-button` | 重启服务或应用 |
 | `GET /mobile.css` | `mobile-touch-ui` | 手机样式表 |
-| `GET /official-features` | `official-features` | 五项官方功能的开关状态 |
-| `POST /official-features` | `official-features` | 打开或关闭一个官方功能 |
+| `GET /official-features` | `official-features` | 六项官方宿主功能的状态、受管行明细与 `disabledRows` 汇总 |
+| `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
 
 路由注册用 `ctx.inject(['connection'], ...)` 加 `ctx.effect`，行被停用时注册随 fiber 释放。启动器与代次判断另需 `webServer`。
 
@@ -53,61 +65,39 @@
 - `GET /status` 每次请求读取 `ctx.get('loader')`，用 `loader.entries()` 按行 id 找到条目，判断 `disabled` 与 fiber 是否处于 ACTIVE。
 - 运行时条目 id 带组路径前缀，bundle 行是 `include:<行 id>`；查找先按完整 id，再按最后一段匹配。
 - `FiberState` 在 cordis 中是 `const enum`，运行时没有值，代码按序号 2 比较。
-- loader 不可用时六项都回答 `null`；前端对 `null` 保持当前界面。
+- loader 不可用时七项都回答 `null`；前端对 `null` 保持当前界面。
 - 前端每 3 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
 - 每个界面块是一个子插件：启用时 `ctx.plugin()` 挂载，停用时 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
 
 ## 官方功能管理
 
-官方能力在宿主里分散在三处：宿主配置中的行、每个 preset 声明里的子行、以及界面行。Web 面把多数宿主行停用，改由 preset 的 `config.plugins` 挂载，所以只改宿主行不影响会话能力。
+本行采用声明式宿主行配置表（`src/official-features/catalog.ts`），只管理直接引入 DSH 宿主层的安全行，不改写预设声明。
 
-### 受管行
+### 受管宿主行
 
-| 功能 | 宿主行 | preset 子行模块名 |
+| 功能 | 宿主行 | 条件停用行 |
 | --- | --- | --- |
-| `schedule` | `schedule`、`ui-schedule` | `@deepseek-ai/dsh-tool-schedule` |
-| `goal` | `goal`、`goal-round-driver`、`ui-goal` | `@deepseek-ai/dsh-command-goal`、`@deepseek-ai/dsh-tool-goal` |
-| `task` | `tool-todo` | `@deepseek-ai/dsh-tool-todo` |
-| `plan` | `plan-mode`、`ui-plan` | `@deepseek-ai/dsh-plan-mode` |
-| `present` | `deliverable-file-references` | `@deepseek-ai/dsh-tool-present` |
+| `schedule` | `schedule`、`ui-schedule` | 否 |
+| `plan` | `ui-plan` | 否 |
+| `present` | `deliverable-file-references` | 否 |
+| `harnessDevContext` | `harness-dev-context` | 否 |
+| `mcpResources` | `mcp-resources` | 否 |
+| `workspaceDependencies` | `workspace-dependencies` | 是 |
 
-- `ui-user-questions` 同时是提问界面，不列入 `plan`。
-- `ui-deliverables` 是变更文件卡片，不列入 `present`。
-- preset 子行按模块名匹配，因此用户改过行 id 或新建 preset 时仍然有效。
+- `goal` 宿主行因被官方预设内的 `command-goal`/`tool-goal` 硬依赖而排除。
+- `ui-user-questions` 与 `ui-deliverables` 保持独立，不列入受管清单。
 
-### 施加
+### 持久化与条件行保护
 
-- 宿主行：`loader.update(entryId, { disabled: true })`，打开时按施加前保存的原值放回，本来就停用的行不强制启用。
-- preset 声明：枚举 `options.name === '@deepseek-ai/dsh-agent-preset'` 的全部条目，按「当前关闭的功能」从基线重算 `config.plugins` 后整体 `loader.update`。只摘受管子行，空组一并移除。
-- 过程不写 `cordis.yml`、`cordis.patch.yml` 与 `package.json`；这一点由真机实测确认。
-
-### 撤销与重组
-
-- 运行期改动是易失的：任何一次配置重组都会把树还原成文件状态。
-- 因此订阅 `app-boot/config-reload`，事件后丢弃 preset 基线、按记录重新施加。本包自己的 `update` 不触发该事件，不会循环。
-- 本行停用时执行 `ctx.effect` 的清理：宿主行按快照放回原值，preset 按基线还原，然后关闭存储域。
-- 关闭记录留在存储域里，重新启用时据此再次施加。
-
-### 启动与重启
-
-- 宿主行与 preset 子行的运行期改动都不落盘，重启后行回到文件状态，关闭效果靠记录重新施加。
-- 行启动时按记录施加一次，最多 8 轮，每轮间隔 250 毫秒。
-- 宿主提供 `appReady` 服务时，`onReady` 在启动成功提交后再施加一次，同样最多 8 轮；宿主不提供该服务时只做启动那一次。
-- 两次都没达成时写一条 warn，列出未达成的功能标识；面板照常显示真实状态。
-- `appReady` 是宿主可选服务，用 `ctx.get('appReady')` 软读取；`ctx.inject` 只接受必填服务。
-
-### 关闭记录
-
-- 域名为 `practical_tool_official_features`，只用一个 `global` 单例，内容是 `{ version: 1, off: [...] }`。
-- 落在 `$DSH_HOME/storages/practical_tool_official_features.json`，不触碰 profile。
-- 存储域写入不在写入时校验，因此每次写入都会带上完整对象；读取端按 schema 校验，文件被改坏时按无记录运行并记录警告，不覆盖原文件。
+- 停用与普通行恢复均调用宿主 `ctx.pluginManager.setPluginEnabled(entryId, enabled)`，在宿主文件锁与 HMR 串行队列内更新当前 profile 的 `cordis.patch.yml` 并热重载。
+- 对标记 `conditional: true` 的行（`workspace-dependencies`），恢复启用时在 `hmr.runExclusive` 内仅从 `cordis.patch.yml` 删除显式 `disabled: true` 覆写并触发 `hmr.reconcileProfile()`，回归 bundle 原始 `!!js` 条件表达式，避免写入 `disabled: false` 引发缺少 `source` 的校验错误。
+- 停用本行或卸载本包后仅释放路由，已写入 profile 的禁用项保持原样。
 
 ### 状态判定
 
-- 宿主行：存在、未停用、fiber 处于 ACTIVE 或 LOADING。
-- preset 子行：任一 preset 声明的 `config.plugins` 递归包含该模块名，且该子行的 `disabled` 不是字面 `true`。
-- 任一项启用即为开。这是因为 Web 面本来停用的宿主行不该把功能判成关。
-- 切换后宿主行立即变化，preset 只影响之后新建的会话；面板在 2 秒内重读真实状态。
+- 结合 `loader.entries()` 的真实运行状态与 `cordis.patch.yml` 显式禁用集合，将每条受管行归为 `active`、`disabled`、`conditional-off` 或 `missing`。
+- 任一条受管行处于 `active` 时该功能开关为开；全部行处于 `conditional-off` 或 `missing` 时标记 `unavailable: true`。
+- 所有 `status === 'disabled'` 的受管行 id 汇总输出在 `disabledRows` 字段供面板展示。
 
 ## 各功能机制
 
@@ -153,7 +143,7 @@
 | 宿主提供 | `devDependencies` 与 `peerDependencies` | `tsdown.config.ts` 的 `neverBundle` 保持 external |
 | 插件自备 | `dependencies` | 列入 `alwaysBundle`，打进对应入口 |
 
-`yaml` 属于插件自备，只打进 `dist/claude-skills.mjs`。
+`yaml` 属于插件自备，打进 `dist/claude-skills.mjs` 与 `dist/official-features.mjs`。
 
 ## 打包与发布
 
