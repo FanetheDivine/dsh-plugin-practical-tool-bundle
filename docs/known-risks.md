@@ -42,6 +42,11 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
 - `lite-send-message` 复制官方 `send_message` 的参数与执行语义，宿主改动时需要同步。
 - 两段行为提示词是固定英文文本，修改时同步测试与文档。
 - 预设改动只影响新建会话。
+- Windows 依赖 dsh-bash-native 0.3.8，安装体积约 51 MB；引擎与工具链随依赖落盘。
+- 引擎校验读取依赖包内的 `engine.lock.json` 并执行 `--version`；依赖升级改动锁结构或执行器默认导出时，探针与桥接测试会失败。
+- 引擎缺失、被篡改或无法启动时，简洁模式保留 `pwsh` 并记录 warning；修复后需重启宿主。
+- `preset-lite` 由本包模块注册，Web 预设编辑器不再以宿主 `@deepseek-ai/dsh-agent-preset` 行编辑它。
+- 热替换本包时，重复预设 id 会保留旧注册并记录 warning，新组合在重启后生效。
 
 ## 共享宿主实例
 
