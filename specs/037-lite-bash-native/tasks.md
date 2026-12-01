@@ -101,10 +101,10 @@
 
 **Purpose**: 合并 PR、发版并验证 npm 发布。
 
-- [ ] T031 提交全部变更，推送 `feat/037-lite-bash-native`，创建 PR
-- [ ] T032 等待 CI 通过；修复失败并重跑
-- [ ] T033 合并 PR，删除分支与 worktree
-- [ ] T034 从最新 `main` 建发布分支，`npm version patch --no-git-tag-version`，运行 `node scripts/release-archive.mjs`，提交并发起发布 PR
+- [X] T031 提交全部变更，推送 `feat/037-lite-bash-native`，创建 PR
+- [X] T032 等待 CI 通过；修复失败并重跑
+- [X] T033 合并 PR，删除分支与 worktree
+- [X] T034 从最新 `main` 建发布分支，`npm version patch --no-git-tag-version`，运行 `node scripts/release-archive.mjs`，提交并发起发布 PR
 - [ ] T035 合并发布 PR；在合并提交上打 `v<version>` 标签并推送，触发 npm trusted publishing
 - [ ] T036 验证 CI publish job 成功、npm 上版本可见、tag 与包版本一致
 
