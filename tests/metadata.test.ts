@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 /** 仓库根目录（tests/ 的上一级）。 */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -111,9 +112,16 @@ function readRowLocale(
 describe('功能行元数据资源', () => {
   it('子路径与 cordis.patch.yml 的行一一对应', () => {
     const patch = readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8');
-    const names = [...patch.matchAll(/^ {6}name: dsh-plugin-practical-tool-bundle\/(\S+)$/gm)].map(
-      (match) => match[1],
-    );
+    const rows = (
+      parse(patch.replace(/!!js /g, '')) as Array<{ insert?: Array<Record<string, unknown>> }>
+    )
+      .flatMap((entry) => entry.insert ?? [])
+      .filter((row) => row['id'] !== 'preset-lite');
+    const prefix = 'dsh-plugin-practical-tool-bundle/';
+    const names = rows
+      .map((row) => row['name'])
+      .filter((name): name is string => typeof name === 'string' && name.startsWith(prefix))
+      .map((name) => name.slice(prefix.length));
     expect(names.sort()).toEqual([...ROW_SUBPATHS].sort());
   });
 

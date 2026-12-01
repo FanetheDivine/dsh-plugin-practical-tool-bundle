@@ -23,6 +23,10 @@ const BUILD_PRODUCTS = [
   'dist/codex-behavior/index.d.ts',
   'dist/lite-send-message.mjs',
   'dist/lite-send-message/index.d.ts',
+  'dist/lite-preset.mjs',
+  'dist/lite-preset.d.ts',
+  'dist/lite-bash-executor.mjs',
+  'dist/lite-bash-executor.d.ts',
   'dist/client/index.d.ts',
 ] as const;
 
