@@ -138,9 +138,7 @@
     "@deepseek-ai/dsh-home-paths": "0.2.2-rc.5",
     "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
     "@deepseek-ai/dsh-session": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-skill": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
-    "zod": "4.6.6"
+    "@deepseek-ai/dsh-skill": "0.2.2-rc.5"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.8",
@@ -159,8 +157,6 @@
     "@deepseek-ai/dsh-llm": "0.2.2-rc.5",
     "@deepseek-ai/dsh-session": "0.2.2-rc.5",
     "@deepseek-ai/dsh-skill": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-storage": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-storage-domain": "0.2.2-rc.5",
     "@types/node": "^24.19.2",
     "@types/react": "~18.3.1",
     "@types/react-dom": "~18.3.0",
@@ -170,7 +166,6 @@
     "tsdown": "^0.22.14",
     "typescript": "^6.0.3",
     "vitest": "^4.1.10",
-    "yaml": "^2.9.1",
-    "zod": "4.6.6"
+    "yaml": "^2.9.1"
   }
 }

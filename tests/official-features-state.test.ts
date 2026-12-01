@@ -1,142 +1,91 @@
-// 功能状态测试：宿主行与 preset 子行共同决定开关，覆盖 Web 面本来停用的行与嵌套组。
+// 官方功能状态测试：覆盖六项直接引入 DSH 宿主行的状态推导、条件停用行识别与 disabledRows 汇总。
 import { describe, expect, it } from 'vitest';
 
-import { featureOf } from '../src/official-features/catalog.ts';
-import { readFeatureStates } from '../src/official-features/state.ts';
-import type { FakeLoader, FakeLoaderEntry } from './helpers.ts';
+import { FEATURE_IDS, FEATURES, featureOf } from '../src/official-features/catalog.ts';
+import { readFeaturesSnapshot } from '../src/official-features/state.ts';
+import type { FakeLoaderEntry } from './helpers.ts';
 import { makeLoader } from './helpers.ts';
 
-/** 造一条 preset 声明行。 */
-function preset(id: string, plugins: unknown[]): FakeLoaderEntry {
-  return {
-    id,
-    disabled: false,
-    fiber: { state: 2 },
-    options: { name: '@deepseek-ai/dsh-agent-preset', config: { id, plugins } },
-  };
-}
-
-/** 一条 preset 子行。 */
-function row(id: string, name: string, extra: Record<string, unknown> = {}) {
-  return { id, name, ...extra };
-}
-
 /** 正在运行的宿主行。 */
-function host(id: string): FakeLoaderEntry {
+function activeRow(id: string): FakeLoaderEntry {
   return { id, disabled: false, fiber: { state: 2 } };
 }
 
-/** 已停用的宿主行（Web 面的常态）。 */
-function offHost(id: string): FakeLoaderEntry {
+/** 已停用的宿主行。 */
+function offRow(id: string): FakeLoaderEntry {
   return { id, disabled: true };
 }
 
-/** 取某功能在结果里的开关。 */
-function on(loader: FakeLoader, id: string): boolean | undefined {
-  return readFeatureStates(loader).find((row) => row.id === id)?.on;
-}
-
-describe('readFeatureStates 的宿主行部分', () => {
-  it('宿主行在运行时该功能为开，全部停用或缺失时为关', () => {
-    const loader = makeLoader([host('include:schedule'), host('include:ui-schedule')]);
-    expect(on(loader, 'schedule')).toBe(true);
-
-    const idle = makeLoader([offHost('include:schedule'), offHost('include:ui-schedule')]);
-    expect(on(idle, 'schedule')).toBe(false);
-
-    const missing = makeLoader([host('include:ui-schedule')]);
-    expect(on(missing, 'goal')).toBe(false);
+describe('official-features catalog 与状态快照', () => {
+  it('清单固定为六项安全宿主行功能，不含 goal 与 task', () => {
+    expect([...FEATURE_IDS]).toEqual([
+      'schedule',
+      'plan',
+      'present',
+      'harnessDevContext',
+      'mcpResources',
+      'workspaceDependencies',
+    ]);
+    expect(featureOf('goal')).toBeUndefined();
+    expect(featureOf('task')).toBeUndefined();
+    expect(FEATURES).toHaveLength(6);
   });
 
-  it('fiber 未进入运行状态的行不算启用', () => {
+  it('任一受管宿主行运行即为开，全部停用为关并计入 disabledRows', () => {
+    const loader = makeLoader([
+      offRow('include:schedule'),
+      activeRow('include:ui-schedule'),
+      offRow('include:ui-plan'),
+      activeRow('include:deliverable-file-references'),
+      offRow('include:harness-dev-context'),
+      activeRow('include:mcp-resources'),
+      offRow('include:workspace-dependencies'),
+    ]);
+    const snap = readFeaturesSnapshot(loader, new Set(['ui-plan', 'harness-dev-context']));
+    const byId = new Map(snap.features.map((f) => [f.id, f]));
+
+    expect(byId.get('schedule')?.on).toBe(true);
+    expect(byId.get('schedule')?.rows).toEqual([
+      { id: 'schedule', status: 'disabled', profileDisabled: false },
+      { id: 'ui-schedule', status: 'active', profileDisabled: false },
+    ]);
+    expect(byId.get('plan')?.on).toBe(false);
+    expect(byId.get('plan')?.rows).toEqual([
+      { id: 'ui-plan', status: 'disabled', profileDisabled: true },
+    ]);
+    expect(byId.get('harnessDevContext')?.on).toBe(false);
+    // workspace-dependencies 未在 profile 显式禁用且是条件行 → conditional-off，不计入 disabledRows，unavailable 为 true
+    expect(byId.get('workspaceDependencies')).toEqual({
+      id: 'workspaceDependencies',
+      on: false,
+      unavailable: true,
+      rows: [{ id: 'workspace-dependencies', status: 'conditional-off', profileDisabled: false }],
+    });
+    expect(snap.disabledRows).toEqual(['schedule', 'ui-plan', 'harness-dev-context']);
+  });
+
+  it('条件行若被用户显式写入 profile 禁用，则标记为 disabled 并允许恢复', () => {
+    const loader = makeLoader([offRow('include:workspace-dependencies')]);
+    const snap = readFeaturesSnapshot(loader, new Set(['workspace-dependencies']));
+    const wd = snap.features.find((f) => f.id === 'workspaceDependencies');
+    expect(wd).toEqual({
+      id: 'workspaceDependencies',
+      on: false,
+      unavailable: false,
+      rows: [{ id: 'workspace-dependencies', status: 'disabled', profileDisabled: true }],
+    });
+    expect(snap.disabledRows).toEqual(['workspace-dependencies']);
+  });
+
+  it('fiber 未进入 ACTIVE/LOADING 的行不算运行中，缺失行记为 missing', () => {
     const loader = makeLoader([{ id: 'include:ui-plan', disabled: false, fiber: { state: 0 } }]);
-    expect(on(loader, 'plan')).toBe(false);
-  });
-});
-
-describe('readFeatureStates 的 preset 部分', () => {
-  it('preset 子行仍在时即使宿主行停用也算开', () => {
-    const loader = makeLoader([
-      offHost('include:tool-todo'),
-      preset('include:preset-standard', [row('tool-todo', '@deepseek-ai/dsh-tool-todo')]),
-    ]);
-    expect(on(loader, 'task')).toBe(true);
-  });
-
-  it('子行被其自身 config 停用时不算启用', () => {
-    const loader = makeLoader([
-      preset('include:preset-standard', [
-        row('tool-todo', '@deepseek-ai/dsh-tool-todo', { disabled: true }),
-      ]),
-    ]);
-    expect(on(loader, 'task')).toBe(false);
-  });
-
-  it('停用表达式不作字面判断，交给宿主求值', () => {
-    const loader = makeLoader([
-      preset('include:preset-standard', [
-        row('tool-todo', '@deepseek-ai/dsh-tool-todo', { disabled: { __jsExpr: 'true' } }),
-      ]),
-    ]);
-    expect(on(loader, 'task')).toBe(true);
-  });
-
-  it('嵌套在 cordis:group 里的子行同样识别', () => {
-    const loader = makeLoader([
-      preset('include:preset-standard', [
-        row('tool-skill', '@deepseek-ai/dsh-tool-skill'),
-        {
-          id: 'planning',
-          name: 'cordis:group',
-          group: true,
-          config: [row('plan-mode', '@deepseek-ai/dsh-plan-mode')],
-        },
-      ]),
-    ]);
-    expect(on(loader, 'plan')).toBe(true);
-  });
-
-  it('组里两个受管子行只摘掉一个时仍算开', () => {
-    const loader = makeLoader([
-      preset('include:preset-standard', [
-        row('command-goal', '@deepseek-ai/dsh-command-goal'),
-        row('tool-goal', '@deepseek-ai/dsh-tool-goal'),
-      ]),
-    ]);
-    const trimmed = makeLoader([
-      preset('include:preset-standard', [row('command-goal', '@deepseek-ai/dsh-command-goal')]),
-    ]);
-    expect(on(loader, 'goal')).toBe(true);
-    expect(on(trimmed, 'goal')).toBe(true);
-    const none = makeLoader([preset('include:preset-standard', [])]);
-    expect(on(none, 'goal')).toBe(false);
-  });
-
-  it('看全部 preset 声明：任一仍含受管子行即为开', () => {
-    const loader = makeLoader([
-      preset('include:preset-standard', []),
-      preset('include:preset-ptc', [row('tool-goal', '@deepseek-ai/dsh-tool-goal')]),
-    ]);
-    expect(on(loader, 'goal')).toBe(true);
-  });
-
-  it('不含受管子行的 preset（如 minimal）不影响结果', () => {
-    const loader = makeLoader([
-      preset('include:preset-minimal', [row('tool-fs', '@deepseek-ai/dsh-tool-fs')]),
-    ]);
-    expect(readFeatureStates(loader).every((row) => row.on === false)).toBe(true);
-  });
-
-  it('受管模块名与功能定义一致', () => {
-    const goal = featureOf('goal');
-    expect(goal?.presetModules).toEqual([
-      '@deepseek-ai/dsh-command-goal',
-      '@deepseek-ai/dsh-tool-goal',
-    ]);
-  });
-
-  it('没有 preset 声明时只看宿主行', () => {
-    const loader = makeLoader([offHost('include:ui-plan')]);
-    expect(on(loader, 'plan')).toBe(false);
+    const snap = readFeaturesSnapshot(loader);
+    expect(snap.features.find((f) => f.id === 'plan')?.on).toBe(false);
+    expect(snap.features.find((f) => f.id === 'present')).toEqual({
+      id: 'present',
+      on: false,
+      unavailable: true,
+      rows: [{ id: 'deliverable-file-references', status: 'missing', profileDisabled: false }],
+    });
   });
 });

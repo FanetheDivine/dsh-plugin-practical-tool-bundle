@@ -30,11 +30,11 @@
 
 **Goal**: 移除运行期 preset 改写与 `storageDomain`，改为声明式 6 项宿主行清单直写 profile `cordis.patch.yml`（含 `workspace-dependencies` `!!js` 条件行保护），并升级前端配置页展示变更内容、局限范围、受管行状态与已禁用行汇总。
 
-- [ ] T010 重写 `src/official-features/catalog.ts`、`src/official-features/loader.ts`、`src/official-features/state.ts`，新增 `src/official-features/patch.ts`（读取 profile 显式禁用项 & 安全清除条件行覆写），重写 `src/official-features/index.ts` 对接 `pluginManager.setPluginEnabled`，删除不再使用的 `src/official-features/apply.ts` 与 `src/official-features/store.ts`
-- [ ] T011 更新 `src/client/locales.ts`、`src/client/official-features.tsx` 与 `rows/official-features/locale/{zh,en}.json`，为全部 6 项提供清晰的名称、实际变更内容、局限范围（如 `plan`/`present` 明确说明改不了官方预设工具）、每项受管行 id/状态展示以及顶部/底部已禁用行汇总列表
-- [ ] T012 清理 `package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml` 中不再使用的 `@deepseek-ai/dsh-storage-domain`、`@deepseek-ai/dsh-storage` 与 `zod` 依赖
-- [ ] T013 重构并新增 `tests/official-features-*.test.ts`（删除过时的 `apply`/`preset`/`reapply`/`store` 测试）并更新 `tests/client-official-features.test.ts`
-- [ ] T014 运行 `pnpm format && pnpm check` 验证 Phase 3 并提交本阶段 commit
+- [x] T010 重写 `src/official-features/catalog.ts`、`src/official-features/loader.ts`、`src/official-features/state.ts`，新增 `src/official-features/patch.ts`（读取 profile 显式禁用项 & 安全清除条件行覆写），重写 `src/official-features/index.ts` 对接 `pluginManager.setPluginEnabled`，删除不再使用的 `src/official-features/apply.ts` 与 `src/official-features/store.ts`
+- [x] T011 更新 `src/client/locales.ts`、`src/client/official-features.tsx` 与 `rows/official-features/locale/{zh,en}.json`，为全部 6 项提供清晰的名称、实际变更内容、局限范围（如 `plan`/`present` 明确说明改不了官方预设工具）、每项受管行 id/状态展示以及顶部/底部已禁用行汇总列表
+- [x] T012 清理 `package.json`、`pnpm-workspace.yaml`、`pnpm-lock.yaml` 中不再使用的 `@deepseek-ai/dsh-storage-domain`、`@deepseek-ai/dsh-storage` 与 `zod` 依赖
+- [x] T013 重构并新增 `tests/official-features-*.test.ts`（删除过时的 `apply`/`preset`/`reapply`/`store` 测试）并更新 `tests/client-official-features.test.ts`
+- [x] T014 运行 `pnpm format && pnpm check` 验证 Phase 3 并提交本阶段 commit
 
 ---
 
