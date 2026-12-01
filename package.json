@@ -82,6 +82,14 @@
       "types": "./dist/lite-send-message.d.ts",
       "import": "./dist/lite-send-message.mjs"
     },
+    "./lite-preset": {
+      "types": "./dist/lite-preset.d.ts",
+      "import": "./dist/lite-preset.mjs"
+    },
+    "./lite-bash-executor": {
+      "types": "./dist/lite-bash-executor.d.ts",
+      "import": "./dist/lite-bash-executor.mjs"
+    },
     "./client": {
       "types": "./dist/client/index.d.ts",
       "default": "./dist/client.js"
@@ -131,6 +139,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "dsh-bash-native": "0.3.8",
     "yaml": "^2.9.1"
   },
   "peerDependencies": {
@@ -147,9 +156,9 @@
     "@deepseek-ai/dsh-app-boot": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-locale": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-store": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-workspace": "0.2.2-rc.5",

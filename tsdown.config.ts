@@ -39,6 +39,8 @@ export default defineConfig([
       'slim-tool-schema': 'src/slim-tool-schema/index.ts',
       'codex-behavior': 'src/codex-behavior/index.ts',
       'lite-send-message': 'src/lite-send-message/index.ts',
+      'lite-preset': 'src/lite-preset.ts',
+      'lite-bash-executor': 'src/lite-bash-executor.ts',
     },
     outDir: 'dist',
     format: ['esm'],
