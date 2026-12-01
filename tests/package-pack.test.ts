@@ -24,6 +24,8 @@ const REQUIRED = [
   'dist/slim-tool-schema.mjs',
   'dist/codex-behavior.mjs',
   'dist/lite-send-message.mjs',
+  'dist/lite-preset.mjs',
+  'dist/lite-bash-executor.mjs',
   'dist/client.js',
   'assets/launcher.cjs',
   'assets/mobile.css',
