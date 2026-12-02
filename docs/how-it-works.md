@@ -2,7 +2,7 @@
 
 ## 包结构
 
-一个 npm 包承载八个宿主行、一个预设声明与两个预设子行。宿主按 `cordis.patch.yml` 的 `name` 分别 import 各入口。
+一个 npm 包承载若干宿主行、一个预设声明与两个预设子行。宿主按 `cordis.patch.yml` 的 `name` 分别 import 各入口。
 
 | 入口 | 行 id | 作用 |
 | --- | --- | --- |
@@ -14,6 +14,7 @@
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
 | `dist/official-features.mjs` | `official-features` | 官方宿主功能状态路由与 profile 写入 |
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
+| `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的两段精简行为提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器半部：四块界面与状态轮询 |
@@ -22,21 +23,30 @@
 
 ## 简洁模式预设
 
-`preset-lite` 声明位于 `cordis.patch.yml` 的 insert 列表，`id` 为 `lite`，`order` 为 2。该行由本包模块 `dsh-plugin-practical-tool-bundle/lite-preset` 注册，官方 `standard.patch.yml` 保持原样，标准模式不受本包影响。
+`preset-lite` 声明位于 `cordis.patch.yml` 的 insert 列表，`id` 为 `lite`，`order` 为 2。该行由本包模块 `dsh-plugin-practical-tool-bundle/lite-preset` 注册，官方 `standard.patch.yml` 保持原样。
 
 - `plugins` 为保留模块清单：persona、项目指令、时间、bash/pwsh、文件（`applyPatch: false`、`readLimit: 300`）、搜索、后台任务、技能、工具技能、`tool-subagent`、`lite-send-message`、提问、网络与压缩组。
-- 非 Windows 上注册模块把清单原样交给 `agentPresets.register`，不探测引擎。
-- Windows 上注册前探测 dsh-bash-native 0.3.8 的打包引擎：读 `engine.lock.json` 的 `bytes` 与 `sha256`，再以 10 秒超时执行 `--version`。
-- 校验通过时停用 `tool-pwsh`，在原位置插入 `lite-bash-shell` 组（`isolate: { shell: true }`）：执行器 `dsh-plugin-practical-tool-bundle/lite-bash-executor` 与组内 `tool-bash`。
-- 校验失败时保持 `tool-pwsh` 启用，`ctx.logger.warn` 记录一条包含引擎路径与原因的 warning，预设照常注册。
-- `lite-bash-executor` 只再导出 dsh-bash-native 的默认执行器；预设行因此只命名本包子路径。
+- 注册模块把清单原样交给 `agentPresets.register`，不探测引擎、不组合 shell 行；`tool-bash` 与 `tool-pwsh` 按 `!!js` 平台条件各自启用。
+- Windows 上的 `pwsh` 由 `bash-instead-of-pwsh` 行统一替换为 `bash`，简洁模式不再自带该逻辑。
 - 注册模块在 `apply` 上设置 `Symbol.for('cordis.group')`，让 Loader 保留 `plugins` 中的 `!!js` 节点，由预设注册表挂载时求值。
-- 引擎状态在预设注册时判定一次；修复引擎后需重启宿主。
 - persona 前缀为空串，系统提示词保留宿主身份句与保留模块的官方工具指引段。
 - `codex-behavior` 注册两段精简提示词：`codex:concise-updates` 段序 100、`codex:evidence-stop-loss` 段序 110，位于工具规则之前。
 - `lite-send-message` 注册 `send_message` 工具与 `lite-send-message:identity` 身份上下文；根代理与子代理按名称互相回话。
 - 预设贡献 16 个工具名；会话工具目录另含宿主全局行提供的工具。
 - 预设改动只影响新建会话；热替换出现重复 id 时保留旧注册并记录 warning。
+
+## pwsh 替换为 bash 行
+
+`bash-instead-of-pwsh` 是独立的宿主功能行，默认启用，依赖 `agents`。
+
+- 仅在 Windows 上工作，其他平台直接返回。
+- 启用时用打包引擎探针判定一次；不可用时输出一条 warning 并保持 `pwsh`，修复引擎后需重启宿主。
+- 对每个 live Agent 在 `agent.ctx` 作用域内挂载隔离的 `shell` 领域：dsh-bash-native 执行器（本包依赖）与运行中安装里的 `@deepseek-ai/dsh-tool-bash`。
+- 挂载后把该会话 `bash` 定义的顶层描述改写为简洁模式的精简文本，提示词保留宿主 `tool:bash` 的短说明。
+- 用 `tools.restrict({ deny: ['pwsh'] })` 隐藏继承自预设的 `pwsh`；会话自身已注册的私有同名工具不受影响。
+- 生效时点：`agent/created` 串行 await，新建会话在首次工具解析与提示词装配前完成替换；启用本行时清扫已存在的会话；`tools/change` 补挂尚未替换的会话。
+- 任一步失败只记录 warning，`pwsh` 保持可用，不阻断会话创建。
+- 停用本行或会话释放时解除隐藏并卸载子插件，`pwsh` 立即恢复。
 
 ## 精简工具 Schema 行
 

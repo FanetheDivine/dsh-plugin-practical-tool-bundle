@@ -4,7 +4,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/dsh-plugin-practical-tool-bundle)](https://www.npmjs.com/package/dsh-plugin-practical-tool-bundle)
 [![license](https://img.shields.io/npm/l/dsh-plugin-practical-tool-bundle)](https://github.com/FanetheDivine/dsh-plugin-practical-tool-bundle/blob/main/License)
 
-七个小工具，每个都可以在 Plugins 页单独开关；另附简洁模式预设。
+一组实用小工具，每个都可以在 Plugins 页单独开关；另附简洁模式预设。
 
 ## 一键清理会话
 
@@ -67,13 +67,22 @@
 - **已知风险**：启用本行后，无论当前会话选择的权限模式为何（`read-only`、`workspace-write`、`danger-full-access` 等），都会始终从 Schema 与描述中清理 `sandbox_permissions` 和 `justification`，不做权限条件判断；在受限沙箱模式下模型不会主动发起单次沙箱提权重试。如需恢复提权参数，在 Plugins 页停用本行即可。
 - **预期功能（Planned Feature）**：去除 `bash` 工具的 `description` 入参字段（调用前自动按命令补齐）正在评估中，计划作为后续可选能力提供。
 
+## pwsh 替换为 bash
+
+Windows 上把会话里的 `pwsh` 工具换成 `bash`，不区分预设，可在 Plugins 页单独开关。
+
+- 命令由随包安装的 dsh-bash-native 0.3.8 rubash 引擎执行，不依赖系统 PowerShell、Git for Windows、MSYS2、Cygwin 或 WSL。
+- 工具的顶层描述使用精简文案，不使用宿主的冗长描述。
+- 引擎缺失或校验失败时保持 `pwsh`，并在日志记录一条 warning；会话照常可用。
+- 依赖随本包安装，约 51 MB；修复引擎后重启 DSH 才会换成 `bash`。
+- 停用本行后，已打开的会话在下一步回到 `pwsh`。
+
 ## 简洁模式预设
 
 新建会话可以选择「简洁模式」。它用 16 个工具覆盖日常写代码，并附带两段精简英文行为提示词。
 
-- Windows 上命令工具是 `bash`，由 dsh-bash-native 0.3.8 的 rubash 引擎执行；`pwsh` 不出现在该预设。
-- 引擎缺失或校验失败时，简洁模式保留 `pwsh`，并在日志记录一条 warning。
-- 依赖随本包安装，约 51 MB；修复引擎后重启 DSH 才会切回 `bash`。
+- 命令工具按平台声明：Windows 声明 `pwsh`、其它平台声明 `bash`；Windows 上的 `pwsh` 由上一条替换行换成 `bash`。
+- 工具面、`read` 300 行上限与两段行为提示词不随替换变化。
 - 工具包含读、写、编辑、搜索、命令、后台任务、技能、网络、提问、子代理与 `send_message`。
 - `read` 工具默认与单次读取上限为 300 行。
 - 提示词包含简洁行动更新、证据闭环与止损收敛两段英文，位于工具规则之前。
