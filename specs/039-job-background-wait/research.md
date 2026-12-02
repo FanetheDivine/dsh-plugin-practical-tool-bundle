@@ -26,11 +26,12 @@
 
 ## R3 可见性判定
 
-**Decision**: 用装配上下文的 `toolSet.view(context.scope)` 判断 `job_output` 是否可见。
+**Decision**: 用装配上下文的 `toolSet.view(context.scope)` 判断三个 job 工具是否任一可见，判据是 `job_output`、`job_list`、`job_kill` 里存在任意一个。
 
 **Rationale**:
 - `@deepseek-ai/dsh-tools` 把 `toolSet?: ResolvedToolSet` 声明进 `AssembleContext`；`ResolvedToolSet.view(scope)` 返回该步被采纳的注册，已应用工具限制，因此天然覆盖预设工具集与自定义执行器预设。
 - 宿主只在真实模型步的装配里带 `toolSet`，标题生成等旁路装配不带。
+- 三个工具由同一个宿主插件注册；只在工具限制拆分它们时才出现部分可见，与规格的边缘情形保持一致。
 
 **Alternatives considered**:
 - `ctx.tools.get(name, scope, toolSet)`：等价，但需要额外声明 `tools` 依赖。

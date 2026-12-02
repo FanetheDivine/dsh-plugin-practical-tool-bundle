@@ -20,10 +20,11 @@
 - [P-004] Q: 装配不带 `toolSet` 时的行为？ -> A: 保持宿主原文。
 - [P-005] Q: 行图标？ -> A: 新画一枚时钟暂停图标。
 - [P-006] Q: 规则文本？ -> A: 采用 research.md R7 草案。
+- [P-007] Q: 可见性判据取哪个工具名？ -> A: 三个 job 工具任一可见即注入，与 spec 的边缘情形一致。
 
 ## Review Record
 
-- [2026-12-02] | Decision: pending | Scope: current full document | Open items: none | Risks: `minimal` 预设按宿主 `complete` 机制不生效；`038` 并行新增行，合并时统一文案；宿主段名 `tool:jobs` 漂移会使替换失效。
+- [2026-12-02] | Decision: Waived | Scope: current full document | Open items: none | Risks: `minimal` 预设按宿主 `complete` 机制不生效；`038` 并行新增行，合并时统一文案；宿主段名 `tool:jobs` 漂移会使替换失效；判定依赖宿主装配带 `toolSet`。用户要求由本 Agent 审查完整计划并直接进入任务拆分与实现。
 
 ## Summary
 
