@@ -1,7 +1,7 @@
 // 引擎探针测试：锁文件、大小、哈希、启动失败与成功。
 import { describe, expect, it, vi } from 'vitest';
 
-import { type ProbeIo, probeBashEngine } from '../src/lite-preset/probe.ts';
+import { type ProbeIo, probeBashEngine } from '../src/bash-instead-of-pwsh/probe.ts';
 
 /** 锁文件内容。 */
 const LOCK = {

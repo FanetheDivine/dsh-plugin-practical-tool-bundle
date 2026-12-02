@@ -95,6 +95,7 @@ const ROW_SUBPATHS = [
   'mobile',
   'official-features',
   'slim-tool-schema',
+  'bash-instead-of-pwsh',
 ];
 
 /** 宿主接受的图标大小上限。 */

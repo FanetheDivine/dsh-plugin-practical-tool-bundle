@@ -25,7 +25,7 @@ const REQUIRED = [
   'dist/codex-behavior.mjs',
   'dist/lite-send-message.mjs',
   'dist/lite-preset.mjs',
-  'dist/lite-bash-executor.mjs',
+  'dist/bash-instead-of-pwsh.mjs',
   'dist/client.js',
   'assets/launcher.cjs',
   'assets/mobile.css',
@@ -42,6 +42,7 @@ const REQUIRED = [
     'mobile',
     'official-features',
     'slim-tool-schema',
+    'bash-instead-of-pwsh',
   ].flatMap((subpath) => [
     `rows/${subpath}/locale/en.json`,
     `rows/${subpath}/locale/zh.json`,

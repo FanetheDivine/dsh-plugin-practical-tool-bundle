@@ -20,8 +20,8 @@ const PRODUCT_FILES = [
   'dist/lite-send-message/index.d.ts',
   'dist/lite-preset.mjs',
   'dist/lite-preset.d.ts',
-  'dist/lite-bash-executor.mjs',
-  'dist/lite-bash-executor.d.ts',
+  'dist/bash-instead-of-pwsh.mjs',
+  'dist/bash-instead-of-pwsh.d.ts',
   'dist/client/index.d.ts',
 ];
 
