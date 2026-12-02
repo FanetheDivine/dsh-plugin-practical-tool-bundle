@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Background job wait rule",
+    "description": "Replaces the built-in background-job prompt section in every preset with one rule: start a wait-bound command with run_in_background, end the turn, and read the result after the completion notice. Disable to restore the built-in guidance."
+  }
+}
