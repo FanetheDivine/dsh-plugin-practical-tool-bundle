@@ -95,6 +95,7 @@ const ROW_SUBPATHS = [
   'mobile',
   'official-features',
   'slim-tool-schema',
+  'job-background-wait',
 ];
 
 /** 宿主接受的图标大小上限。 */

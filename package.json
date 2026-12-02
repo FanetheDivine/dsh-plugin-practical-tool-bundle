@@ -5,7 +5,7 @@
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
-  "description": "七个可以单独开关的小工具：一键清理会话、推理报错自动重试、加载项目 Claude 技能、重启按钮、手机大按钮、官方功能开关、精简工具 Schema；另有简洁模式预设（16 工具，read 上限 300 行，含精简行为提示词）。",
+  "description": "可以单独开关的工具：一键清理会话、推理报错自动重试、加载项目 Claude 技能、重启按钮、手机大按钮、官方功能开关、精简工具 Schema、后台任务等待规范；另有简洁模式预设（Windows 用 dsh-bash-native 的 bash，16 工具，read 上限 300 行）。",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/FanetheDivine/dsh-plugin-practical-tool-bundle.git"
@@ -74,6 +74,12 @@
     },
     "./slim-tool-schema/locale/*.json": "./rows/slim-tool-schema/locale/*.json",
     "./slim-tool-schema/icon": "./rows/slim-tool-schema/icon.svg",
+    "./job-background-wait": {
+      "types": "./dist/job-background-wait.d.ts",
+      "import": "./dist/job-background-wait.mjs"
+    },
+    "./job-background-wait/locale/*.json": "./rows/job-background-wait/locale/*.json",
+    "./job-background-wait/icon": "./rows/job-background-wait/icon.svg",
     "./codex-behavior": {
       "types": "./dist/codex-behavior.d.ts",
       "import": "./dist/codex-behavior.mjs"

@@ -48,6 +48,13 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
 - `preset-lite` 由本包模块注册，Web 预设编辑器不再以宿主 `@deepseek-ai/dsh-agent-preset` 行编辑它。
 - 热替换本包时，重复预设 id 会保留旧注册并记录 warning，新组合在重启后生效。
 
+## 后台任务等待规范
+
+- 按段名 `tool:jobs` 定位宿主提示；宿主升级改段名时替换失效，会话继续显示官方原文。
+- 判定依赖装配上下文带 `toolSet`；宿主旁路装配（如会话标题生成）不带该字段，本行保持原文。
+- 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行不生效。
+- 规则是静态英文文本；宿主改动 job 工具名或 `run_in_background` 参数时需同步更新。
+
 ## 共享宿主实例
 
 - 插件运行时使用宿主提供的 cordis、dsh-session、dsh-llm 与 dsh-skill。
