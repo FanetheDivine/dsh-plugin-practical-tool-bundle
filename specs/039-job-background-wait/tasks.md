@@ -39,13 +39,13 @@
 
 ### Tests for User Story 1
 
-- [ ] T007 [US1] 新建 `tests/job-background-wait.test.ts`：用 `tests/helpers.ts` 的 `makeCtx` 加假 `systemPrompt` 服务，断言 `name`、`inject`、`apply` 注册瀑布监听；先写失败用例（可见 job 工具时段落文本等于 `JOB_WAIT_RULE`）
+- [X] T007 [US1] 新建 `tests/job-background-wait.test.ts`：用 `tests/helpers.ts` 的 `makeCtx` 加假 `systemPrompt` 服务，断言 `name`、`inject`、`apply` 注册瀑布监听；先写失败用例（可见 job 工具时段落文本等于 `JOB_WAIT_RULE`）
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] 实现 `src/job-background-wait/index.ts`：`name`、`inject = ['systemPrompt']`、`apply` 用 `ctx.effect` 注册 `system-prompt/assemble` 监听，`next()` 之后调用纯函数 `replaceJobRule(assembly, context)`
-- [ ] T009 [US1] 在 `src/job-background-wait/index.ts` 实现可见性判定：`context.toolSet?.view(context.scope)` 命中 `JOB_TOOL_NAMES` 任一才替换；缺 `toolSet`、不可见、无 `tool:jobs` 段时原样返回
-- [ ] T010 [US1] 运行 `pnpm test:code -- tests/job-background-wait.test.ts`，确认 T007 用例通过
+- [X] T008 [US1] 实现 `src/job-background-wait/index.ts`：`name`、`inject = ['systemPrompt']`、`apply` 用 `ctx.effect` 注册 `system-prompt/assemble` 监听，`next()` 之后调用纯函数 `replaceJobRule(assembly, context)`
+- [X] T009 [US1] 在 `src/job-background-wait/index.ts` 实现可见性判定：`context.toolSet?.view(context.scope)` 命中 `JOB_TOOL_NAMES` 任一才替换；缺 `toolSet`、不可见、无 `tool:jobs` 段时原样返回
+- [X] T010 [US1] 运行 `pnpm test:code -- tests/job-background-wait.test.ts`，确认 T007 用例通过
 
 **Checkpoint**: 任一预设的会话都可以得到规则。
 
