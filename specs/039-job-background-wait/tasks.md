@@ -67,8 +67,8 @@
 
 **Independent Test**: `ctx._dispose()` 后同一装配保持原文本。
 
-- [ ] T014 [US3] 在 `tests/job-background-wait.test.ts` 增加用例：`_dispose()` 后监听释放、装配原样；再次 `apply` 后恢复替换
-- [ ] T015 [US3] 运行 `pnpm test:code -- tests/job-background-wait.test.ts`，确认通过
+- [X] T014 [US3] 在 `tests/job-background-wait.test.ts` 增加用例：`_dispose()` 后监听释放、装配原样；再次 `apply` 后恢复替换
+- [X] T015 [US3] 运行 `pnpm test:code -- tests/job-background-wait.test.ts`，确认通过
 
 **Checkpoint**: 停用即可回退。
 

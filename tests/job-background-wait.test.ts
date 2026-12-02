@@ -50,7 +50,12 @@ function makeHost() {
       };
     },
   });
-  return { ctx: ctx as unknown as Context, listeners };
+  return {
+    ctx: ctx as unknown as Context,
+    mock: ctx,
+    listeners,
+    dispose: () => (ctx as unknown as { _dispose: () => void })._dispose(),
+  };
 }
 
 /** 以单层瀑布调用已注册的监听。 */
@@ -160,5 +165,29 @@ describe('job-background-wait 单一说法', () => {
     const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
     expect(result).toBe(assembly);
     expect(result.sections).toHaveLength(1);
+  });
+});
+describe('job-background-wait 停用回退', () => {
+  it('停用后释放监听，装配回到宿主原文', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    host.dispose();
+    expect(host.listeners).toHaveLength(0);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    expect(result).toBe(assembly);
+    expect(result.sections[1].text).toContain(HOST_WORDING);
+  });
+
+  it('重新启用后恢复规则', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    host.dispose();
+    apply(host.ctx);
+    expect(host.listeners).toHaveLength(1);
+    const result = await runWaterfall(host.listeners, makeAssembly(), withTools(['job_output']));
+    expect(result.sections.find((section) => section.name === HOST_SECTION_NAME)?.text).toBe(
+      JOB_WAIT_RULE,
+    );
   });
 });
