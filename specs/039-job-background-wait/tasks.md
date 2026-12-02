@@ -55,9 +55,9 @@
 
 **Independent Test**: 同一装配中断言 `tool:jobs` 段恰好 1 段且文本等于规则常量，宿主原文短语出现 0 次。
 
-- [ ] T011 [P] [US2] 在 `tests/job-background-wait.test.ts` 增加用例：段计数与位置不变、宿主原文短语 `Track every background job id you start` 缺席、无 job 工具时不注入、缺 `toolSet` 时不注入、段不存在时不新增
-- [ ] T012 [US2] 在 `tests/job-background-wait.test.ts` 增加 `complete` 段场景用例：宿主恢复完整提示词后本行修改被丢弃，装配结果等于完整段
-- [ ] T013 [US2] 运行 `pnpm test:code -- tests/job-background-wait.test.ts`，确认全部用例通过
+- [X] T011 [P] [US2] 在 `tests/job-background-wait.test.ts` 增加用例：段计数与位置不变、宿主原文短语 `Track every background job id you start` 缺席、无 job 工具时不注入、缺 `toolSet` 时不注入、段不存在时不新增
+- [X] T012 [US2] 在 `tests/job-background-wait.test.ts` 增加 `complete` 段场景用例：宿主恢复完整提示词后本行修改被丢弃，装配结果等于完整段
+- [X] T013 [US2] 运行 `pnpm test:code -- tests/job-background-wait.test.ts`，确认全部用例通过
 
 **Checkpoint**: 会话内后台任务指引只有一段。
 

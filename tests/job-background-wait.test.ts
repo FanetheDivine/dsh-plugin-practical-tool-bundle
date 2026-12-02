@@ -113,3 +113,52 @@ describe('job-background-wait', () => {
     }
   });
 });
+
+describe('job-background-wait 单一说法', () => {
+  it('会话里后台任务段恰好一段，宿主原文不再出现', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const result = await runWaterfall(host.listeners, makeAssembly(), withTools(['job_output']));
+    const jobSections = result.sections.filter((section) => section.name === HOST_SECTION_NAME);
+    expect(jobSections).toHaveLength(1);
+    expect(result.sections.some((section) => section.text.includes(HOST_WORDING))).toBe(false);
+  });
+
+  it('只可见列表与取消工具时同样注入', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const result = await runWaterfall(host.listeners, makeAssembly(), withTools(['job_list', 'job_kill']));
+    const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
+    expect(replaced?.text).toBe(JOB_WAIT_RULE);
+  });
+
+  it('不可见任何后台任务工具时不注入', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withTools(['bash', 'read']));
+    expect(result).toBe(assembly);
+  });
+
+  it('装配不带工具集时保持宿主原文', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, { scope: 'agent-1' });
+    expect(result).toBe(assembly);
+    expect(result.sections[1].text).toContain(HOST_WORDING);
+  });
+
+  it('没有宿主段时不新增段落', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly: PromptPresentationLike = {
+      sections: [{ name: 'persona', text: 'You are a helpful assistant.' }],
+      contexts: [],
+      variables: {},
+    };
+    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    expect(result).toBe(assembly);
+    expect(result.sections).toHaveLength(1);
+  });
+});
