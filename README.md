@@ -4,7 +4,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/dsh-plugin-practical-tool-bundle)](https://www.npmjs.com/package/dsh-plugin-practical-tool-bundle)
 [![license](https://img.shields.io/npm/l/dsh-plugin-practical-tool-bundle)](https://github.com/FanetheDivine/dsh-plugin-practical-tool-bundle/blob/main/License)
 
-七个小工具，每个都可以在 Plugins 页单独开关；另附简洁模式预设。
+这些工具都可以在 Plugins 页单独开关；另附简洁模式预设。
 
 ## 一键清理会话
 
@@ -66,6 +66,18 @@
 - 保留 `bash`、`pwsh` 的 `description` 入参字段与官方工具执行管线；PTC 等自定义执行器预设自动跳过。
 - **已知风险**：启用本行后，无论当前会话选择的权限模式为何（`read-only`、`workspace-write`、`danger-full-access` 等），都会始终从 Schema 与描述中清理 `sandbox_permissions` 和 `justification`，不做权限条件判断；在受限沙箱模式下模型不会主动发起单次沙箱提权重试。如需恢复提权参数，在 Plugins 页停用本行即可。
 - **预期功能（Planned Feature）**：去除 `bash` 工具的 `description` 入参字段（调用前自动按命令补齐）正在评估中，计划作为后续可选能力提供。
+
+## 后台任务等待规范
+
+在任意预设的会话里，把宿主自带的后台任务提示段替换成一条统一规则，可在 Plugins 页单独开关：
+
+- 下一步依赖慢命令的结果时，用 `run_in_background` 启动它并结束回合。
+- 等后台任务的完成通知，再用 `job_output` 读取结果。
+- 等待期间不做 `sleep` 轮询，也不反复空读 `job_output`、`job_list`。
+- 与该结果无关的读、搜索与编辑照常进行。
+- 对所有预设生效，包括自建预设与挂自定义执行器的预设。
+- 后台任务工具的启动、读取、取消与结果契约保持官方原样。
+- 停用本行恢复宿主官方提示原文。
 
 ## 简洁模式预设
 

@@ -1,5 +1,5 @@
 // 包内容回归测试：npm pack --dry-run 断言 tarball 只含发布所需文件。
-// 九个宿主入口、前端产物、assets、图标、locale 与 rows 行资源必须进包；src / tests / scripts 不得进包。
+// 宿主入口、前端产物、assets、图标、locale 与 rows 行资源必须进包；src / tests / scripts 不得进包。
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -22,6 +22,7 @@ const REQUIRED = [
   'dist/mobile.mjs',
   'dist/official-features.mjs',
   'dist/slim-tool-schema.mjs',
+  'dist/job-background-wait.mjs',
   'dist/codex-behavior.mjs',
   'dist/lite-send-message.mjs',
   'dist/lite-preset.mjs',
@@ -42,6 +43,7 @@ const REQUIRED = [
     'mobile',
     'official-features',
     'slim-tool-schema',
+    'job-background-wait',
   ].flatMap((subpath) => [
     `rows/${subpath}/locale/en.json`,
     `rows/${subpath}/locale/zh.json`,

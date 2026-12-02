@@ -1,7 +1,5 @@
 // 后台任务等待行测试：瀑布替换、可见性判定、宿主原文缺席与段落顺序。
 import { describe, expect, it } from 'vitest';
-
-import type { Context } from '../src/types.ts';
 import type {
   AssembleContextLike,
   AssembledSectionLike,
@@ -10,6 +8,7 @@ import type {
 } from '../src/job-background-wait/index.ts';
 import { apply, inject, name } from '../src/job-background-wait/index.ts';
 import { HOST_SECTION_NAME, JOB_WAIT_RULE } from '../src/job-background-wait/rule.ts';
+import type { Context } from '../src/types.ts';
 import { makeCtx } from './helpers.ts';
 
 /** 宿主自带的后台任务提示原文首句，断言替换后不再出现。 */
@@ -19,7 +18,10 @@ const HOST_WORDING = 'Track every background job id you start';
 function makeAssembly(): PromptPresentationLike {
   const sections: AssembledSectionLike[] = [
     { name: 'tool:bash', text: 'Run commands.' },
-    { name: HOST_SECTION_NAME, text: `${HOST_WORDING}. You are notified in-session when a job finishes.` },
+    {
+      name: HOST_SECTION_NAME,
+      text: `${HOST_WORDING}. You are notified in-session when a job finishes.`,
+    },
     { name: 'product:shortcuts', text: 'Use the sidebar.' },
   ];
   return {
@@ -65,7 +67,9 @@ async function runWaterfall(
   context: AssembleContextLike,
 ): Promise<PromptPresentationLike> {
   const dispatch = async (index: number): Promise<PromptPresentationLike> =>
-    index >= listeners.length ? assembly : listeners[index](assembly, context, () => dispatch(index + 1));
+    index >= listeners.length
+      ? assembly
+      : listeners[index](assembly, context, () => dispatch(index + 1));
   return dispatch(0);
 }
 
@@ -132,7 +136,11 @@ describe('job-background-wait 单一说法', () => {
   it('只可见列表与取消工具时同样注入', async () => {
     const host = makeHost();
     apply(host.ctx);
-    const result = await runWaterfall(host.listeners, makeAssembly(), withTools(['job_list', 'job_kill']));
+    const result = await runWaterfall(
+      host.listeners,
+      makeAssembly(),
+      withTools(['job_list', 'job_kill']),
+    );
     const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
     expect(replaced?.text).toBe(JOB_WAIT_RULE);
   });

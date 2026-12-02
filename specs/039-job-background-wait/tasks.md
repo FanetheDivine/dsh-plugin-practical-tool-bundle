@@ -85,13 +85,13 @@
 
 ## Phase 7: Polish & 文档
 
-- [ ] T018 [P] `README.md` 新增「后台任务等待规范」一节，说明替换行为与停用回退；顶部简介不写死行数
-- [ ] T019 [P] `locale/en.json`、`locale/zh.json` 与 `package.json` 的 `description` 改为列出功能，去掉「七个」
-- [ ] T020 [P] `docs/how-it-works.md`：包结构句去掉行数、行表新增 `dist/job-background-wait.mjs`、新增本行机制小节
-- [ ] T021 [P] `docs/known-risks.md`：新增「后台任务等待规范」小节，写明 `minimal` 不生效、`tool:jobs` 段名漂移、装配缺 `toolSet` 时保持原文
-- [ ] T022 [P] `tests/package-pack.test.ts`：`REQUIRED` 新增 `dist/job-background-wait.mjs` 与 `rows/job-background-wait` 的三份资源，更新文件头注释的入口表述
-- [ ] T023 运行 `pnpm format && pnpm check`，再运行 `pnpm build` 确认打包与 `test:dist` 通过
-- [ ] T024 [P] `CHANGELOG.md` 新增本分支条目
+- [X] T018 [P] `README.md` 新增「后台任务等待规范」一节，说明替换行为与停用回退；顶部简介不写死行数
+- [X] T019 [P] `locale/en.json`、`locale/zh.json` 与 `package.json` 的 `description` 改为列出功能，去掉「七个」
+- [X] T020 [P] `docs/how-it-works.md`：包结构句去掉行数、行表新增 `dist/job-background-wait.mjs`、新增本行机制小节
+- [X] T021 [P] `docs/known-risks.md`：新增「后台任务等待规范」小节，写明 `minimal` 不生效、`tool:jobs` 段名漂移、装配缺 `toolSet` 时保持原文
+- [X] T022 [P] `tests/package-pack.test.ts`：`REQUIRED` 新增 `dist/job-background-wait.mjs` 与 `rows/job-background-wait` 的三份资源，更新文件头注释的入口表述
+- [X] T023 运行 `pnpm format && pnpm check`，再运行 `pnpm build` 确认打包与 `test:dist` 通过
+- [X] T024 [P] `CHANGELOG.md` 新增本分支条目
 - [ ] T025 真机验证：按 [quickstart.md](../quickstart.md#真机验证) 在 `standard`、`ptc`、`lite`、自建预设与 `minimal` 上验证，记录到 `specs/039-job-background-wait/real-device-report.md`
 
 ---
