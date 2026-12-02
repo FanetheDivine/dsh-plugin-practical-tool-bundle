@@ -28,19 +28,19 @@
 - [x] T013 `tests/bash-instead-of-pwsh-probe.test.ts`：探针用例迁移
 - [x] T014 `tests/lite-preset.test.ts`：声明不变、原样注册、不再导出执行器
 - [x] T015 `tests/metadata.test.ts`、`tests/package-pack.test.ts`、`tests/support/dist-freshness.ts`、`tests/dist-freshness.test.ts` 同步行清单与产物
-- [ ] T016 `pnpm format && pnpm check && pnpm build` 通过
+- [x] T016 `pnpm format && pnpm check && pnpm build` 通过
 
 ## Phase 5 文档
 
-- [ ] T017 `README.md`：新增替换行说明，更新简洁模式的 shell 来源；不写行数
-- [ ] T018 `docs/how-it-works.md`：替换行机制、简洁模式简化
-- [ ] T019 `docs/known-risks.md`、`docs/development.md`：风险与测试文件地图
-- [ ] T020 `locale/`、`rows/` 元数据与 CHANGELOG
+- [x] T017 `README.md`：新增替换行说明，更新简洁模式的 shell 来源；不写行数
+- [x] T018 `docs/how-it-works.md`：替换行机制、简洁模式简化
+- [x] T019 `docs/known-risks.md`、`docs/development.md`：风险与测试文件地图
+- [x] T020 `locale/`、`rows/` 元数据与 CHANGELOG
 
 ## Phase 6 实机测试
 
-- [ ] T021 Windows 真机：标准与简洁模式会话的工具面、POSIX 命令、沙箱、后台任务
-- [ ] T022 Windows 真机：引擎不可用回退、停用行恢复 `pwsh`
+- [x] T021 真机：五个预设的工具面、系统提示词、精简描述与真实命令执行
+- [x] T022 真机：热停用恢复 `pwsh`、引擎不可用回退
 
 ## Phase 7 合并
 

@@ -20,6 +20,7 @@ None.
 - [P-002] Q: 用什么提供 `bash` 工具？ -> A: 在会话作用域内挂载隔离的 `shell` 领域：dsh-bash-native 执行器（本包依赖）+ 宿主 `@deepseek-ai/dsh-tool-bash`；再用 `tools.restrict({ deny: ['pwsh'] })` 隐藏预设的 `pwsh`。
 - [P-003] Q: 宿主 `tool-bash` 模块如何解析？ -> A: 以运行中的宿主安装为锚点（`DSH_INSTALL_DIR` + `createRequire`），失败时回退裸 `import()`；两者都失败只告警，不阻断会话。
 - [P-004] Q: 生效时点？ -> A: `agent/created`（宿主串行 await，早于首次工具解析与提示词装配）；本行启用时清扫已存在会话；`tools/change` 重同步。`agent/pre-step` 在工具解析之后，晚一步，不采用。
+- [P-012] Q: 怎么读会话可见工具？ -> A: `tools.get(name, agent)` 收 Agent 作为作用域键（宿主 `createScope(loopCtx, this)` 把 Agent 本身用作键）；不带作用域键只能看到全局层。
 - [P-005] Q: 引擎判定？ -> A: 本行启用时用现有打包引擎探针判定一次；不可用则完全不替换并告警，修复后需重启宿主。
 - [P-006] Q: 提示词如何不描述 `pwsh`？ -> A: 工具清单由作用域内定义生成，`pwsh` 被隐藏后不再出现；`tool-bash` 与执行器的环境说明段注册在会话作用域。预设的 `tool:pwsh` 段只讲退出码，不点名 pwsh，保留。
 - [P-007] Q: 简洁模式如何改？ -> A: `preset-lite` 只把声明清单原样交给 `agentPresets.register`；删除组合、探针与执行器子路径，声明与标准模式同样带 `tool-bash`/`tool-pwsh` 平台条件。
