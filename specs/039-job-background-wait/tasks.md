@@ -15,9 +15,9 @@
 
 ## Phase 1: Setup（行元数据与规则文本）
 
-- [ ] T001 [P] 新建 `rows/job-background-wait/icon.svg`：24×24 时钟暂停图标，`title` 为「Background job wait rule」，描边 `#4c6ef5`，风格与 `rows/slim-tool-schema/icon.svg` 一致
-- [ ] T002 [P] 新建行元数据 `rows/job-background-wait/locale/en.json` 与 `zh.json`：英文 `title`「Background job wait rule」、中文「后台任务等待规范」，描述写清楚「替换宿主后台任务提示段」与「停用后恢复官方原文」，单行标题
-- [ ] T003 [P] 新建 `src/job-background-wait/rule.ts`：导出 `JOB_WAIT_RULE` 常量与 `JOB_TOOL_NAMES`（`job_output`、`job_list`、`job_kill`），文本逐字采用 [research.md](../research.md#r7-规则文本) R7 草案，不含 `{{`
+- [X] T001 [P] 新建 `rows/job-background-wait/icon.svg`：24×24 时钟暂停图标，`title` 为「Background job wait rule」，描边 `#4c6ef5`，风格与 `rows/slim-tool-schema/icon.svg` 一致
+- [X] T002 [P] 新建行元数据 `rows/job-background-wait/locale/en.json` 与 `zh.json`：英文 `title`「Background job wait rule」、中文「后台任务等待规范」，描述写清楚「替换宿主后台任务提示段」与「停用后恢复官方原文」，单行标题
+- [X] T003 [P] 新建 `src/job-background-wait/rule.ts`：导出 `JOB_WAIT_RULE` 常量与 `JOB_TOOL_NAMES`（`job_output`、`job_list`、`job_kill`），文本逐字采用 [research.md](../research.md#r7-规则文本) R7 草案，不含 `{{`
 
 **Checkpoint**: 行资源与规则文本就位。
 
@@ -25,9 +25,9 @@
 
 **⚠️ 阻塞后续全部阶段**
 
-- [ ] T004 [P] 在 `cordis.patch.yml` 的 insert 列表新增行：`id: job-background-wait`、`name: dsh-plugin-practical-tool-bundle/job-background-wait`，默认启用，无 `config`，注释说明替换宿主 `tool:jobs` 段
-- [ ] T005 [P] 在 `tsdown.config.ts` 的 host 入口表新增 `'job-background-wait': 'src/job-background-wait/index.ts'`，并把顶部注释的入口数量表述改成不依赖具体数字
-- [ ] T006 [P] 在 `package.json` 的 `exports` 新增 `./job-background-wait`，指向 `./dist/job-background-wait.mjs` 与 `./dist/job-background-wait.d.ts`
+- [X] T004 [P] 在 `cordis.patch.yml` 的 insert 列表新增行：`id: job-background-wait`、`name: dsh-plugin-practical-tool-bundle/job-background-wait`，默认启用，无 `config`，注释说明替换宿主 `tool:jobs` 段
+- [X] T005 [P] 在 `tsdown.config.ts` 的 host 入口表新增 `'job-background-wait': 'src/job-background-wait/index.ts'`，并把顶部注释的入口数量表述改成不依赖具体数字
+- [X] T006 [P] 在 `package.json` 的 `exports` 新增 `./job-background-wait`，指向 `./dist/job-background-wait.mjs` 与 `./dist/job-background-wait.d.ts`
 
 **Checkpoint**: 宿主加载本行不会因缺入口或导出而失败。
 

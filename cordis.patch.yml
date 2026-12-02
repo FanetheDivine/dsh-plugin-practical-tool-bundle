@@ -27,6 +27,9 @@
     # 精简工具 Schema：在原生工具会话中移除沙箱提权参数并精简 bash/pwsh 顶层描述。
     - id: slim-tool-schema
       name: dsh-plugin-practical-tool-bundle/slim-tool-schema
+    # 后台任务等待规范：把宿主自带的 tool:jobs 提示段替换为统一的等待规则，对所有预设生效。
+    - id: job-background-wait
+      name: dsh-plugin-practical-tool-bundle/job-background-wait
     # 简洁模式预设：Windows 用 dsh-bash-native 的 bash 替换 pwsh，引擎不可用时保持 pwsh。
     - id: preset-lite
       name: dsh-plugin-practical-tool-bundle/lite-preset

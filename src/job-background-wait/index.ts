@@ -1,0 +1,105 @@
+/**
+ * 后台任务等待行：在提示词装配瀑布上把宿主的 `tool:jobs` 段替换为统一等待规则。
+ * 会话可见任一后台任务工具时生效，不区分预设；停用随 fiber 释放监听。
+ */
+import type { Context } from '../types.ts';
+import { HOST_SECTION_NAME, JOB_TOOL_NAMES, JOB_WAIT_RULE } from './rule.ts';
+
+/** 插件名，与 cordis.patch.yml 的行 id 一致。 */
+export const name = 'job-background-wait';
+
+/** 依赖提示词服务；本行只注册瀑布监听，不调用其方法。 */
+export const inject = ['systemPrompt'];
+
+/** 装配结果中的一段。 */
+export interface AssembledSectionLike {
+  readonly name: string;
+  readonly text: string;
+  readonly interpolate?: boolean;
+}
+
+/** 装配结果中的一段动态上下文。 */
+export interface AssembledContextLike {
+  readonly name: string;
+  readonly text: string;
+  readonly interpolate?: boolean;
+}
+
+/** 装配结果，只列本行读取与返回的字段。 */
+export interface PromptPresentationLike {
+  readonly sections: readonly AssembledSectionLike[];
+  readonly contexts: readonly AssembledContextLike[];
+  readonly variables: Readonly<Record<string, string | undefined>>;
+}
+
+/** 该步已采纳的工具集，只用按作用域读取可见工具。 */
+export interface ResolvedToolSetLike {
+  view(scope?: unknown): ReadonlyMap<string, unknown>;
+}
+
+/** 一次装配的上下文，只列本行读取的字段。 */
+export interface AssembleContextLike {
+  readonly scope?: unknown;
+  readonly toolSet?: ResolvedToolSetLike;
+}
+
+/** 瀑布下游的续接函数。 */
+type AssembleNext = () => Promise<PromptPresentationLike>;
+
+/** 宿主瀑布监听的签名。 */
+export type AssembleListener = (
+  assembly: PromptPresentationLike,
+  context: AssembleContextLike,
+  next: AssembleNext,
+) => Promise<PromptPresentationLike>;
+
+/** 本行用到的宿主上下文。 */
+interface HostContext {
+  on(event: 'system-prompt/assemble', listener: AssembleListener): () => void;
+}
+
+/**
+ * 会话是否可见任一后台任务工具。
+ * @param context - 本次装配的上下文，缺 `toolSet` 时视为不可见。
+ */
+export function hasJobTools(context: AssembleContextLike): boolean {
+  const visible = context.toolSet?.view(context.scope);
+  if (visible === undefined) return false;
+  return JOB_TOOL_NAMES.some((toolName) => visible.has(toolName));
+}
+
+/**
+ * 把 `tool:jobs` 段的文本换成等待规则；条件不满足时原样返回。
+ * @param assembly - 下游返回的装配结果。
+ * @param context - 本次装配的上下文。
+ */
+export function replaceJobRule(
+  assembly: PromptPresentationLike,
+  context: AssembleContextLike,
+): PromptPresentationLike {
+  if (!hasJobTools(context)) return assembly;
+  const target = assembly.sections.findIndex((section) => section.name === HOST_SECTION_NAME);
+  if (target < 0) return assembly;
+  return {
+    ...assembly,
+    sections: assembly.sections.map((section, index) =>
+      index === target ? { ...section, text: JOB_WAIT_RULE } : section,
+    ),
+  };
+}
+
+/**
+ * 插件启用时注册瀑布监听，卸载时随 fiber 释放。
+ * @param ctx - 宿主上下文。
+ */
+export function apply(ctx: Context): void {
+  const host = ctx as unknown as HostContext;
+  ctx.effect(
+    () =>
+      host.on('system-prompt/assemble', async (_assembly, context, next) => {
+        const result = await next();
+        return replaceJobRule(result, context);
+      }),
+    'job-background-wait: prompt',
+  );
+}
