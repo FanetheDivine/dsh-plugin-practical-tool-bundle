@@ -2,7 +2,7 @@
 
 ## 包结构
 
-一个 npm 包承载若干宿主行、一个预设声明与两个预设子行。宿主按 `cordis.patch.yml` 的 `name` 分别 import 各入口。
+一个 npm 包承载多个宿主行、一个预设声明与两个预设子行。宿主按 `cordis.patch.yml` 的 `name` 分别 import 各入口。
 
 | 入口 | 行 id | 作用 |
 | --- | --- | --- |
@@ -14,6 +14,7 @@
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
 | `dist/official-features.mjs` | `official-features` | 官方宿主功能状态路由与 profile 写入 |
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
+| `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
 | `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的两段精简行为提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
@@ -58,6 +59,17 @@
 - 影子定义仅浅克隆并裁剪 `parameters`（移除 `sandbox_permissions` 与 `justification`）与 `bash`/`pwsh` 顶层 `description`，完整复用原定义的 `execute`、`output`、`presentCall`、`presentResult`、`isConcurrencySafe` 等全部回调。
 - `tools/change` 触发时由防重入守卫保护，先释放旧影子再重读底层定义，跟进 `jobs` 变化引发的工具重建。
 - 停用本行时 `ctx.effect` 释放全部影子注册，立即无损恢复官方原始 Schema。
+
+## 后台任务等待规范行
+
+`job-background-wait` 是独立的宿主功能行，依赖 `systemPrompt`。
+
+- 在 `system-prompt/assemble` 瀑布上注册监听：`next()` 之后把 `tool:jobs` 段的文本换成等待规则，段名、位置与段数不变。
+- 注入条件是装配上下文带 `toolSet`，且 `toolSet.view(scope)` 命中 `job_output`、`job_list`、`job_kill` 之一。
+- 监听注册在宿主层；`dsh-scope` 放行未打标签的监听者，因此每个会话的装配都会经过本行，预设 id 不参与判定。
+- 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本行的修改随之丢弃。
+- 停用本行时 `ctx.effect` 释放监听，装配立即回到宿主原文。
+- 本行不进状态路由，也没有前端界面。
 
 ## 行与路由
 

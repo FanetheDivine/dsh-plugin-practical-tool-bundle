@@ -96,6 +96,7 @@ const ROW_SUBPATHS = [
   'official-features',
   'slim-tool-schema',
   'bash-instead-of-pwsh',
+  'job-background-wait',
 ];
 
 /** 宿主接受的图标大小上限。 */

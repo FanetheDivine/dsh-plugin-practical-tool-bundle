@@ -1,0 +1,222 @@
+// 后台任务等待行测试：瀑布替换、可见性判定、宿主原文缺席与段落顺序。
+import { describe, expect, it } from 'vitest';
+import type {
+  AssembleContextLike,
+  AssembledSectionLike,
+  AssembleListener,
+  PromptPresentationLike,
+} from '../src/job-background-wait/index.ts';
+import { apply, inject, name } from '../src/job-background-wait/index.ts';
+import { HOST_SECTION_NAME, JOB_WAIT_RULE } from '../src/job-background-wait/rule.ts';
+import type { Context } from '../src/types.ts';
+import { makeCtx } from './helpers.ts';
+
+/** 宿主自带的后台任务提示原文首句，断言替换后不再出现。 */
+const HOST_WORDING = 'Track every background job id you start';
+
+/** 一次装配的段落样板：工具说明在前，后台任务段居中，产品段在后。 */
+function makeAssembly(): PromptPresentationLike {
+  const sections: AssembledSectionLike[] = [
+    { name: 'tool:bash', text: 'Run commands.' },
+    {
+      name: HOST_SECTION_NAME,
+      text: `${HOST_WORDING}. You are notified in-session when a job finishes.`,
+    },
+    { name: 'product:shortcuts', text: 'Use the sidebar.' },
+  ];
+  return {
+    sections,
+    contexts: [{ name: 'runtime:cwd', text: 'Working directory: /repo' }],
+    variables: { model: 'mock-model' },
+  };
+}
+
+/** 构造只暴露指定工具名的已采纳工具集。 */
+function makeToolSet(toolNames: readonly string[]) {
+  return {
+    view: () => new Map(toolNames.map((toolName) => [toolName, { name: toolName }])),
+  };
+}
+
+/** 在公共模拟 ctx 上安装可卸载的瀑布监听。 */
+function makeHost() {
+  const ctx = makeCtx();
+  const listeners: AssembleListener[] = [];
+  Object.assign(ctx as unknown as Record<string, unknown>, {
+    on(_event: string, listener: AssembleListener) {
+      listeners.push(listener);
+      return () => {
+        const index = listeners.indexOf(listener);
+        if (index >= 0) listeners.splice(index, 1);
+        return true;
+      };
+    },
+  });
+  return {
+    ctx: ctx as unknown as Context,
+    mock: ctx,
+    listeners,
+    dispose: () => (ctx as unknown as { _dispose: () => void })._dispose(),
+  };
+}
+
+/** 以单层瀑布调用已注册的监听。 */
+async function runWaterfall(
+  listeners: readonly AssembleListener[],
+  assembly: PromptPresentationLike,
+  context: AssembleContextLike,
+): Promise<PromptPresentationLike> {
+  const dispatch = async (index: number): Promise<PromptPresentationLike> =>
+    index >= listeners.length
+      ? assembly
+      : listeners[index](assembly, context, () => dispatch(index + 1));
+  return dispatch(0);
+}
+
+/** 装配时带指定可见工具。 */
+function withTools(toolNames: readonly string[], scope = 'agent-1'): AssembleContextLike {
+  return { scope, toolSet: makeToolSet(toolNames) };
+}
+
+describe('job-background-wait', () => {
+  it('插件名与依赖固定', () => {
+    expect(name).toBe('job-background-wait');
+    expect(inject).toEqual(['systemPrompt']);
+  });
+
+  it('注册一段瀑布监听', () => {
+    const host = makeHost();
+    apply(host.ctx);
+    expect(host.listeners).toHaveLength(1);
+  });
+
+  it('可见后台任务工具时把宿主段换成等待规则', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
+    expect(replaced?.text).toBe(JOB_WAIT_RULE);
+  });
+
+  it('段落数量与顺序保持不变', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    expect(result.sections.map((section) => section.name)).toEqual([
+      'tool:bash',
+      HOST_SECTION_NAME,
+      'product:shortcuts',
+    ]);
+  });
+
+  it('按会话可见工具生效，不依赖预设标识', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    for (const scope of ['standard', 'ptc', 'lite', 'custom-executor-preset']) {
+      const result = await runWaterfall(host.listeners, assembly, withTools(['job_list'], scope));
+      const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
+      expect(replaced?.text).toBe(JOB_WAIT_RULE);
+    }
+  });
+});
+
+describe('job-background-wait 单一说法', () => {
+  it('会话里后台任务段恰好一段，宿主原文不再出现', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const result = await runWaterfall(host.listeners, makeAssembly(), withTools(['job_output']));
+    const jobSections = result.sections.filter((section) => section.name === HOST_SECTION_NAME);
+    expect(jobSections).toHaveLength(1);
+    expect(result.sections.some((section) => section.text.includes(HOST_WORDING))).toBe(false);
+  });
+
+  it('只可见列表与取消工具时同样注入', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const result = await runWaterfall(
+      host.listeners,
+      makeAssembly(),
+      withTools(['job_list', 'job_kill']),
+    );
+    const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
+    expect(replaced?.text).toBe(JOB_WAIT_RULE);
+  });
+
+  it('不可见任何后台任务工具时不注入', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withTools(['bash', 'read']));
+    expect(result).toBe(assembly);
+  });
+
+  it('装配不带工具集时保持宿主原文', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, { scope: 'agent-1' });
+    expect(result).toBe(assembly);
+    expect(result.sections[1].text).toContain(HOST_WORDING);
+  });
+
+  it('没有宿主段时不新增段落', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly: PromptPresentationLike = {
+      sections: [{ name: 'persona', text: 'You are a helpful assistant.' }],
+      contexts: [],
+      variables: {},
+    };
+    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    expect(result).toBe(assembly);
+    expect(result.sections).toHaveLength(1);
+  });
+});
+describe('job-background-wait 停用回退', () => {
+  it('停用后释放监听，装配回到宿主原文', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    host.dispose();
+    expect(host.listeners).toHaveLength(0);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    expect(result).toBe(assembly);
+    expect(result.sections[1].text).toContain(HOST_WORDING);
+  });
+
+  it('重新启用后恢复规则', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    host.dispose();
+    apply(host.ctx);
+    expect(host.listeners).toHaveLength(1);
+    const result = await runWaterfall(host.listeners, makeAssembly(), withTools(['job_output']));
+    expect(result.sections.find((section) => section.name === HOST_SECTION_NAME)?.text).toBe(
+      JOB_WAIT_RULE,
+    );
+  });
+});
+
+describe('job-background-wait 副作用边界', () => {
+  it('不改写动态上下文与变量，也不注册工具', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    expect(result.contexts).toBe(assembly.contexts);
+    expect(result.variables).toBe(assembly.variables);
+    expect(host.mock._registeredTools).toHaveLength(0);
+  });
+
+  it('同一装配重复经过结果一致', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const context = withTools(['job_output']);
+    const once = await runWaterfall(host.listeners, makeAssembly(), context);
+    const twice = await runWaterfall(host.listeners, once, context);
+    expect(twice).toEqual(once);
+  });
+});
