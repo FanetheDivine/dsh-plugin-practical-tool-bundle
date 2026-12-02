@@ -1,6 +1,6 @@
 /**
  * 打包引擎校验：定位 dsh-bash-native、核对 engine.lock.json、试启动引擎。
- * 失败返回原因而不抛异常，供预设注册选择 shell 行。
+ * 失败返回原因而不抛异常，供替换行决定是否隐藏 pwsh。
  */
 
 import { spawnSync } from 'node:child_process';

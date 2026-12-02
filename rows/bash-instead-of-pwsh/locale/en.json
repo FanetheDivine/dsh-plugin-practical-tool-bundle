@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "pwsh replaced by bash",
+    "description": "On Windows, replaces the session's pwsh tool with bash run by the bundled engine, in every preset. Keeps pwsh with a warning when the engine is unavailable. Disable to restore the host's shell tool."
+  }
+}
