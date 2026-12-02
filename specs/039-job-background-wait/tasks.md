@@ -78,8 +78,8 @@
 
 **Independent Test**: 断言 `contexts`、`variables` 原样返回，行内无工具注册调用。
 
-- [ ] T016 [US4] 在 `tests/job-background-wait.test.ts` 增加用例：`contexts` 与 `variables` 不被改写、`ctx._registeredTools` 为空、重复经过同一装配结果幂等
-- [ ] T017 [US4] 运行 `pnpm test:code -- tests/job-background-wait.test.ts`，确认通过
+- [X] T016 [US4] 在 `tests/job-background-wait.test.ts` 增加用例：`contexts` 与 `variables` 不被改写、`ctx._registeredTools` 为空、重复经过同一装配结果幂等
+- [X] T017 [US4] 运行 `pnpm test:code -- tests/job-background-wait.test.ts`，确认通过
 
 **Checkpoint**: 规则生效路径之外没有副作用。
 

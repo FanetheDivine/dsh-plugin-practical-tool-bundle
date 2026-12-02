@@ -191,3 +191,24 @@ describe('job-background-wait 停用回退', () => {
     );
   });
 });
+
+describe('job-background-wait 副作用边界', () => {
+  it('不改写动态上下文与变量，也不注册工具', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    expect(result.contexts).toBe(assembly.contexts);
+    expect(result.variables).toBe(assembly.variables);
+    expect(host.mock._registeredTools).toHaveLength(0);
+  });
+
+  it('同一装配重复经过结果一致', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const context = withTools(['job_output']);
+    const once = await runWaterfall(host.listeners, makeAssembly(), context);
+    const twice = await runWaterfall(host.listeners, once, context);
+    expect(twice).toEqual(once);
+  });
+});
