@@ -66,7 +66,7 @@ function makeAgent(options: { id: string; visible: readonly string[]; privateBas
   }
   const ctx: Record<string, unknown> = {
     tools: {
-      get: (toolName: string) => definitions.get(toolName),
+      get: (toolName: string, _scope?: object) => definitions.get(toolName),
       register: (toolName: string) => {
         if (definitions.has(toolName)) {
           throw new Error(`tool "${toolName}" is already registered in this scope`);
@@ -238,6 +238,30 @@ describe('applySwap', () => {
     await host.emit('tools/change', undefined);
     expect(alice.mounted).toEqual(['bash-native', 'tool-bash']);
     expect(alice.restrictions).toEqual([[PWSH_TOOL]]);
+  });
+
+  it('并发触发只挂载一次', async () => {
+    const slow = {
+      name: 'bash-native',
+      apply: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      },
+    };
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    const host = makeHost([alice.agent]);
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: slow as never, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    const late = makeAgent({ id: 'late', visible: ['pwsh'] });
+    (host.agents as { list(): readonly AgentLike[] }).list = () => [late.agent];
+    await Promise.all([
+      host.emit('agent/created', { agent: late.agent }),
+      host.emit('tools/change', undefined),
+    ]);
+    expect(late.mounted).toEqual(['bash-native', 'tool-bash']);
+    expect(late.restrictions).toEqual([[PWSH_TOOL]]);
+    expect(host.logger.messages).toEqual([]);
   });
 
   it('新建会话在 agent/created 时替换', async () => {

@@ -3,8 +3,9 @@
  * 宿主包按运行中的 DSH 安装解析；解析失败返回 undefined，由调用方降级为告警。
  */
 
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /** 宿主 bash 工具包名。 */
@@ -44,20 +45,45 @@ export function pluginOf(module: unknown): PluginLike | undefined {
   return undefined;
 }
 
+/** 宿主安装目录的候选：环境变量优先，其次从 CLI 入口向上找 `@deepseek-ai/dsh` 包。 */
+function installAnchors(): string[] {
+  const anchors: string[] = [];
+  const fromEnv = process.env.DSH_INSTALL_DIR;
+  if (fromEnv !== undefined && fromEnv !== '') anchors.push(fromEnv);
+  const entry = process.argv[1];
+  if (entry !== undefined) {
+    let dir = dirname(entry);
+    while (true) {
+      const manifest = join(dir, 'package.json');
+      if (existsSync(manifest)) {
+        try {
+          const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'));
+          if ((parsed as { name?: unknown }).name === '@deepseek-ai/dsh') anchors.push(dir);
+        } catch {
+          // 无法解析的清单不参与锚点选择。
+        }
+      }
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return [...new Set(anchors)];
+}
+
 /**
  * 从运行中的 DSH 安装解析一个宿主包并动态导入。
  * @param specifier - 包名。
  * @returns 模块命名空间；解析与导入都失败时返回 undefined。
  */
 async function importFromInstall(specifier: string): Promise<unknown> {
-  const install = process.env.DSH_INSTALL_DIR;
-  if (install !== undefined && install !== '') {
+  for (const anchor of installAnchors()) {
     try {
-      const require = createRequire(join(install, 'package.json'));
+      const require = createRequire(join(anchor, 'package.json'));
       const resolved = require.resolve(specifier);
       return await import(pathToFileURL(resolved).href);
     } catch {
-      // 安装锚点解析失败时退回普通导入，由调用方统一告警。
+      // 换下一个锚点。
     }
   }
   try {

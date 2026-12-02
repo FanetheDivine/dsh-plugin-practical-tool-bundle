@@ -27,15 +27,12 @@ export const name = 'bash-instead-of-pwsh';
 /** 依赖 live Agent 注册表；会话作用域的工具注册表由各会话自带。 */
 export const inject = ['agents'];
 
-/** 隔离 `shell` 领域的标签；祖先作用域没有同名标签，因此每个会话得到自己的领域。 */
-const SHELL_REALM = Symbol('bash-instead-of-pwsh');
-
 /** 挂载后插件已激活的 fiber：可等待，可释放。 */
 type FiberLike = PromiseLike<unknown> & { dispose(): unknown };
 
 /** 会话上下文的最小工具接口。 */
 interface ToolRegistryLike {
-  get(toolName: string): unknown;
+  get(toolName: string, scope?: object): unknown;
   restrict(filter: { readonly deny: readonly string[] }): () => void;
 }
 
@@ -85,7 +82,8 @@ interface SwapState {
  */
 function visiblePwsh(agent: AgentLike): boolean {
   try {
-    return agent.ctx.tools.get(PWSH_TOOL) !== undefined;
+    // 会话作用域按作用域键查询：预设层的工具只有带上会话才会命中。
+    return agent.ctx.tools.get(PWSH_TOOL, agent) !== undefined;
   } catch {
     return false;
   }
@@ -98,7 +96,9 @@ function visiblePwsh(agent: AgentLike): boolean {
  */
 function applyConciseDescription(agent: AgentLike): void {
   try {
-    const definition = agent.ctx.tools.get(BASH_TOOL) as { description?: unknown } | undefined;
+    const definition = agent.ctx.tools.get(BASH_TOOL, agent) as
+      | { description?: unknown }
+      | undefined;
     if (definition !== undefined && typeof definition.description === 'string') {
       definition.description = SLIM_BASH_DESCRIPTION;
     }
@@ -125,11 +125,15 @@ function releaseState(state: SwapState): void {
  * @param plugins - 执行器与宿主 bash 工具。
  * @returns 替换句柄；任何一步失败时返回 undefined，且不留下半挂载的子插件。
  */
-async function mountSwap(agent: AgentLike, plugins: ShellPlugins): Promise<SwapState | undefined> {
+async function mountSwap(
+  agent: AgentLike,
+  plugins: ShellPlugins,
+): Promise<{ state: SwapState } | { reason: string }> {
   const fibers: FiberLike[] = [];
   let unrestrict: (() => void) | undefined;
   try {
-    const realm = agent.ctx.isolate('shell', SHELL_REALM);
+    // 每个会话用新标签：服务仓库按标签识别领域，复用同一标签会让两个会话争同一个 shell。
+    const realm = agent.ctx.isolate('shell', Symbol('bash-instead-of-pwsh'));
     fibers.push(realm.plugin(plugins.executor, EXECUTOR_CONFIG));
     await fibers[0];
     fibers.push(realm.plugin(plugins.toolBash, {}));
@@ -137,42 +141,53 @@ async function mountSwap(agent: AgentLike, plugins: ShellPlugins): Promise<SwapS
     applyConciseDescription(agent);
     // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突已在上面失败。
     unrestrict = agent.ctx.tools.restrict({ deny: [PWSH_TOOL] });
-  } catch {
+  } catch (error) {
     unrestrict?.();
     for (const fiber of fibers.reverse()) void fiber.dispose();
-    return undefined;
+    return { reason: error instanceof Error ? error.message : String(error) };
   }
   return {
-    release(): void {
-      unrestrict?.();
-      for (const fiber of fibers.reverse()) void fiber.dispose();
+    state: {
+      release(): void {
+        unrestrict?.();
+        for (const fiber of fibers.reverse()) void fiber.dispose();
+      },
     },
   };
 }
 
-/** 一个会话的同步状态：已完成替换的会话及其句柄。 */
+/** 一个会话的同步状态：已完成替换的会话、进行中的挂载及其句柄。 */
 interface SwapSession {
   readonly plugins: ShellPlugins;
   readonly states: Map<AgentLike, SwapState>;
+  readonly pending: Map<AgentLike, Promise<void>>;
   readonly logger: { warn(message: string): void };
 }
 
 /**
  * 让一个会话达到目标状态：可见 `pwsh` 且尚未替换时挂载；已替换的会话保持原状。
+ * 同一会话的并发调用共用同一次挂载，避免重复注册同名工具。
  * @param session - 同步状态。
  * @param agent - 目标会话。
  */
-async function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
-  if (session.states.has(agent)) return;
-  if (!visiblePwsh(agent)) return;
-  const state = await mountSwap(agent, session.plugins);
-  if (state === undefined) {
-    session.logger.warn(
-      `bash-instead-of-pwsh: cannot mount the bash shell in session ${agent.id}; keeping pwsh`,
-    );
-    return;
-  }
-  session.states.set(agent, state);
+function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
+  const running = session.pending.get(agent);
+  if (running !== undefined) return running;
+  if (session.states.has(agent) || !visiblePwsh(agent)) return Promise.resolve();
+  const task = (async () => {
+    const result = await mountSwap(agent, session.plugins);
+    if ('reason' in result) {
+      session.logger.warn(
+        `bash-instead-of-pwsh: cannot mount the bash shell in session ${agent.id}; keeping pwsh. ${result.reason}`,
+      );
+      return;
+    }
+    session.states.set(agent, result.state);
+  })();
+  session.pending.set(agent, task);
+  return task.finally(() => {
+    session.pending.delete(agent);
+  });
 }
 
 /**
@@ -192,7 +207,12 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
     return;
   }
 
-  const session: SwapSession = { plugins, states: new Map(), logger: deps.logger };
+  const session: SwapSession = {
+    plugins,
+    states: new Map(),
+    pending: new Map(),
+    logger: deps.logger,
+  };
   // 本行自己的注册会触发 tools/change；守卫避免同一轮同步重入。
   let syncing = false;
   let queue: Promise<void> = Promise.resolve();
