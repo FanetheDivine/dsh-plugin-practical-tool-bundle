@@ -9,6 +9,7 @@ export {
   shouldSwap,
   unavailableWarning,
 } from './bash-instead-of-pwsh/compose.ts';
+export { BASH_DESCRIPTION } from './bash-instead-of-pwsh/description.ts';
 export type {
   AgentContextLike,
   AgentLike,

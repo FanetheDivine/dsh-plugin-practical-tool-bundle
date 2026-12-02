@@ -4,7 +4,6 @@
  * 引擎不可用或挂载失败时保持 `pwsh`，只记录 warning。
  */
 
-import { SLIM_BASH_DESCRIPTION } from '../slim-tool-schema/transform.ts';
 import type { Context } from '../types.ts';
 import {
   BASH_TOOL,
@@ -13,6 +12,7 @@ import {
   shouldSwap,
   unavailableWarning,
 } from './compose.ts';
+import { BASH_DESCRIPTION } from './description.ts';
 import {
   EXECUTOR_CONFIG,
   loadShellPlugins,
@@ -41,6 +41,7 @@ export interface AgentContextLike {
   readonly tools: ToolRegistryLike;
   isolate(service: string, key: symbol): AgentContextLike;
   plugin(plugin: PluginLike, config?: unknown): FiberLike;
+  get(service: string): unknown;
 }
 
 /** 一个 live Agent 的最小结构。 */
@@ -90,17 +91,17 @@ function visiblePwsh(agent: AgentLike): boolean {
 }
 
 /**
- * 把会话里 `bash` 的顶层描述换成简洁模式的精简文本。
- * 定义对象由本会话的 `tool-bash` 实例创建，改动只影响该会话；提示词段沿用宿主 `tool:bash` 的短说明。
+ * 把会话里 `bash` 的顶层描述换成 Git Bash 描述。
+ * 定义对象由本会话的 `tool-bash` 实例创建，改动只影响该会话。
  * @param agent - 已挂载 bash 的会话。
  */
-function applyConciseDescription(agent: AgentLike): void {
+function applyBashDescription(agent: AgentLike): void {
   try {
     const definition = agent.ctx.tools.get(BASH_TOOL, agent) as
       | { description?: unknown }
       | undefined;
     if (definition !== undefined && typeof definition.description === 'string') {
-      definition.description = SLIM_BASH_DESCRIPTION;
+      definition.description = BASH_DESCRIPTION;
     }
   } catch {
     // 读取失败时保留宿主原文，替换本身不受影响。
@@ -138,7 +139,7 @@ async function mountSwap(
     await fibers[0];
     fibers.push(realm.plugin(plugins.toolBash, {}));
     await fibers[1];
-    applyConciseDescription(agent);
+    applyBashDescription(agent);
     // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突已在上面失败。
     unrestrict = agent.ctx.tools.restrict({ deny: [PWSH_TOOL] });
   } catch (error) {

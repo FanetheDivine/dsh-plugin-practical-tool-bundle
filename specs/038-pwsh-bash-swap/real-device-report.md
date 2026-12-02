@@ -14,8 +14,8 @@
 | A2 已安装产物与仓库一致 | PASS | 版本 2.0.4，`dist/index.mjs` 哈希一致 |
 | A3 已删除行不在 loader | PASS | 216 个条目，无历史删除行 |
 | R1 五个预设的工具面 | PASS | `standard`、`lite`、`ptc`、`minimal`、`cordis` 均含 `bash`、不含 `pwsh`；工具数分别为 40、21、38、7、39 |
-| R2 bash 顶层描述 | PASS | 五个预设均为精简文本，489 字符，以 `Execute a bash command (`bash -c`)` 开头 |
-| R3 系统提示词 | PASS | `standard`、`lite` 装配结果不含 `pwsh`，含 bash 说明与退出码提示；工具声明表同样不含 `pwsh` |
+| R2 bash 顶层描述 | PASS | 五个预设均为自带文本，543 字符，写明命令由 Git Bash 执行并给出路径注意事项 |
+| R3 系统提示词 | PASS | `standard`、`lite` 装配结果不含 `pwsh`，也不含 Git Bash 或执行器环境说明段；工具声明表同样不含 `pwsh`，`bash` 描述可读到 Git Bash |
 | R4 真实命令执行 | PASS | `printf '%s\n' ok && echo "$?"` 输出 `ok` 与 `0`，`sandbox.mode` 为 `danger-full-access` |
 | R5 热停用与恢复 | PASS | 同一会话停用行后 `pwsh` 恢复、`bash` 消失、工具数仍 21；重新启用后恢复 `bash` 与精简描述 |
 | R6 引擎不可用回退 | PASS | 移走打包引擎后会话可创建，保留 `pwsh`、无 `bash`、工具数 21 |

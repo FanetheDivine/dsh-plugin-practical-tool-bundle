@@ -50,7 +50,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
 - 仅在 Windows 上生效；依赖 dsh-bash-native 0.3.8，安装体积约 51 MB。
 - 依赖宿主 `agent/created` 串行 await、`tools.restrict` 对祖先层工具的隐藏与 `agent.ctx.tools.register` 的作用域语义；宿主升级调整任一项时需同步核对。
 - 宿主 `@deepseek-ai/dsh-tool-bash` 按运行中的 DSH 安装解析；解析失败只记录 warning，会话保留 `pwsh`。
-- 替换后改写该会话 `bash` 定义的顶层描述为精简文本；宿主大幅调整描述或参数契约时需同步核对。
+- 替换后改写该会话 `bash` 定义的顶层描述（Git Bash 与路径注意事项）；系统提示词不出现 shell 段。宿主大幅调整描述或参数契约时需同步核对。
 - 每个会话挂载隔离的 `shell` 领域与两个子插件；会话释放或停用本行时卸载。
 - 引擎校验读取 `engine.lock.json` 并执行 `--version`；引擎缺失、被篡改或无法启动时保留 `pwsh`，修复后需重启宿主。
 

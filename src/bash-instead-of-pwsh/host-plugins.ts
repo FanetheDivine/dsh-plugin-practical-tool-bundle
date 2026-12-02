@@ -25,8 +25,12 @@ export interface ShellPlugins {
   readonly toolBash: PluginLike;
 }
 
-/** 执行器配置：与旧简洁模式一致，隔离运行、加载时不强求引擎启动。 */
-export const EXECUTOR_CONFIG = { confine: true, requireEngineOnLoad: false } as const;
+/** 执行器配置：隔离运行、加载时不强求引擎启动，且不向系统提示词注入环境说明。 */
+export const EXECUTOR_CONFIG = {
+  confine: true,
+  requireEngineOnLoad: false,
+  promptSection: false,
+} as const;
 
 /**
  * 把模块整理成 Cordis 能挂载的插件对象。

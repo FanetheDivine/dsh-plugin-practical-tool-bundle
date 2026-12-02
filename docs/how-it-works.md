@@ -43,7 +43,8 @@
 - 仅在 Windows 上工作，其他平台直接返回。
 - 启用时用打包引擎探针判定一次；不可用时输出一条 warning 并保持 `pwsh`，修复引擎后需重启宿主。
 - 对每个 live Agent 在 `agent.ctx` 作用域内挂载隔离的 `shell` 领域：dsh-bash-native 执行器（本包依赖）与运行中安装里的 `@deepseek-ai/dsh-tool-bash`。
-- 挂载后把该会话 `bash` 定义的顶层描述改写为简洁模式的精简文本，提示词保留宿主 `tool:bash` 的短说明。
+- 挂载后把该会话 `bash` 定义的顶层描述改写为自带文本：写明命令由 Git Bash 执行，并给出 `workdir` 原生路径、命令内 POSIX 路径与含空格路径加引号的注意事项。
+- 执行器配置 `promptSection: false`，系统提示词不出现 shell 环境说明段；宿主 `tool:bash` 的退出码提示保留。
 - 用 `tools.restrict({ deny: ['pwsh'] })` 隐藏继承自预设的 `pwsh`；会话自身已注册的私有同名工具不受影响。
 - 生效时点：`agent/created` 串行 await，新建会话在首次工具解析与提示词装配前完成替换；启用本行时清扫已存在的会话；`tools/change` 补挂尚未替换的会话。
 - 任一步失败只记录 warning，`pwsh` 保持可用，不阻断会话创建。

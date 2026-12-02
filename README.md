@@ -85,7 +85,7 @@
 Windows 上把会话里的 `pwsh` 工具换成 `bash`，不区分预设，可在 Plugins 页单独开关。
 
 - 命令由随包安装的 dsh-bash-native 0.3.8 rubash 引擎执行，不依赖系统 PowerShell、Git for Windows、MSYS2、Cygwin 或 WSL。
-- 工具的顶层描述使用精简文案，不使用宿主的冗长描述。
+- 工具描述写明命令由 Git Bash 执行，并给出 `workdir` 用原生路径、命令内用 POSIX 路径与含空格路径加引号的注意事项；系统提示词不插入 shell 说明段。
 - 引擎缺失或校验失败时保持 `pwsh`，并在日志记录一条 warning；会话照常可用。
 - 依赖随本包安装，约 51 MB；修复引擎后重启 DSH 才会换成 `bash`。
 - 停用本行后，已打开的会话在下一步回到 `pwsh`。

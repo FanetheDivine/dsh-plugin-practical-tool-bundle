@@ -6,6 +6,7 @@ import {
   PWSH_TOOL,
   unavailableWarning,
 } from '../src/bash-instead-of-pwsh/compose.ts';
+import { BASH_DESCRIPTION } from '../src/bash-instead-of-pwsh/description.ts';
 import { EXECUTOR_CONFIG, pluginOf } from '../src/bash-instead-of-pwsh/host-plugins.ts';
 import {
   type AgentLike,
@@ -13,7 +14,6 @@ import {
   type HostContextLike,
 } from '../src/bash-instead-of-pwsh/index.ts';
 import type { EngineProbe } from '../src/bash-instead-of-pwsh/probe.ts';
-import { SLIM_BASH_DESCRIPTION } from '../src/slim-tool-schema/transform.ts';
 
 /** 就绪探针。 */
 const READY: EngineProbe = { ready: true, enginePath: 'C:/engine/rubash.exe' };
@@ -31,15 +31,17 @@ interface FakeFiber extends Promise<void> {
   dispose(): void;
 }
 
-/** 造一个 fiber。 */
-function fiberOf(work: () => void): FakeFiber {
+/** 造一个 fiber；释放时执行传入的清理函数。 */
+function fiberOf(work: () => void, cleanups: Array<() => void> = []): FakeFiber {
   let disposed = false;
   const promise = Promise.resolve().then(work) as FakeFiber;
   Object.defineProperties(promise, {
     disposed: { get: () => disposed },
     dispose: {
       value: () => {
+        if (disposed) return;
         disposed = true;
+        for (const cleanup of cleanups.splice(0)) cleanup();
       },
     },
   });
@@ -88,7 +90,8 @@ function makeAgent(options: { id: string; visible: readonly string[]; privateBas
     },
     isolate: () => ctx,
     plugin: (plugin: { apply?: (c: unknown, config?: unknown) => void }, config?: unknown) => {
-      mounted.push(String((plugin as { name?: string }).name ?? config));
+      const label = String((plugin as { name?: string }).name ?? config);
+      mounted.push(label);
       const fiber = fiberOf(() => plugin.apply?.(ctx, config));
       fibers.push(fiber);
       return fiber;
@@ -223,7 +226,7 @@ describe('applySwap', () => {
     expect(standard.visible.has('pwsh')).toBe(false);
     expect(standard.visible.has('bash')).toBe(true);
     expect(standard.restrictions).toEqual([[PWSH_TOOL]]);
-    expect(standard.definitions.get('bash')?.description).toBe(SLIM_BASH_DESCRIPTION);
+    expect(standard.definitions.get('bash')?.description).toBe(BASH_DESCRIPTION);
     expect(minimal.mounted).toEqual([]);
     expect(minimal.restrictions).toEqual([]);
   });
@@ -357,6 +360,10 @@ describe('宿主插件解析', () => {
   });
 
   it('执行器配置与旧简洁模式一致', () => {
-    expect(EXECUTOR_CONFIG).toEqual({ confine: true, requireEngineOnLoad: false });
+    expect(EXECUTOR_CONFIG).toEqual({
+      confine: true,
+      requireEngineOnLoad: false,
+      promptSection: false,
+    });
   });
 });

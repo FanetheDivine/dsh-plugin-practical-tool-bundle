@@ -27,7 +27,7 @@ None.
 - [P-008] Q: 行标识与产物？ -> A: 行 id `bash-instead-of-pwsh`，入口 `src/bash-instead-of-pwsh/index.ts`，`rows/bash-instead-of-pwsh/` 提供 locale 与图标；不进状态路由与前端。
 - [P-009] Q: 测试策略？ -> A: 单元测试用 `tests/helpers.ts` 的模拟 ctx 覆盖平台/引擎/挂载/回退/热卸载；包内容与元数据测试回归导出；Windows 真机端到端。
 - [P-010] Q: 文档口径？ -> A: README、docs、locale、包描述、CHANGELOG 同步，且不陈述功能行数量。
-- [P-011] Q: 替换后的描述与提示词？ -> A: 挂载 `tool-bash` 后把该会话 `bash` 定义的顶层描述改写为 `slim-tool-schema` 导出的精简文本；提示词保留宿主 `tool:bash` 的短说明，宿主长描述不再出现。
+- [P-011] Q: 替换后的描述与提示词？ -> A: 挂载 `tool-bash` 后把该会话 `bash` 定义的顶层描述改写为自带文本，写明 Git Bash 与路径注意事项；执行器配置 `promptSection: false`，系统提示词不出现 shell 环境说明段。
 
 ## Review Record
 

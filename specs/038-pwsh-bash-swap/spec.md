@@ -27,10 +27,12 @@ None.
 - [D-006] Q: 新行是否允许配置：无配置，还是暴露引擎路径、工具名等选项？ -> A: 无配置，行只提供开关。
 - [D-009] Q: 行清单口径：本包的功能行数、状态路由与 README 描述如何表述新行？ -> A: 不加入状态路由与前端，行在插件管理器单独开关；文档与元数据不陈述功能行数量。
 - [D-011] Q: 替换后的 `bash` 用哪一份提示词与工具描述？ -> A: 保留简洁模式的精简文本：顶层工具描述用简洁模式的精简描述，系统提示词沿用简洁模式的短说明，不使用宿主 `bash` 的长描述。
+- [D-012] Q: 替换后的 `bash` 是否继续向系统提示词注入 shell 说明？ -> A: 不注入。执行器不贡献环境说明段；Git Bash 与路径注意事项只写在工具 description。宿主 `tool:bash` 的退出码提示保留。
 
 ## Review Record
 
 - [2026-12-02] | Decision: Waived | Scope: current full document | Open items: none | Risks: D-011 调整后重新确认；实现需在替换后改写工具描述，避免与宿主长描述并存
+- [2026-12-03] | Decision: Waived | Scope: current full document | Open items: none | Risks: D-012 改为不注入提示词；描述写明 Git Bash 与路径注意事项，需真机确认提示词无 shell 段
 - [2026-12-02] | Decision: Waived | Scope: current full document | Open items: none | Risks: 依赖宿主 `agent/created` 串行语义与会话作用域工具限制，需真机验证；每会话挂载宿主 `bash` 工具的实现方式待计划确定，失败只能告警不得阻断会话；移除 `lite-bash-executor` 子路径属破坏性变更；替换后请求缓存与工具面在每个会话变化
 - [2026-12-02] | Decision: Waived | Scope: current full document | Open items: none | Risks: 用户要求直接实现、实机测试并自行合并 PR，跳过 plan 逐项审查与 tasks 门禁
 
@@ -122,8 +124,8 @@ Windows 上引擎缺失、校验不通过或无法运行时，新行不替换：
 - **FR-003**: 替换后的 `bash` MUST 由随本包安装的引擎执行，使用 POSIX bash 语义，不依赖系统 PowerShell、MSYS、Cygwin 或 WSL。
 - **FR-004**: 替换后会话工具 MUST 不包含名为 `pwsh` 的工具；工具总数与替换前相同。
 - **FR-005**: `bash` MUST 保留宿主 shell 工具的现有参数与结果契约，包括 `workdir`、`timeoutMs`、`run_in_background`、`description` 与沙箱拒绝标记。
-- **FR-019**: 替换后的 `bash` 顶层描述与系统提示词 MUST 使用简洁模式的精简文本，不使用宿主 `bash` 的长描述与冗长提示词。
-- **FR-006**: 替换后会话的系统提示词 MUST 描述 bash 环境，且 MUST NOT 描述 `pwsh` 工具。
+- **FR-019**: 替换后的 `bash` 顶层描述 MUST 使用精简文本，写明命令由 Git Bash 执行，并包含 `workdir` 用原生 Windows 路径、命令内用 POSIX 路径与含空格路径加引号的注意事项。
+- **FR-006**: 替换后会话的系统提示词 MUST NOT 注入 shell 环境说明段，也 MUST NOT 描述 `pwsh` 工具。
 - **FR-007**: 引擎不可用时本行 MUST NOT 替换，会话 MUST 继续提供 `pwsh`，并输出一条包含引擎路径与失败原因的 warning。
 - **FR-008**: 简洁模式的声明 MUST 与标准模式一致：Windows 声明 `pwsh`、其它平台声明 `bash`；简洁模式 MUST NOT 自带平台专用 shell 替换逻辑。
 - **FR-009**: 简洁模式的工具数量、`read` 上限与行为提示词 MUST 保持不变。
