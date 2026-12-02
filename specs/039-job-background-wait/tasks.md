@@ -92,7 +92,7 @@
 - [X] T022 [P] `tests/package-pack.test.ts`：`REQUIRED` 新增 `dist/job-background-wait.mjs` 与 `rows/job-background-wait` 的三份资源，更新文件头注释的入口表述
 - [X] T023 运行 `pnpm format && pnpm check`，再运行 `pnpm build` 确认打包与 `test:dist` 通过
 - [X] T024 [P] `CHANGELOG.md` 新增本分支条目
-- [ ] T025 真机验证：按 [quickstart.md](../quickstart.md#真机验证) 在 `standard`、`ptc`、`lite`、自建预设与 `minimal` 上验证，记录到 `specs/039-job-background-wait/real-device-report.md`
+- [X] T025 真机验证：按 [quickstart.md](../quickstart.md#真机验证) 在 `standard`、`ptc`、`lite`、自建预设与 `minimal` 上验证，记录到 `specs/039-job-background-wait/real-device-report.md`
 
 ---
 
