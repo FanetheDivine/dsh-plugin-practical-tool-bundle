@@ -3,13 +3,10 @@
  * 预设行与包导出只引用本文件。
  */
 
-export type { PresetRow } from './lite-preset/compose.ts';
-export { BASH_SHELL_ROW, composeLitePlugins } from './lite-preset/compose.ts';
 export type {
   LitePresetConfig,
   LitePresetRegistry,
   LiteRegistrationDeps,
+  PresetRow,
 } from './lite-preset/index.ts';
-export { apply, inject, name, registerLite, unavailableWarning } from './lite-preset/index.ts';
-export type { EngineProbe, ProbeIo } from './lite-preset/probe.ts';
-export { probeBashEngine } from './lite-preset/probe.ts';
+export { apply, inject, name, registerLite } from './lite-preset/index.ts';
