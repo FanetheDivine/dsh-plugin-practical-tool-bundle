@@ -1,17 +1,25 @@
 /**
- * 简洁模式预设行：探测 Windows 引擎，按状态组合 shell 行并注册预设。
- * 非 Windows 与引擎不可用时保持原有 pwsh 行；失败只记录 warning。
+ * 简洁模式预设行：把声明清单原样注册给宿主预设注册表。
+ * shell 由清单里的平台条件行提供；Windows 上的 pwsh→bash 替换由 `bash-instead-of-pwsh` 行完成。
  */
 
 import type { Context } from '../types.ts';
-import { composeLitePlugins, type PresetRow } from './compose.ts';
-import { type EngineProbe, probeBashEngine } from './probe.ts';
 
 /** 插件名，与 cordis.patch.yml 中的行 id 一致。 */
 export const name = 'lite-preset';
 
-/** 只依赖预设注册表；引擎状态由本模块探测。 */
+/** 只依赖预设注册表。 */
 export const inject = ['agentPresets'];
+
+/** 一条预设子行；字段按需保留原始配置。 */
+export interface PresetRow {
+  readonly id: string;
+  readonly name: string;
+  readonly group?: boolean;
+  readonly isolate?: Readonly<Record<string, boolean>>;
+  readonly config?: unknown;
+  readonly disabled?: boolean | { readonly __jsExpr: string };
+}
 
 /** 预设声明的配置。 */
 export interface LitePresetConfig {
@@ -31,8 +39,6 @@ export interface LitePresetRegistry {
 export interface LiteRegistrationDeps {
   readonly registry: LitePresetRegistry;
   readonly logger: { warn(message: string): void };
-  readonly platform: NodeJS.Platform;
-  readonly probe: EngineProbe;
 }
 
 /** 是否为可用的预设配置。 */
@@ -50,22 +56,15 @@ function isLitePresetConfig(value: unknown): value is LitePresetConfig {
   });
 }
 
-/** 告警文本：保留 pwsh 的原因与引擎路径。 */
-export function unavailableWarning(probe: EngineProbe): string {
-  const reason = probe.reason ?? 'unknown reason';
-  const engine = probe.enginePath === undefined ? '' : ` (engine: ${probe.enginePath})`;
-  return `lite: bash engine unavailable, keeping pwsh. ${reason}${engine}`;
-}
-
 /** 注册表拒绝重复 id 时的固定消息。 */
 function isDuplicatePreset(error: unknown, id: string): boolean {
   return error instanceof Error && error.message === `Duplicate agent preset: ${id}`;
 }
 
 /**
- * 组合并注册 lite 预设；重复 id 降级为 warning。
+ * 注册 lite 预设；重复 id 降级为 warning。
  * @param config - 预设行配置。
- * @param deps - 注册表、日志、平台与探测结果。
+ * @param deps - 注册表与日志。
  * @returns 注销函数；重复 id 或配置非法时为 undefined。
  * @throws 配置非法或注册表返回其他错误时抛出。
  */
@@ -76,13 +75,8 @@ export async function registerLite(
   if (!isLitePresetConfig(config)) {
     throw new Error('lite-preset: the preset row carries no valid id/plugins');
   }
-  if (deps.platform === 'win32' && !deps.probe.ready) {
-    deps.logger.warn(unavailableWarning(deps.probe));
-  }
-  const plugins = composeLitePlugins(config.plugins, deps.platform, deps.probe.ready);
-  const definition: LitePresetConfig = { ...config, plugins };
   try {
-    return await deps.registry.register(definition);
+    return await deps.registry.register(config);
   } catch (error) {
     if (isDuplicatePreset(error, config.id)) {
       deps.logger.warn(
@@ -106,15 +100,11 @@ interface HostContext extends Context {
  */
 export async function apply(ctx: Context, config?: unknown): Promise<void> {
   const host = ctx as HostContext;
-  const platform = process.platform;
-  const probe = platform === 'win32' ? probeBashEngine() : { ready: false };
   const unregister = await registerLite(config, {
     registry: host.agentPresets,
     logger: {
       warn: (message) => ctx.logger?.warn(message),
     },
-    platform,
-    probe,
   });
   if (unregister !== undefined) {
     ctx.effect(() => () => void unregister(), 'lite-preset.registration');

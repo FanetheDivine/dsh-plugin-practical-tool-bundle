@@ -1,17 +1,11 @@
-// 简洁模式声明与组合测试：预设行、平台条件、引擎状态与注册告警。
+// 简洁模式声明与注册测试：预设行、平台条件、原样注册与重复 id 告警。
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 
-import { composeLitePlugins, type PresetRow } from '../src/lite-preset/compose.ts';
-import {
-  type LitePresetRegistry,
-  registerLite,
-  unavailableWarning,
-} from '../src/lite-preset/index.ts';
-import type { EngineProbe } from '../src/lite-preset/probe.ts';
+import { type LitePresetRegistry, type PresetRow, registerLite } from '../src/lite-preset/index.ts';
 
 /** 仓库根目录。 */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -90,16 +84,6 @@ function fakeLogger(): { messages: string[]; warn(message: string): void } {
     },
   };
 }
-
-/** 就绪探测结果。 */
-const READY: EngineProbe = { ready: true, enginePath: 'C:/engine/rubash.exe' };
-
-/** 失败探测结果。 */
-const FAILED: EngineProbe = {
-  ready: false,
-  enginePath: 'C:/engine/rubash.exe',
-  reason: 'the packaged engine is missing',
-};
 
 describe('简洁模式预设声明', () => {
   it('由本包模块注册，标识为 lite、简洁模式、order 2', () => {
@@ -184,93 +168,36 @@ describe('简洁模式预设声明', () => {
     expect(behavior?.name).toBe('dsh-plugin-practical-tool-bundle/codex-behavior');
   });
 
-  it('依赖精确 0.3.8，导出执行器与预设入口', () => {
+  it('shell 由平台条件行提供，不含自带的引擎或 shell 组', () => {
+    const ids = plugins().map((row) => row.id);
+    expect(ids).not.toContain('lite-bash-shell');
+    const names = plugins().map((row) => row.name);
+    expect(names).not.toContain('dsh-plugin-practical-tool-bundle/lite-bash-executor');
+    expect(names).toContain('@deepseek-ai/dsh-tool-pwsh');
+  });
+
+  it('依赖精确 0.3.8，导出预设与替换入口，不再导出执行器子路径', () => {
     const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
       exports?: Record<string, unknown>;
     };
     expect(pkg.dependencies?.['dsh-bash-native']).toBe('0.3.8');
     expect(pkg.exports?.['./lite-preset']).toBeDefined();
-    expect(pkg.exports?.['./lite-bash-executor']).toBeDefined();
-  });
-});
-
-describe('lite 组合', () => {
-  it('Windows 且引擎就绪时插入 shell 组并停用 pwsh', () => {
-    const composed = composeLitePlugins(presetRows(), 'win32', true);
-    const group = composed.find((row) => row.id === 'lite-bash-shell');
-    expect(group?.name).toBe('cordis:group');
-    expect(group?.group).toBe(true);
-    expect(group?.isolate).toEqual({ shell: true });
-    const children = group?.config as PresetRow[];
-    expect(children.map((row) => row.id)).toEqual(['bash-native', 'tool-bash']);
-    expect(children[0]?.name).toBe('dsh-plugin-practical-tool-bundle/lite-bash-executor');
-    expect(children[0]?.config).toEqual({ confine: true, requireEngineOnLoad: false });
-    expect(children[1]?.name).toBe('@deepseek-ai/dsh-tool-bash');
-    expect(composed.find((row) => row.id === 'tool-pwsh')?.disabled).toBe(true);
-    expect(composed.find((row) => row.id === 'tool-bash')?.disabled).toBe(
-      "process.platform === 'win32'",
-    );
-  });
-
-  it('Windows 但引擎不可用时保持原配置', () => {
-    expect(composeLitePlugins(presetRows(), 'win32', false)).toEqual(presetRows());
-  });
-
-  it('非 Windows 时不插入组', () => {
-    expect(composeLitePlugins(presetRows(), 'linux', true)).toEqual(presetRows());
-    expect(composeLitePlugins(presetRows(), 'darwin', true)).toEqual(presetRows());
+    expect(pkg.exports?.['./bash-instead-of-pwsh']).toBeDefined();
+    expect(pkg.exports?.['./lite-bash-executor']).toBeUndefined();
   });
 });
 
 describe('lite 注册', () => {
-  it('Windows 就绪时注册组合后的 16 行声明', async () => {
+  it.each(['win32', 'linux', 'darwin'] as const)('%s 上原样注册声明清单', async (platform) => {
     const registry = fakeRegistry();
     const logger = fakeLogger();
-    const unregister = await registerLite(litePreset().config, {
-      registry,
-      logger,
-      platform: 'win32',
-      probe: READY,
-    });
+    const unregister = await registerLite(litePreset().config, { registry, logger });
     expect(typeof unregister).toBe('function');
     expect(logger.messages).toEqual([]);
     const definition = registry.register.mock.calls[0]?.[0] as { plugins: PresetRow[] };
-    expect(definition.plugins.some((row) => row.id === 'lite-bash-shell')).toBe(true);
-    expect(definition.plugins.find((row) => row.id === 'tool-pwsh')?.disabled).toBe(true);
-  });
-
-  it('Windows 失败时保留 pwsh 并记录一条 warning', async () => {
-    const registry = fakeRegistry();
-    const logger = fakeLogger();
-    await registerLite(litePreset().config, {
-      registry,
-      logger,
-      platform: 'win32',
-      probe: FAILED,
-    });
-    expect(logger.messages).toEqual([unavailableWarning(FAILED)]);
-    expect(logger.messages[0]).toContain('keeping pwsh');
-    expect(logger.messages[0]).toContain('C:/engine/rubash.exe');
-    const definition = registry.register.mock.calls[0]?.[0] as { plugins: PresetRow[] };
-    expect(definition.plugins.some((row) => row.id === 'lite-bash-shell')).toBe(false);
-    expect(definition.plugins.find((row) => row.id === 'tool-pwsh')?.disabled).toBe(
-      "process.platform !== 'win32'",
-    );
-  });
-
-  it('非 Windows 不告警且原样注册', async () => {
-    const registry = fakeRegistry();
-    const logger = fakeLogger();
-    await registerLite(litePreset().config, {
-      registry,
-      logger,
-      platform: 'linux',
-      probe: FAILED,
-    });
-    expect(logger.messages).toEqual([]);
-    const definition = registry.register.mock.calls[0]?.[0] as { plugins: PresetRow[] };
     expect(definition.plugins).toEqual(presetRows());
+    expect(platform).toBeTruthy();
   });
 
   it('重复 id 降级为 warning', async () => {
@@ -278,12 +205,7 @@ describe('lite 注册', () => {
       throw new Error('Duplicate agent preset: lite');
     });
     const logger = fakeLogger();
-    const result = await registerLite(litePreset().config, {
-      registry,
-      logger,
-      platform: 'win32',
-      probe: READY,
-    });
+    const result = await registerLite(litePreset().config, { registry, logger });
     expect(result).toBeUndefined();
     expect(logger.messages).toHaveLength(1);
     expect(logger.messages[0]).toContain('already registered');
@@ -294,35 +216,13 @@ describe('lite 注册', () => {
       throw new Error('mount failed');
     });
     await expect(
-      registerLite(litePreset().config, {
-        registry,
-        logger: fakeLogger(),
-        platform: 'win32',
-        probe: READY,
-      }),
+      registerLite(litePreset().config, { registry, logger: fakeLogger() }),
     ).rejects.toThrow('mount failed');
   });
 
   it('非法配置被拒绝', async () => {
     await expect(
-      registerLite(
-        { id: '', plugins: [] },
-        {
-          registry: fakeRegistry(),
-          logger: fakeLogger(),
-          platform: 'win32',
-          probe: READY,
-        },
-      ),
+      registerLite({ id: '', plugins: [] }, { registry: fakeRegistry(), logger: fakeLogger() }),
     ).rejects.toThrow('no valid id/plugins');
-  });
-
-  it('warning 文本包含原因与引擎路径', () => {
-    expect(unavailableWarning(FAILED)).toBe(
-      'lite: bash engine unavailable, keeping pwsh. the packaged engine is missing (engine: C:/engine/rubash.exe)',
-    );
-    expect(unavailableWarning({ ready: false, reason: 'x' })).toBe(
-      'lite: bash engine unavailable, keeping pwsh. x',
-    );
   });
 });

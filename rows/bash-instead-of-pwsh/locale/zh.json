@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "pwsh 替换为 bash",
+    "description": "Windows 上把会话里的 pwsh 工具替换为随包引擎执行的 bash，不区分预设；引擎不可用时保持 pwsh 并记录 warning。停用后恢复宿主原有的 shell 工具。"
+  }
+}

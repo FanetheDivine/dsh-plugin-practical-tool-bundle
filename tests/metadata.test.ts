@@ -95,6 +95,7 @@ const ROW_SUBPATHS = [
   'mobile',
   'official-features',
   'slim-tool-schema',
+  'bash-instead-of-pwsh',
   'job-background-wait',
 ];
 

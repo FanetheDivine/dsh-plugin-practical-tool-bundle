@@ -101,7 +101,9 @@
 | `tests/official-features-*.test.ts` | 官方宿主功能状态、profile 补丁覆写、条件行保护与路由 |
 | `tests/slim-tool-schema.test.ts` | 工具 Schema 裁剪、描述精简、PTC 跳过与热卸载恢复 |
 | `tests/codex-behavior.test.ts` | 简洁模式两段精简行为提示词与证据闭环规则 |
-| `tests/lite-preset.test.ts` | 简洁模式预设声明、`readLimit: 300` 与已裁模块 |
+| `tests/lite-preset.test.ts` | 简洁模式预设声明、原样注册、`readLimit: 300` 与已裁模块 |
+| `tests/bash-instead-of-pwsh.test.ts` | 替换判定、预设无关、四个生效时机、失败回退与精简描述 |
+| `tests/bash-instead-of-pwsh-probe.test.ts` | 打包引擎探针：锁文件、大小、哈希与启动 |
 | `tests/client-official-features.test.ts` | 官方功能面板、字典、变更/局限说明与已禁用行汇总 |
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |

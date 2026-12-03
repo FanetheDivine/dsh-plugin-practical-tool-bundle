@@ -41,7 +41,7 @@ export default defineConfig([
       'codex-behavior': 'src/codex-behavior/index.ts',
       'lite-send-message': 'src/lite-send-message/index.ts',
       'lite-preset': 'src/lite-preset.ts',
-      'lite-bash-executor': 'src/lite-bash-executor.ts',
+      'bash-instead-of-pwsh': 'src/bash-instead-of-pwsh.ts',
     },
     outDir: 'dist',
     format: ['esm'],
