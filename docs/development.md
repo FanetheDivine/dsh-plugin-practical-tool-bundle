@@ -99,11 +99,11 @@
 | `tests/claude-skills.test.ts` | 项目根查找、frontmatter、技能过滤、provider 注册 |
 | `tests/mobile.test.ts` | 宽度替换、响应头、读取失败 |
 | `tests/official-features-*.test.ts` | 官方宿主功能状态、profile 补丁覆写、条件行保护与路由 |
-| `tests/slim-tool-schema.test.ts` | 工具 Schema 裁剪、描述精简、PTC 跳过与热卸载恢复 |
+| `tests/slim-tool-schema.test.ts` | 工具 Schema 参数裁剪、原描述保留、PTC 跳过与热卸载恢复 |
 | `tests/codex-behavior.test.ts` | 简洁模式两段精简行为提示词与证据闭环规则 |
 | `tests/lite-preset.test.ts` | 简洁模式预设声明、原样注册、`readLimit: 300` 与已裁模块 |
-| `tests/bash-instead-of-pwsh.test.ts` | 替换判定、预设无关、四个生效时机、失败回退与精简描述 |
-| `tests/bash-instead-of-pwsh-probe.test.ts` | 打包引擎探针：锁文件、大小、哈希与启动 |
+| `tests/bash-instead-of-pwsh.test.ts` | 本机 Git Bash 执行器、沙箱模式分流、动态切换、描述与报错排查提示 |
+| `tests/bash-instead-of-pwsh-probe.test.ts` | 本机 Git Bash 探针：配置/环境变量/注册表/PATH/常见目录发现、WSL 与 rubash 排除及版本校验 |
 | `tests/client-official-features.test.ts` | 官方功能面板、字典、变更/局限说明与已禁用行汇总 |
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
@@ -190,6 +190,7 @@ src/
 ├── mobile/index.ts         # 手机样式表路由
 ├── official-features/      # 官方宿主功能声明表、状态、profile 补丁辅助与路由
 ├── slim-tool-schema/       # 原生工具 Schema 作用域影子裁剪
+├── bash-instead-of-pwsh/   # 本机 Git Bash 探针、执行器、沙箱模式门禁与报错提示装饰
 ├── codex-behavior/         # 简洁模式两段精简行为提示词
 ├── lite-send-message/      # 简洁模式 send_message 子行
 └── client/

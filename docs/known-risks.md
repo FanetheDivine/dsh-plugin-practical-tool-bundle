@@ -34,7 +34,6 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
 - 启用后在所有原生会话中无条件清理沙箱提权参数的风险说明见 [README.md](../README.md#精简工具-schema)。
 - 依赖 `agent/created`、`agent/disposed`、`tools/change` 与 `agent.ctx.tools.register` 的作用域覆盖语义；宿主升级调整作用域阴影或工具名时需同步核对。
 - 通过匹配模块名 `/tool-executor-(?!native\b)/` 跳过 PTC 等自定义执行器预设；若第三方自定义执行器不遵循该命名规则，可能被误识别为 native。
-- `bash` 与 `pwsh` 精简顶层描述为静态英文文案，宿主大幅调整这两个工具的核心调用约定时需同步更新。
 
 ## 简洁模式预设
 
@@ -47,12 +46,11 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
 
 ## pwsh 替换为 bash
 
-- 仅在 Windows 上生效；依赖 dsh-bash-native 0.3.8，安装体积约 51 MB。
-- 依赖宿主 `agent/created` 串行 await、`tools.restrict` 对祖先层工具的隐藏与 `agent.ctx.tools.register` 的作用域语义；宿主升级调整任一项时需同步核对。
-- 宿主 `@deepseek-ai/dsh-tool-bash` 按运行中的 DSH 安装解析；解析失败只记录 warning，会话保留 `pwsh`。
-- 替换后改写该会话 `bash` 定义的顶层描述（Git Bash 与路径注意事项）；系统提示词不出现 shell 段。宿主大幅调整描述或参数契约时需同步核对。
-- 每个会话挂载隔离的 `shell` 领域与两个子插件；会话释放或停用本行时卸载。
-- 引擎校验读取 `engine.lock.json` 并执行 `--version`；引擎缺失、被篡改或无法启动时保留 `pwsh`，修复后需重启宿主。
+- 仅在 Windows 上且会话处于 `danger-full-access` 模式（或未启用 `sandboxPolicy`）时生效；Git Bash（MSYS2）不兼容 Windows 低完整性 `windows-acl` 受限令牌（会产生 `couldn't create signal pipe, Win32 error 5`），因此 `read-only` 与 `workspace-write` 会话保留宿主 `pwsh`。
+- 依赖用户本机已安装 Git for Windows（或配置 `bashPath` / `DSH_GIT_BASH_PATH`）；探测只在行启用时执行一次，安装或修复 Git Bash 后需重启或重载本行生效。
+- 依赖宿主运行中安装里的 `@deepseek-ai/dsh-bash-local` 与 `@deepseek-ai/dsh-tool-bash`、`agent/created` 串行 await、`session/event`（`sandbox/mode`）、`tools.restrict` 与作用域工具语义；宿主升级调整任一项时需同步核对。
+- 报错提示依赖宿主 `parseExitStatus` 的尾部 `[exit code: N]` / `[killed by signal: X]` 正则契约，通过把提示插在尾部标记之前保持终端卡片兼容；宿主调整渲染契约时需同步核对。
+- 默认保留 Git Bash 原生 MSYS 路径转换（不全局强设 `MSYS_NO_PATHCONV=1`），模型向 Windows 原生程序传递 `/` 开头参数时需按提示自行规避。
 
 ## 后台任务等待规范
 

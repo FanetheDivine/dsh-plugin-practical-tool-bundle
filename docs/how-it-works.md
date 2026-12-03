@@ -38,15 +38,15 @@
 
 ## pwsh 替换为 bash 行
 
-`bash-instead-of-pwsh` 是独立的宿主功能行，默认启用，依赖 `agents`。
+`bash-instead-of-pwsh` 是独立的宿主功能行，默认启用，依赖 `agents`，可选读取 `sandboxPolicy` 与 `config.bashPath`。
 
 - 仅在 Windows 上工作，其他平台直接返回。
-- 启用时用打包引擎探针判定一次；不可用时输出一条 warning 并保持 `pwsh`，修复引擎后需重启宿主。
-- 对每个 live Agent 在 `agent.ctx` 作用域内挂载隔离的 `shell` 领域：dsh-bash-native 执行器（本包依赖）与运行中安装里的 `@deepseek-ai/dsh-tool-bash`。
-- 挂载后把该会话 `bash` 定义的顶层描述改写为自带文本：写明命令由 Git Bash 执行，并给出 `workdir` 原生路径、命令内 POSIX 路径与含空格路径加引号的注意事项。
-- 执行器配置 `promptSection: false`，系统提示词不出现 shell 环境说明段；宿主 `tool:bash` 的退出码提示保留。
+- 启用时按顺序探测用户本机 Git Bash：`config.bashPath` → `DSH_GIT_BASH_PATH` → Windows 注册表 `GitForWindows` → `PATH` 中 `git.exe` 推导 → 常见安装目录。优先选择 `bin\bash.exe`，排除 WSL 与 rubash shim，并用 `--version` 验证为真实 MSYS2 GNU Bash；不可用时输出 warning 并保留 `pwsh`。
+- 仅对处于 `danger-full-access` 模式（或未挂载 `sandboxPolicy`）的会话生效；`read-only` 与 `workspace-write` 会话保留宿主 `pwsh`。
+- 对符合条件的会话在 `agent.ctx` 作用域内挂载隔离的 `shell` 领域：基于运行时解析的宿主 `@deepseek-ai/dsh-bash-local`（`LocalBashExecutor`）构造 `GitBashExecutor`（以 `[bashPath, '-c', command]` 委托 `executeArgv`，`sandboxMode = undefined`），配合宿主 `@deepseek-ai/dsh-tool-bash`。
+- 挂载后原地装饰该会话的 `bash` 定义：顶层描述改写为 Windows Git Bash（MSYS2）说明，写明无法通过独立 argv 传参、MSYS 自动路径转换及 Windows/POSIX 路径解析注意事项；前景非零退出码、信号终止、超时与非中止基础设施报错附带一句英文 Git Bash 排查提示，插入在末尾 `[exit code: N]` / `[killed by signal: X]` 标记之前以兼容宿主 `parseExitStatus`。
 - 用 `tools.restrict({ deny: ['pwsh'] })` 隐藏继承自预设的 `pwsh`；会话自身已注册的私有同名工具不受影响。
-- 生效时点：`agent/created` 串行 await，新建会话在首次工具解析与提示词装配前完成替换；启用本行时清扫已存在的会话；`tools/change` 补挂尚未替换的会话。
+- 生效与同步时点：`agent/created` 串行 await 完成初始替换；启用时清扫已有会话；`tools/change` 补挂与补装饰；监听全局 `session/event` 的 `sandbox/mode` 事件实时挂载或释放。
 - 任一步失败只记录 warning，`pwsh` 保持可用，不阻断会话创建。
 - 停用本行或会话释放时解除隐藏并卸载子插件，`pwsh` 立即恢复。
 
@@ -56,8 +56,8 @@
 
 - 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与 `tools/change`。
 - 通过 `agentPresets.inspectCompositions(agent.ctx)` 识别使用非 native 执行器（如 `@deepseek-ai/dsh-tool-executor-ptc`）的会话并跳过。
-- 对其余原生会话，在 `agent.ctx` 作用域内通过 `tools.register()` 为可见的 `bash`、`pwsh`、`edit`、`write` 注册影子定义，覆盖外层/预设层的同名定义。
-- 影子定义仅浅克隆并裁剪 `parameters`（移除 `sandbox_permissions` 与 `justification`）与 `bash`/`pwsh` 顶层 `description`，完整复用原定义的 `execute`、`output`、`presentCall`、`presentResult`、`isConcurrencySafe` 等全部回调。
+- 对其余原生会话，在 `agent.ctx` 作用域内通过 `tools.register()` 为含沙箱提权参数的 `bash`、`pwsh`、`edit`、`write` 注册影子定义，覆盖外层/预设层的同名定义。
+- 影子定义仅浅克隆并裁剪 `parameters`（移除 `sandbox_permissions` 与 `justification`），完整保留原定义的顶层 `description`、`execute`、`output`、`presentCall`、`presentResult`、`isConcurrencySafe` 等全部成员。
 - `tools/change` 触发时由防重入守卫保护，先释放旧影子再重读底层定义，跟进 `jobs` 变化引发的工具重建。
 - 停用本行时 `ctx.effect` 释放全部影子注册，立即无损恢复官方原始 Schema。
 

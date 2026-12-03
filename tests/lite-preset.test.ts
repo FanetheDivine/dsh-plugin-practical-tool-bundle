@@ -176,12 +176,12 @@ describe('简洁模式预设声明', () => {
     expect(names).toContain('@deepseek-ai/dsh-tool-pwsh');
   });
 
-  it('依赖精确 0.3.8，导出预设与替换入口，不再导出执行器子路径', () => {
+  it('不依赖 dsh-bash-native，导出预设与替换入口，不再导出执行器子路径', () => {
     const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
       exports?: Record<string, unknown>;
     };
-    expect(pkg.dependencies?.['dsh-bash-native']).toBe('0.3.8');
+    expect(pkg.dependencies?.['dsh-bash-native']).toBeUndefined();
     expect(pkg.exports?.['./lite-preset']).toBeDefined();
     expect(pkg.exports?.['./bash-instead-of-pwsh']).toBeDefined();
     expect(pkg.exports?.['./lite-bash-executor']).toBeUndefined();
