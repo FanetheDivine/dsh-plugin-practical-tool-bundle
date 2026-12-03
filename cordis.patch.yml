@@ -25,13 +25,13 @@
     # 官方功能开关：面板、功能状态路由，直接写 profile 停用/恢复官方宿主行。
     - id: official-features
       name: dsh-plugin-practical-tool-bundle/official-features
-    # 精简工具 Schema：在原生工具会话中移除沙箱提权参数并精简 bash/pwsh 顶层描述。
+    # 精简工具 Schema：在原生工具会话中移除 bash/pwsh/edit/write 的沙箱提权参数。
     - id: slim-tool-schema
       name: dsh-plugin-practical-tool-bundle/slim-tool-schema
     # 后台任务等待规范：把宿主自带的 tool:jobs 提示段替换为统一的等待规则，对所有预设生效。
     - id: job-background-wait
       name: dsh-plugin-practical-tool-bundle/job-background-wait
-    # pwsh 替换为 bash：Windows 上把会话可见的 pwsh 工具替换为随包引擎执行的 bash。
+    # pwsh 替换为 bash：Windows 上在 danger-full-access 会话中用本机 Git Bash 替换 pwsh。
     - id: bash-instead-of-pwsh
       name: dsh-plugin-practical-tool-bundle/bash-instead-of-pwsh
     # 简洁模式预设：声明与标准模式一致，shell 由平台的 bash/pwsh 行提供。

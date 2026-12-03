@@ -73,9 +73,9 @@
 
 **Independent Test**: Review all updated Markdown and JSON metadata files; run `tests/metadata.test.ts` and `tests/dependency-versions.test.ts`.
 
-- [ ] T015 [P] [US4] Rewrite `README.md` into a concise, readable user-perspective guide covering each tool's functionality and limitations
-- [ ] T016 [P] [US4] Update `locale/zh.json`, `locale/en.json`, `rows/bash-instead-of-pwsh/locale/zh.json`, `rows/bash-instead-of-pwsh/locale/en.json`, `rows/slim-tool-schema/locale/zh.json`, `rows/slim-tool-schema/locale/en.json`, and `package.json` description
-- [ ] T017 [P] [US4] Update `cordis.patch.yml`, `AGENTS.md`, `docs/how-it-works.md`, `docs/known-risks.md`, `docs/development.md`, and `CHANGELOG.md`
+- [X] T015 [P] [US4] Rewrite `README.md` into a concise, readable user-perspective guide covering each tool's functionality and limitations
+- [X] T016 [P] [US4] Update `locale/zh.json`, `locale/en.json`, `rows/bash-instead-of-pwsh/locale/zh.json`, `rows/bash-instead-of-pwsh/locale/en.json`, `rows/slim-tool-schema/locale/zh.json`, `rows/slim-tool-schema/locale/en.json`, and `package.json` description
+- [X] T017 [P] [US4] Update `cordis.patch.yml`, `AGENTS.md`, `docs/how-it-works.md`, `docs/known-risks.md`, `docs/development.md`, and `CHANGELOG.md`
 
 **Checkpoint**: All user-facing texts, metadata, and developer docs are synchronized and follow Constitution Principle III & V.
 

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "pwsh 替换为 bash",
-    "description": "Windows 上把会话里的 pwsh 工具替换为随包引擎执行的 bash，不区分预设；引擎不可用时保持 pwsh 并记录 warning。停用后恢复宿主原有的 shell 工具。"
+    "description": "Windows 上在 danger-full-access 会话中用本机 Git Bash 替换 pwsh，并在工具说明与报错信息中提示 Git Bash 参数与路径转换注意事项。受限模式或未安装 Git Bash 时保留 pwsh。"
   }
 }

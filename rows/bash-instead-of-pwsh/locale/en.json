@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "pwsh replaced by bash",
-    "description": "On Windows, replaces the session's pwsh tool with bash run by the bundled engine, in every preset. Keeps pwsh with a warning when the engine is unavailable. Disable to restore the host's shell tool."
+    "description": "On Windows, replaces pwsh with local Git Bash in danger-full-access sessions, noting Git Bash argv and MSYS path caveats in the tool description and error output. Keeps pwsh in restricted modes or when Git Bash is absent."
   }
 }
