@@ -13,7 +13,17 @@ export {
   shouldSwap,
   unavailableWarning,
 } from './bash-instead-of-pwsh/compose.ts';
-export { BASH_DESCRIPTION } from './bash-instead-of-pwsh/description.ts';
+export {
+  appendGitBashHint,
+  BASH_DESCRIPTION,
+  type BashToolDefinitionLike,
+  decorateBashTool,
+  decorateErrorWithGitBashHint,
+  type ForegroundBashValueLike,
+  GIT_BASH_ERROR_HINT,
+  type RenderedBlockLike,
+  shouldAttachGitBashHint,
+} from './bash-instead-of-pwsh/description.ts';
 export {
   createGitBashExecutor,
   type LocalBashExecutorBase,

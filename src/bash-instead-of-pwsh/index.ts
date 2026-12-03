@@ -14,7 +14,7 @@ import {
   shouldSwap,
   unavailableWarning,
 } from './compose.ts';
-import { BASH_DESCRIPTION } from './description.ts';
+import { type BashToolDefinitionLike, decorateBashTool } from './description.ts';
 import { loadShellPlugins, type PluginLike, type ShellPlugins } from './host-plugins.ts';
 import { type GitBashProbe, probeGitBash } from './probe.ts';
 
@@ -126,18 +126,15 @@ function visiblePwsh(agent: AgentLike): boolean {
 }
 
 /**
- * 把会话里 `bash` 的顶层描述换成 Git Bash 描述。
+ * 装饰会话里的 `bash` 工具定义：改写顶层描述为 Git Bash 说明，
+ * 并为前景失败与非中止错误附加 Git Bash 排查提示。
  * 定义对象由本会话的 `tool-bash` 实例创建，改动只影响该会话。
  * @param agent - 已挂载 bash 的会话。
  */
-function applyBashDescription(agent: AgentLike): void {
+function applyBashDecoration(agent: AgentLike): void {
   try {
-    const definition = agent.ctx.tools.get(BASH_TOOL, agent) as
-      | { description?: unknown }
-      | undefined;
-    if (definition !== undefined && typeof definition.description === 'string') {
-      definition.description = BASH_DESCRIPTION;
-    }
+    const definition = agent.ctx.tools.get(BASH_TOOL, agent) as BashToolDefinitionLike | undefined;
+    decorateBashTool(definition);
   } catch {
     // 读取失败时保留宿主原文，替换本身不受影响。
   }
@@ -174,7 +171,7 @@ async function mountSwap(
     await fibers[0];
     fibers.push(realm.plugin(plugins.toolBash, {}));
     await fibers[1];
-    applyBashDescription(agent);
+    applyBashDecoration(agent);
     // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突已在上面失败。
     unrestrict = agent.ctx.tools.restrict({ deny: [PWSH_TOOL] });
   } catch (error) {
@@ -228,7 +225,7 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
   if (running !== undefined) return running;
 
   if (session.states.has(agent)) {
-    applyBashDescription(agent);
+    applyBashDecoration(agent);
     return Promise.resolve();
   }
   if (!visiblePwsh(agent)) return Promise.resolve();

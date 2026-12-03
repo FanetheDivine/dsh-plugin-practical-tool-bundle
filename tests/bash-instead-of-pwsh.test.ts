@@ -7,7 +7,15 @@ import {
   PWSH_TOOL,
   unavailableWarning,
 } from '../src/bash-instead-of-pwsh/compose.ts';
-import { BASH_DESCRIPTION } from '../src/bash-instead-of-pwsh/description.ts';
+import {
+  appendGitBashHint,
+  BASH_DESCRIPTION,
+  type BashToolDefinitionLike,
+  decorateBashTool,
+  decorateErrorWithGitBashHint,
+  GIT_BASH_ERROR_HINT,
+  shouldAttachGitBashHint,
+} from '../src/bash-instead-of-pwsh/description.ts';
 import { createGitBashExecutor } from '../src/bash-instead-of-pwsh/executor.ts';
 import { localBashExecutorOf, pluginOf } from '../src/bash-instead-of-pwsh/host-plugins.ts';
 import {
@@ -462,5 +470,146 @@ describe('applySwap', () => {
     expect(alice.fibers.every((f) => f.disposed)).toBe(true);
     expect(host.logger.messages.length).toBe(1);
     expect(host.logger.messages[0]).toContain('keeping pwsh');
+  });
+});
+
+describe('Git Bash 描述与报错排查提示', () => {
+  it('BASH_DESCRIPTION 明确写明 Git Bash、不能通过 argv 传参与 MSYS 路径解析问题', () => {
+    expect(BASH_DESCRIPTION).toContain('Git Bash');
+    expect(BASH_DESCRIPTION).toContain('MSYS2');
+    expect(BASH_DESCRIPTION).toMatch(/cannot be passed via separate argv/i);
+    expect(BASH_DESCRIPTION).toContain('MSYS_NO_PATHCONV=1');
+    expect(BASH_DESCRIPTION).toContain('workdir');
+  });
+
+  it('appendGitBashHint 在尾部 [exit code: N] 与 [killed by signal: X] 之前插入提示，保持宿主正则解析兼容', () => {
+    const withExit = appendGitBashHint('[stderr]\nbad flag\n[exit code: 2]');
+    expect(withExit).toBe(`[stderr]\nbad flag\n${GIT_BASH_ERROR_HINT}\n[exit code: 2]`);
+    expect(/\n\[exit code: (\d+)\]$/.exec(withExit)?.[1]).toBe('2');
+
+    const withSignal = appendGitBashHint('partial output\n[killed by signal: SIGTERM]');
+    expect(withSignal).toBe(
+      `partial output\n${GIT_BASH_ERROR_HINT}\n[killed by signal: SIGTERM]`,
+    );
+    expect(/\n\[killed by signal: ([^\]\n]+)\]$/.exec(withSignal)?.[1]).toBe('SIGTERM');
+
+    const timeoutOnly = appendGitBashHint('(no output)\n[timed out after 5000ms]');
+    expect(timeoutOnly).toBe(`(no output)\n[timed out after 5000ms]\n${GIT_BASH_ERROR_HINT}`);
+
+    // 幂等，不重复追加
+    expect(appendGitBashHint(withExit)).toBe(withExit);
+  });
+
+  it('shouldAttachGitBashHint 仅对前景非零退出/信号/超时返回 true，正常退出与中止/后台返回 false', () => {
+    expect(
+      shouldAttachGitBashHint({
+        kind: 'foreground',
+        exitCode: 1,
+        signal: null,
+        timedOut: false,
+        aborted: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAttachGitBashHint({
+        kind: 'foreground',
+        exitCode: null,
+        signal: 'SIGKILL',
+        timedOut: false,
+        aborted: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAttachGitBashHint({
+        kind: 'foreground',
+        exitCode: null,
+        signal: null,
+        timedOut: true,
+        aborted: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAttachGitBashHint({
+        kind: 'foreground',
+        exitCode: 0,
+        signal: null,
+        timedOut: false,
+        aborted: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAttachGitBashHint({
+        kind: 'foreground',
+        exitCode: 1,
+        signal: null,
+        timedOut: false,
+        aborted: true,
+      }),
+    ).toBe(false);
+    expect(shouldAttachGitBashHint({ kind: 'background', jobId: 'j1' })).toBe(false);
+    expect(shouldAttachGitBashHint({ kind: 'promoted', jobId: 'j1' })).toBe(false);
+  });
+
+  it('decorateBashTool 装饰 render 与 execute，非中止错误附带提示且重复调用幂等', async () => {
+    const executeMock = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('spawn failed'), { code: 'SUBPROCESS_SPAWN' }))
+      .mockRejectedValueOnce(Object.assign(new Error('tool call aborted'), { code: 'TOOL_ABORTED' }));
+
+    const tool: BashToolDefinitionLike = {
+      description: 'host bash description',
+      output: {
+        render: (_args, value) => {
+          const v = value as { exitCode?: number; kind?: string };
+          return [
+            {
+              type: 'text',
+              text:
+                v.kind === 'foreground' && v.exitCode !== 0
+                  ? `[stderr]\nnot found\n[exit code: ${String(v.exitCode)}]`
+                  : 'ok\n',
+            },
+          ];
+        },
+      },
+      execute: executeMock,
+    };
+
+    decorateBashTool(tool);
+    decorateBashTool(tool);
+
+    expect(tool.description).toBe(BASH_DESCRIPTION);
+
+    const failedRendered = tool.output?.render?.(
+      {},
+      { kind: 'foreground', exitCode: 127, signal: null, timedOut: false, aborted: false },
+    );
+    expect(failedRendered?.[0]?.text).toBe(
+      `[stderr]\nnot found\n${GIT_BASH_ERROR_HINT}\n[exit code: 127]`,
+    );
+
+    const okRendered = tool.output?.render?.(
+      {},
+      { kind: 'foreground', exitCode: 0, signal: null, timedOut: false, aborted: false },
+    );
+    expect(okRendered?.[0]?.text).toBe('ok\n');
+
+    await expect(tool.execute?.({}, {})).rejects.toThrow(GIT_BASH_ERROR_HINT);
+
+    // 主动中止错误不附加 Git Bash 提示
+    try {
+      await tool.execute?.({}, {});
+      expect.unreachable('expected abort rejection');
+    } catch (error) {
+      expect((error as Error).message).toBe('tool call aborted');
+      expect((error as Error).message).not.toContain(GIT_BASH_ERROR_HINT);
+    }
+
+    // decorateErrorWithGitBashHint 保留原错误对象并响应已中止 signal
+    const abortedController = new AbortController();
+    abortedController.abort();
+    const err = new Error('raw');
+    expect(decorateErrorWithGitBashHint(err, abortedController.signal)).toBe(err);
+    expect(err.message).toBe('raw');
   });
 });

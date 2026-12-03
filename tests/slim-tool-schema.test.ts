@@ -1,4 +1,4 @@
-// 精简工具 Schema 行测试：纯变换、作用域影子覆盖、PTC 跳过、tools/change 重同步与热卸载恢复。
+// 精简工具 Schema 行测试：仅移除沙箱提权参数并保留原始顶层描述、PTC 跳过、tools/change 重同步与热卸载恢复。
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -9,8 +9,6 @@ import {
   usesCustomExecutor,
 } from '../src/slim-tool-schema/index.ts';
 import {
-  SLIM_BASH_DESCRIPTION,
-  SLIM_PWSH_DESCRIPTION,
   slimToolDefinition,
   stripSandboxParameters,
   type ToolDefinitionLike,
@@ -123,16 +121,16 @@ function makeHost(options: { customExecutor?: boolean } = {}) {
 }
 
 describe('slimToolDefinition 纯变换', () => {
-  it('移除 bash/pwsh/edit/write 的 sandbox_permissions 与 justification，并精简 bash/pwsh 描述', () => {
+  it('移除 bash/pwsh/edit/write 的 sandbox_permissions 与 justification，并保留各自原有顶层描述', () => {
     const bash = makeTool(
       'bash',
-      'Execute a bash command. Commands may run under a file sandbox; [sandbox: ...]',
+      'Execute a bash command in local Windows Git Bash (MSYS2).',
       { command: { type: 'string' }, description: { type: 'string' } },
       ['command', 'description'],
     );
     const pwsh = makeTool(
       'pwsh',
-      'Execute a PowerShell command. Under the Windows sandbox, ConstrainedLanguage...',
+      'Execute a PowerShell command.',
       { command: { type: 'string' }, description: { type: 'string' } },
       ['command', 'description'],
     );
@@ -154,8 +152,8 @@ describe('slimToolDefinition 纯变换', () => {
     const slimEdit = slimToolDefinition(edit);
     const slimWrite = slimToolDefinition(write);
 
-    expect(slimBash?.description).toBe(SLIM_BASH_DESCRIPTION);
-    expect(slimPwsh?.description).toBe(SLIM_PWSH_DESCRIPTION);
+    expect(slimBash?.description).toBe(bash.description);
+    expect(slimPwsh?.description).toBe(pwsh.description);
     expect(slimEdit?.description).toBe(edit.description);
     expect(slimWrite?.description).toBe(write.description);
 
@@ -173,9 +171,16 @@ describe('slimToolDefinition 纯变换', () => {
     expect(slimBash?.presentCall).toBe(bash.presentCall);
   });
 
-  it('非目标工具或无需变更时返回 undefined', () => {
+  it('非目标工具或不含沙箱提权参数时返回 undefined（不覆盖顶层描述）', () => {
     const read = makeTool('read', 'Read file', { file_path: { type: 'string' } }, ['file_path']);
     expect(slimToolDefinition(read)).toBeUndefined();
+
+    const cleanBash: ToolDefinitionLike = {
+      name: 'bash',
+      description: 'Custom Git Bash description.',
+      parameters: { type: 'object', properties: { command: { type: 'string' } } },
+    };
+    expect(slimToolDefinition(cleanBash)).toBeUndefined();
 
     const cleanEdit: ToolDefinitionLike = {
       name: 'edit',
@@ -195,7 +200,7 @@ describe('slim-tool-schema 插件生命周期', () => {
 
   it('对已有与新建 native 会话注册作用域影子，跳过 PTC 会话，并在卸载时无损恢复', () => {
     const host = makeHost();
-    const bash = makeTool('bash', 'Verbose bash with [sandbox: denied]', {
+    const bash = makeTool('bash', 'Original bash description', {
       command: { type: 'string' },
       description: { type: 'string' },
     });
@@ -209,8 +214,15 @@ describe('slim-tool-schema 插件生命周期', () => {
 
     apply(host.ctx);
 
-    // 已有 native 会话被裁剪
-    expect(host.getTool('bash', existingNative)?.description).toBe(SLIM_BASH_DESCRIPTION);
+    // 已有 native 会话被裁剪参数且保留原有描述
+    expect(host.getTool('bash', existingNative)?.description).toBe(bash.description);
+    const bashProps = (host.getTool('bash', existingNative)?.parameters.properties ?? {}) as Record<
+      string,
+      unknown
+    >;
+    expect(bashProps.sandbox_permissions).toBeUndefined();
+    expect(bashProps.justification).toBeUndefined();
+
     const editProps = (host.getTool('edit', existingNative)?.parameters.properties ?? {}) as Record<
       string,
       unknown
@@ -225,10 +237,14 @@ describe('slim-tool-schema 插件生命周期', () => {
     const newNative = host.makeAgent('session-2', ['@deepseek-ai/dsh-tool-bash']);
     host.liveAgents.push(newNative);
     host.ctx._emit('agent/created', { agent: newNative });
-    expect(host.getTool('bash', newNative)?.description).toBe(SLIM_BASH_DESCRIPTION);
+    expect(host.getTool('bash', newNative)?.description).toBe(bash.description);
+    expect(
+      (host.getTool('bash', newNative)?.parameters.properties as Record<string, unknown>)
+        .sandbox_permissions,
+    ).toBeUndefined();
 
     // 底层工具重注册（例如 jobs 服务变化导致 bash 重建）时同步刷新影子
-    const updatedBash = makeTool('bash', 'Updated bash with [sandbox: denied]', {
+    const updatedBash = makeTool('bash', 'Updated bash description', {
       command: { type: 'string' },
       description: { type: 'string' },
       run_in_background: { type: 'boolean' },
@@ -240,7 +256,8 @@ describe('slim-tool-schema 插件生命周期', () => {
       unknown
     >;
     expect(updatedProps.run_in_background).toBeDefined();
-    expect(host.getTool('bash', newNative)?.description).toBe(SLIM_BASH_DESCRIPTION);
+    expect(updatedProps.sandbox_permissions).toBeUndefined();
+    expect(host.getTool('bash', newNative)?.description).toBe(updatedBash.description);
 
     // 停用本行时释放全部影子，立刻恢复官方原始定义
     host.ctx._dispose();

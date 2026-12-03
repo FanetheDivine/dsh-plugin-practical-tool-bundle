@@ -57,11 +57,11 @@
 
 **Independent Test**: Verify `BASH_DESCRIPTION`, `decorateBashTool` (foreground non-zero exit, signal, timeout, exit 0, aborted, background/promoted, execute errors, idempotency, `parseExitStatus` compatibility), and `slim-tool-schema` preserving original descriptions.
 
-- [ ] T010 [P] [US2] [US3] Update `src/bash-instead-of-pwsh/description.ts` with updated `BASH_DESCRIPTION`, `GIT_BASH_ERROR_HINT`, `appendGitBashHint`, `decorateErrorWithGitBashHint`, and `decorateBashTool` (idempotent wrapper preserving trailing `[exit code: N]` / `[killed by signal: X]` for `parseExitStatus`)
-- [ ] T011 [P] [US2] Remove `SLIM_BASH_DESCRIPTION`, `SLIM_PWSH_DESCRIPTION`, and description overwrite in `src/slim-tool-schema/transform.ts` and update comments in `src/slim-tool-schema/index.ts`
-- [ ] T012 [US2] [US3] Wire `decorateBashTool` into `src/bash-instead-of-pwsh/index.ts` (initial mount and `tools/change` re-registration) and export public helpers from `src/bash-instead-of-pwsh.ts`
-- [ ] T013 [P] [US2] Update `tests/slim-tool-schema.test.ts` to verify only `sandbox_permissions` and `justification` are stripped while top-level `description` of `bash`, `pwsh`, `edit`, and `write` stays unchanged
-- [ ] T014 [P] [US2] [US3] Add comprehensive tests in `tests/bash-instead-of-pwsh.test.ts` covering Git Bash description clauses, `appendGitBashHint` + `parseExitStatus` compatibility, foreground failure/timeout/signal/exit-0/abort/background/promoted cases, and infrastructure error decoration
+- [X] T010 [P] [US2] [US3] Update `src/bash-instead-of-pwsh/description.ts` with updated `BASH_DESCRIPTION`, `GIT_BASH_ERROR_HINT`, `appendGitBashHint`, `decorateErrorWithGitBashHint`, and `decorateBashTool` (idempotent wrapper preserving trailing `[exit code: N]` / `[killed by signal: X]` for `parseExitStatus`)
+- [X] T011 [P] [US2] Remove `SLIM_BASH_DESCRIPTION`, `SLIM_PWSH_DESCRIPTION`, and description overwrite in `src/slim-tool-schema/transform.ts` and update comments in `src/slim-tool-schema/index.ts`
+- [X] T012 [US2] [US3] Wire `decorateBashTool` into `src/bash-instead-of-pwsh/index.ts` (initial mount and `tools/change` re-registration) and export public helpers from `src/bash-instead-of-pwsh.ts`
+- [X] T013 [P] [US2] Update `tests/slim-tool-schema.test.ts` to verify only `sandbox_permissions` and `justification` are stripped while top-level `description` of `bash`, `pwsh`, `edit`, and `write` stays unchanged
+- [X] T014 [P] [US2] [US3] Add comprehensive tests in `tests/bash-instead-of-pwsh.test.ts` covering Git Bash description clauses, `appendGitBashHint` + `parseExitStatus` compatibility, foreground failure/timeout/signal/exit-0/abort/background/promoted cases, and infrastructure error decoration
 
 **Checkpoint**: User Stories 1, 2, and 3 are fully implemented and passing tests.
 

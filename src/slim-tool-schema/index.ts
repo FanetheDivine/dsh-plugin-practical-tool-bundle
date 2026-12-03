@@ -1,6 +1,6 @@
 /**
  * 精简工具 Schema 行：在原生工具执行（native）会话的作用域内为 `bash`/`pwsh`/`edit`/`write`
- * 注册影子定义，始终移除 `sandbox_permissions` 与 `justification` 参数并精简 `bash`/`pwsh` 顶层描述。
+ * 注册影子定义，移除 `sandbox_permissions` 与 `justification` 参数，保留工具原有顶层描述。
  * 自动跳过 PTC 等自定义执行器预设；本行停用时随 fiber 卸载影子，恢复官方原始 Schema。
  */
 import type { Context } from '../types.ts';
