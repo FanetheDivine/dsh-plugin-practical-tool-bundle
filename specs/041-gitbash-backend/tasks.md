@@ -28,10 +28,10 @@
 
 **Purpose**: Build the local Git Bash discovery probe, `LocalBashExecutor`-based `GitBashExecutor`, and runtime loader for `@deepseek-ai/dsh-bash-local` + `@deepseek-ai/dsh-tool-bash`.
 
-- [ ] T003 [P] Rewrite local Git Bash discovery and verification probe in `src/bash-instead-of-pwsh/probe.ts` (priority: `config.bashPath` -> `DSH_GIT_BASH_PATH` -> registry `GitForWindows` -> `PATH` `git.exe` -> common install paths; prefer `bin\bash.exe`; exclude WSL and rubash shims; verify via `--version`)
-- [ ] T004 [P] Create `GitBashExecutor` class factory in `src/bash-instead-of-pwsh/executor.ts` extending host `LocalBashExecutor` to execute `[bashPath, '-c', spec.command]` with `sandboxMode = undefined`
-- [ ] T005 Update `src/bash-instead-of-pwsh/host-plugins.ts` to resolve `@deepseek-ai/dsh-bash-local` and `@deepseek-ai/dsh-tool-bash` from running DSH install and assemble `ShellPlugins` with `createGitBashExecutor(LocalBashExecutor, bashPath)`
-- [ ] T006 [P] Rewrite `tests/bash-instead-of-pwsh-probe.test.ts` to cover all discovery sources, override priority, WSL/rubash exclusion, `--version` validation, and live Windows Git Bash detection
+- [X] T003 [P] Rewrite local Git Bash discovery and verification probe in `src/bash-instead-of-pwsh/probe.ts` (priority: `config.bashPath` -> `DSH_GIT_BASH_PATH` -> registry `GitForWindows` -> `PATH` `git.exe` -> common install paths; prefer `bin\bash.exe`; exclude WSL and rubash shims; verify via `--version`)
+- [X] T004 [P] Create `GitBashExecutor` class factory in `src/bash-instead-of-pwsh/executor.ts` extending host `LocalBashExecutor` to execute `[bashPath, '-c', spec.command]` with `sandboxMode = undefined`
+- [X] T005 Update `src/bash-instead-of-pwsh/host-plugins.ts` to resolve `@deepseek-ai/dsh-bash-local` and `@deepseek-ai/dsh-tool-bash` from running DSH install and assemble `ShellPlugins` with `createGitBashExecutor(LocalBashExecutor, bashPath)`
+- [X] T006 [P] Rewrite `tests/bash-instead-of-pwsh-probe.test.ts` to cover all discovery sources, override priority, WSL/rubash exclusion, `--version` validation, and live Windows Git Bash detection
 
 **Checkpoint**: Local Git Bash probe and executor factory are implemented and verified by unit tests.
 

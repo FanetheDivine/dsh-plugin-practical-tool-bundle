@@ -1,61 +1,199 @@
 /**
- * 打包引擎校验：定位 dsh-bash-native、核对 engine.lock.json、试启动引擎。
- * 失败返回原因而不抛异常，供替换行决定是否隐藏 pwsh。
+ * 本机 Git Bash 探测与校验：按优先级发现用户电脑安装的 Git for Windows `bash.exe`，
+ * 排除 WSL 与 rubash shim，并用 `--version` 验证其为真实 MSYS2 GNU Bash。
  */
 
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 
-/** 一次引擎判定。 */
-export interface EngineProbe {
-  /** 锁文件、大小、哈希与启动探针全部通过。 */
+/** 允许通过环境变量覆盖本机 Git Bash 路径的变量名。 */
+export const GIT_BASH_ENV_KEY = 'DSH_GIT_BASH_PATH';
+
+/** Git Bash 发现来源。 */
+export type GitBashSource = 'config' | 'env' | 'registry' | 'path-git' | 'common-path';
+
+/** 一次本机 Git Bash 探测结果。 */
+export interface GitBashProbe {
+  /** 找到并通过校验的真实 Git Bash。 */
   readonly ready: boolean;
-  /** 打包引擎的绝对路径，失败时也可能提供。 */
-  readonly enginePath?: string;
+  /** 命中的可执行文件绝对路径；显式路径校验失败时也保留用于告警。 */
+  readonly bashPath?: string;
+  /** 命中的发现来源。 */
+  readonly source?: GitBashSource;
+  /** `--version` 首行版本文本。 */
+  readonly version?: string;
   /** 失败原因。 */
   readonly reason?: string;
 }
 
+/** 探针运行选项。 */
+export interface ProbeOptions {
+  /** 插件配置显式指定的路径。 */
+  readonly bashPath?: string;
+  /** 环境变量字典（默认读取 `process.env`）。 */
+  readonly env?: NodeJS.ProcessEnv;
+}
+
 /** 探针的 I/O 与进程接缝，单元测试可替换。 */
 export interface ProbeIo {
-  /** 解析 dsh-bash-native/package.json 的绝对路径。 */
-  resolvePackageJson(): string;
-  /** 读取文本文件；失败时抛异常。 */
-  readText(path: string): string;
-  /** 读取文件大小；文件不存在时返回 undefined。 */
-  statSize(path: string): number | undefined;
-  /** 计算文件 sha256。 */
-  sha256(path: string): string;
-  /** 运行引擎；返回退出码与输出。 */
-  run(path: string): { status: number | null; stdout: string; stderr: string; error?: string };
+  /** 判断路径是否为存在的普通文件。 */
+  isFile(filePath: string): boolean;
+  /** 从 Windows 注册表读取 GitForWindows 的 InstallPath 列表。 */
+  readRegistryInstallPaths(): readonly string[];
+  /** 在 PATH 中查找全部 `git.exe` 路径。 */
+  findGitOnPath(env: NodeJS.ProcessEnv): readonly string[];
+  /** 运行 `<bashPath> --version` 并返回退出码与输出。 */
+  runVersion(bashPath: string): {
+    status: number | null;
+    stdout: string;
+    stderr: string;
+    error?: string;
+  };
 }
 
-/** 引擎锁文件中本探针读取的字段。 */
-interface ArtifactLock {
+/** 单个候选可执行文件及其发现来源。 */
+interface Candidate {
   readonly path: string;
-  readonly sha256: string;
-  readonly bytes: number;
+  readonly source: GitBashSource;
 }
 
-/** 生产环境的文件与进程实现。 */
+/** 识别应排除的非 Git Bash 路径（WSL 与遗留 dsh-bash-native shim）。 */
+const EXCLUDED_PATH_PATTERNS = [
+  /[\\/]windows[\\/]system32[\\/]bash\.exe$/i,
+  /[\\/]windows[\\/]syswow64[\\/]bash\.exe$/i,
+  /[\\/]microsoft[\\/]windowsapps[\\/]bash\.exe$/i,
+  /[\\/]dsh-bash-native[\\/]/i,
+];
+
+/** 匹配注册表 `reg.exe query` 输出的 InstallPath 行。 */
+const REG_INSTALL_PATH_PATTERN = /^\s*InstallPath\s+REG_(?:SZ|EXPAND_SZ)\s+(.+?)\s*$/im;
+
+/** 查询 Git for Windows 安装路径的注册表键列表。 */
+const GIT_REGISTRY_KEYS = [
+  'HKLM\\SOFTWARE\\GitForWindows',
+  'HKCU\\SOFTWARE\\GitForWindows',
+  'HKLM\\SOFTWARE\\WOW6432Node\\GitForWindows',
+] as const;
+
+/** 解析单个环境变量值（Windows 下大小写不敏感）。 */
+function envValue(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  if (env[key] !== undefined) return env[key];
+  const lower = key.toLowerCase();
+  for (const [entryKey, value] of Object.entries(env)) {
+    if (entryKey.toLowerCase() === lower) return value;
+  }
+  return undefined;
+}
+
+/** 归一化路径用于去重比较。 */
+function pathKey(filePath: string): string {
+  return filePath.replaceAll('/', '\\').toLowerCase();
+}
+
+/** 判断路径是否属于应排除的 WSL 或 rubash shim。 */
+export function isExcludedBashPath(filePath: string): boolean {
+  return EXCLUDED_PATH_PATTERNS.some((pattern) => pattern.test(filePath));
+}
+
+/** 由 Git 安装根目录推导候选 `bash.exe` 路径（优先 `bin\bash.exe`，保证带 `/mingw64/bin` 与 `/usr/bin`）。 */
+export function bashCandidatesFromInstallRoot(installRoot: string): string[] {
+  const trimmed = installRoot.trim().replace(/[\\/]+$/, '');
+  if (trimmed === '') return [];
+  return [join(trimmed, 'bin', 'bash.exe'), join(trimmed, 'usr', 'bin', 'bash.exe')];
+}
+
+/** 由 `git.exe` 路径推导其所属 Git for Windows 安装根目录。 */
+export function installRootFromGitExe(gitExePath: string): string | undefined {
+  const normalized = gitExePath.trim().replaceAll('/', '\\');
+  if (normalized === '') return undefined;
+  const parent = dirname(normalized);
+  const lowerParent = parent.toLowerCase();
+  if (
+    lowerParent.endsWith('\\mingw64\\bin') ||
+    lowerParent.endsWith('\\mingw32\\bin') ||
+    lowerParent.endsWith('\\usr\\bin')
+  ) {
+    return dirname(dirname(parent));
+  }
+  if (lowerParent.endsWith('\\cmd') || lowerParent.endsWith('\\bin')) {
+    return dirname(parent);
+  }
+  return undefined;
+}
+
+/** 校验 `--version` 输出是否为真实 Git for Windows（MSYS2）GNU Bash。 */
+export function validateGitBashVersionOutput(
+  stdout: string,
+  stderr: string,
+): { ok: true; version: string } | { ok: false; reason: string } {
+  const combined = `${stdout}\n${stderr}`;
+  const firstLine = combined
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (firstLine === undefined) {
+    return { ok: false, reason: 'bash --version produced no output' };
+  }
+  if (/native Windows build without an MSYS runtime/i.test(combined) || /\brubash\b/i.test(combined)) {
+    return { ok: false, reason: 'executable is rubash, not Git Bash' };
+  }
+  if (!/GNU bash/i.test(firstLine)) {
+    return { ok: false, reason: `unexpected bash --version output: ${firstLine}` };
+  }
+  if (!/(?:msys|mingw|cygwin)/i.test(combined)) {
+    return { ok: false, reason: `bash is not an MSYS/Git Bash build: ${firstLine}` };
+  }
+  return { ok: true, version: firstLine };
+}
+
+/** 生产环境的文件、注册表与进程探针实现。 */
 const nodeIo: ProbeIo = {
-  resolvePackageJson: () => createRequire(import.meta.url).resolve('dsh-bash-native/package.json'),
-  readText: (path) => readFileSync(path, 'utf8'),
-  statSize: (path) => {
+  isFile: (filePath) => {
     try {
-      const stats = statSync(path);
-      return stats.isFile() ? stats.size : undefined;
+      return statSync(filePath).isFile();
     } catch {
-      return undefined;
+      return false;
     }
   },
-  sha256: (path) => createHash('sha256').update(readFileSync(path)).digest('hex'),
-  run: (path) => {
+  readRegistryInstallPaths: () => {
+    const roots: string[] = [];
+    for (const key of GIT_REGISTRY_KEYS) {
+      try {
+        const result = spawnSync('reg.exe', ['query', key, '/v', 'InstallPath'], {
+          encoding: 'utf8',
+          timeout: 5_000,
+          windowsHide: true,
+        });
+        if (result.status !== 0) continue;
+        const match = REG_INSTALL_PATH_PATTERN.exec(result.stdout ?? '');
+        if (match?.[1] !== undefined && match[1].trim() !== '') {
+          roots.push(match[1].trim());
+        }
+      } catch {
+        // 无法调用 reg.exe 时跳过注册表来源。
+      }
+    }
+    return roots;
+  },
+  findGitOnPath: (env) => {
+    const rawPath = envValue(env, 'PATH') ?? '';
+    const hits: string[] = [];
+    for (const segment of rawPath.split(';')) {
+      const dir = segment.trim().replace(/^"|"$/g, '');
+      if (dir === '') continue;
+      const candidate = resolve(dir, 'git.exe');
+      try {
+        if (statSync(candidate).isFile()) hits.push(candidate);
+      } catch {
+        // 目录不存在或不含 git.exe。
+      }
+    }
+    return hits;
+  },
+  runVersion: (bashPath) => {
     try {
-      const result = spawnSync(path, ['--version'], {
+      const result = spawnSync(bashPath, ['--version'], {
         encoding: 'utf8',
         timeout: 10_000,
         windowsHide: true,
@@ -72,108 +210,139 @@ const nodeIo: ProbeIo = {
   },
 };
 
-/** 读取并校验锁文件里的 artifact 记录。 */
-function readArtifact(lock: unknown): ArtifactLock | undefined {
-  if (typeof lock !== 'object' || lock === null) return undefined;
-  const artifact = (lock as { artifact?: unknown }).artifact;
-  if (typeof artifact !== 'object' || artifact === null) return undefined;
-  const { path, sha256, bytes } = artifact as Record<string, unknown>;
-  if (typeof path !== 'string' || path.length === 0) return undefined;
-  if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) return undefined;
-  if (typeof bytes !== 'number' || !Number.isSafeInteger(bytes) || bytes <= 0) return undefined;
-  return { path, sha256, bytes };
+/** 收集常见 Git for Windows 安装根目录。 */
+function commonInstallRoots(env: NodeJS.ProcessEnv): string[] {
+  const roots: string[] = [];
+  const programFiles = envValue(env, 'ProgramFiles') ?? 'C:\\Program Files';
+  const programFilesX86 = envValue(env, 'ProgramFiles(x86)') ?? 'C:\\Program Files (x86)';
+  const localAppData = envValue(env, 'LOCALAPPDATA');
+  const userProfile = envValue(env, 'USERPROFILE');
+
+  roots.push(join(programFiles, 'Git'));
+  roots.push(join(programFilesX86, 'Git'));
+  if (localAppData !== undefined && localAppData !== '') {
+    roots.push(join(localAppData, 'Programs', 'Git'));
+  }
+  if (userProfile !== undefined && userProfile !== '') {
+    roots.push(join(userProfile, 'scoop', 'apps', 'git', 'current'));
+  }
+  return roots;
 }
 
-/** 把异常收敛为一行文本。 */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * 判定打包引擎是否可用。
- * @param io - 文件与进程接缝。
- * @param platform - 运行平台；非 Windows 直接不可用。
- * @returns 判定结果；失败时 reason 非空。
- */
-export function probeBashEngine(
-  io: ProbeIo = nodeIo,
-  platform: NodeJS.Platform = process.platform,
-): EngineProbe {
-  if (platform !== 'win32')
-    return { ready: false, reason: `platform '${platform}' is not supported` };
-
-  let packageRoot: string;
-  try {
-    packageRoot = dirname(io.resolvePackageJson());
-  } catch (error) {
-    return { ready: false, reason: `cannot resolve dsh-bash-native: ${messageOf(error)}` };
-  }
-
-  const lockPath = join(packageRoot, 'engine.lock.json');
-  let lock: unknown;
-  try {
-    lock = JSON.parse(io.readText(lockPath));
-  } catch (error) {
+/** 验证单个候选可执行文件是否为可用的 Git Bash。 */
+function verifyCandidate(candidate: Candidate, io: ProbeIo): GitBashProbe {
+  if (isExcludedBashPath(candidate.path)) {
     return {
       ready: false,
-      enginePath: lockPath,
-      reason: `cannot read engine.lock.json: ${messageOf(error)}`,
+      bashPath: candidate.path,
+      source: candidate.source,
+      reason: 'excluded non-Git Bash executable (WSL or shim)',
     };
   }
-
-  const artifact = readArtifact(lock);
-  if (artifact === undefined) {
+  if (!io.isFile(candidate.path)) {
     return {
       ready: false,
-      enginePath: lockPath,
-      reason: 'engine.lock.json carries no usable artifact record',
+      bashPath: candidate.path,
+      source: candidate.source,
+      reason: 'Git Bash executable does not exist',
     };
   }
-
-  const enginePath = join(packageRoot, artifact.path);
-  const size = io.statSize(enginePath);
-  if (size === undefined) {
-    return { ready: false, enginePath, reason: 'the packaged engine is missing' };
-  }
-  if (size !== artifact.bytes) {
-    return {
-      ready: false,
-      enginePath,
-      reason: `the packaged engine is ${size} bytes; engine.lock.json records ${artifact.bytes}`,
-    };
-  }
-
-  let digest: string;
-  try {
-    digest = io.sha256(enginePath);
-  } catch (error) {
-    return {
-      ready: false,
-      enginePath,
-      reason: `cannot hash the packaged engine: ${messageOf(error)}`,
-    };
-  }
-  if (digest !== artifact.sha256) {
-    return {
-      ready: false,
-      enginePath,
-      reason: `the packaged engine hashes to ${digest}; engine.lock.json records ${artifact.sha256}`,
-    };
-  }
-
-  const run = io.run(enginePath);
+  const run = io.runVersion(candidate.path);
   if (run.error !== undefined) {
-    return { ready: false, enginePath, reason: `the engine could not be run: ${run.error}` };
+    return {
+      ready: false,
+      bashPath: candidate.path,
+      source: candidate.source,
+      reason: `Git Bash could not be run: ${run.error}`,
+    };
   }
   if (run.status !== 0) {
     return {
       ready: false,
-      enginePath,
-      reason: `the engine exited with status ${String(run.status)}`,
+      bashPath: candidate.path,
+      source: candidate.source,
+      reason: `Git Bash exited with status ${String(run.status)}`,
     };
   }
-  if (`${run.stdout}${run.stderr}`.trim() === '') {
-    return { ready: false, enginePath, reason: 'the engine printed no version output' };
+  const verdict = validateGitBashVersionOutput(run.stdout, run.stderr);
+  if (!verdict.ok) {
+    return {
+      ready: false,
+      bashPath: candidate.path,
+      source: candidate.source,
+      reason: verdict.reason,
+    };
   }
-  return { ready: true, enginePath };
+  return {
+    ready: true,
+    bashPath: candidate.path,
+    source: candidate.source,
+    version: verdict.version,
+  };
+}
+
+/**
+ * 探测用户电脑上已安装的真实 Git Bash。
+ * 优先级：插件配置 `bashPath` -> 环境变量 `DSH_GIT_BASH_PATH` -> 注册表 -> PATH `git.exe` -> 常见目录。
+ * 显式指定路径无效时直接返回失败，不静默回退到其他路径。
+ * @param io - 文件、注册表与进程接缝。
+ * @param platform - 运行平台；非 Windows 直接不可用。
+ * @param options - 可选显式路径与环境变量。
+ * @returns 探测结果。
+ */
+export function probeGitBash(
+  io: ProbeIo = nodeIo,
+  platform: NodeJS.Platform = process.platform,
+  options: ProbeOptions = {},
+): GitBashProbe {
+  if (platform !== 'win32') {
+    return { ready: false, reason: `platform '${platform}' is not supported` };
+  }
+
+  const env = options.env ?? process.env;
+  const configured = options.bashPath?.trim() ?? '';
+  if (configured !== '') {
+    return verifyCandidate({ path: configured, source: 'config' }, io);
+  }
+
+  const fromEnv = envValue(env, GIT_BASH_ENV_KEY)?.trim() ?? '';
+  if (fromEnv !== '') {
+    return verifyCandidate({ path: fromEnv, source: 'env' }, io);
+  }
+
+  const seen = new Set<string>();
+  const candidates: Candidate[] = [];
+  const push = (filePath: string, source: GitBashSource): void => {
+    const key = pathKey(filePath);
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ path: filePath, source });
+  };
+
+  for (const root of io.readRegistryInstallPaths()) {
+    for (const candidate of bashCandidatesFromInstallRoot(root)) push(candidate, 'registry');
+  }
+  for (const gitExe of io.findGitOnPath(env)) {
+    const root = installRootFromGitExe(gitExe);
+    if (root === undefined) continue;
+    for (const candidate of bashCandidatesFromInstallRoot(root)) push(candidate, 'path-git');
+  }
+  for (const root of commonInstallRoots(env)) {
+    for (const candidate of bashCandidatesFromInstallRoot(root)) push(candidate, 'common-path');
+  }
+
+  const rejections: string[] = [];
+  for (const candidate of candidates) {
+    const probe = verifyCandidate(candidate, io);
+    if (probe.ready) return probe;
+    if (io.isFile(candidate.path) && probe.reason !== undefined) {
+      rejections.push(`${candidate.path} (${probe.reason})`);
+    }
+  }
+
+  const detail =
+    rejections.length > 0
+      ? `no valid Git Bash found; rejected: ${rejections.join('; ')}`
+      : 'Git for Windows (Git Bash) was not found on this machine; install Git for Windows or set bashPath / DSH_GIT_BASH_PATH';
+  return { ready: false, reason: detail };
 }
