@@ -52,12 +52,12 @@ describe('路径推导与排除规则', () => {
   it('排除 WSL bash.exe 与 dsh-bash-native shim', () => {
     expect(isExcludedBashPath('C:\\Windows\\System32\\bash.exe')).toBe(true);
     expect(isExcludedBashPath('C:\\Windows\\SysWOW64\\bash.exe')).toBe(true);
-    expect(isExcludedBashPath('C:\\Users\\demo\\AppData\\Local\\Microsoft\\WindowsApps\\bash.exe')).toBe(
-      true,
-    );
-    expect(isExcludedBashPath('C:\\Users\\demo\\AppData\\Local\\dsh-bash-native\\shim\\abc\\bash.exe')).toBe(
-      true,
-    );
+    expect(
+      isExcludedBashPath('C:\\Users\\demo\\AppData\\Local\\Microsoft\\WindowsApps\\bash.exe'),
+    ).toBe(true);
+    expect(
+      isExcludedBashPath('C:\\Users\\demo\\AppData\\Local\\dsh-bash-native\\shim\\abc\\bash.exe'),
+    ).toBe(true);
     expect(isExcludedBashPath('C:\\Program Files\\Git\\bin\\bash.exe')).toBe(false);
   });
 
@@ -67,9 +67,10 @@ describe('路径推导与排除规则', () => {
       version: 'GNU bash, version 5.2.37(1)-release (x86_64-pc-msys)',
     });
     expect(validateGitBashVersionOutput(RUBASH_VERSION, '').ok).toBe(false);
-    expect(validateGitBashVersionOutput('GNU bash, version 5.2.15(1)-release (x86_64-pc-linux-gnu)', '').ok).toBe(
-      false,
-    );
+    expect(
+      validateGitBashVersionOutput('GNU bash, version 5.2.15(1)-release (x86_64-pc-linux-gnu)', '')
+        .ok,
+    ).toBe(false);
     expect(validateGitBashVersionOutput('  ', '').ok).toBe(false);
   });
 });
@@ -114,20 +115,16 @@ describe('probeGitBash', () => {
 
   it('环境变量 DSH_GIT_BASH_PATH 优先于自动发现，排除 WSL 路径', () => {
     const fromEnv = 'D:\\EnvGit\\bin\\bash.exe';
-    const ok = probeGitBash(
-      fakeIo({ isFile: (p) => p === fromEnv }),
-      'win32',
-      { env: { [GIT_BASH_ENV_KEY]: fromEnv } },
-    );
+    const ok = probeGitBash(fakeIo({ isFile: (p) => p === fromEnv }), 'win32', {
+      env: { [GIT_BASH_ENV_KEY]: fromEnv },
+    });
     expect(ok.ready).toBe(true);
     expect(ok.source).toBe('env');
     expect(ok.bashPath).toBe(fromEnv);
 
-    const wsl = probeGitBash(
-      fakeIo({ isFile: () => true }),
-      'win32',
-      { env: { [GIT_BASH_ENV_KEY]: 'C:\\Windows\\System32\\bash.exe' } },
-    );
+    const wsl = probeGitBash(fakeIo({ isFile: () => true }), 'win32', {
+      env: { [GIT_BASH_ENV_KEY]: 'C:\\Windows\\System32\\bash.exe' },
+    });
     expect(wsl.ready).toBe(false);
     expect(wsl.reason).toContain('excluded');
   });

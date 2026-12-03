@@ -69,7 +69,11 @@ export interface HostContextLike {
   readonly agents: AgentRegistryLike;
   readonly logger?: { warn(message: string): void };
   get?(service: string): unknown;
-  on(event: string, listener: (...args: never[]) => unknown, options?: { global?: boolean }): unknown;
+  on(
+    event: string,
+    listener: (...args: never[]) => unknown,
+    options?: { global?: boolean },
+  ): unknown;
   effect(fn: () => () => void, label: string): unknown;
 }
 

@@ -85,8 +85,8 @@
 
 **Purpose**: Full formatting, linting, typecheck, code tests, build, dist tests, and commit hygiene before PR & release.
 
-- [ ] T018 Run `pnpm format && pnpm check && pnpm build` and verify zero errors across typecheck, biome, code tests, dist build, and dist/package-pack tests
-- [ ] T019 Review `git diff origin/main` for Constitution Principle V (no local paths or secrets) and mark all completed tasks `[X]`
+- [X] T018 Run `pnpm format && pnpm check && pnpm build` and verify zero errors across typecheck, biome, code tests, dist build, and dist/package-pack tests
+- [X] T019 Review `git diff origin/main` for Constitution Principle V (no local paths or secrets) and mark all completed tasks `[X]`
 
 ---
 

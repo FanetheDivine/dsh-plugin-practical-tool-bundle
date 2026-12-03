@@ -30,9 +30,9 @@ export interface GitBashProbe {
 /** 探针运行选项。 */
 export interface ProbeOptions {
   /** 插件配置显式指定的路径。 */
-  readonly bashPath?: string;
+  readonly bashPath?: string | undefined;
   /** 环境变量字典（默认读取 `process.env`）。 */
-  readonly env?: NodeJS.ProcessEnv;
+  readonly env?: NodeJS.ProcessEnv | undefined;
 }
 
 /** 探针的 I/O 与进程接缝，单元测试可替换。 */
@@ -135,7 +135,10 @@ export function validateGitBashVersionOutput(
   if (firstLine === undefined) {
     return { ok: false, reason: 'bash --version produced no output' };
   }
-  if (/native Windows build without an MSYS runtime/i.test(combined) || /\brubash\b/i.test(combined)) {
+  if (
+    /native Windows build without an MSYS runtime/i.test(combined) ||
+    /\brubash\b/i.test(combined)
+  ) {
     return { ok: false, reason: 'executable is rubash, not Git Bash' };
   }
   if (!/GNU bash/i.test(firstLine)) {

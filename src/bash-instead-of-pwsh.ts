@@ -45,5 +45,10 @@ export {
   name,
   resolveSessionSandboxMode,
 } from './bash-instead-of-pwsh/index.ts';
-export type { GitBashProbe, GitBashSource, ProbeIo, ProbeOptions } from './bash-instead-of-pwsh/probe.ts';
+export type {
+  GitBashProbe,
+  GitBashSource,
+  ProbeIo,
+  ProbeOptions,
+} from './bash-instead-of-pwsh/probe.ts';
 export { GIT_BASH_ENV_KEY, probeGitBash } from './bash-instead-of-pwsh/probe.ts';

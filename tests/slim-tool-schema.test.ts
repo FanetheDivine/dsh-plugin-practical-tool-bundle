@@ -238,10 +238,11 @@ describe('slim-tool-schema 插件生命周期', () => {
     host.liveAgents.push(newNative);
     host.ctx._emit('agent/created', { agent: newNative });
     expect(host.getTool('bash', newNative)?.description).toBe(bash.description);
-    expect(
-      (host.getTool('bash', newNative)?.parameters.properties as Record<string, unknown>)
-        .sandbox_permissions,
-    ).toBeUndefined();
+    const newNativeProps = (host.getTool('bash', newNative)?.parameters.properties ?? {}) as Record<
+      string,
+      unknown
+    >;
+    expect(newNativeProps.sandbox_permissions).toBeUndefined();
 
     // 底层工具重注册（例如 jobs 服务变化导致 bash 重建）时同步刷新影子
     const updatedBash = makeTool('bash', 'Updated bash description', {

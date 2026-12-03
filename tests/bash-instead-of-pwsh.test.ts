@@ -488,9 +488,7 @@ describe('Git Bash 描述与报错排查提示', () => {
     expect(/\n\[exit code: (\d+)\]$/.exec(withExit)?.[1]).toBe('2');
 
     const withSignal = appendGitBashHint('partial output\n[killed by signal: SIGTERM]');
-    expect(withSignal).toBe(
-      `partial output\n${GIT_BASH_ERROR_HINT}\n[killed by signal: SIGTERM]`,
-    );
+    expect(withSignal).toBe(`partial output\n${GIT_BASH_ERROR_HINT}\n[killed by signal: SIGTERM]`);
     expect(/\n\[killed by signal: ([^\]\n]+)\]$/.exec(withSignal)?.[1]).toBe('SIGTERM');
 
     const timeoutOnly = appendGitBashHint('(no output)\n[timed out after 5000ms]');
@@ -554,7 +552,9 @@ describe('Git Bash 描述与报错排查提示', () => {
     const executeMock = vi
       .fn()
       .mockRejectedValueOnce(Object.assign(new Error('spawn failed'), { code: 'SUBPROCESS_SPAWN' }))
-      .mockRejectedValueOnce(Object.assign(new Error('tool call aborted'), { code: 'TOOL_ABORTED' }));
+      .mockRejectedValueOnce(
+        Object.assign(new Error('tool call aborted'), { code: 'TOOL_ABORTED' }),
+      );
 
     const tool: BashToolDefinitionLike = {
       description: 'host bash description',

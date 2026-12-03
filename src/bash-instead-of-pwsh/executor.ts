@@ -28,9 +28,9 @@ export function createGitBashExecutor(
 ): LocalBashExecutorCtor {
   return class GitBashExecutor extends LocalBashExecutor {
     /** 仅依赖 `subprocess`，不启用 `windows-acl` 沙箱（由外层门禁限定仅在 `danger-full-access` 挂载）。 */
-    static readonly inject = LocalBashExecutor.inject ?? ['subprocess'];
+    static override readonly inject = LocalBashExecutor.inject ?? ['subprocess'];
     /** 复用宿主执行器的超时与输出预算配置 Schema。 */
-    static readonly Config = LocalBashExecutor.Config;
+    static override readonly Config = LocalBashExecutor.Config;
 
     /** 不声明文件沙箱模式，由 `bash-instead-of-pwsh` 在 `danger-full-access` 会话下按需挂载。 */
     get sandboxMode(): undefined {
