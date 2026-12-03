@@ -5,7 +5,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { win32 } from 'node:path';
 
 /** 允许通过环境变量覆盖本机 Git Bash 路径的变量名。 */
 export const GIT_BASH_ENV_KEY = 'DSH_GIT_BASH_PATH';
@@ -100,24 +100,24 @@ export function isExcludedBashPath(filePath: string): boolean {
 export function bashCandidatesFromInstallRoot(installRoot: string): string[] {
   const trimmed = installRoot.trim().replace(/[\\/]+$/, '');
   if (trimmed === '') return [];
-  return [join(trimmed, 'bin', 'bash.exe'), join(trimmed, 'usr', 'bin', 'bash.exe')];
+  return [win32.join(trimmed, 'bin', 'bash.exe'), win32.join(trimmed, 'usr', 'bin', 'bash.exe')];
 }
 
 /** 由 `git.exe` 路径推导其所属 Git for Windows 安装根目录。 */
 export function installRootFromGitExe(gitExePath: string): string | undefined {
   const normalized = gitExePath.trim().replaceAll('/', '\\');
   if (normalized === '') return undefined;
-  const parent = dirname(normalized);
+  const parent = win32.dirname(normalized);
   const lowerParent = parent.toLowerCase();
   if (
     lowerParent.endsWith('\\mingw64\\bin') ||
     lowerParent.endsWith('\\mingw32\\bin') ||
     lowerParent.endsWith('\\usr\\bin')
   ) {
-    return dirname(dirname(parent));
+    return win32.dirname(win32.dirname(parent));
   }
   if (lowerParent.endsWith('\\cmd') || lowerParent.endsWith('\\bin')) {
-    return dirname(parent);
+    return win32.dirname(parent);
   }
   return undefined;
 }
@@ -185,7 +185,7 @@ const nodeIo: ProbeIo = {
     for (const segment of rawPath.split(';')) {
       const dir = segment.trim().replace(/^"|"$/g, '');
       if (dir === '') continue;
-      const candidate = resolve(dir, 'git.exe');
+      const candidate = win32.resolve(dir, 'git.exe');
       try {
         if (statSync(candidate).isFile()) hits.push(candidate);
       } catch {
@@ -221,13 +221,13 @@ function commonInstallRoots(env: NodeJS.ProcessEnv): string[] {
   const localAppData = envValue(env, 'LOCALAPPDATA');
   const userProfile = envValue(env, 'USERPROFILE');
 
-  roots.push(join(programFiles, 'Git'));
-  roots.push(join(programFilesX86, 'Git'));
+  roots.push(win32.join(programFiles, 'Git'));
+  roots.push(win32.join(programFilesX86, 'Git'));
   if (localAppData !== undefined && localAppData !== '') {
-    roots.push(join(localAppData, 'Programs', 'Git'));
+    roots.push(win32.join(localAppData, 'Programs', 'Git'));
   }
   if (userProfile !== undefined && userProfile !== '') {
-    roots.push(join(userProfile, 'scoop', 'apps', 'git', 'current'));
+    roots.push(win32.join(userProfile, 'scoop', 'apps', 'git', 'current'));
   }
   return roots;
 }
