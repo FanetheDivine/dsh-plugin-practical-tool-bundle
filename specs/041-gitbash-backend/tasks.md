@@ -43,9 +43,9 @@
 
 **Independent Test**: Verify via unit tests in `tests/bash-instead-of-pwsh.test.ts` that `danger-full-access` mounts Git Bash, `read-only`/`workspace-write` keeps `pwsh`, `session/event` (`sandbox/mode`) dynamically mounts/releases, unavailable Git Bash warns and keeps `pwsh`, and non-Windows skips silently.
 
-- [ ] T007 [US1] Update `src/bash-instead-of-pwsh/compose.ts` with `SandboxMode`, `isSandboxModeEligible`, `shouldSwap`, `unavailableWarning`, and `HOST_PLUGINS_WARNING`
-- [ ] T008 [US1] Update `src/bash-instead-of-pwsh/index.ts` and `src/bash-instead-of-pwsh.ts` to support optional `Config` (`bashPath`), query `sandboxPolicy.resolve({ session })`, restrict swap to eligible modes, listen to `session/event` (`sandbox/mode`) with `{ global: true }` for live mount/unmount, and re-verify eligibility after async mount
-- [ ] T009 [US1] Update `tests/bash-instead-of-pwsh.test.ts` to test `GitBashExecutor` execution, `danger-full-access` vs restricted mode gating, absent `sandboxPolicy`, live `sandbox/mode` transitions, concurrent mount race rollback, and unload restoration
+- [X] T007 [US1] Update `src/bash-instead-of-pwsh/compose.ts` with `SandboxMode`, `isSandboxModeEligible`, `shouldSwap`, `unavailableWarning`, and `HOST_PLUGINS_WARNING`
+- [X] T008 [US1] Update `src/bash-instead-of-pwsh/index.ts` and `src/bash-instead-of-pwsh.ts` to support optional `Config` (`bashPath`), query `sandboxPolicy.resolve({ session })`, restrict swap to eligible modes, listen to `session/event` (`sandbox/mode`) with `{ global: true }` for live mount/unmount, and re-verify eligibility after async mount
+- [X] T009 [US1] Update `tests/bash-instead-of-pwsh.test.ts` to test `GitBashExecutor` execution, `danger-full-access` vs restricted mode gating, absent `sandboxPolicy`, live `sandbox/mode` transitions, concurrent mount race rollback, and unload restoration
 
 **Checkpoint**: User Story 1 works independently and passes all unit tests.
 

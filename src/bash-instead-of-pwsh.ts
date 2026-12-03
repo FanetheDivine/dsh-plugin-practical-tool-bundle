@@ -5,18 +5,35 @@
 
 export {
   BASH_TOOL,
+  ELIGIBLE_SANDBOX_MODE,
+  HOST_PLUGINS_WARNING,
+  isSandboxModeEligible,
   PWSH_TOOL,
+  type SandboxMode,
   shouldSwap,
   unavailableWarning,
 } from './bash-instead-of-pwsh/compose.ts';
 export { BASH_DESCRIPTION } from './bash-instead-of-pwsh/description.ts';
+export {
+  createGitBashExecutor,
+  type LocalBashExecutorBase,
+  type LocalBashExecutorCtor,
+} from './bash-instead-of-pwsh/executor.ts';
 export type {
   AgentContextLike,
   AgentLike,
   AgentRegistryLike,
+  BashInsteadOfPwshConfig,
   HostContextLike,
+  SandboxPolicyLike,
   SwapDeps,
 } from './bash-instead-of-pwsh/index.ts';
-export { apply, applySwap, inject, name } from './bash-instead-of-pwsh/index.ts';
-export type { EngineProbe, ProbeIo } from './bash-instead-of-pwsh/probe.ts';
-export { probeBashEngine } from './bash-instead-of-pwsh/probe.ts';
+export {
+  apply,
+  applySwap,
+  inject,
+  name,
+  resolveSessionSandboxMode,
+} from './bash-instead-of-pwsh/index.ts';
+export type { GitBashProbe, GitBashSource, ProbeIo, ProbeOptions } from './bash-instead-of-pwsh/probe.ts';
+export { GIT_BASH_ENV_KEY, probeGitBash } from './bash-instead-of-pwsh/probe.ts';

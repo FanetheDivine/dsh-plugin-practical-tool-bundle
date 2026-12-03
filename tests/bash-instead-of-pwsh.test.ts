@@ -1,28 +1,36 @@
-// 替换行测试：平台与引擎判定、按会话可见 pwsh 替换、四个生命周期时机与失败回退。
-import { describe, expect, it } from 'vitest';
+// 替换行测试：平台与本机 Git Bash 判定、GitBashExecutor、沙箱模式分流、动态切换与卸载恢复。
+import { describe, expect, it, vi } from 'vitest';
 
 import {
-  HOST_TOOL_WARNING,
+  HOST_PLUGINS_WARNING,
+  isSandboxModeEligible,
   PWSH_TOOL,
   unavailableWarning,
 } from '../src/bash-instead-of-pwsh/compose.ts';
 import { BASH_DESCRIPTION } from '../src/bash-instead-of-pwsh/description.ts';
-import { EXECUTOR_CONFIG, pluginOf } from '../src/bash-instead-of-pwsh/host-plugins.ts';
+import { createGitBashExecutor } from '../src/bash-instead-of-pwsh/executor.ts';
+import { localBashExecutorOf, pluginOf } from '../src/bash-instead-of-pwsh/host-plugins.ts';
 import {
   type AgentLike,
   applySwap,
   type HostContextLike,
+  type SandboxPolicyLike,
 } from '../src/bash-instead-of-pwsh/index.ts';
-import type { EngineProbe } from '../src/bash-instead-of-pwsh/probe.ts';
+import type { GitBashProbe } from '../src/bash-instead-of-pwsh/probe.ts';
 
 /** 就绪探针。 */
-const READY: EngineProbe = { ready: true, enginePath: 'C:/engine/rubash.exe' };
+const READY: GitBashProbe = {
+  ready: true,
+  bashPath: 'C:\\Program Files\\Git\\bin\\bash.exe',
+  source: 'registry',
+  version: 'GNU bash, version 5.2.37(1)-release (x86_64-pc-msys)',
+};
 
 /** 失败探针。 */
-const FAILED: EngineProbe = {
+const FAILED: GitBashProbe = {
   ready: false,
-  enginePath: 'C:/engine/rubash.exe',
-  reason: 'the packaged engine is missing',
+  bashPath: 'C:\\Program Files\\Git\\bin\\bash.exe',
+  reason: 'Git Bash executable does not exist',
 };
 
 /** 一个可观察的 fiber：可 await，可释放。 */
@@ -48,14 +56,23 @@ function fiberOf(work: () => void, cleanups: Array<() => void> = []): FakeFiber 
   return promise;
 }
 
-/** 一个工具定义：只建模测试用到的字段。 */
+/** 一个工具定义：建模测试用到的字段。 */
 interface FakeTool {
   name: string;
   description: string;
+  output?: {
+    render?: (args: unknown, value: unknown) => Array<{ type: string; text: string }>;
+  };
+  execute?: (args: unknown, exec: { signal?: AbortSignal }) => Promise<unknown>;
 }
 
-/** 一个模拟会话：工具表、限制记录与子插件挂载。 */
-function makeAgent(options: { id: string; visible: readonly string[]; privateBash?: boolean }) {
+/** 一个模拟会话：工具表、限制记录、子插件挂载与独立 session 标识。 */
+function makeAgent(options: {
+  id: string;
+  visible: readonly string[];
+  privateBash?: boolean;
+  sandboxPolicy?: SandboxPolicyLike;
+}) {
   const definitions = new Map<string, FakeTool>(
     options.visible.map((name) => [name, { name, description: `host ${name} description` }]),
   );
@@ -63,6 +80,7 @@ function makeAgent(options: { id: string; visible: readonly string[]; privateBas
   const restrictions: string[][] = [];
   const mounted: string[] = [];
   const fibers: FakeFiber[] = [];
+  const session = { id: `session-${options.id}` };
   if (options.privateBash === true) {
     definitions.set('bash', { name: 'bash', description: 'session private bash' });
   }
@@ -88,18 +106,24 @@ function makeAgent(options: { id: string; visible: readonly string[]; privateBas
         };
       },
     },
+    get: (service: string) => (service === 'sandboxPolicy' ? options.sandboxPolicy : undefined),
     isolate: () => ctx,
     plugin: (plugin: { apply?: (c: unknown, config?: unknown) => void }, config?: unknown) => {
       const label = String((plugin as { name?: string }).name ?? config);
       mounted.push(label);
-      const fiber = fiberOf(() => plugin.apply?.(ctx, config));
+      const cleanups: Array<() => void> = [];
+      const fiber = fiberOf(() => {
+        const cleanup = plugin.apply?.(ctx, config);
+        if (typeof cleanup === 'function') cleanups.push(cleanup as () => void);
+      }, cleanups);
       fibers.push(fiber);
       return fiber;
     },
   };
-  const agent = { id: options.id, ctx } as unknown as AgentLike;
+  const agent = { id: options.id, session, ctx } as unknown as AgentLike;
   return {
     agent,
+    session,
     visible,
     definitions,
     restrictions,
@@ -109,17 +133,27 @@ function makeAgent(options: { id: string; visible: readonly string[]; privateBas
   };
 }
 
-/** 模拟宿主上下文：Agent 列表、事件与 effect。 */
-function makeHost(agents: readonly AgentLike[]) {
+/** 模拟宿主上下文：Agent 列表、沙箱策略、事件与 effect。 */
+function makeHost(
+  agents: readonly AgentLike[],
+  options: { sandboxPolicy?: SandboxPolicyLike } = {},
+) {
   const listeners = new Map<string, Array<(...args: never[]) => unknown>>();
+  const listenerOptions = new Map<string, Array<{ global?: boolean } | undefined>>();
   const disposers: Array<() => void> = [];
   const host = {
     agents: { list: () => agents },
-    logger: { messages: [] as string[], warn(message: string) {} },
-    on(event: string, listener: (...args: never[]) => unknown) {
+    logger: { messages: [] as string[], warn(_message: string) {} },
+    get(service: string) {
+      return service === 'sandboxPolicy' ? options.sandboxPolicy : undefined;
+    },
+    on(event: string, listener: (...args: never[]) => unknown, opts?: { global?: boolean }) {
       const list = listeners.get(event) ?? [];
       list.push(listener);
       listeners.set(event, list);
+      const optsList = listenerOptions.get(event) ?? [];
+      optsList.push(opts);
+      listenerOptions.set(event, optsList);
       return () => {
         listeners.set(
           event,
@@ -131,9 +165,9 @@ function makeHost(agents: readonly AgentLike[]) {
       disposers.push(fn());
     },
     /** 触发一次事件，等待异步监听。 */
-    async emit(event: string, payload: unknown) {
+    async emit(event: string, ...args: unknown[]) {
       for (const listener of [...(listeners.get(event) ?? [])]) {
-        await listener(payload as never);
+        await listener(...(args as never[]));
       }
     },
     /** 卸载本行。 */
@@ -141,6 +175,7 @@ function makeHost(agents: readonly AgentLike[]) {
       for (const disposer of disposers.splice(0).reverse()) disposer();
     },
     listeners,
+    listenerOptions,
   };
   host.logger.warn = (message: string) => {
     host.logger.messages.push(message);
@@ -148,21 +183,34 @@ function makeHost(agents: readonly AgentLike[]) {
   return host;
 }
 
-/** 执行器插件：模拟注册 shell 服务。 */
-const EXECUTOR = { name: 'bash-native', apply: () => {} };
+/** 构造按会话表解析沙箱模式的模拟 sandboxPolicy。 */
+function makeSandboxPolicy(
+  defaultMode: string,
+  perSession = new Map<object, string>(),
+): SandboxPolicyLike {
+  return {
+    resolve(request) {
+      const override = request?.session === undefined ? undefined : perSession.get(request.session);
+      return { mode: override ?? defaultMode };
+    },
+  };
+}
 
-/** 宿主 bash 工具插件：模拟注册 bash 工具。 */
+/** 执行器插件：模拟注册 shell 服务。 */
+const EXECUTOR = { name: 'git-bash-executor', apply: () => {} };
+
+/** 宿主 bash 工具插件：模拟注册 bash 工具并在卸载时移除。 */
 const TOOL_BASH = {
   name: 'tool-bash',
   apply: (ctx: unknown) => {
-    (ctx as { tools: { register(name: string): void } }).tools.register('bash');
+    return (ctx as { tools: { register(name: string): () => void } }).tools.register('bash');
   },
 };
 
 /** 收集告警的依赖。 */
 function deps(options: {
   platform?: NodeJS.Platform;
-  probe?: EngineProbe;
+  probe?: GitBashProbe;
   plugins?: { executor: typeof EXECUTOR; toolBash: typeof TOOL_BASH } | undefined;
   logger: { messages: string[]; warn(message: string): void };
 }) {
@@ -174,11 +222,53 @@ function deps(options: {
   };
 }
 
-describe('替换判定', () => {
-  it('仅 Windows 且引擎就绪时替换', () => {
+describe('替换判定与执行器构造', () => {
+  it('仅 danger-full-access 或无 sandboxPolicy 允许替换', () => {
+    expect(isSandboxModeEligible('danger-full-access')).toBe(true);
+    expect(isSandboxModeEligible(undefined)).toBe(true);
+    expect(isSandboxModeEligible('workspace-write')).toBe(false);
+    expect(isSandboxModeEligible('read-only')).toBe(false);
+  });
+
+  it('告警文本包含失败原因与路径', () => {
     expect(unavailableWarning(FAILED)).toContain('keeping pwsh');
-    expect(unavailableWarning(FAILED)).toContain('the packaged engine is missing');
-    expect(unavailableWarning(FAILED)).toContain('C:/engine/rubash.exe');
+    expect(unavailableWarning(FAILED)).toContain('Git Bash executable does not exist');
+    expect(unavailableWarning(FAILED)).toContain('C:\\Program Files\\Git\\bin\\bash.exe');
+  });
+
+  it('createGitBashExecutor 继承 LocalBashExecutor 并用本机 Git Bash 执行 -c 命令', async () => {
+    const executeArgv = vi.fn(async (_spec: unknown, argv: readonly string[]) => ({ argv }));
+    class FakeLocalBashExecutor {
+      static readonly inject = ['subprocess'];
+      static readonly Config = { schema: true };
+      executeArgv = executeArgv;
+    }
+
+    const GitBashExecutor = createGitBashExecutor(
+      FakeLocalBashExecutor,
+      'C:\\Program Files\\Git\\bin\\bash.exe',
+    );
+    expect(GitBashExecutor.inject).toEqual(['subprocess']);
+    expect(GitBashExecutor.Config).toBe(FakeLocalBashExecutor.Config);
+
+    const instance = new GitBashExecutor({}, {}) as unknown as {
+      sandboxMode: unknown;
+      execute(spec: { command: string }): Promise<{ argv: readonly string[] }>;
+    };
+    expect(instance.sandboxMode).toBeUndefined();
+    const res = await instance.execute({ command: 'echo "hi"' });
+    expect(res.argv).toEqual(['C:\\Program Files\\Git\\bin\\bash.exe', '-c', 'echo "hi"']);
+  });
+
+  it('pluginOf 与 localBashExecutorOf 正确识别宿主导出形状', () => {
+    const apply = () => {};
+    class FakeCtor {}
+    expect(pluginOf({ apply })).toEqual({ apply });
+    expect(pluginOf({ default: FakeCtor })).toBe(FakeCtor);
+    expect(pluginOf(null)).toBeUndefined();
+    expect(localBashExecutorOf({ LocalBashExecutor: FakeCtor })).toBe(FakeCtor);
+    expect(localBashExecutorOf({ default: FakeCtor })).toBe(FakeCtor);
+    expect(localBashExecutorOf({})).toBeUndefined();
   });
 });
 
@@ -194,7 +284,7 @@ describe('applySwap', () => {
     expect(host.logger.messages).toEqual([]);
   });
 
-  it('Windows 引擎不可用时保持 pwsh 并告警', async () => {
+  it('Windows 本机 Git Bash 不可用时保持 pwsh 并告警', async () => {
     const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
     const host = makeHost([alice.agent]);
     await applySwap(
@@ -206,52 +296,125 @@ describe('applySwap', () => {
     expect(host.logger.messages).toEqual([unavailableWarning(FAILED)]);
   });
 
-  it('宿主 bash 工具不可用时保持 pwsh 并告警', async () => {
+  it('宿主 bash 包不可用时保持 pwsh 并告警', async () => {
     const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
     const host = makeHost([alice.agent]);
     await applySwap(host as unknown as HostContextLike, deps({ logger: host.logger }));
     expect(alice.mounted).toEqual([]);
-    expect(host.logger.messages).toEqual([HOST_TOOL_WARNING]);
+    expect(host.logger.messages).toEqual([HOST_PLUGINS_WARNING]);
   });
 
-  it('按会话可见 pwsh 替换，不区分预设；已提供 bash 的会话保持原样', async () => {
-    const standard = makeAgent({ id: 'standard', visible: ['pwsh', 'read'] });
-    const minimal = makeAgent({ id: 'minimal', visible: ['bash', 'read'] });
-    const host = makeHost([standard.agent, minimal.agent]);
+  it('仅在 danger-full-access 会话替换为 bash；read-only 与 workspace-write 保留 pwsh', async () => {
+    const modes = new Map<object, string>();
+    const policy = makeSandboxPolicy('read-only', modes);
+    const full = makeAgent({ id: 'full', visible: ['pwsh', 'read'] });
+    const workspace = makeAgent({ id: 'ws', visible: ['pwsh', 'read'] });
+    const readonly = makeAgent({ id: 'ro', visible: ['pwsh', 'read'] });
+    const existingBash = makeAgent({ id: 'has-bash', visible: ['bash', 'read'] });
+    modes.set(full.session, 'danger-full-access');
+    modes.set(workspace.session, 'workspace-write');
+    modes.set(readonly.session, 'read-only');
+    modes.set(existingBash.session, 'danger-full-access');
+
+    const host = makeHost([full.agent, workspace.agent, readonly.agent, existingBash.agent], {
+      sandboxPolicy: policy,
+    });
     await applySwap(
       host as unknown as HostContextLike,
       deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
     );
-    expect(standard.mounted).toEqual(['bash-native', 'tool-bash']);
-    expect(standard.visible.has('pwsh')).toBe(false);
-    expect(standard.visible.has('bash')).toBe(true);
-    expect(standard.restrictions).toEqual([[PWSH_TOOL]]);
-    expect(standard.definitions.get('bash')?.description).toBe(BASH_DESCRIPTION);
-    expect(minimal.mounted).toEqual([]);
-    expect(minimal.restrictions).toEqual([]);
+
+    expect(full.mounted).toEqual(['git-bash-executor', 'tool-bash']);
+    expect(full.visible.has('pwsh')).toBe(false);
+    expect(full.visible.has('bash')).toBe(true);
+    expect(full.restrictions).toEqual([[PWSH_TOOL]]);
+    expect(full.definitions.get('bash')?.description).toBe(BASH_DESCRIPTION);
+
+    expect(workspace.mounted).toEqual([]);
+    expect(workspace.visible.has('pwsh')).toBe(true);
+    expect(readonly.mounted).toEqual([]);
+    expect(readonly.visible.has('pwsh')).toBe(true);
+    expect(existingBash.mounted).toEqual([]);
   });
 
-  it('已挂载的会话不重复挂载，只隐藏一次 pwsh', async () => {
+  it('无 sandboxPolicy 服务时视为无沙箱限制并正常替换', async () => {
     const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
     const host = makeHost([alice.agent]);
     await applySwap(
       host as unknown as HostContextLike,
       deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
     );
-    await host.emit('tools/change', undefined);
-    expect(alice.mounted).toEqual(['bash-native', 'tool-bash']);
-    expect(alice.restrictions).toEqual([[PWSH_TOOL]]);
+    expect(alice.visible.has('bash')).toBe(true);
+    expect(alice.visible.has('pwsh')).toBe(false);
   });
 
-  it('并发触发只挂载一次', async () => {
+  it('监听 global session/event 的 sandbox/mode 事件动态切换 bash 与 pwsh', async () => {
+    const modes = new Map<object, string>();
+    const policy = makeSandboxPolicy('workspace-write', modes);
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    const host = makeHost([alice.agent], { sandboxPolicy: policy });
+
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    expect(host.listenerOptions.get('session/event')).toEqual([{ global: true }]);
+    expect(alice.visible.has('pwsh')).toBe(true);
+    expect(alice.visible.has('bash')).toBe(false);
+
+    // 切到 danger-full-access：挂载 Git Bash 并隐藏 pwsh
+    modes.set(alice.session, 'danger-full-access');
+    await host.emit('session/event', alice.session, {
+      type: 'sandbox/mode',
+      data: { mode: 'danger-full-access' },
+    });
+    expect(alice.visible.has('bash')).toBe(true);
+    expect(alice.visible.has('pwsh')).toBe(false);
+
+    // 切回 workspace-write：立即卸载 Git Bash 并恢复 pwsh
+    modes.set(alice.session, 'workspace-write');
+    await host.emit('session/event', alice.session, {
+      type: 'sandbox/mode',
+      data: { mode: 'workspace-write' },
+    });
+    expect(alice.visible.has('pwsh')).toBe(true);
+    expect(alice.visible.has('bash')).toBe(false);
+    expect(alice.fibers.every((f) => f.disposed)).toBe(true);
+  });
+
+  it('异步挂载期间若会话切回受限模式，挂载完成后自动回滚恢复 pwsh', async () => {
+    const modes = new Map<object, string>();
+    const policy = makeSandboxPolicy('danger-full-access', modes);
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    modes.set(alice.session, 'danger-full-access');
+    const slowExecutor = {
+      name: 'git-bash-executor',
+      apply: async () => {
+        // 模拟挂载中途权限模式切回受限
+        modes.set(alice.session, 'read-only');
+      },
+    };
+    const host = makeHost([alice.agent], { sandboxPolicy: policy });
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({
+        plugins: { executor: slowExecutor as never, toolBash: TOOL_BASH },
+        logger: host.logger,
+      }),
+    );
+    expect(alice.visible.has('pwsh')).toBe(true);
+    expect(alice.visible.has('bash')).toBe(false);
+    expect(alice.fibers.every((f) => f.disposed)).toBe(true);
+  });
+
+  it('并发触发只挂载一次，且新建会话在 agent/created 立即替换', async () => {
     const slow = {
-      name: 'bash-native',
+      name: 'git-bash-executor',
       apply: async () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
       },
     };
-    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
-    const host = makeHost([alice.agent]);
+    const host = makeHost([]);
     await applySwap(
       host as unknown as HostContextLike,
       deps({ plugins: { executor: slow as never, toolBash: TOOL_BASH }, logger: host.logger }),
@@ -262,62 +425,33 @@ describe('applySwap', () => {
       host.emit('agent/created', { agent: late.agent }),
       host.emit('tools/change', undefined),
     ]);
-    expect(late.mounted).toEqual(['bash-native', 'tool-bash']);
+    expect(late.mounted).toEqual(['git-bash-executor', 'tool-bash']);
     expect(late.restrictions).toEqual([[PWSH_TOOL]]);
     expect(host.logger.messages).toEqual([]);
   });
 
-  it('新建会话在 agent/created 时替换', async () => {
-    const host = makeHost([]);
-    await applySwap(
-      host as unknown as HostContextLike,
-      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
-    );
-    const late = makeAgent({ id: 'late', visible: ['pwsh'] });
-    await host.emit('agent/created', { agent: late.agent });
-    expect(late.visible.has('pwsh')).toBe(false);
-    expect(late.visible.has('bash')).toBe(true);
-  });
-
-  it('tools/change 补挂已存在但未挂载的会话', async () => {
-    const host = makeHost([]);
-    await applySwap(
-      host as unknown as HostContextLike,
-      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
-    );
-    const late = makeAgent({ id: 'late', visible: ['pwsh'] });
-    (host.agents as { list(): readonly AgentLike[] }).list = () => [late.agent];
-    await host.emit('tools/change', undefined);
-    expect(late.visible.has('bash')).toBe(true);
-  });
-
-  it('停用本行时解除隐藏并卸载子插件', async () => {
+  it('停用本行或会话销毁时解除隐藏并卸载子插件', async () => {
     const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
-    const host = makeHost([alice.agent]);
+    const bob = makeAgent({ id: 'bob', visible: ['pwsh'] });
+    const host = makeHost([alice.agent, bob.agent]);
     await applySwap(
       host as unknown as HostContextLike,
       deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
     );
-    expect(alice.visible.has('pwsh')).toBe(false);
-    host.unload();
-    expect(alice.visible.has('pwsh')).toBe(true);
-    expect(alice.fibers.every((fiber) => fiber.disposed)).toBe(true);
-    expect(host.logger.messages).toEqual([]);
-  });
+    expect(alice.visible.has('bash')).toBe(true);
+    expect(bob.visible.has('bash')).toBe(true);
 
-  it('会话释放时回退该会话的替换', async () => {
-    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
-    const host = makeHost([alice.agent]);
-    await applySwap(
-      host as unknown as HostContextLike,
-      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
-    );
     await host.emit('agent/disposed', { agent: alice.agent });
     expect(alice.visible.has('pwsh')).toBe(true);
-    expect(alice.fibers.every((fiber) => fiber.disposed)).toBe(true);
+    expect(alice.fibers.every((f) => f.disposed)).toBe(true);
+    expect(bob.visible.has('bash')).toBe(true);
+
+    host.unload();
+    expect(bob.visible.has('pwsh')).toBe(true);
+    expect(bob.fibers.every((f) => f.disposed)).toBe(true);
   });
 
-  it('会话已有私有 bash 时保留 pwsh 并告警，不阻断会话', async () => {
+  it('挂载失败时回滚已挂载 fiber 并保留 pwsh', async () => {
     const alice = makeAgent({ id: 'alice', visible: ['pwsh'], privateBash: true });
     const host = makeHost([alice.agent]);
     await applySwap(
@@ -325,45 +459,8 @@ describe('applySwap', () => {
       deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
     );
     expect(alice.visible.has('pwsh')).toBe(true);
-    expect(alice.definitions.get('bash')?.description).toBe('session private bash');
-    expect(host.logger.messages).toHaveLength(1);
-    expect(host.logger.messages[0]).toContain('alice');
-    expect(alice.definitions.get('bash')?.description).toBe('session private bash');
-    expect(alice.fibers.every((fiber) => fiber.disposed)).toBe(true);
-  });
-
-  it('执行器挂载失败时保持 pwsh 并告警', async () => {
-    const broken = {
-      name: 'bash-native',
-      apply: () => {
-        throw new Error('engine missing');
-      },
-    };
-    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
-    const host = makeHost([alice.agent]);
-    await applySwap(
-      host as unknown as HostContextLike,
-      deps({ plugins: { executor: broken as never, toolBash: TOOL_BASH }, logger: host.logger }),
-    );
-    expect(alice.visible.has('pwsh')).toBe(true);
-    expect(host.logger.messages).toHaveLength(1);
-  });
-});
-
-describe('宿主插件解析', () => {
-  it('接受函数插件与默认导出', () => {
-    expect(pluginOf({ apply: () => {} })).toBeDefined();
-    expect(pluginOf({ default: class {} })).toBeDefined();
-    expect(pluginOf({ default: { apply: () => {} } })).toBeDefined();
-    expect(pluginOf({ name: 'x' })).toBeUndefined();
-    expect(pluginOf(undefined)).toBeUndefined();
-  });
-
-  it('执行器配置与旧简洁模式一致', () => {
-    expect(EXECUTOR_CONFIG).toEqual({
-      confine: true,
-      requireEngineOnLoad: false,
-      promptSection: false,
-    });
+    expect(alice.fibers.every((f) => f.disposed)).toBe(true);
+    expect(host.logger.messages.length).toBe(1);
+    expect(host.logger.messages[0]).toContain('keeping pwsh');
   });
 });

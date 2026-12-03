@@ -1,31 +1,34 @@
 /**
- * 替换行：Windows 上把会话可见的 `pwsh` 工具替换为随包引擎执行的 `bash`。
- * 在会话作用域挂载隔离的 `shell` 领域（dsh-bash-native 执行器 + 宿主 bash 工具）并隐藏 `pwsh`；
- * 引擎不可用或挂载失败时保持 `pwsh`，只记录 warning。
+ * 替换行：Windows 上在 `danger-full-access`（或无文件沙箱）会话中把可见的 `pwsh`
+ * 替换为由用户本机 Git Bash 执行的 `bash`。
+ * 在会话作用域挂载隔离的 `shell` 领域（本机 Git Bash 执行器 + 宿主 `dsh-tool-bash`）并隐藏 `pwsh`；
+ * 监听 `sandbox/mode` 事件在会话切换权限模式时动态挂载或释放。
  */
 
 import type { Context } from '../types.ts';
 import {
   BASH_TOOL,
-  HOST_TOOL_WARNING,
+  HOST_PLUGINS_WARNING,
+  isSandboxModeEligible,
   PWSH_TOOL,
   shouldSwap,
   unavailableWarning,
 } from './compose.ts';
 import { BASH_DESCRIPTION } from './description.ts';
-import {
-  EXECUTOR_CONFIG,
-  loadShellPlugins,
-  type PluginLike,
-  type ShellPlugins,
-} from './host-plugins.ts';
-import { type EngineProbe, probeBashEngine } from './probe.ts';
+import { loadShellPlugins, type PluginLike, type ShellPlugins } from './host-plugins.ts';
+import { type GitBashProbe, probeGitBash } from './probe.ts';
 
 /** 插件名，与 cordis.patch.yml 中的行 id 一致。 */
 export const name = 'bash-instead-of-pwsh';
 
-/** 依赖 live Agent 注册表；会话作用域的工具注册表由各会话自带。 */
+/** 依赖 live Agent 注册表；`sandboxPolicy` 按可选服务在运行时读取。 */
 export const inject = ['agents'];
+
+/** 替换行的可选插件配置。 */
+export interface BashInsteadOfPwshConfig {
+  /** 显式指定用户电脑的 Git Bash 路径（例如 `C:\Program Files\Git\bin\bash.exe`）。 */
+  readonly bashPath?: string;
+}
 
 /** 挂载后插件已激活的 fiber：可等待，可释放。 */
 type FiberLike = PromiseLike<unknown> & { dispose(): unknown };
@@ -47,6 +50,7 @@ export interface AgentContextLike {
 /** 一个 live Agent 的最小结构。 */
 export interface AgentLike {
   readonly id: string;
+  readonly session?: object;
   readonly ctx: AgentContextLike;
 }
 
@@ -55,25 +59,56 @@ export interface AgentRegistryLike {
   list(): readonly AgentLike[];
 }
 
+/** 可选的宿主沙箱策略服务接口。 */
+export interface SandboxPolicyLike {
+  resolve(request?: { readonly session?: object }): { readonly mode?: string };
+}
+
 /** 宿主上下文的最小结构。 */
 export interface HostContextLike {
   readonly agents: AgentRegistryLike;
   readonly logger?: { warn(message: string): void };
-  on(event: string, listener: (...args: never[]) => unknown): unknown;
+  get?(service: string): unknown;
+  on(event: string, listener: (...args: never[]) => unknown, options?: { global?: boolean }): unknown;
   effect(fn: () => () => void, label: string): unknown;
 }
 
 /** 替换所需的接缝，单元测试可替换。 */
 export interface SwapDeps {
   readonly platform: NodeJS.Platform;
-  readonly probe: EngineProbe;
+  readonly probe: GitBashProbe;
   readonly logger: { warn(message: string): void };
-  readonly loadPlugins: () => Promise<ShellPlugins | undefined>;
+  readonly loadPlugins: (bashPath: string) => Promise<ShellPlugins | undefined>;
 }
 
 /** 一个会话已生效的替换。 */
 interface SwapState {
   release(): void;
+}
+
+/**
+ * 读取指定会话当前生效的沙箱模式。
+ * 宿主未挂载 `sandboxPolicy` 时返回 `undefined`（视为无文件沙箱限制）。
+ * @param host - 宿主上下文。
+ * @param agent - 目标会话。
+ * @returns 模式字符串，或 `undefined`。
+ */
+export function resolveSessionSandboxMode(
+  host: HostContextLike,
+  agent: AgentLike,
+): string | undefined {
+  const service = (agent.ctx.get('sandboxPolicy') ?? host.get?.('sandboxPolicy')) as
+    | SandboxPolicyLike
+    | undefined;
+  if (service === undefined || typeof service.resolve !== 'function') return undefined;
+  try {
+    const resolved =
+      agent.session === undefined ? service.resolve() : service.resolve({ session: agent.session });
+    return resolved?.mode;
+  } catch {
+    // 沙箱策略解析异常时按受限处理，宁可保留 pwsh 也不突破文件沙箱。
+    return 'read-only';
+  }
 }
 
 /**
@@ -124,7 +159,7 @@ function releaseState(state: SwapState): void {
  * 在一个会话作用域挂载隔离 shell 领域并隐藏 `pwsh`。
  * @param agent - 目标会话。
  * @param plugins - 执行器与宿主 bash 工具。
- * @returns 替换句柄；任何一步失败时返回 undefined，且不留下半挂载的子插件。
+ * @returns 替换句柄；任何一步失败时返回原因，且不留下半挂载的子插件。
  */
 async function mountSwap(
   agent: AgentLike,
@@ -135,7 +170,7 @@ async function mountSwap(
   try {
     // 每个会话用新标签：服务仓库按标签识别领域，复用同一标签会让两个会话争同一个 shell。
     const realm = agent.ctx.isolate('shell', Symbol('bash-instead-of-pwsh'));
-    fibers.push(realm.plugin(plugins.executor, EXECUTOR_CONFIG));
+    fibers.push(realm.plugin(plugins.executor, {}));
     await fibers[0];
     fibers.push(realm.plugin(plugins.toolBash, {}));
     await fibers[1];
@@ -157,30 +192,58 @@ async function mountSwap(
   };
 }
 
-/** 一个会话的同步状态：已完成替换的会话、进行中的挂载及其句柄。 */
+/** 替换行的运行状态：已完成替换的会话、进行中的挂载及待释标记。 */
 interface SwapSession {
+  readonly host: HostContextLike;
   readonly plugins: ShellPlugins;
   readonly states: Map<AgentLike, SwapState>;
   readonly pending: Map<AgentLike, Promise<void>>;
   readonly logger: { warn(message: string): void };
 }
 
+/** 释放单个会话的替换状态（若已挂载）。 */
+function unmountAgent(session: SwapSession, agent: AgentLike): void {
+  const state = session.states.get(agent);
+  if (state === undefined) return;
+  session.states.delete(agent);
+  releaseState(state);
+}
+
 /**
- * 让一个会话达到目标状态：可见 `pwsh` 且尚未替换时挂载；已替换的会话保持原状。
- * 同一会话的并发调用共用同一次挂载，避免重复注册同名工具。
+ * 让一个会话达到与当前沙箱模式一致的目标状态：
+ * - 允许替换且可见 `pwsh` 时挂载 Git Bash `bash` 并隐藏 `pwsh`；
+ * - 已挂载但不再允许替换时卸载并恢复 `pwsh`；
+ * - 已挂载且仍允许替换时补齐 `bash` 装饰（应对 `jobs` 变化引发的重建）。
  * @param session - 同步状态。
  * @param agent - 目标会话。
  */
 function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
+  const eligible = isSandboxModeEligible(resolveSessionSandboxMode(session.host, agent));
+  if (!eligible) {
+    unmountAgent(session, agent);
+    return Promise.resolve();
+  }
+
   const running = session.pending.get(agent);
   if (running !== undefined) return running;
-  if (session.states.has(agent) || !visiblePwsh(agent)) return Promise.resolve();
+
+  if (session.states.has(agent)) {
+    applyBashDescription(agent);
+    return Promise.resolve();
+  }
+  if (!visiblePwsh(agent)) return Promise.resolve();
+
   const task = (async () => {
     const result = await mountSwap(agent, session.plugins);
     if ('reason' in result) {
       session.logger.warn(
-        `bash-instead-of-pwsh: cannot mount the bash shell in session ${agent.id}; keeping pwsh. ${result.reason}`,
+        `bash-instead-of-pwsh: cannot mount the Git Bash shell in session ${agent.id}; keeping pwsh. ${result.reason}`,
       );
+      return;
+    }
+    // 异步挂载期间会话可能切回受限模式，二次核验不满足则立即回滚。
+    if (!isSandboxModeEligible(resolveSessionSandboxMode(session.host, agent))) {
+      releaseState(result.state);
       return;
     }
     session.states.set(agent, result.state);
@@ -192,23 +255,27 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
 }
 
 /**
- * 启用替换：Windows 且引擎就绪时为每个会话挂载 bash 并隐藏 pwsh。
- * 非 Windows 直接返回；引擎或宿主工具不可用时只告警。
+ * 启用替换：Windows 且本机 Git Bash 就绪时，为 `danger-full-access` 会话挂载 Git Bash `bash` 并隐藏 `pwsh`。
+ * 非 Windows 直接返回；本机 Git Bash 或宿主包不可用时只告警。
  * @param host - 宿主上下文。
  * @param deps - 平台、探针、日志与插件加载接缝。
  */
 export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<void> {
-  if (!shouldSwap({ platform: deps.platform, engineReady: deps.probe.ready })) {
+  if (
+    !shouldSwap({ platform: deps.platform, engineReady: deps.probe.ready }) ||
+    deps.probe.bashPath === undefined
+  ) {
     if (deps.platform === 'win32') deps.logger.warn(unavailableWarning(deps.probe));
     return;
   }
-  const plugins = await deps.loadPlugins();
+  const plugins = await deps.loadPlugins(deps.probe.bashPath);
   if (plugins === undefined) {
-    deps.logger.warn(HOST_TOOL_WARNING);
+    deps.logger.warn(HOST_PLUGINS_WARNING);
     return;
   }
 
   const session: SwapSession = {
+    host,
     plugins,
     states: new Map(),
     pending: new Map(),
@@ -239,6 +306,7 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
   const onEvent = host.on as unknown as (
     event: string,
     listener: (...args: never[]) => unknown,
+    options?: { global?: boolean },
   ) => () => void;
 
   host.effect(() => {
@@ -256,15 +324,27 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
     const offDisposed = onEvent('agent/disposed', ((payload: { agent?: AgentLike }) => {
       const agent = payload?.agent;
       if (agent === undefined) return;
-      const state = session.states.get(agent);
-      if (state === undefined) return;
-      session.states.delete(agent);
-      releaseState(state);
+      unmountAgent(session, agent);
     }) as (...args: never[]) => unknown);
 
     const offTools = onEvent('tools/change', (() => {
       return enqueue(syncAll);
     }) as (...args: never[]) => unknown);
+
+    const offSessionEvent = onEvent(
+      'session/event',
+      ((targetSession: object | undefined, event: { readonly type?: string } | undefined) => {
+        if (event?.type !== 'sandbox/mode' || targetSession === undefined) return;
+        return enqueue(async () => {
+          for (const agent of [...host.agents.list()]) {
+            if (agent.session === targetSession) {
+              await syncAgent(session, agent);
+            }
+          }
+        });
+      }) as (...args: never[]) => unknown,
+      { global: true },
+    );
 
     enqueue(syncAll);
 
@@ -272,6 +352,7 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       offCreated();
       offDisposed();
       offTools();
+      offSessionEvent();
       for (const state of [...session.states.values()]) releaseState(state);
       session.states.clear();
     };
@@ -281,13 +362,17 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
 }
 
 /**
- * 插件启用时按平台与引擎状态装配；停用时释放全部替换。
+ * 插件启用时按平台与本机 Git Bash 状态装配；停用时释放全部替换。
  * @param ctx - 宿主上下文。
+ * @param config - 可选插件配置（支持 `bashPath` 覆写）。
  */
-export async function apply(ctx: Context): Promise<void> {
+export async function apply(ctx: Context, config?: BashInsteadOfPwshConfig): Promise<void> {
   const host = ctx as unknown as HostContextLike;
   const platform = process.platform;
-  const probe = platform === 'win32' ? probeBashEngine() : { ready: false };
+  const probe =
+    platform === 'win32'
+      ? probeGitBash(undefined, platform, { bashPath: config?.bashPath })
+      : { ready: false };
   await applySwap(host, {
     platform,
     probe,
@@ -297,6 +382,3 @@ export async function apply(ctx: Context): Promise<void> {
     loadPlugins: loadShellPlugins,
   });
 }
-
-/** 工具名常量随行导出，测试与文档共用同一份字符串。 */
-export { BASH_TOOL, PWSH_TOOL };
