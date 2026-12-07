@@ -1,8 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#4c6ef5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
   <title>Slim tool schemas</title>
-  <path d="M4 6h16" />
-  <path d="M4 12h10" />
-  <path d="M4 18h7" />
-  <path d="m16 14 4 4" />
-  <path d="m20 14-4 4" />
+  <defs>
+    <linearGradient id="slim-card" x1="7" y1="7" x2="27" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF" />
+      <stop offset="1" stop-color="#3E5CE6" />
+    </linearGradient>
+    <linearGradient id="slim-cut" x1="19" y1="19" x2="31" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5EEAD4" />
+      <stop offset="1" stop-color="#0EA5A8" />
+    </linearGradient>
+  </defs>
+  <rect x="6.5" y="7" width="21" height="21" rx="4.5" fill="url(#slim-card)" />
+  <path d="M11 13H23" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" />
+  <path d="M11 18H19" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" />
+  <path d="M11 23H16" stroke="#FFFFFF" stroke-opacity="0.78" stroke-width="2.2" stroke-linecap="round" />
+  <circle cx="25" cy="24.5" r="5.5" fill="url(#slim-cut)" />
+  <path d="M22.4 24.5H27.6" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" />
 </svg>
