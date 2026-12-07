@@ -6,19 +6,20 @@
 
 | 入口 | 行 id | 作用 |
 | --- | --- | --- |
-| `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由，并拥有浏览器半部 |
+| `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由、压缩参数配置路由，并拥有浏览器半部 |
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
 | `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
 | `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源 |
 | `dist/restart.mjs` | `restart-button` | 重启路由 |
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
 | `dist/official-features.mjs` | `official-features` | 官方宿主功能状态路由与 profile 写入 |
+| `@deepseek-ai/dsh-compaction-basic` | `compaction-config` | 官方上下文压缩引擎，默认 `thresholdRatio: 0.4`、`retainRatio: 0.05` |
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
 | `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
 | `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的两段精简行为提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
-| `dist/client.js` | 随根行 | 浏览器半部：四块界面与状态轮询 |
+| `dist/client.js` | 随根行 | 浏览器半部：五块界面与状态轮询 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -85,6 +86,8 @@
 | `GET /mobile.css` | `mobile-touch-ui` | 手机样式表 |
 | `GET /official-features` | `official-features` | 六项官方宿主功能的状态、受管行明细与 `disabledRows` 汇总 |
 | `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
+| `GET /compaction-config` | 根行 | 读取 `compaction-config` 行当前阈值与默认值 |
+| `POST /compaction-config` | 根行 | 通过宿主 `configEditor` 更新并热重载 `compaction-config` 行参数 |
 
 路由注册用 `ctx.inject(['connection'], ...)` 加 `ctx.effect`，行被停用时注册随 fiber 释放。启动器与代次判断另需 `webServer`。
 

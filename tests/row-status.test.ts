@@ -28,6 +28,7 @@ describe('readRowStatus', () => {
         entry('restart-button', { state: 2 }),
         entry('mobile-touch-ui', { state: 2 }),
         entry('official-features', { state: 2 }),
+        entry('compaction-config', { state: 2 }),
         entry('slim-tool-schema', { state: 2 }),
       ]),
     );
@@ -38,6 +39,7 @@ describe('readRowStatus', () => {
       restart: true,
       mobile: true,
       officialFeatures: true,
+      compactionConfig: true,
       slimToolSchema: true,
     });
   });
@@ -49,11 +51,13 @@ describe('readRowStatus', () => {
         entry('restart-button', { state: 1 }),
         entry('mobile-touch-ui'),
         entry('official-features', { state: 0 }),
+        entry('compaction-config', { disabled: true, state: 2 }),
         entry('slim-tool-schema', { disabled: true, state: 2 }),
         // claude-skills 与 reasoning-reset 不在条目的树上
       ]),
     );
     expect(status.officialFeatures).toBe(false);
+    expect(status.compactionConfig).toBe(false);
     expect(status.slimToolSchema).toBe(false);
     expect(status.sweeper).toBe(false);
     expect(status.restart).toBe(false);
@@ -70,6 +74,7 @@ describe('readRowStatus', () => {
       restart: null,
       mobile: null,
       officialFeatures: null,
+      compactionConfig: null,
       slimToolSchema: null,
     });
   });

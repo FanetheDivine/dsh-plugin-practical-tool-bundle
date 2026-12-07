@@ -1,7 +1,7 @@
 // 状态路由测试：注册路径、方法、请求体模式与响应形状。
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/index.ts';
-import { STATUS_PATH } from '../src/rows.ts';
+import { COMPACTION_CONFIG_PATH, STATUS_PATH } from '../src/rows.ts';
 
 /** 一条注册记录。 */
 interface Registration {
@@ -63,10 +63,11 @@ describe('状态路由', () => {
       ],
     });
     apply(ctx as never);
-    expect(registrations).toHaveLength(1);
-    const registration = registrations[0];
+    expect(registrations).toHaveLength(2);
+    const registration = registrations.find((item) => item.path === STATUS_PATH);
     expect(registration?.path).toBe(STATUS_PATH);
     expect(registration?.methods).toEqual(['GET']);
+    expect(registrations.some((item) => item.path === COMPACTION_CONFIG_PATH)).toBe(true);
 
     const response = await registration?.fetch();
     expect(response?.status).toBe(200);
@@ -80,6 +81,7 @@ describe('状态路由', () => {
       restart: false,
       mobile: false,
       officialFeatures: false,
+      compactionConfig: false,
       slimToolSchema: false,
     });
   });
@@ -87,7 +89,8 @@ describe('状态路由', () => {
   it('loader 缺失时回答 null，前端据此保留当前界面', async () => {
     const { ctx, registrations } = makeWebCtx({ withLoader: false });
     apply(ctx as never);
-    const response = await registrations[0]?.fetch();
+    const statusRoute = registrations.find((item) => item.path === STATUS_PATH);
+    const response = await statusRoute?.fetch();
     const body = (await response?.json()) as { rows: Record<string, unknown> };
     expect(body.rows).toEqual({
       sweeper: null,
@@ -96,6 +99,7 @@ describe('状态路由', () => {
       restart: null,
       mobile: null,
       officialFeatures: null,
+      compactionConfig: null,
       slimToolSchema: null,
     });
   });

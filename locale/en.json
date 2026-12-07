@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH practical tool bundle",
-    "description": "Toggleable DSH utilities: local Git Bash in place of pwsh on Windows, stripped sandbox escalation params, background job waiting rules, session sweeper, reasoning-error retry, project Claude skills, restart button, mobile touch UI, official feature switches, and a concise preset."
+    "description": "Toggleable DSH utilities: local Git Bash in place of pwsh on Windows, stripped sandbox escalation params, background job waiting rules, session sweeper, reasoning-error retry, project Claude skills, restart button, mobile touch UI, official feature switches, compaction settings, and a concise preset."
   }
 }

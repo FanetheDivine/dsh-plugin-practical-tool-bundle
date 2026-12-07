@@ -5,7 +5,7 @@
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
-  "description": "可逐项开关的 DSH 实用工具：Windows 用本机 Git Bash 替换 pwsh、精简工具参数、后台任务等待规范、一键清理会话、推理报错自动重试、项目 Claude 技能、重启按钮、手机大按钮、官方功能开关，以及简洁模式预设。",
+  "description": "可逐项开关的 DSH 实用工具：Windows 用本机 Git Bash 替换 pwsh、精简工具参数、后台任务等待规范、一键清理会话、推理报错自动重试、项目 Claude 技能、重启按钮、手机大按钮、官方功能开关、配置压缩参数，以及简洁模式预设。",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/FanetheDivine/dsh-plugin-practical-tool-bundle.git"

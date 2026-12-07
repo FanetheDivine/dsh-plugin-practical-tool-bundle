@@ -46,3 +46,7 @@ gpt&claude因为推理块报错时，自动去掉模型上下文中的历史推�
 ## 官方功能开关
 
 在配置页逐项关闭或恢复六项官方宿主功能：自动化任务、计划界面、交付文件引用、DSH 开发上下文、MCP 资源工具、内置运行环境路径。
+
+## 配置压缩参数
+
+新增独立行 `compaction-config`，直接实例化官方 `@deepseek-ai/dsh-compaction-basic` 引擎，默认触发阈值 `thresholdRatio = 0.4`、尾部保留比例 `retainRatio = 0.05`，可在 Plugins 页该行的配置页中调整并热重载生效。

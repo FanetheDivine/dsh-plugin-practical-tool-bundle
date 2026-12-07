@@ -112,11 +112,14 @@ describe('startRowWatch', () => {
 
   it('卸载函数清掉已挂载的块', async () => {
     stubBrowser();
-    stubStatus({ sweeper: true, restart: true, mobile: true });
+    stubStatus({ sweeper: true, restart: true, mobile: true, compactionConfig: true });
     const { ctx, mounted } = makeWatchCtx();
     const stop = startRowWatch(ctx);
     await flush();
-    expect(mounted).toHaveLength(3);
+    expect(mounted).toHaveLength(4);
+    expect(mounted.map((item) => item.name)).toContain(
+      'dsh-plugin-practical-tool-bundle/compactionConfig',
+    );
     stop();
     expect(mounted.every((item) => item.disposed)).toBe(true);
   });
