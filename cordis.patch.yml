@@ -25,6 +25,12 @@
     # 官方功能开关：面板、功能状态路由，直接写 profile 停用/恢复官方宿主行。
     - id: official-features
       name: dsh-plugin-practical-tool-bundle/official-features
+    # 配置压缩参数：直接实例化官方上下文压缩引擎，默认阈值 0.4、保留比例 0.05。
+    - id: compaction-config
+      name: '@deepseek-ai/dsh-compaction-basic'
+      config:
+        thresholdRatio: 0.4
+        retainRatio: 0.05
     # 精简工具 Schema：在原生工具会话中移除 bash/pwsh/edit/write 的沙箱提权参数。
     - id: slim-tool-schema
       name: dsh-plugin-practical-tool-bundle/slim-tool-schema

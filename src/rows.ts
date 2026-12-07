@@ -21,8 +21,11 @@ export const RESTART_ACTION_PATH = `${API_BASE}/restart`;
 /** 手机样式表路由。 */
 export const MOBILE_CSS_PATH = `${API_BASE}/mobile.css`;
 
-/** 官方功能管理路由：读取五个功能状态，或切换其中一个。 */
+/** 官方功能管理路由：读取六项功能状态，或切换其中一个。 */
 export const OFFICIAL_FEATURES_PATH = `${API_BASE}/official-features`;
+
+/** 压缩参数配置路由：读取或更新 `compaction-config` 行的阈值参数。 */
+export const COMPACTION_CONFIG_PATH = `${API_BASE}/compaction-config`;
 
 /** profile 中各行的 id，与 cordis.patch.yml 一致。 */
 export const ROW_IDS = {
@@ -33,6 +36,7 @@ export const ROW_IDS = {
   restart: 'restart-button',
   mobile: 'mobile-touch-ui',
   officialFeatures: 'official-features',
+  compactionConfig: 'compaction-config',
   slimToolSchema: 'slim-tool-schema',
 } as const;
 
@@ -44,6 +48,7 @@ export type RowName =
   | 'restart'
   | 'mobile'
   | 'officialFeatures'
+  | 'compactionConfig'
   | 'slimToolSchema';
 
 /** 行名到 profile 行 id 的映射。 */
@@ -54,5 +59,6 @@ export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
   restart: ROW_IDS.restart,
   mobile: ROW_IDS.mobile,
   officialFeatures: ROW_IDS.officialFeatures,
+  compactionConfig: ROW_IDS.compactionConfig,
   slimToolSchema: ROW_IDS.slimToolSchema,
 };
