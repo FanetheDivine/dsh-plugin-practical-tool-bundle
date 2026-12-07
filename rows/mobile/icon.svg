@@ -1,8 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#4c6ef5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
   <title>Larger touch targets on phones</title>
-  <rect x="6.5" y="2.5" width="11" height="19" rx="2.6" />
-  <path d="M9.2 9h5.6" stroke-width="2.6" />
-  <path d="M9.2 13h5.6" />
-  <path d="M9.2 16.4h3.2" />
-  <path d="M10.6 19.4h2.8" stroke-width="1.4" />
+  <defs>
+    <linearGradient id="mob-body" x1="10" y1="6" x2="26" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF" />
+      <stop offset="1" stop-color="#3E5CE6" />
+    </linearGradient>
+    <linearGradient id="mob-btn" x1="12" y1="14" x2="24" y2="20" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5EEAD4" />
+      <stop offset="1" stop-color="#14B8A6" />
+    </linearGradient>
+  </defs>
+  <rect x="9.5" y="5.5" width="17" height="25" rx="4" fill="url(#mob-body)" />
+  <rect x="12.5" y="10" width="11" height="5" rx="2.5" fill="url(#mob-btn)" />
+  <rect x="12.5" y="17" width="11" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.92" />
+  <rect x="15.5" y="25.5" width="5" height="2" rx="1" fill="#FFFFFF" fill-opacity="0.65" />
 </svg>

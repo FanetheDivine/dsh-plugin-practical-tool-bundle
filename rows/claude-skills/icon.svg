@@ -1,8 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
   <title>Project Claude skills</title>
-  <path d="M6 3.5h7l4.5 4.5v12.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" />
-  <path d="M13 3.6V8h4.4" />
-  <path d="M8.6 12.2h4.2" />
-  <path d="M8.6 15.6h6.2" />
-  <path d="m17.6 12.9.62 1.58 1.58.62-1.58.62-.62 1.58-.62-1.58-1.58-.62 1.58-.62z" fill="#0f766e" stroke="none" />
+  <defs>
+    <linearGradient id="cs-doc" x1="8" y1="6" x2="26" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#60D9C8" />
+      <stop offset="1" stop-color="#0F766E" />
+    </linearGradient>
+    <linearGradient id="cs-badge" x1="20" y1="18" x2="31" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#86B8F5" />
+      <stop offset="1" stop-color="#4A65E8" />
+    </linearGradient>
+  </defs>
+  <path d="M10 6.5H19.5L26.5 13.5V27.5C26.5 28.6046 25.6046 29.5 24.5 29.5H10C8.89543 29.5 8 28.6046 8 27.5V8.5C8 7.39543 8.89543 6.5 10 6.5Z" fill="url(#cs-doc)" />
+  <path d="M19.5 6.5V12C19.5 12.8284 20.1716 13.5 21 13.5H26.5" fill="#A7F3D0" fill-opacity="0.65" />
+  <path d="M12.5 16.5H19.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+  <path d="M12.5 21H17.5" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2" stroke-linecap="round" />
+  <circle cx="25" cy="24.5" r="5.5" fill="url(#cs-badge)" />
+  <path d="M25 21.3L25.8 23.7L28.2 24.5L25.8 25.3L25 27.7L24.2 25.3L21.8 24.5L24.2 23.7L25 21.3Z" fill="#FFFFFF" />
 </svg>

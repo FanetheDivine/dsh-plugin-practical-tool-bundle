@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Slim tool schemas",
-    "description": "Strips sandbox_permissions and justification from bash, pwsh, edit, and write in native sessions while keeping each tool's original description. Disable to restore immediately."
+    "description": "Removes permission escalation parameters from bash, pwsh, edit, and write."
   }
 }

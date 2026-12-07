@@ -45,6 +45,7 @@ const REQUIRED = [
     'slim-tool-schema',
     'bash-instead-of-pwsh',
     'job-background-wait',
+    'lite-preset',
   ].flatMap((subpath) => [
     `rows/${subpath}/locale/en.json`,
     `rows/${subpath}/locale/zh.json`,

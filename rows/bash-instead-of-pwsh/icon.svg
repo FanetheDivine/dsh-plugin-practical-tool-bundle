@@ -1,9 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#f08c00" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
   <title>Bash instead of pwsh</title>
-  <path d="M4 6h9" />
-  <path d="M4 18h9" />
-  <path d="m4 12 4-6" />
-  <path d="m8 12 4-6" />
-  <path d="m15 9 6 6" />
-  <path d="m21 9-6 6" />
+  <defs>
+    <linearGradient id="bash-bg" x1="6" y1="7" x2="30" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FBBF24" />
+      <stop offset="1" stop-color="#EA580C" />
+    </linearGradient>
+    <linearGradient id="bash-badge" x1="19" y1="19" x2="31" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF" />
+      <stop offset="1" stop-color="#3E5CE6" />
+    </linearGradient>
+  </defs>
+  <rect x="6" y="7" width="23" height="20" rx="4.5" fill="url(#bash-bg)" />
+  <path d="M11 13L15.5 17L11 21" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M17.5 21H22.5" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+  <circle cx="25" cy="24.5" r="6" fill="url(#bash-badge)" />
+  <path d="M22.5 24.5H27.5M25.5 22.3L27.7 24.5L25.5 26.7" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
 </svg>

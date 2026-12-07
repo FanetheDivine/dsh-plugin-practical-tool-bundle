@@ -101,7 +101,7 @@
 | `tests/official-features-*.test.ts` | 官方宿主功能状态、profile 补丁覆写、条件行保护与路由 |
 | `tests/compaction-config.test.ts` | 压缩参数校验、快照读取、configEditor 热重载与路由 |
 | `tests/slim-tool-schema.test.ts` | 工具 Schema 参数裁剪、原描述保留、PTC 跳过与热卸载恢复 |
-| `tests/codex-behavior.test.ts` | 简洁模式两段精简行为提示词与证据闭环规则 |
+| `tests/codex-behavior.test.ts` | 简洁模式五段通用行为约束提示词、证据闭环与止损规则 |
 | `tests/lite-preset.test.ts` | 简洁模式预设声明、原样注册、`readLimit: 300` 与已裁模块 |
 | `tests/bash-instead-of-pwsh.test.ts` | 本机 Git Bash 执行器、沙箱模式分流、动态切换、描述与报错排查提示 |
 | `tests/bash-instead-of-pwsh-probe.test.ts` | 本机 Git Bash 探针：配置/环境变量/注册表/PATH/常见目录发现、WSL 与 rubash 排除及版本校验 |
@@ -194,7 +194,7 @@ src/
 ├── official-features/      # 官方宿主功能声明表、状态、profile 补丁辅助与路由
 ├── slim-tool-schema/       # 原生工具 Schema 作用域影子裁剪
 ├── bash-instead-of-pwsh/   # 本机 Git Bash 探针、执行器、沙箱模式门禁与报错提示装饰
-├── codex-behavior/         # 简洁模式两段精简行为提示词
+├── codex-behavior/         # 简洁模式五段通用行为约束提示词
 ├── lite-send-message/      # 简洁模式 send_message 子行
 └── client/
     ├── index.ts            # 前端入口
