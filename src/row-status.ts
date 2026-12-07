@@ -51,6 +51,7 @@ export function readRowStatus(loader: LoaderLike | undefined): RowStatus {
       restart: null,
       mobile: null,
       officialFeatures: null,
+      compactionConfig: null,
       slimToolSchema: null,
     };
   }
@@ -74,6 +75,7 @@ export function readRowStatus(loader: LoaderLike | undefined): RowStatus {
     restart: at('restart'),
     mobile: at('mobile'),
     officialFeatures: at('officialFeatures'),
+    compactionConfig: at('compactionConfig'),
     slimToolSchema: at('slimToolSchema'),
   };
 }

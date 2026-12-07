@@ -4,6 +4,7 @@
  */
 import type { Context, Fiber } from '@deepseek-ai/cordis';
 
+import { installCompactionConfig } from './compaction-config.tsx';
 import { installMobile } from './mobile.ts';
 import { installOfficialFeatures } from './official-features.tsx';
 import { installRestart } from './restart.tsx';
@@ -23,8 +24,8 @@ interface StatusPayload {
   readonly rows?: Partial<Record<ChunkKey, Availability>>;
 }
 
-/** 四个界面块的键，与状态路由一致。 */
-type ChunkKey = 'sweeper' | 'restart' | 'mobile' | 'officialFeatures';
+/** 五个界面块的键，与状态路由一致。 */
+type ChunkKey = 'sweeper' | 'restart' | 'mobile' | 'officialFeatures' | 'compactionConfig';
 
 /** 一个界面块：挂载时把它的槽位注册交给子插件。 */
 interface Chunk {
@@ -38,6 +39,7 @@ const CHUNKS: readonly Chunk[] = [
   { key: 'restart', install: installRestart },
   { key: 'mobile', install: installMobile },
   { key: 'officialFeatures', install: installOfficialFeatures },
+  { key: 'compactionConfig', install: installCompactionConfig },
 ];
 
 /** 同源读取状态路由；任何失败都返回 undefined，表示本轮无法判断。 */

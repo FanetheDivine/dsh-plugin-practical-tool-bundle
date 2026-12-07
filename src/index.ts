@@ -3,6 +3,12 @@
  * 六行功能各自是一个 loader 行，本行不实现它们。
  */
 
+import {
+  type CompactionLoaderLike,
+  createCompactionConfigService,
+  readConfigEditor,
+  registerCompactionConfigRoutes,
+} from './compaction-config.ts';
 import { type LoaderLike, readRowStatus } from './row-status.ts';
 import { STATUS_PATH } from './rows.ts';
 import type { Context } from './types.ts';
@@ -21,7 +27,7 @@ interface ConnectionLike {
       path: string;
       methods: string[];
       requestBody: 'buffered';
-      fetch: () => Response | Promise<Response>;
+      fetch: (request: Request) => Response | Promise<Response>;
     }): () => void;
   };
 }
@@ -30,7 +36,7 @@ interface ConnectionLike {
 type WebContext = Context & { readonly connection: ConnectionLike };
 
 /**
- * 插件启用时注册状态路由。
+ * 插件启用时注册状态路由与压缩参数配置路由。
  * 路由每次请求时读取 loader 的当前状态，行开关无需重启。
  */
 export function apply(ctx: Context): void {
@@ -45,6 +51,14 @@ export function apply(ctx: Context): void {
           fetch: () => jsonResponse({ ok: true, rows: readRowStatus(loaderOf(webCtx)) }),
         }),
       'dsh-plugin-practical-tool-bundle: status route',
+    );
+    const compactionService = createCompactionConfigService({
+      loader: () => loaderOf(webCtx) as CompactionLoaderLike | undefined,
+      configEditor: () => readConfigEditor(webCtx),
+    });
+    webCtx.effect(
+      () => registerCompactionConfigRoutes(webCtx.connection, compactionService),
+      'dsh-plugin-practical-tool-bundle: compaction config route',
     );
   });
 }

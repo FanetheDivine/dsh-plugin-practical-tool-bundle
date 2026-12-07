@@ -43,3 +43,7 @@ Windows 下在 `danger-full-access` 模式用本机 Git Bash 替代 `pwsh`。
 ## 官方功能开关
 
 在配置页逐项关闭或恢复六项官方宿主功能。
+
+## 配置压缩参数
+
+新增独立行 `compaction-config`，使用官方 `@deepseek-ai/dsh-compaction-basic` 引擎，默认触发阈值 `thresholdRatio = 0.4`、尾部保留比例 `retainRatio = 0.05`，可在 Plugins 页该行的配置页中调整并热重载生效。

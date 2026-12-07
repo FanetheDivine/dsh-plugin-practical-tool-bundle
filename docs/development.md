@@ -99,12 +99,14 @@
 | `tests/claude-skills.test.ts` | 项目根查找、frontmatter、技能过滤、provider 注册 |
 | `tests/mobile.test.ts` | 宽度替换、响应头、读取失败 |
 | `tests/official-features-*.test.ts` | 官方宿主功能状态、profile 补丁覆写、条件行保护与路由 |
+| `tests/compaction-config.test.ts` | 压缩参数校验、快照读取、configEditor 热重载与路由 |
 | `tests/slim-tool-schema.test.ts` | 工具 Schema 参数裁剪、原描述保留、PTC 跳过与热卸载恢复 |
 | `tests/codex-behavior.test.ts` | 简洁模式五段通用行为约束提示词、证据闭环与止损规则 |
 | `tests/lite-preset.test.ts` | 简洁模式预设声明、原样注册、`readLimit: 300` 与已裁模块 |
 | `tests/bash-instead-of-pwsh.test.ts` | 本机 Git Bash 执行器、沙箱模式分流、动态切换、描述与报错排查提示 |
 | `tests/bash-instead-of-pwsh-probe.test.ts` | 本机 Git Bash 探针：配置/环境变量/注册表/PATH/常见目录发现、WSL 与 rubash 排除及版本校验 |
 | `tests/client-official-features.test.ts` | 官方功能面板、字典、变更/局限说明与已禁用行汇总 |
+| `tests/client-compaction-config.test.ts` | 配置压缩参数面板、字典、输入校验与槽位注册 |
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
 | `tests/client-mobile.test.ts` | 本地 link 与远程 fetch 注入 |
@@ -176,7 +178,8 @@ icon.svg                    # 插件图标
 locale/                     # 插件元数据资源，规范见 i18n.md
 rows/<子路径>/              # 功能行的元数据与图标，规范见 i18n.md
 src/
-├── index.ts                # 根行：状态路由
+├── index.ts                # 根行：状态路由与压缩参数配置路由
+├── compaction-config.ts    # compaction-config 行校验、configEditor 热重载与路由
 ├── rows.ts                 # 行 id 与路由常量
 ├── row-status.ts           # 读 loader 汇总行状态
 ├── types.ts                # 宿主类型再导出
@@ -200,6 +203,7 @@ src/
     ├── sweeper.tsx         # 扫帚按钮与面板
     ├── restart.tsx         # 重启按钮、对话框与遮罩
     ├── official-features.tsx # 官方功能开关配置面板
+    ├── compaction-config.tsx # 配置压缩参数面板
     └── mobile.ts           # 手机样式表挂载
 dist/                       # 构建产物
 scripts/release-archive.mjs # 发布时归档 CHANGELOG
