@@ -39,7 +39,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
 
 - lite 的模块清单是官方 standard 的子集，宿主升级后需要核对新增工具与配置变化。
 - `lite-send-message` 复制官方 `send_message` 的参数与执行语义，宿主改动时需要同步。
-- 两段行为提示词是固定英文文本，修改时同步测试与文档。
+- 五段行为提示词是固定英文文本，修改时同步测试与文档。
 - 预设改动只影响新建会话。
 - `preset-lite` 由本包模块注册，Web 预设编辑器不再以宿主 `@deepseek-ai/dsh-agent-preset` 行编辑它。
 - 热替换本包时，重复预设 id 会保留旧注册并记录 warning，新注册在重启后生效。

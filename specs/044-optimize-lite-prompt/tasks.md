@@ -31,10 +31,10 @@ description: "简洁模式系统提示词优化（方案 A 5 段版）分阶段�
 
 **Independent Test**: 核对 `cordis.patch.yml`、`docs/how-it-works.md`、`docs/development.md`、`docs/known-risks.md`、`AGENTS.md`、`CHANGELOG.md` 均准确一致，运行 `pnpm format && pnpm run full-check` 通过且无仓库外本机路径引用。
 
-- [ ] T005 [P] [US3] 更新 `cordis.patch.yml` 中 `preset-lite` 的 `description` 文案，反映 5 段通用行为约束提示词
-- [ ] T006 [P] [US3] 更新 `docs/how-it-works.md`、`docs/development.md`、`docs/known-risks.md` 与 `AGENTS.md` 中对 `codex-behavior` 的段数与段序描述
-- [ ] T007 [P] [US3] 在 `CHANGELOG.md` 增加本次优化简洁模式系统提示词的变更条目
-- [ ] T008 [US3] 核对全部跟踪文件无本机绝对路径与仓库外引用，并运行 `pnpm format && pnpm run full-check`
+- [X] T005 [P] [US3] 更新 `cordis.patch.yml` 中 `preset-lite` 的 `description` 文案，反映 5 段通用行为约束提示词
+- [X] T006 [P] [US3] 更新 `docs/how-it-works.md`、`docs/development.md`、`docs/known-risks.md` 与 `AGENTS.md` 中对 `codex-behavior` 的段数与段序描述
+- [X] T007 [P] [US3] 在 `CHANGELOG.md` 增加本次优化简洁模式系统提示词的变更条目
+- [X] T008 [US3] 核对全部跟踪文件无本机绝对路径与仓库外引用，并运行 `pnpm format && pnpm run full-check`
 
 **Checkpoint**: 代码、测试、构建产物与归属文档全部同步并通过质量门禁。
 
