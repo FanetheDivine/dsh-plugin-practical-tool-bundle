@@ -30,7 +30,7 @@ description: "Task list for polishing icons and user-facing copy"
 
 **Purpose**: 补全测试断言、运行全量检查、在真实 DSH 宿主浏览器截图验证并记录实测报告与变更日志
 
-- [ ] T010 [P] 更新 `tests/metadata.test.ts`（纳入 `lite-preset`、新增用户可见文本禁用破折号与括号断言）、`tests/package-pack.test.ts` 与 `tests/client-official-features.test.ts`
-- [ ] T011 运行 `pnpm format && pnpm run full-check` 确认类型、lint、源码测试与产物测试全部通过
-- [ ] T012 搭建隔离 DSH profile 运行 `real-device-test` 与浏览器实测，在 Plugins 页（中英文、浅深色主题）、新会话预设选择器与侧栏面板截图验收图标与文案，写入 `specs/043-polish-icons-copy/real-device-report.md` 并清理临时 profile
-- [ ] T013 更新 `CHANGELOG.md`，勾选已完成任务并提交 PR
+- [x] T010 [P] 更新 `tests/metadata.test.ts`（纳入 `lite-preset`、新增用户可见文本禁用破折号与括号断言）、`tests/package-pack.test.ts` 与 `tests/client-official-features.test.ts`
+- [x] T011 运行 `pnpm format && pnpm run full-check` 确认类型、lint、源码测试与产物测试全部通过
+- [x] T012 搭建隔离 DSH profile 运行 `real-device-test` 与浏览器实测，在 Plugins 页（中英文、浅深色主题）、新会话预设选择器与侧栏面板截图验收图标与文案，写入 `specs/043-polish-icons-copy/real-device-report.md` 并清理临时 profile
+- [x] T013 更新 `CHANGELOG.md`，勾选已完成任务并提交 PR

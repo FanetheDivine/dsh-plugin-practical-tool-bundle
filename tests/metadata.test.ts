@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { en as clientEn, zh as clientZh } from '../src/client/locales.ts';
 
 /** 仓库根目录（tests/ 的上一级）。 */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -97,10 +98,14 @@ const ROW_SUBPATHS = [
   'slim-tool-schema',
   'bash-instead-of-pwsh',
   'job-background-wait',
+  'lite-preset',
 ];
 
 /** 宿主接受的图标大小上限。 */
 const ICON_MAX_BYTES = 256 * 1024;
+
+/** 用户可见文案禁止出现的解释性标点：破折号与中英文括号。 */
+const FORBIDDEN_COPY_PATTERN = /[()（）—–]|--/;
 
 /** 读取一个功能行的元数据文件。 */
 function readRowLocale(
@@ -116,9 +121,7 @@ describe('功能行元数据资源', () => {
     const patch = readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8');
     const rows = (
       parse(patch.replace(/!!js /g, '')) as Array<{ insert?: Array<Record<string, unknown>> }>
-    )
-      .flatMap((entry) => entry.insert ?? [])
-      .filter((row) => row['id'] !== 'preset-lite');
+    ).flatMap((entry) => entry.insert ?? []);
     const prefix = 'dsh-plugin-practical-tool-bundle/';
     const names = rows
       .map((row) => row['name'])
@@ -140,11 +143,14 @@ describe('功能行元数据资源', () => {
     for (const keys of keySets) expect(keys).toEqual(keySets[0]);
   });
 
-  it.each(ROW_SUBPATHS)('%s 的图标是不超过上限的 SVG', (subpath) => {
-    const file = path.join(ROOT, 'rows', subpath, 'icon.svg');
+  it.each(['', ...ROW_SUBPATHS])('图标 %s 是合法的 36×36 SVG 且不超过上限', (subpath) => {
+    const file =
+      subpath === '' ? path.join(ROOT, 'icon.svg') : path.join(ROOT, 'rows', subpath, 'icon.svg');
     const text = readFileSync(file, 'utf8');
     expect(text.trimStart().startsWith('<svg')).toBe(true);
-    expect(text).toContain('viewBox=');
+    expect(text).toContain('viewBox="0 0 36 36"');
+    expect(text).toContain('role="img"');
+    expect(text).toMatch(/<title>[^<]+<\/title>/);
     expect(statSync(file).size).toBeLessThanOrEqual(ICON_MAX_BYTES);
   });
 
@@ -156,5 +162,42 @@ describe('功能行元数据资源', () => {
       expect(exportsMap[`./${subpath}/icon`]).toBe(`./rows/${subpath}/icon.svg`);
     }
     expect(manifest['files']).toContain('rows');
+  });
+
+  it('全部用户可见文案不含破折号或括号补充解释', () => {
+    const manifest = asRecord(JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')));
+    expect(String(manifest['description'])).not.toMatch(FORBIDDEN_COPY_PATTERN);
+
+    const patch = readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8');
+    const lite = (
+      parse(patch.replace(/!!js /g, '')) as Array<{ insert?: Array<Record<string, unknown>> }>
+    )
+      .flatMap((entry) => entry.insert ?? [])
+      .find((row) => row['id'] === 'preset-lite');
+    expect(String(asRecord(lite?.['config'])['description'])).not.toMatch(FORBIDDEN_COPY_PATTERN);
+
+    // 去除 Markdown 链接与徽章语法后检查 README 正文
+    const readmeBody = readFileSync(path.join(ROOT, 'README.md'), 'utf8')
+      .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    expect(readmeBody).not.toMatch(FORBIDDEN_COPY_PATTERN);
+
+    for (const id of BASELINE_LOCALES) {
+      const meta = asRecord(asRecord(readLocale(id).data)['meta']);
+      expect(String(meta['title'])).not.toMatch(FORBIDDEN_COPY_PATTERN);
+      expect(String(meta['description'])).not.toMatch(FORBIDDEN_COPY_PATTERN);
+    }
+
+    for (const subpath of ROW_SUBPATHS) {
+      for (const id of BASELINE_LOCALES) {
+        const { meta } = readRowLocale(subpath, id);
+        expect(String(meta['title'])).not.toMatch(FORBIDDEN_COPY_PATTERN);
+        expect(String(meta['description'])).not.toMatch(FORBIDDEN_COPY_PATTERN);
+      }
+    }
+
+    for (const value of [...Object.values(clientZh), ...Object.values(clientEn)]) {
+      expect(value).not.toMatch(FORBIDDEN_COPY_PATTERN);
+    }
   });
 });

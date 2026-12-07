@@ -205,14 +205,12 @@ describe('FeaturesView 与 OfficialFeaturesPanel 渲染', () => {
 
   it('渲染六项功能、每项变更内容/局限说明、宿主行徽章与已禁用行汇总', () => {
     const html = renderToStaticMarkup(createElement(FeaturesView, baseProps));
-    expect(html).toContain('当前已禁用的受管宿主行');
+    expect(html).toContain(zh['officialFeatures.disabledHeading']);
     expect(html).toContain('ui-plan');
     expect(html).toContain('harness-dev-context');
     expect(html).toContain('自动化任务');
     expect(html).toContain('计划界面');
-    expect(html).toContain(
-      '改不了 standard、ptc、cordis 预设内置的 /plan 命令与 exit_plan_mode 工具',
-    );
+    expect(html).toContain(zh['officialFeatures.limit.plan']);
     expect(html).toContain('交付文件引用');
     expect(html).toContain('DSH 开发上下文');
     expect(html).toContain('MCP 资源工具');
