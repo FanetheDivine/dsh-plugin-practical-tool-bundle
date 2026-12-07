@@ -1,39 +1,36 @@
-# DSH实用工具组合包
+# DSH 实用工具组合包
 
 [![npm version](https://img.shields.io/npm/v/dsh-plugin-practical-tool-bundle)](https://www.npmjs.com/package/dsh-plugin-practical-tool-bundle)
 
-一组可在 Plugins 页逐项开关的 DSH 实用小工具。
+一组可在 Plugins 页逐项开关的 DSH 实用工具。
 
 ## 简洁模式
 
-新建会话可选「简洁模式」，在标准模式基础上优化提示词，精简工具。
+精简工具与提示词的轻量对话预设。
 
 ## pwsh 替换为 bash
 
-Windows 下在 `danger-full-access` 权限会话中把 `pwsh` 替换为 `bash`，直接使用电脑已安装的 Git Bash 执行命令。
-
-- **说明**：仅在 Windows 的 `danger-full-access` 模式生效，需要本机安装 Git Bash。切换会话权限模式时自动生效或恢复。
+Windows 下在 `danger-full-access` 模式用本机 Git Bash 替代 `pwsh`。
 
 ## 精简工具 Schema
 
-在原生工具会话中移除 `bash`、`pwsh`、`edit`、`write` 的 `sandbox_permissions` 与 `justification` 参数，保留各工具原有描述。
-
-- **说明**：开启后模型将无法修改权限，建议开启 `danger-full-access` 模式。
+移除 `bash`、`pwsh`、`edit`、`write` 的权限申请参数。
 
 ## 后台任务等待规范
 
-注入系统提示词，将后台任务提示改为统一等待规则：慢命令用 `run_in_background` 启动后直接结束回合，等完成通知再读结果，避免轮询空等。
+让慢命令在后台运行并等待完成通知，避免轮询空等。
 
 ## 一键清理会话
 
-点击侧栏底部的扫帚图标，批量归档未置顶会话并永久删除已归档会话。自动跳过运行中和当前打开的会话。
+在侧栏底部批量归档未置顶会话并删除已归档会话。
+
 ## 推理报错自动重试
 
-gpt&claude因为推理块报错时，自动去掉模型上下文中的历史推理内容并重试一次。
+历史推理块导致模型报错时自动去除并重试。
 
 ## 加载项目 Claude 技能
 
-自动读取当前项目 `.claude/skills` 目录下的技能供会话使用。
+自动读取项目 `.claude/skills` 目录中的技能。
 
 ## 重启按钮
 
@@ -41,8 +38,8 @@ gpt&claude因为推理块报错时，自动去掉模型上下文中的历史推�
 
 ## 手机大按钮
 
-在小屏设备放大侧栏、会话列表、顶栏和输入框的点击区域与字号。
+在小屏设备放大常用控件的点击区域和字号。
 
 ## 官方功能开关
 
-在配置页逐项关闭或恢复六项官方宿主功能：自动化任务、计划界面、交付文件引用、DSH 开发上下文、MCP 资源工具、内置运行环境路径。
+在配置页逐项关闭或恢复六项官方宿主功能。

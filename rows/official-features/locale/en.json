@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Official feature switches",
-    "description": "Turn six official host features on or off directly in your profile config and view currently disabled host rows on this row's configuration page."
+    "description": "Turn six built-in host features on or off in settings."
   }
 }

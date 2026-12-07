@@ -1,7 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#4c6ef5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
   <title>Background job wait rule</title>
-  <circle cx="10" cy="12" r="7" />
-  <path d="M10 9v3.5l2.5 1.5" />
-  <path d="M18.5 9v6" />
-  <path d="M21.5 9v6" />
+  <defs>
+    <linearGradient id="jbw-clock" x1="7" y1="7" x2="27" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF" />
+      <stop offset="1" stop-color="#3E5CE6" />
+    </linearGradient>
+    <linearGradient id="jbw-pause" x1="19" y1="19" x2="31" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5EEAD4" />
+      <stop offset="1" stop-color="#0EA5A8" />
+    </linearGradient>
+  </defs>
+  <circle cx="16.5" cy="17.5" r="10.5" fill="url(#jbw-clock)" />
+  <path d="M16.5 12V17.5L20.5 19.8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="25" cy="24.5" r="5.5" fill="url(#jbw-pause)" />
+  <path d="M23.5 22.3V26.7" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+  <path d="M26.5 22.3V26.7" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
 </svg>

@@ -41,7 +41,7 @@
         id: lite
         name: 简洁模式
         order: 2
-        description: 日常写代码的轻量预设：16 个工具，read 默认上限 300 行，附带五段通用行为约束提示词。
+        description: 精简工具与提示词的轻量对话预设。
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'

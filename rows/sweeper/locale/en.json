@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Sweep sessions",
-    "description": "Click the broom at the bottom of the sidebar to archive unpinned sessions and permanently delete archived ones. Running and open sessions are skipped."
+    "description": "Archive unpinned sessions and delete archived ones from the sidebar."
   }
 }

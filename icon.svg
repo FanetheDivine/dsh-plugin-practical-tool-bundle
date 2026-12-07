@@ -1,6 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#4c6ef5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
   <title>DSH practical tool bundle</title>
-  <path d="M12 3.1 20 7.4v9.2L12 20.9 4 16.6V7.4z" />
-  <path d="M4 7.4 12 11.7l8-4.3" />
-  <path d="M12 11.7v9.2" />
+  <defs>
+    <linearGradient id="bundle-body" x1="7" y1="10" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF" />
+      <stop offset="1" stop-color="#3E5CE6" />
+    </linearGradient>
+    <linearGradient id="bundle-accent" x1="12" y1="7" x2="24" y2="14" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5EEAD4" />
+      <stop offset="1" stop-color="#14B8A6" />
+    </linearGradient>
+  </defs>
+  <path d="M14 11.5V9.5C14 8.39543 14.8954 7.5 16 7.5H20C21.1046 7.5 22 8.39543 22 9.5V11.5" stroke="url(#bundle-accent)" stroke-width="2.4" stroke-linecap="round" />
+  <rect x="6" y="11.5" width="24" height="17" rx="4" fill="url(#bundle-body)" />
+  <path d="M6 18H30" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.6" />
+  <rect x="15" y="15.5" width="6" height="5" rx="1.5" fill="#FFFFFF" />
+  <circle cx="11" cy="24" r="1.4" fill="#5EEAD4" />
+  <circle cx="25" cy="24" r="1.4" fill="#A5F3FC" />
 </svg>

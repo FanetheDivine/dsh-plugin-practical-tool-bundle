@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "精简工具 Schema",
-    "description": "在原生工具会话中移除 bash、pwsh、edit、write 的 sandbox_permissions 与 justification 参数，保留各工具原有描述。停用后立即恢复。"
+    "description": "移除 bash、pwsh、edit、write 的权限申请参数。"
   }
 }

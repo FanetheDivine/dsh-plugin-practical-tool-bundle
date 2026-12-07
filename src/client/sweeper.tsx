@@ -160,7 +160,7 @@ function describeResult(t: TranslateNS<typeof NS>, result: SweepOutcome | null):
   return parts.join(' · ');
 }
 
-/** 手绘扫帚图标，描边继承 currentColor。 */
+/** 扫帚图标，描边继承 currentColor。 */
 function BroomIcon(): ReactNode {
   return (
     <svg
@@ -174,9 +174,11 @@ function BroomIcon(): ReactNode {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M19.5 4.5 13 11" />
-      <path d="M12.6 11.4c-2.3.3-4.3 1.5-5.7 3.3l2.4 2.4c1.8-1.4 3-3.4 3.3-5.7z" />
-      <path d="M6.9 14.7 3.5 20.5l5.8-3.4" />
+      <path d="M12 3v7" />
+      <path d="M7 10h10a1 1 0 0 1 1 1v2H6v-2a1 1 0 0 1 1-1Z" />
+      <path d="M6 13l-1.5 6.8a1 1 0 0 0 1 1.2h13a1 1 0 0 0 1-1.2L18 13" />
+      <path d="M9.5 17v4" />
+      <path d="M14.5 17v4" />
     </svg>
   );
 }

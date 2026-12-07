@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
+  <title>Concise mode preset</title>
+  <defs>
+    <linearGradient id="lite-bg" x1="7" y1="6" x2="29" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#60A5FA" />
+      <stop offset="1" stop-color="#4F46E5" />
+    </linearGradient>
+    <linearGradient id="lite-bolt" x1="14" y1="10" x2="22" y2="26" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" />
+      <stop offset="1" stop-color="#CCFBF1" />
+    </linearGradient>
+  </defs>
+  <rect x="6.5" y="6.5" width="23" height="23" rx="6" fill="url(#lite-bg)" />
+  <path d="M19.8 10.5L12.8 19.2H18L16.2 25.5L23.2 16.8H18L19.8 10.5Z" fill="url(#lite-bolt)" />
+</svg>
