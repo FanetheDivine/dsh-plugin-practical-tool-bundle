@@ -46,10 +46,10 @@ description: "简洁模式系统提示词优化（方案 A 5 段版）分阶段�
 
 **Independent Test**: 实测报告 `specs/044-optimize-lite-prompt/real-device-report.md` 记录全部用例 PASS，且临时 profile 与 GUI 进程清理完毕。
 
-- [ ] T009 [US2] 使用 `.dsh/skills/real-device-test/scripts/setup-env.sh` 搭建隔离 profile（`rdt-lite-prompt-044`）并运行 `run-test.mjs` 验证插件装载与产物哈希一致
-- [ ] T010 [US2] 使用 `.dsh/skills/real-device-test/scripts/gui-up.sh` 启动真实 DSH Web GUI，并用 Playwright 在浏览器中打开页面、选择「简洁模式」新建会话连续发送两轮消息，读取 `requests.jsonl` 逐字核对 5 段提示词全文、段序（身份句之后、工具规则之前）、两轮静态前缀一致、无模型插值与控制台零报错
-- [ ] T011 [US2] 编写 `specs/044-optimize-lite-prompt/real-device-report.md` 记录端到端实测结果（不含任何本机绝对路径），终止测试 GUI 进程并删除临时 profile 目录
-- [ ] T012 [US2] 运行最终 `pnpm format && pnpm run full-check` 确认工作树干净且全部门禁通过
+- [X] T009 [US2] 使用 `.dsh/skills/real-device-test/scripts/setup-env.sh` 搭建隔离 profile（`rdt-lite-prompt-044`）并运行 `run-test.mjs` 验证插件装载与产物哈希一致
+- [X] T010 [US2] 使用 `.dsh/skills/real-device-test/scripts/gui-up.sh` 启动真实 DSH Web GUI，并用 Playwright 在浏览器中打开页面、选择「简洁模式」新建会话连续发送两轮消息，读取 `requests.jsonl` 逐字核对 5 段提示词全文、段序（身份句之后、工具规则之前）、两轮静态前缀一致、无模型插值与控制台零报错
+- [X] T011 [US2] 编写 `specs/044-optimize-lite-prompt/real-device-report.md` 记录端到端实测结果（不含任何本机绝对路径），终止测试 GUI 进程并删除临时 profile 目录
+- [X] T012 [US2] 运行最终 `pnpm format && pnpm run full-check` 确认工作树干净且全部门禁通过
 
 **Checkpoint**: 全部需求、质量门禁与真实浏览器端到端实测完成，具备推送分支、提 PR 与合并条件。
 
