@@ -101,6 +101,30 @@ export const zh = {
     '在 Desktop 环境下隐藏 load_workspace_dependencies 工具。',
   'officialFeatures.limit.workspaceDependencies':
     '仅在 Desktop 且内置运行环境可用时启用；非 Desktop 环境默认未启用。',
+  'compactionConfig.title': '配置压缩参数',
+  'compactionConfig.summary': '调整上下文压缩的触发阈值与保留比例（默认 0.4 / 0.05）',
+  'compactionConfig.hint':
+    '修改当前 profile 中本包 compaction-config 行（@deepseek-ai/dsh-compaction-basic）的压缩阈值参数，保存后持久化并热重载生效。',
+  'compactionConfig.thresholdLabel': '触发阈值比例（thresholdRatio）',
+  'compactionConfig.thresholdHint':
+    '上下文达到模型窗口该比例时触发自动压缩，范围 (0, 1]，默认 0.4。',
+  'compactionConfig.retainLabel': '尾部保留比例（retainRatio）',
+  'compactionConfig.retainHint':
+    '压缩时逐字保留的近期对话比例，范围 (0, 1] 且须小于 thresholdRatio，默认 0.05。',
+  'compactionConfig.save': '保存',
+  'compactionConfig.saving': '保存中…',
+  'compactionConfig.reset': '恢复默认',
+  'compactionConfig.saved': '已保存并生效。',
+  'compactionConfig.loading': '正在读取…',
+  'compactionConfig.loadFailed': '读取压缩参数失败',
+  'compactionConfig.retry': '重试',
+  'compactionConfig.readOnly': '当前运行环境不支持写入 profile，仅可查看当前参数。',
+  'compactionConfig.unavailable': '当前压缩配置行未运行，暂时无法修改。',
+  'compactionConfig.error.invalid':
+    '参数无效：thresholdRatio 与 retainRatio 须为 (0, 1] 内的数字，且 retainRatio 小于 thresholdRatio。',
+  'compactionConfig.error.unavailable': '保存失败：当前环境不支持修改该配置。',
+  'compactionConfig.error.apply': '保存失败：DSH 没有接受这次配置更改。',
+  'compactionConfig.error.unknown': '保存失败，请稍后重试。',
 } as const;
 
 /** 英文字典，键集与中文一致。 */
@@ -205,6 +229,33 @@ export const en: Record<PracticalToolKey, string> = {
     'Hides load_workspace_dependencies in Desktop environments.',
   'officialFeatures.limit.workspaceDependencies':
     'Only active on Desktop with a bundled runtime; inactive by default elsewhere.',
+  'compactionConfig.title': 'Compaction settings',
+  'compactionConfig.summary':
+    'Tune context compaction threshold and retention ratios (defaults 0.4 / 0.05)',
+  'compactionConfig.hint':
+    'Edits thresholdRatio and retainRatio for this bundle’s compaction-config row (@deepseek-ai/dsh-compaction-basic) in the active profile and reloads it live.',
+  'compactionConfig.thresholdLabel': 'Trigger threshold ratio (thresholdRatio)',
+  'compactionConfig.thresholdHint':
+    'Window fraction that triggers automatic compaction. Must be in (0, 1]; default is 0.4.',
+  'compactionConfig.retainLabel': 'Retained tail ratio (retainRatio)',
+  'compactionConfig.retainHint':
+    'Fraction of recent conversation kept verbatim. Must be in (0, 1] and less than thresholdRatio; default is 0.05.',
+  'compactionConfig.save': 'Save',
+  'compactionConfig.saving': 'Saving…',
+  'compactionConfig.reset': 'Reset defaults',
+  'compactionConfig.saved': 'Saved and applied.',
+  'compactionConfig.loading': 'Loading…',
+  'compactionConfig.loadFailed': "Couldn't load compaction settings",
+  'compactionConfig.retry': 'Retry',
+  'compactionConfig.readOnly':
+    'This host does not expose profile config editing; values are read-only.',
+  'compactionConfig.unavailable': 'The compaction-config row is not running right now.',
+  'compactionConfig.error.invalid':
+    'Invalid values: thresholdRatio and retainRatio must be numbers in (0, 1] with retainRatio < thresholdRatio.',
+  'compactionConfig.error.unavailable':
+    'Save failed: this environment cannot modify the configuration.',
+  'compactionConfig.error.apply': "Save failed: DSH didn't accept the configuration change.",
+  'compactionConfig.error.unknown': 'Save failed. Try again later.',
 };
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
