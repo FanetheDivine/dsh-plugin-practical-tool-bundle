@@ -16,7 +16,7 @@
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
 | `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
 | `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
-| `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的两段精简行为提示词 |
+| `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器半部：四块界面与状态轮询 |
 
@@ -31,7 +31,7 @@
 - Windows 上的 `pwsh` 由 `bash-instead-of-pwsh` 行统一替换为 `bash`，简洁模式不再自带该逻辑。
 - 注册模块在 `apply` 上设置 `Symbol.for('cordis.group')`，让 Loader 保留 `plugins` 中的 `!!js` 节点，由预设注册表挂载时求值。
 - persona 前缀为空串，系统提示词保留宿主身份句与保留模块的官方工具指引段。
-- `codex-behavior` 注册两段精简提示词：`codex:concise-updates` 段序 100、`codex:evidence-stop-loss` 段序 110，位于工具规则之前。
+- `codex-behavior` 注册五段通用行为约束提示词：`codex:scope-changes`（100）、`codex:actions-risk`（110）、`codex:execution-decisions`（120）、`codex:verification-honesty`（130）、`codex:communication`（140），位于工具规则之前。
 - `lite-send-message` 注册 `send_message` 工具与 `lite-send-message:identity` 身份上下文；根代理与子代理按名称互相回话。
 - 预设贡献 16 个工具名；会话工具目录另含宿主全局行提供的工具。
 - 预设改动只影响新建会话；热替换出现重复 id 时保留旧注册并记录 warning。
