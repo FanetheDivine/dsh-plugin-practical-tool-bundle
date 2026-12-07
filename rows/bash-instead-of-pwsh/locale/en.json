@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "pwsh replaced by bash",
-    "description": "On Windows, replaces pwsh with local Git Bash in danger-full-access sessions, noting Git Bash argv and MSYS path caveats in the tool description and error output. Keeps pwsh in restricted modes or when Git Bash is absent."
+    "title": "Replace pwsh with bash",
+    "description": "Uses local Git Bash instead of pwsh in danger-full-access sessions on Windows."
   }
 }

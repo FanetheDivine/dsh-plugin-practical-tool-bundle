@@ -21,10 +21,10 @@ description: "Task list for polishing icons and user-facing copy"
 
 **Purpose**: 精简全部用户可见文本，消除破折号与括号式解释，补齐 `lite-preset` 行元数据与导出
 
-- [ ] T006 [P] [US2] 精简 `README.md`、`package.json`（含补齐 `./lite-preset/locale/*.json` 与 `./lite-preset/icon` 导出）及 `cordis.patch.yml` 的 `preset-lite.config.description`
-- [ ] T007 [P] [US2] 精简 `locale/{zh,en}.json` 与全部 10 个 `rows/*/locale/{zh,en}.json`（含新增 `rows/lite-preset/locale/{zh,en}.json`）
-- [ ] T008 [P] [US2] 精简 `src/client/locales.ts` 中英文前端字典，确保无破折号与括号补充
-- [ ] T009 [US2] 更新 `docs/i18n.md` 中图标规范与行元数据说明
+- [x] T006 [P] [US2] 精简 `README.md`、`package.json`（含补齐 `./lite-preset/locale/*.json` 与 `./lite-preset/icon` 导出）及 `cordis.patch.yml` 的 `preset-lite.config.description`
+- [x] T007 [P] [US2] 精简 `locale/{zh,en}.json` 与全部 10 个 `rows/*/locale/{zh,en}.json`（含新增 `rows/lite-preset/locale/{zh,en}.json`）
+- [x] T008 [P] [US2] 精简 `src/client/locales.ts` 中英文前端字典，确保无破折号与括号补充
+- [x] T009 [US2] 更新 `docs/i18n.md` 中图标规范与行元数据说明
 
 ## Phase 3: 测试同步、质量门禁与真实宿主浏览器实测
 
