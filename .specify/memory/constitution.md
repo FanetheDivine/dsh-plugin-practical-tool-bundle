@@ -1,10 +1,10 @@
 <!--
 Sync Impact Report
-- Version change: 2.1.0 → 2.2.0
-- Modified principles: III. 文档结构，README 归属内容改为功能简介与 npm 徽章；II. 进包清单增加 rows
+- Version change: 2.2.0 → 2.3.0
+- Modified principles: I. 宿主依赖版本，扩展覆盖 cordis-plugin-include/group、cosmokit、schemastery 等传递 peer 依赖，要求通过 pnpm peers check 校验且全部近期发布的直接与传递 @deepseek-ai/* 依赖列入 minimumReleaseAgeExclude
 - Added sections: 无
 - Removed sections: 无
-- 修订理由：README 是插件详情页内容，读者是插件用户；安装、配置与路由移到 docs/
+- 修订理由：DSH 0.3.0-rc.1 升级期间，pnpm minimumReleaseAge 会将传递 peer 依赖回退到旧版本并引发 peer 冲突
 - Follow-up TODOs: 无
 -->
 
@@ -14,13 +14,13 @@ Sync Impact Report
 
 ### I. 宿主依赖版本
 
-全部 `@deepseek-ai/*` 依赖 MUST 以同版本 `@deepseek-ai/dsh` 为准：
+全部 `@deepseek-ai/*` 依赖及其传递 peer 依赖 MUST 以同版本 `@deepseek-ai/dsh` 为准：
 
-- `@deepseek-ai/dsh-*` 依赖 MUST 锁定为同一个确切版本，版本号与对齐的 `@deepseek-ai/dsh` 相同。
-- cordis 子包与其他 `@deepseek-ai/*` 依赖 MUST 使用该版本 `@deepseek-ai/dsh` 在 `dependencies` 中声明的版本。
-- 每个 `@deepseek-ai/dsh-*` 依赖 MUST 以 `<包名>@<版本>` 列入 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`。
+- `package.json` 中的 `@deepseek-ai/dsh-*` 依赖 MUST 锁定为同一个确切版本，版本号与对齐的 `@deepseek-ai/dsh` 相同。
+- cordis 子包与其他 `@deepseek-ai/*` 依赖（含 `cordis-plugin-include`、`cordis-plugin-group`、`cosmokit`、`schemastery` 等传递 peer 依赖）MUST 与目标版本 `@deepseek-ai/dsh` 及其子包所声明的版本保持一致，升级后 MUST 通过 `pnpm peers check` 验证无未满足的 peer 依赖。
+- 全部受 pnpm `minimumReleaseAge` 约束的直接与传递 `@deepseek-ai/*` 依赖 MUST 以 `<包名>@<版本>` 列入 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`，且其中全部 `@deepseek-ai/dsh-*` 条目保持同一锁定版本并清理旧版本残留。
 
-理由：插件与宿主共享同一份实例，版本错位会产生第二份实例或接口不匹配。`dsh-*` 处于 rc 阶段，未列入 `minimumReleaseAgeExclude` 时 `pnpm install` 失败。
+理由：插件与宿主共享同一份实例，直接依赖或传递 peer 依赖版本错位会产生第二份实例、接口不匹配或锁文件 peer 冲突；`dsh-*` 及新版 `cordis`/`cosmokit`/`schemastery` 发布初期受 `minimumReleaseAge` 限制，未列入 `minimumReleaseAgeExclude` 时 `pnpm install` 会失败或退回旧版 peer 依赖。
 
 ### II. 测试同步（不可协商）
 
@@ -120,4 +120,4 @@ Sync Impact Report
   - PATCH：措辞澄清。
 - `/speckit-plan` 的 Constitution Check 与 `/speckit-analyze` MUST 逐条核对本宪章。
 
-**Version**: 2.2.0 | **Ratified**: 2026-11-17 | **Last Amended**: 2026-11-21
+**Version**: 2.3.0 | **Ratified**: 2026-11-17 | **Last Amended**: 2026-12-12

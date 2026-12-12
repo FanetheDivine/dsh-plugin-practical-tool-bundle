@@ -14,7 +14,7 @@ export default defineConfig({
     // react、clsx 与 dsh-client-store，见 tests/support/primitives.ts。
     alias: [
       {
-        find: /^@deepseek-ai\/dsh-client-ui-primitives$/,
+        find: /^@deepseek-ai\/dsh-client-ui-primitives(?:\/client)?$/,
         replacement: path.join(ROOT, 'tests', 'support', 'primitives.ts'),
       },
     ],
