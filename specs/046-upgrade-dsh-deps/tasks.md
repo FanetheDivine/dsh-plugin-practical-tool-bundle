@@ -38,10 +38,10 @@ description: "升级 DSH 依赖到 0.3.0-rc.1 的任务清单"
 
 **Independent Test**: `pnpm typecheck && pnpm test:code` 全部通过。
 
-- [ ] T004 [P] [US2] 更新 `src/reasoning-reset/host.ts`：将 `appendPluginRecord` 的导出源由 `@deepseek-ai/dsh-session` 改为 `@deepseek-ai/dsh-session-store`
-- [ ] T005 [P] [US2] 更新 `src/slim-tool-schema/index.ts` 的 `CUSTOM_EXECUTOR_PATTERN` 以同时匹配 `tool-executor-*` 与 `tool-registry-*`（排除 `native`），并在 `tests/slim-tool-schema.test.ts` 补充 `@deepseek-ai/dsh-tool-registry-ptc` 用例
-- [ ] T006 [P] [US2] 更新 `tests/support/primitives.ts` 源码映射路径至 `@deepseek-ai/dsh-client-ui-primitives/src/client/...`，并更新 `vitest.config.ts` 别名正则覆盖 `/client` 后缀
-- [ ] T007 [US2] 运行 `pnpm typecheck` 与 `pnpm test:code`，按实测报错修复受影响的 `src/`、`tests/`、`tsdown.config.ts` 或 `cordis.patch.yml`（依赖 T003、T004、T005、T006）
+- [X] T004 [P] [US2] 更新 `src/reasoning-reset/host.ts`：将 `appendPluginRecord` 的导出源由 `@deepseek-ai/dsh-session` 改为 `@deepseek-ai/dsh-session-store`
+- [X] T005 [P] [US2] 更新 `src/slim-tool-schema/index.ts` 的 `CUSTOM_EXECUTOR_PATTERN` 以同时匹配 `tool-executor-*` 与 `tool-registry-*`（排除 `native`），并在 `tests/slim-tool-schema.test.ts` 补充 `@deepseek-ai/dsh-tool-registry-ptc` 用例
+- [X] T006 [P] [US2] 更新 `tests/support/primitives.ts` 源码映射路径至 `@deepseek-ai/dsh-client-ui-primitives/src/client/...`，并更新 `vitest.config.ts` 别名正则覆盖 `/client` 后缀
+- [X] T007 [US2] 运行 `pnpm typecheck` 与 `pnpm test:code`，按实测报错修复受影响的 `src/`、`tests/`、`tsdown.config.ts` 或 `cordis.patch.yml`（依赖 T003、T004、T005、T006）
 
 **Checkpoint**: `pnpm typecheck` 与 `pnpm test:code` 全部通过，提交 Phase 2 commit。
 

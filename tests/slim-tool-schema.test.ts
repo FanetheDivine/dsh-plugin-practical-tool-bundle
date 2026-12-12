@@ -210,7 +210,10 @@ describe('slim-tool-schema 插件生命周期', () => {
 
     const existingNative = host.makeAgent('session-1', ['@deepseek-ai/dsh-tool-bash']);
     const ptcAgent = host.makeAgent('session-ptc', ['@deepseek-ai/dsh-tool-executor-ptc']);
-    host.liveAgents.push(existingNative, ptcAgent);
+    const ptcRegistryAgent = host.makeAgent('session-ptc-registry', [
+      '@deepseek-ai/dsh-tool-registry-ptc',
+    ]);
+    host.liveAgents.push(existingNative, ptcAgent, ptcRegistryAgent);
 
     apply(host.ctx);
 
@@ -229,9 +232,11 @@ describe('slim-tool-schema 插件生命周期', () => {
     >;
     expect(editProps.sandbox_permissions).toBeUndefined();
 
-    // PTC 会话自动跳过，保留原始定义
+    // PTC 会话自动跳过，保留原始定义（兼容旧 tool-executor-ptc 与新 tool-registry-ptc）
     expect(usesCustomExecutor(host.ctx, ptcAgent)).toBe(true);
     expect(host.getTool('bash', ptcAgent)).toBe(bash);
+    expect(usesCustomExecutor(host.ctx, ptcRegistryAgent)).toBe(true);
+    expect(host.getTool('bash', ptcRegistryAgent)).toBe(bash);
 
     // 新建 native 会话通过 agent/created 自动获得裁剪
     const newNative = host.makeAgent('session-2', ['@deepseek-ai/dsh-tool-bash']);

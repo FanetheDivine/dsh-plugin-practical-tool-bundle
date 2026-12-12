@@ -127,13 +127,17 @@ describe('面板渲染', () => {
       createElement(CompactionConfigView, viewProps({ thresholdDraft: '0.2', retainDraft: '0.3' })),
     );
     expect(invalidHtml).toContain(zh['compactionConfig.error.invalid']);
-    expect(invalidHtml).toMatch(/data-compaction-save="true"[^>]*disabled=""/);
+    expect(invalidHtml).toMatch(
+      /<button\b(?=[^>]*\bdata-compaction-save="true")(?=[^>]*\bdisabled="")[^>]*>/,
+    );
 
     const readonlyHtml = renderToStaticMarkup(
       createElement(CompactionConfigView, viewProps({ writable: false })),
     );
     expect(readonlyHtml).toContain(zh['compactionConfig.readOnly']);
-    expect(readonlyHtml).toMatch(/name="thresholdRatio"[^>]*disabled=""/);
+    expect(readonlyHtml).toMatch(
+      /<input\b(?=[^>]*\bname="thresholdRatio")(?=[^>]*\bdisabled="")[^>]*>/,
+    );
   });
 
   it('保存成功后显示已保存提示', () => {

@@ -12,8 +12,8 @@ export const name = 'slim-tool-schema';
 /** 依赖工具注册表与 live Agent 注册表。 */
 export const inject = ['tools', 'agents'];
 
-/** 识别自定义工具执行器模块（如 PTC），这些会话不套用原生 Schema 裁剪。 */
-const CUSTOM_EXECUTOR_PATTERN = /tool-executor-(?!native\b)/;
+/** 识别自定义工具执行器/根注册表模块（如 PTC），这些会话不套用原生 Schema 裁剪。 */
+const CUSTOM_EXECUTOR_PATTERN = /tool-(?:executor|registry)-(?!native\b)/;
 
 /** 宿主工具服务用到的最小方法集。 */
 export interface ToolsServiceLike {
