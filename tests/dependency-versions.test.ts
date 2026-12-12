@@ -1,9 +1,10 @@
 // 宿主依赖版本测试：断言 package.json 的 @deepseek-ai/dsh-* 依赖版本一致，
-// 且每个依赖以同版本列入 pnpm-workspace.yaml 的 minimumReleaseAgeExclude。
+// 且每个直接依赖及锁文件中列出的 dsh 条目均以同版本列入 pnpm-workspace.yaml 的 minimumReleaseAgeExclude。
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 
 /** 仓库根目录（tests/ 的上一级）。 */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -52,9 +53,22 @@ function readMinimumReleaseAgeExclude(): string[] {
   return entries;
 }
 
+/** 读取 pnpm-lock.yaml 中已解析的 dsh 子包（`<包名>@<版本>`）。 */
+function readLockedDshPackages(): Set<string> {
+  const lock = parseYaml(readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8')) as {
+    packages?: Record<string, unknown>;
+  };
+  const entries = new Set<string>();
+  for (const key of Object.keys(lock.packages ?? {})) {
+    if (key.startsWith(DSH_PREFIX)) entries.add(key);
+  }
+  return entries;
+}
+
 describe('宿主依赖版本', () => {
   const deps = readDshDependencies();
   const excludes = readMinimumReleaseAgeExclude();
+  const locked = readLockedDshPackages();
 
   it('全部 dsh 子包锁定为同一个确切版本', () => {
     expect(deps.size).toBeGreaterThan(0);
@@ -70,9 +84,17 @@ describe('宿主依赖版本', () => {
     expect(missing).toEqual([]);
   });
 
-  it('minimumReleaseAgeExclude 中的 dsh 条目都对应一个依赖', () => {
-    const expected = new Set([...deps].map(([name, version]) => `${name}@${version}`));
-    const stale = excludes.filter((entry) => entry.startsWith(DSH_PREFIX) && !expected.has(entry));
+  it('minimumReleaseAgeExclude 中的 dsh 条目均为同一锁定版本且存在于依赖或锁文件中', () => {
+    const [targetVersion] = [...new Set(deps.values())];
+    const allowed = new Set([
+      ...[...deps].map(([name, version]) => `${name}@${version}`),
+      ...locked,
+    ]);
+    const stale = excludes.filter((entry) => {
+      if (!entry.startsWith(DSH_PREFIX)) return false;
+      if (!allowed.has(entry)) return true;
+      return targetVersion !== undefined && !entry.endsWith(`@${targetVersion}`);
+    });
     expect(stale).toEqual([]);
   });
 });
