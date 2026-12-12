@@ -56,7 +56,7 @@
 `slim-tool-schema` 是独立的宿主功能行，依赖 `tools` 与 `agents`。
 
 - 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与 `tools/change`。
-- 通过 `agentPresets.inspectCompositions(agent.ctx)` 识别使用非 native 执行器（如 `@deepseek-ai/dsh-tool-executor-ptc`）的会话并跳过。
+- 通过 `agentPresets.inspectCompositions(agent.ctx)` 识别使用非 native 执行器/根注册表（如 `@deepseek-ai/dsh-tool-registry-ptc` 或 `@deepseek-ai/dsh-tool-executor-ptc`）的会话并跳过。
 - 对其余原生会话，在 `agent.ctx` 作用域内通过 `tools.register()` 为含沙箱提权参数的 `bash`、`pwsh`、`edit`、`write` 注册影子定义，覆盖外层/预设层的同名定义。
 - 影子定义仅浅克隆并裁剪 `parameters`（移除 `sandbox_permissions` 与 `justification`），完整保留原定义的顶层 `description`、`execute`、`output`、`presentCall`、`presentResult`、`isConcurrencySafe` 等全部成员。
 - `tools/change` 触发时由防重入守卫保护，先释放旧影子再重读底层定义，跟进 `jobs` 变化引发的工具重建。

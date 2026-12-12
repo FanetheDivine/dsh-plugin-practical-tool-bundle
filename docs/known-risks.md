@@ -3,14 +3,15 @@
 ## 宿主版本
 
 - `@deepseek-ai/dsh-*` 处于 rc 阶段，接口可能在版本间变化。
-- 插件依赖的 `dsh-*` 版本应与运行它的 DSH 版本一致。
-- 实机测试按 `@deepseek-ai/dsh-agent` 的版本选择宿主，版本不一致时安装到 `~/.dsh-local/dsh-<版本>`，全局安装保持不变。
+- 插件依赖的 `dsh-*` 版本应与运行它的 DSH 版本一致；`@deepseek-ai/dsh` `0.3.0-rc.1` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`。
+- 实机测试按 `RDT_DSH_VERSION`、`package.json` 的 `@deepseek-ai/dsh-agent` 或全局 `dsh --version` 选择宿主，版本不一致时安装到 `~/.dsh-local/dsh-<版本>`，全局安装保持不变。
 
 ## 安装 rc 依赖
 
-pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
+pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传递 peer 依赖（如 `cordis-plugin-include`、`cordis-plugin-group`、`cosmokit`、`schemastery`）回退解析为旧版本。
 
-- `@deepseek-ai/dsh-*` 依赖未列入 `minimumReleaseAgeExclude` 时 `pnpm install` 失败。
+- 近期发布的直接与传递 `@deepseek-ai/*` 依赖均须以 `<包名>@<版本>` 列入 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`。
+- 升级后运行 `pnpm peers check` 确认无未满足的 peer 依赖；若锁文件已把传递 peer 固定在旧版本，需将其目标版本列入 `minimumReleaseAgeExclude` 并同步刷新锁文件解析。
 - 列入规则见[宪章](../.specify/memory/constitution.md)原则 I。
 
 ## loader 内部 API
@@ -33,7 +34,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包。
 
 - 启用后在所有原生会话中无条件清理沙箱提权参数的风险说明见 [README.md](../README.md#精简工具-schema)。
 - 依赖 `agent/created`、`agent/disposed`、`tools/change` 与 `agent.ctx.tools.register` 的作用域覆盖语义；宿主升级调整作用域阴影或工具名时需同步核对。
-- 通过匹配模块名 `/tool-executor-(?!native\b)/` 跳过 PTC 等自定义执行器预设；若第三方自定义执行器不遵循该命名规则，可能被误识别为 native。
+- 通过匹配模块名 `/tool-(?:executor|registry)-(?!native\b)/` 跳过 PTC 等自定义执行器预设；若第三方自定义执行器不遵循该命名规则，可能被误识别为 native。
 
 ## 简洁模式预设
 

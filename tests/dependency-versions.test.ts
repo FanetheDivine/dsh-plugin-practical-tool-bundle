@@ -12,6 +12,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** dsh 子包的包名前缀。 */
 const DSH_PREFIX = '@deepseek-ai/dsh-';
 
+/** DeepSeek 作用域前缀（含 cordis / cosmokit / schemastery 等传递 peer 依赖）。 */
+const DEEPSEEK_PREFIX = '@deepseek-ai/';
+
 /** 确切版本号：不含 ~、^、范围与通配符。 */
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
@@ -53,14 +56,14 @@ function readMinimumReleaseAgeExclude(): string[] {
   return entries;
 }
 
-/** 读取 pnpm-lock.yaml 中已解析的 dsh 子包（`<包名>@<版本>`）。 */
-function readLockedDshPackages(): Set<string> {
+/** 读取 pnpm-lock.yaml 中已解析的 `@deepseek-ai/*` 包（`<包名>@<版本>`）。 */
+function readLockedDeepseekPackages(): Set<string> {
   const lock = parseYaml(readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8')) as {
     packages?: Record<string, unknown>;
   };
   const entries = new Set<string>();
   for (const key of Object.keys(lock.packages ?? {})) {
-    if (key.startsWith(DSH_PREFIX)) entries.add(key);
+    if (key.startsWith(DEEPSEEK_PREFIX)) entries.add(key);
   }
   return entries;
 }
@@ -68,7 +71,7 @@ function readLockedDshPackages(): Set<string> {
 describe('宿主依赖版本', () => {
   const deps = readDshDependencies();
   const excludes = readMinimumReleaseAgeExclude();
-  const locked = readLockedDshPackages();
+  const locked = readLockedDeepseekPackages();
 
   it('全部 dsh 子包锁定为同一个确切版本', () => {
     expect(deps.size).toBeGreaterThan(0);
@@ -84,16 +87,20 @@ describe('宿主依赖版本', () => {
     expect(missing).toEqual([]);
   });
 
-  it('minimumReleaseAgeExclude 中的 dsh 条目均为同一锁定版本且存在于依赖或锁文件中', () => {
+  it('minimumReleaseAgeExclude 中的 @deepseek-ai/* 条目均存在于依赖或锁文件中且 dsh 条目版本一致', () => {
     const [targetVersion] = [...new Set(deps.values())];
     const allowed = new Set([
       ...[...deps].map(([name, version]) => `${name}@${version}`),
       ...locked,
     ]);
     const stale = excludes.filter((entry) => {
-      if (!entry.startsWith(DSH_PREFIX)) return false;
+      if (!entry.startsWith(DEEPSEEK_PREFIX)) return false;
       if (!allowed.has(entry)) return true;
-      return targetVersion !== undefined && !entry.endsWith(`@${targetVersion}`);
+      return (
+        entry.startsWith(DSH_PREFIX) &&
+        targetVersion !== undefined &&
+        !entry.endsWith(`@${targetVersion}`)
+      );
     });
     expect(stale).toEqual([]);
   });

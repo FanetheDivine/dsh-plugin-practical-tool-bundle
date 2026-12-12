@@ -53,8 +53,8 @@ description: "升级 DSH 依赖到 0.3.0-rc.1 的任务清单"
 
 **Independent Test**: `pnpm format && pnpm check && pnpm build` 全部通过，跟踪文件无本地绝对路径。
 
-- [ ] T008 [P] 更新 `docs/known-risks.md`（同步 `tool-registry-*` 规则及 `0.3.0-rc.1` 运行环境说明）并核对 `docs/development.md`
-- [ ] T009 运行 `pnpm format && pnpm check && pnpm build` 完成全量格式、静态检查、源码测试、构建与产物测试验证，并复核宪章原则 V 公开引用约束（依赖 T007、T008）
+- [X] T008 [P] 更新 `docs/known-risks.md`（同步 `tool-registry-*` 规则及 `0.3.0-rc.1` 运行环境说明）并核对 `docs/development.md`
+- [X] T009 运行 `pnpm format && pnpm check && pnpm build` 完成全量格式、静态检查、源码测试、构建与产物测试验证，并复核宪章原则 V 公开引用约束（依赖 T007、T008）
 
 **Checkpoint**: 升级与本地验证全部完成，提交 Phase 3 commit；等待用户通知后再串行执行 `real-device-test` 与收尾合并。
 
