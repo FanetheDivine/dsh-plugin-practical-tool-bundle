@@ -37,9 +37,9 @@ description: "升级 DSH 依赖到 0.3.0-rc.2 的任务清单"
 
 **Independent Test**: `pnpm format && pnpm check && pnpm build` 退出码均为 0。
 
-- [ ] T004 [US2] 运行 `pnpm format && pnpm check && pnpm build`，根据报错定位受影响文件（`src/`、`tests/`、`cordis.patch.yml`、`tsdown.config.ts` 或 `vitest.config.ts`）
-- [ ] T005 [US2] 按 T004 结果适配 `src/` 与配置文件中的不兼容点，并同步在 `tests/` 补充或更新对应测试
-- [ ] T006 [US2] 更新受影响的归属文档（`docs/known-risks.md`、`docs/development.md` 等），并复核全部跟踪文件仅含公网 URL 与仓库内路径
+- [x] T004 [US2] 运行 `pnpm format && pnpm check && pnpm build`，根据报错定位受影响文件（`src/`、`tests/`、`cordis.patch.yml`、`tsdown.config.ts` 或 `vitest.config.ts`）
+- [x] T005 [US2] 按 T004 结果适配 `src/` 与配置文件中的不兼容点，并同步在 `tests/` 补充或更新对应测试
+- [x] T006 [US2] 更新受影响的归属文档（`docs/known-risks.md`、`docs/development.md` 等），并复核全部跟踪文件仅含公网 URL 与仓库内路径
 
 **Checkpoint**: 本地全量检查与构建全部通过，提交 Phase 2 commit。
 

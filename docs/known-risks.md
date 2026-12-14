@@ -3,7 +3,7 @@
 ## 宿主版本
 
 - `@deepseek-ai/dsh-*` 处于 rc 阶段，接口可能在版本间变化。
-- 插件依赖的 `dsh-*` 版本应与运行它的 DSH 版本一致；`@deepseek-ai/dsh` `0.3.0-rc.1` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`。
+- 插件依赖的 `dsh-*` 版本应与运行它的 DSH 版本一致；`@deepseek-ai/dsh` `0.3.0-rc.2` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`。
 - 实机测试按 `RDT_DSH_VERSION`、`package.json` 的 `@deepseek-ai/dsh-agent` 或全局 `dsh --version` 选择宿主，版本不一致时安装到 `~/.dsh-local/dsh-<版本>`，全局安装保持不变。
 
 ## 安装 rc 依赖
