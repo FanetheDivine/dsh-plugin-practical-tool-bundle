@@ -1,4 +1,4 @@
-// 实机测试后端驱动：启动 profile，校验插件六行在 loader 中启用，已删除的行不在 loader。
+// 实机测试后端驱动：启动 profile，校验插件八行在 loader 中启用，已删除的行不在 loader。
 // 用法：在 profile 目录运行 node run-test.mjs；RDT_KEEPALIVE=1 时结束后保留运行时。
 // env：RDT_REPO 必填；RDT_PROFILE_DIR 默认脚本所在目录；RDT_PROFILE 默认目录名；RDT_DSH_PKG 默认全局宿主。
 // 结果写入 results.json，全部通过时退出码为 0。
@@ -56,7 +56,7 @@ const results = [];
 /** cordis fiber 状态：2 为已激活，3 为 apply 抛错。 */
 const FIBER_ACTIVE = 2;
 
-/** 根行与六行：loader 行 id 与入口模块名。 */
+/** 根行与八行：loader 行 id 与入口模块名。 */
 const ROWS = [
   { key: 'root', id: PLUGIN, name: PLUGIN },
   { key: 'sweeper', id: 'session-sweeper', name: `${PLUGIN}/sweeper` },
@@ -65,6 +65,8 @@ const ROWS = [
   { key: 'restart', id: 'restart-button', name: `${PLUGIN}/restart` },
   { key: 'mobile', id: 'mobile-touch-ui', name: `${PLUGIN}/mobile` },
   { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
+  { key: 'compactionConfig', id: 'compaction-config', name: '@deepseek-ai/dsh-compaction-basic' },
+  { key: 'slimToolSchema', id: 'slim-tool-schema', name: `${PLUGIN}/slim-tool-schema` },
 ];
 
 /** 已删除的行：loader 中不得出现。 */
@@ -89,7 +91,7 @@ try {
     return entries.find((e) => e.id === id) ?? entries.find((e) => e.id.endsWith(`:${id}`));
   };
 
-  await check('A1 根行与六行在 loader 中启用', async () => {
+  await check('A1 根行与八行在 loader 中启用', async () => {
     const active = {};
     for (const row of ROWS) {
       const entry = findEntry(row.id);

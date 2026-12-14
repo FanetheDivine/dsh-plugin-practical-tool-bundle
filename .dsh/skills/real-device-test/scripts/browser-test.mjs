@@ -110,7 +110,7 @@ try {
   const dismissed = await dismissWelcome(page);
   console.log('GUI 已加载', JSON.stringify({ welcome: dismissed }));
 
-  await check('A3 状态路由报告六行可用', async () => {
+  await check('A3 状态路由报告八行可用', async () => {
     const answer = await api('/api/dsh-practical-tools/status');
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
@@ -122,6 +122,8 @@ try {
       'restart',
       'mobile',
       'officialFeatures',
+      'compactionConfig',
+      'slimToolSchema',
     ];
     for (const key of KEYS) assert.equal(typeof rows[key], 'boolean', `rows.${key} 应为布尔值`);
     assert.deepEqual(
@@ -278,6 +280,34 @@ try {
     const answer = await api('/api/dsh-practical-tools/lark-super-agent/status');
     assert.equal(answer.status, 404, `调度状态路由返回 HTTP ${answer.status}`);
     return { status: answer.status };
+  });
+
+  await check('B6 官方功能路由返回六项明细', async () => {
+    const answer = await api('/api/dsh-practical-tools/official-features');
+    assert.equal(answer.status, 200, `官方功能路由返回 HTTP ${answer.status}`);
+    assert.equal(answer.body?.ok, true, '官方功能路由应回答 ok:true');
+    assert.equal(typeof answer.body?.writable, 'boolean', '官方功能路由缺少 writable');
+    assert(Array.isArray(answer.body?.features), '官方功能路由缺少 features 列表');
+    assert.equal(answer.body.features.length, 6, '官方功能明细数量不为 6');
+    return {
+      writable: answer.body.writable,
+      features: answer.body.features.length,
+    };
+  });
+
+  await check('B7 压缩参数配置路由返回可用状态', async () => {
+    const answer = await api('/api/dsh-practical-tools/compaction-config');
+    assert.equal(answer.status, 200, `压缩参数配置路由返回 HTTP ${answer.status}`);
+    assert.equal(answer.body?.ok, true, '压缩参数配置路由应回答 ok:true');
+    assert.equal(answer.body?.available, true, '压缩参数配置路由应报告 available:true');
+    assert.equal(typeof answer.body?.config?.thresholdRatio, 'number', '缺少 thresholdRatio');
+    assert.equal(typeof answer.body?.config?.retainRatio, 'number', '缺少 retainRatio');
+    return {
+      available: answer.body.available,
+      writable: answer.body.writable,
+      thresholdRatio: answer.body.config.thresholdRatio,
+      retainRatio: answer.body.config.retainRatio,
+    };
   });
 } catch (e) {
   console.error(e);
