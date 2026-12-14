@@ -51,8 +51,8 @@ description: "升级 DSH 依赖到 0.3.0-rc.2 的任务清单"
 
 **Independent Test**: 实机报告覆盖装载、路由、前端与宿主漂移，全部用例通过。
 
-- [ ] T007 [US3] 加载 `real-device-test` 技能，在 `@deepseek-ai/dsh@0.3.0-rc.2` 隔离宿主执行装载、路由、前端与宿主漂移验证，并生成 `specs/047-upgrade-dsh-deps/real-device-report.md`
-- [ ] T008 [US3] 运行 `pnpm format && pnpm check && pnpm build` 复核最终状态，交付变更版本号与实机报告，等待用户验收后再合并 PR
+- [x] T007 [US3] 加载 `real-device-test` 技能，在 `@deepseek-ai/dsh@0.3.0-rc.2` 隔离宿主执行装载、路由、前端与宿主漂移验证，并生成 `specs/047-upgrade-dsh-deps/real-device-report.md`
+- [x] T008 [US3] 运行 `pnpm format && pnpm check && pnpm build` 复核最终状态，交付变更版本号与实机报告，等待用户验收后再合并 PR
 
 **Checkpoint**: 实机报告与最终验证完成，提交 Phase 3 commit。
 
