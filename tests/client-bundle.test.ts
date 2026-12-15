@@ -30,7 +30,11 @@ function stubGlobals(registrations: ClientRegistration[]) {
   const documentStub = {
     visibilityState: 'hidden',
     head: { appendChild: () => undefined },
-    documentElement: { setAttribute: () => undefined, removeAttribute: () => undefined },
+    documentElement: {
+      style: {},
+      setAttribute: () => undefined,
+      removeAttribute: () => undefined,
+    },
     addEventListener: (...args: unknown[]) => listeners.push(args),
     removeEventListener: () => undefined,
     createElement: () => ({ setAttribute: () => undefined, remove: () => undefined }),
@@ -46,6 +50,7 @@ function stubGlobals(registrations: ClientRegistration[]) {
   return {
     window: windowStub,
     document: documentStub,
+    navigator: { userAgent: '', platform: '' },
     // 状态路由取不到结论：本轮不挂载任何界面块
     fetch: async () => ({ ok: false, status: 503, json: async () => null }),
     setInterval: () => 0,
@@ -64,11 +69,24 @@ const PLATFORM_STUBS: Record<string, unknown> = {
     useEffect: () => undefined,
     useRef: (value: unknown) => ({ current: value }),
     useCallback: (fn: unknown) => fn,
+    useMemo: (fn: () => unknown) => fn(),
     createElement: () => null,
   },
   'react/jsx-runtime': { Fragment: 'Fragment', jsx: () => null, jsxs: () => null },
   'react-dom': { createRoot: () => ({ render: () => undefined }) },
   'react-dom/client': { createRoot: () => ({ render: () => undefined }) },
+  '@deepseek-ai/dsh-client-ui-primitives': {
+    Tooltip: () => null,
+    writeClipboard: async () => true,
+    classifyFileType: () => 'text',
+    FileTypeIcon: () => null,
+    MarkdownText: () => null,
+    IconSaveOutlineRegular: () => null,
+    IconRefreshOutlineRegular: () => null,
+    IconSearchOutlineRegular: () => null,
+    IconCopyOutlineRegular: () => null,
+    IconCheckOutlineRegular: () => null,
+  },
 };
 
 /** 在桩 window 中执行产物，返回注册列表。 */

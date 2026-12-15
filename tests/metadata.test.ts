@@ -99,6 +99,7 @@ const ROW_SUBPATHS = [
   'bash-instead-of-pwsh',
   'job-background-wait',
   'lite-preset',
+  'sidebar-file-tools',
 ];
 
 /** 宿主接受的图标大小上限。 */

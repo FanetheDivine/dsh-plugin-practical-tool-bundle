@@ -40,6 +40,9 @@
     # pwsh 替换为 bash：Windows 上在 danger-full-access 会话中用本机 Git Bash 替换 pwsh。
     - id: bash-instead-of-pwsh
       name: dsh-plugin-practical-tool-bundle/bash-instead-of-pwsh
+    # 右侧文件栏增强：默认显示隐藏项、隐藏文件夹半透明、文本直接编辑与字号配置。
+    - id: sidebar-file-tools
+      name: dsh-plugin-practical-tool-bundle/sidebar-file-tools
     # 简洁模式预设：声明与标准模式一致，shell 由平台的 bash/pwsh 行提供。
     - id: preset-lite
       name: dsh-plugin-practical-tool-bundle/lite-preset

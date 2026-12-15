@@ -8,6 +8,7 @@ import { installCompactionConfig } from './compaction-config.tsx';
 import { installMobile } from './mobile.ts';
 import { installOfficialFeatures } from './official-features.tsx';
 import { installRestart } from './restart.tsx';
+import { installSidebarFileTools } from './sidebar-file-tools/index.tsx';
 import { installSweeper } from './sweeper.tsx';
 
 /** 状态路由，相对页面基路径。 */
@@ -24,8 +25,14 @@ interface StatusPayload {
   readonly rows?: Partial<Record<ChunkKey, Availability>>;
 }
 
-/** 五个界面块的键，与状态路由一致。 */
-type ChunkKey = 'sweeper' | 'restart' | 'mobile' | 'officialFeatures' | 'compactionConfig';
+/** 六个界面块的键，与状态路由一致。 */
+type ChunkKey =
+  | 'sweeper'
+  | 'restart'
+  | 'mobile'
+  | 'officialFeatures'
+  | 'compactionConfig'
+  | 'sidebarFileTools';
 
 /** 一个界面块：挂载时把它的槽位注册交给子插件。 */
 interface Chunk {
@@ -40,6 +47,7 @@ const CHUNKS: readonly Chunk[] = [
   { key: 'mobile', install: installMobile },
   { key: 'officialFeatures', install: installOfficialFeatures },
   { key: 'compactionConfig', install: installCompactionConfig },
+  { key: 'sidebarFileTools', install: installSidebarFileTools },
 ];
 
 /** 同源读取状态路由；任何失败都返回 undefined，表示本轮无法判断。 */

@@ -41,7 +41,7 @@
 
 | 构建组 | 入口 | 产物 |
 | --- | --- | --- |
-| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/official-features/index.ts`、`src/slim-tool-schema/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
+| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/official-features/index.ts`、`src/slim-tool-schema/index.ts`、`src/bash-instead-of-pwsh/index.ts`、`src/sidebar-file-tools/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
 | 浏览器 | `src/client/index.ts` | `dist/client.js` |
 
 - 宿主构建用对象形式的 `entry`，产物名与 `package.json` 的 `exports` 子路径一一对应。

@@ -17,9 +17,10 @@
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
 | `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
 | `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
+| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 右侧文件栏增强配置路由与任意文本文件全量读写路由 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
-| `dist/client.js` | 随根行 | 浏览器半部：五块界面与状态轮询 |
+| `dist/client.js` | 随根行 | 浏览器半部：六块界面与状态轮询 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -88,6 +89,10 @@
 | `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
 | `GET /compaction-config` | 根行 | 读取 `compaction-config` 行当前阈值与默认值 |
 | `POST /compaction-config` | 根行 | 通过宿主 `configEditor` 更新并热重载 `compaction-config` 行参数 |
+| `GET /sidebar-file-tools/config` | `sidebar-file-tools` | 读取右侧文本正文字号配置与可写状态 |
+| `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化或恢复默认字号 |
+| `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
+| `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
 
 路由注册用 `ctx.inject(['connection'], ...)` 加 `ctx.effect`，行被停用时注册随 fiber 释放。启动器与代次判断另需 `webServer`。
 
@@ -168,6 +173,13 @@
 - 本地页面用 `<link media="(max-width: 767px)">`，首屏即按放大尺寸绘制。
 - 远程配对页面用带凭据的 `fetch` 取文本并注入 `<style>`：远程通道不改写 `<link href>`，直接引用会 401。
 - `<html data-dsh-mobile-css>` 记录 `link` / `style` / `failed`，便于在手机上排查。
+
+### 右侧文件栏增强
+
+- 隐藏项与透明度：首次进入工作区时为宿主 `showHidden` 偏好写入默认开启，并记住单工作区手动关闭；为名称以 `.` 开头的隐藏文件夹打上透明度标记，悬停或选中恢复清晰。
+- 正文编辑与草稿持久：向宿主 `ctx.documentPreviews` 注册 `loading: 'renderer'` 正文渲染器（并保留兜底槽位覆盖），彻底避免磁盘变更与保存触发宿主 `loading` 或卸载重挂；草稿状态集中在模块级 `SidebarDraftStore` 中持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点；未保存态点击顶栏「Markdown / HTML / SVG / CSV」按钮可直接原地实时渲染临时草稿（Markdown 复用宿主 `MarkdownText`），切回编辑态完整保留光标与撤销栈。
+- 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一原地切换为「取消 / 覆盖 / 打开 Diff」确认框（复用同一模态遮罩容器无闪烁）。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧在红色差异块之外通过独立操作列（字号继承正文）提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销，且原编辑 Tab 内容变化时 Diff 左侧草稿实时联动更新。
+- 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
 
 ## 依赖复用
 
