@@ -174,6 +174,13 @@
 - 远程配对页面用带凭据的 `fetch` 取文本并注入 `<style>`：远程通道不改写 `<link href>`，直接引用会 401。
 - `<html data-dsh-mobile-css>` 记录 `link` / `style` / `failed`，便于在手机上排查。
 
+### 右侧文件栏增强
+
+- 隐藏项与透明度：首次进入工作区时为宿主 `showHidden` 偏好写入默认开启，并记住单工作区手动关闭；为名称以 `.` 开头的隐藏文件夹打上透明度标记，悬停或选中恢复清晰。
+- 正文编辑与草稿持久：以 `priority: -2` 覆盖 `sidebar.right.tab.document` 的代码与纯文本槽位，草稿状态集中在模块级 `SidebarDraftStore` 中跨组件重挂持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点。
+- 关闭保护与冲突分离：捕获 `[data-dockkit-tab-close]` 与 `beforeunload`，在存在未保存内容时二次确认关闭；外部修改磁盘导致冲突时，经 150ms 防抖单飞核验原子将当前 Tab 替换为独立「冲突草稿 Tab」以释放原文件 Tab 槽位，支持在顶栏同行直接打开左右分栏可编辑「Diff Tab」或另开最新原文件 Tab。
+- 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
+
 ## 依赖复用
 
 | 归属 | 放在 | 打包 |

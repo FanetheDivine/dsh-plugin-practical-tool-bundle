@@ -78,6 +78,8 @@ const PLATFORM_STUBS: Record<string, unknown> = {
   '@deepseek-ai/dsh-client-ui-primitives': {
     Tooltip: () => null,
     writeClipboard: async () => true,
+    classifyFileType: () => 'text',
+    FileTypeIcon: () => null,
     IconSaveOutlineRegular: () => null,
     IconRefreshOutlineRegular: () => null,
     IconSearchOutlineRegular: () => null,

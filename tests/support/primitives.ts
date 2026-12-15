@@ -41,3 +41,11 @@ export const IconCopyOutlineRegular = stubIcon;
 export const IconRefreshOutlineRegular = stubIcon;
 export const IconSaveOutlineRegular = stubIcon;
 export const IconSearchOutlineRegular = stubIcon;
+
+/** 单元测试用的文件类型分类桩。 */
+export function classifyFileType(_name: string): string {
+  return 'text';
+}
+
+/** 单元测试用的文件类型图标桩。 */
+export const FileTypeIcon = stubIcon;

@@ -6,23 +6,20 @@
 import {
   IconCheckOutlineRegular,
   IconCopyOutlineRegular,
-  IconRefreshOutlineRegular,
   IconSaveOutlineRegular,
   IconSearchOutlineRegular,
   Tooltip,
   writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SIDEBAR_FILE_TOOLS_FILE_PATH } from '../../rows.ts';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { NS } from '../locales.ts';
+import { CONFLICT_TABS_CSS } from './conflict-tabs.tsx';
+import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
 import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
+import { TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
 
-/** 相对页面基路径的文本文件读写接口地址。 */
-const FILE_API = SIDEBAR_FILE_TOOLS_FILE_PATH.replace(/^\//, '');
-
-/** 宿主文件资源地址前缀。 */
-const FILE_ADDRESS_PREFIX = 'dsh-resource://file/';
+export { parseFileResourceAddress } from './draft-store.ts';
 
 /** 宿主 `sidebar.right.tab.document` 槽位传入的正文渲染属性最小接口。 */
 export interface DocumentBodySlotProps {
@@ -159,40 +156,6 @@ export function hasRichPreview(filePath: string): boolean {
   return RICH_PREVIEW_EXTS.has(base.slice(dot + 1));
 }
 
-/** 从宿主 `dsh-resource://file/...` 地址中提取可选会话 id 与目标文件路径。 */
-export function parseFileResourceAddress(
-  address: string,
-): { readonly sessionId?: string | undefined; readonly path: string } | undefined {
-  try {
-    if (!address.startsWith(FILE_ADDRESS_PREFIX)) return undefined;
-    const end = address.search(/[?#]/);
-    const [scope, ...rest] = address
-      .slice(FILE_ADDRESS_PREFIX.length, end === -1 ? undefined : end)
-      .split('/');
-    if (scope === 'session') {
-      const [id, ...segments] = rest;
-      if (id === undefined || id === '' || segments.length === 0) return undefined;
-      const sessionId = decodeURIComponent(id);
-      const filePath = segments.map(decodeURIComponent).join('/');
-      if (sessionId.trim() === '' || filePath.trim() === '') return undefined;
-      return { sessionId, path: filePath };
-    }
-    if (scope === 'absolute') {
-      const unc = rest[0] === '' && rest.length > 1;
-      const segments = (unc ? rest.slice(1) : rest).map(decodeURIComponent);
-      if (segments.length === 0 || segments[0] === '') return undefined;
-      if (unc) return { path: `//${segments.join('/')}` };
-      const first = segments[0] ?? '';
-      return {
-        path: /^[A-Za-z]:$/.test(first) ? segments.join('/') : `/${segments.join('/')}`,
-      };
-    }
-    return undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** 根据富预览文件扩展名推导兜底渲染标签名称。 */
 export function defaultRenderLabelForPath(filePath: string): string {
   const normalized = filePath.replaceAll('\\', '/').toLowerCase();
@@ -272,7 +235,7 @@ export function installViewerMenuCoordinator(): () => void {
     style.id = EDITOR_STYLE_ID;
     document.head?.appendChild(style);
   }
-  style.textContent = EDITOR_STYLE_CSS;
+  style.textContent = `${EDITOR_STYLE_CSS}\n${TAB_AND_DIALOG_CSS}\n${CONFLICT_TABS_CSS}`;
 
   let clearSwitchTimer: ReturnType<typeof setTimeout> | undefined;
   const finishSilentSwitch = (): void => {
@@ -372,22 +335,6 @@ export function installViewerMenuCoordinator(): () => void {
   };
 }
 
-/** 文本读取接口返回结构。 */
-interface FileReadPayload {
-  readonly ok: boolean;
-  readonly text?: string;
-  readonly version?: string;
-  readonly error?: string;
-}
-
-/** 文本保存接口返回结构。 */
-interface FileWritePayload {
-  readonly ok: boolean;
-  readonly version?: string;
-  readonly error?: string;
-  readonly currentVersion?: string;
-}
-
 /** 把宿主文件读写错误码映射为前端字典键。 */
 export function errorKeyForCode(
   code: string | undefined,
@@ -411,6 +358,12 @@ export function errorKeyForCode(
   }
 }
 
+/** 仅在页面可见且存在未保存编辑时运行的低频磁盘核验兜底间隔。 */
+const DIRTY_WATCH_FALLBACK_MS = 4000;
+
+/** 二态直切被未保存状态拦截时的同行轻量提示自动消失时间。 */
+const SWITCH_GUARD_HIDE_MS = 4000;
+
 /** 右侧文档区可编辑文本正文，覆盖宿主代码与纯文本槽位。 */
 export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const { t } = props;
@@ -426,34 +379,31 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   );
   const hostText = props.content.text ?? '';
 
-  const [savedText, setSavedText] = useState(hostText);
-  const [savedVersion, setSavedVersion] = useState<string | undefined>(undefined);
-  const [draftText, setDraftText] = useState(hostText);
-  const [readOnly, setReadOnly] = useState(parsed === undefined);
-  const [saving, setSaving] = useState(false);
-  const [savedFlash, setSavedFlash] = useState(false);
-  const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
-  const [errorCode, setErrorCode] = useState<string | undefined>(undefined);
-  const [conflict, setConflict] = useState(false);
-  const [externalChanged, setExternalChanged] = useState(false);
-  const [switchBlocked, setSwitchBlocked] = useState(false);
+  const initialDraft = sidebarDraftStore.ensureDraft(
+    props.resourceAddress,
+    hostText,
+    parsed === undefined,
+  );
 
-  const dirty = draftText !== savedText;
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  const savedTextRef = useRef(savedText);
-  savedTextRef.current = savedText;
-  const draftRef = useRef(draftText);
-  draftRef.current = draftText;
-  const versionRef = useRef(savedVersion);
-  versionRef.current = savedVersion;
+  useSyncExternalStore(
+    sidebarDraftStore.subscribe,
+    sidebarDraftStore.getRevision,
+    sidebarDraftStore.getRevision,
+  );
+  const draft = sidebarDraftStore.getDraft(props.resourceAddress) ?? initialDraft;
+  const dirty = isDraftDirty(draft);
+  const readOnly = draft.readOnly;
+
+  const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
+  const [switchBlocked, setSwitchBlocked] = useState(false);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<EditableCodeEditor | null>(null);
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lastAddressRef = useRef<string | undefined>(undefined);
+  const lastAddressRef = useRef<string>(props.resourceAddress);
   const lastHostTextRef = useRef<string>(hostText);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
 
   const phrases = useMemo(
     () => ({
@@ -472,158 +422,86 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     [t],
   );
 
-  const loadFullFile = useCallback(
-    async (signal?: AbortSignal): Promise<void> => {
-      if (parsed === undefined) {
-        setReadOnly(true);
-        return;
-      }
-      const query = new URLSearchParams({ path: parsed.path });
-      if (parsed.sessionId !== undefined) query.set('sessionId', parsed.sessionId);
-      try {
-        const res = await fetch(`${FILE_API}?${query.toString()}`, {
-          cache: 'no-store',
-          signal: signal ?? null,
-        });
-        const body = (await res.json()) as FileReadPayload;
-        if (signal?.aborted) return;
-        if (!res.ok || !body.ok || typeof body.text !== 'string') {
-          setErrorCode(body.error ?? 'unknown');
-          if (
-            body.error === 'too-large' ||
-            body.error === 'not-text' ||
-            body.error === 'permission-denied'
-          ) {
-            setReadOnly(true);
-          }
-          return;
-        }
-        setSavedText(body.text);
-        setDraftText(body.text);
-        setSavedVersion(body.version);
-        setReadOnly(false);
-        setErrorCode(undefined);
-        setConflict(false);
-        setExternalChanged(false);
-        setSwitchBlocked(false);
-        editorRef.current?.setDoc(body.text);
-      } catch (err) {
-        if ((err as { name?: string })?.name === 'AbortError') return;
-        setErrorCode('unknown');
-      }
-    },
-    [parsed],
-  );
-
-  const handleSave = useCallback(
-    async (force = false): Promise<void> => {
-      if (parsed === undefined || readOnly || saving) return;
-      if (!force && !dirtyRef.current) return;
-      setSaving(true);
-      setErrorCode(undefined);
-      try {
-        const res = await fetch(FILE_API, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            sessionId: parsed.sessionId,
-            path: parsed.path,
-            content: draftRef.current,
-            expectedVersion: versionRef.current,
-            force,
-          }),
-        });
-        const body = (await res.json()) as FileWritePayload;
-        if (res.status === 409 || body.error === 'conflict') {
-          setConflict(true);
-          return;
-        }
-        if (!res.ok || !body.ok) {
-          setErrorCode(body.error ?? 'unknown');
-          return;
-        }
-        setSavedText(draftRef.current);
-        setSavedVersion(body.version);
-        setConflict(false);
-        setExternalChanged(false);
-        setSwitchBlocked(false);
-        setSavedFlash(true);
-        if (savedTimerRef.current !== undefined) clearTimeout(savedTimerRef.current);
-        savedTimerRef.current = setTimeout(() => setSavedFlash(false), 1800);
-      } catch {
-        setErrorCode('unknown');
-      } finally {
-        setSaving(false);
-      }
-    },
-    [parsed, readOnly, saving],
-  );
+  const handleSave = useCallback(async (): Promise<void> => {
+    await sidebarDraftStore.saveDraft(props.resourceAddress);
+  }, [props.resourceAddress]);
 
   const saveRef = useRef(handleSave);
   saveRef.current = handleSave;
 
-  const handleDiscard = useCallback((): void => {
-    if (externalChanged || conflict) {
-      void loadFullFile();
-      return;
-    }
-    setDraftText(savedText);
-    setSwitchBlocked(false);
-    setErrorCode(undefined);
-    editorRef.current?.setDoc(savedText);
-  }, [conflict, externalChanged, loadFullFile, savedText]);
-
   const handleCopy = useCallback(async (): Promise<void> => {
-    const ok = await writeClipboard(draftRef.current);
+    const ok = await writeClipboard(draftRef.current.draftText);
     setCopied(ok ? 'ok' : 'fail');
     setTimeout(() => setCopied('idle'), 1000);
   }, []);
 
-  // 切换文件时拉取全量文本与版本号；同一文件外部刷新时仅在无脏草稿时静默同步
+  const hostTextRef = useRef<string>(hostText);
+  hostTextRef.current = hostText;
+
+  // 首次挂载拉取全量内容与版本；组件重挂时复用持久草稿并做防抖磁盘核验，杜绝丢稿与闪烁
   useEffect(() => {
-    const addressChanged = lastAddressRef.current !== props.resourceAddress;
+    const cur = sidebarDraftStore.ensureDraft(
+      props.resourceAddress,
+      hostTextRef.current,
+      parsed === undefined,
+    );
     lastAddressRef.current = props.resourceAddress;
-    const prevHostText = lastHostTextRef.current;
+    lastHostTextRef.current = hostTextRef.current;
+    setSwitchBlocked(false);
+    sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, cur.loaded ? 150 : 0);
+  }, [parsed, props.resourceAddress]);
+
+  // 宿主自动刷新推送新文本时触发 150ms 防抖单飞核验（脏态冲突将自动提升为冲突草稿 Tab）
+  useEffect(() => {
+    if (lastAddressRef.current !== props.resourceAddress) return;
+    const prev = lastHostTextRef.current;
     lastHostTextRef.current = hostText;
+    if (hostText === prev || hostText === draftRef.current.diskText) return;
+    sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, 150);
+  }, [hostText, props.resourceAddress]);
 
-    if (addressChanged) {
-      const controller = new AbortController();
-      setSavedText(hostText);
-      setDraftText(hostText);
-      setSavedVersion(undefined);
-      setConflict(false);
-      setExternalChanged(false);
-      setSwitchBlocked(false);
-      setErrorCode(undefined);
-      editorRef.current?.setDoc(hostText);
-      void loadFullFile(controller.signal);
-      return () => {
-        controller.abort();
-      };
-    }
-
-    if (hostText === prevHostText || hostText === savedTextRef.current) return;
-    if (dirtyRef.current) {
-      setExternalChanged(true);
-      return;
-    }
-    const controller = new AbortController();
-    void loadFullFile(controller.signal);
-    return () => {
-      controller.abort();
+  // 窗口回焦/恢复可见时核验一次磁盘；仅在可见且存在未保存编辑时启用 4s 低频兜底检测
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const triggerCheck = (): void => {
+      if (document.visibilityState === 'hidden') return;
+      sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, 150);
     };
-  }, [hostText, loadFullFile, props.resourceAddress]);
+    window.addEventListener('focus', triggerCheck);
+    document.addEventListener('visibilitychange', triggerCheck);
+    const interval = dirty
+      ? setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, 0);
+          }
+        }, DIRTY_WATCH_FALLBACK_MS)
+      : undefined;
+    return () => {
+      window.removeEventListener('focus', triggerCheck);
+      document.removeEventListener('visibilitychange', triggerCheck);
+      if (interval !== undefined) clearInterval(interval);
+    };
+  }, [dirty, props.resourceAddress]);
 
-  // 监听二态切换拦截事件，弹出未保存提醒
+  // 干净后自动收起渲染切换提示
+  useEffect(() => {
+    if (!dirty && switchBlocked) setSwitchBlocked(false);
+  }, [dirty, switchBlocked]);
+
+  // 监听二态直切拦截事件，在顶栏同行左侧显示轻量提示（不弹窗、不新开一行）
   useEffect(() => {
     const shell = shellRef.current;
     if (shell === null) return;
+    let hideTimer: ReturnType<typeof setTimeout> | undefined;
     const onBlocked = (): void => {
       setSwitchBlocked(true);
+      if (hideTimer !== undefined) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => setSwitchBlocked(false), SWITCH_GUARD_HIDE_MS);
     };
     shell.addEventListener(UNSAVED_SWITCH_EVENT, onBlocked);
     return () => {
       shell.removeEventListener(UNSAVED_SWITCH_EVENT, onBlocked);
+      if (hideTimer !== undefined) clearTimeout(hideTimer);
     };
   }, []);
 
@@ -642,23 +520,22 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     targetLine,
   };
 
-  // 挂载与销毁 CodeMirror 6 实例
+  // 挂载与销毁 CodeMirror 6 实例：以存储中的草稿直接初始化，重挂零闪烁
   useEffect(() => {
     const mount = mountRef.current;
     if (mount === null) return;
     const init = initOptsRef.current;
     const instance = new EditableCodeEditor(mount, {
-      text: draftRef.current,
+      text: draftRef.current.draftText,
       path: parsed?.path ?? props.resourceAddress,
       wrap: init.wrap,
       readOnly: init.readOnly,
       phrases: init.phrases,
       onChange: (value) => {
-        setDraftText(value);
-        setSavedFlash(false);
+        sidebarDraftStore.updateDraftText(props.resourceAddress, value);
       },
       onSave: () => {
-        void saveRef.current(false);
+        void saveRef.current();
       },
     });
     editorRef.current = instance;
@@ -670,9 +547,17 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       initOptsRef.current.scrollportRef?.(null);
       instance.destroy();
       editorRef.current = null;
-      if (savedTimerRef.current !== undefined) clearTimeout(savedTimerRef.current);
     };
   }, [parsed?.path, props.resourceAddress]);
+
+  // 仅当存储文本与编辑器不一致时静默同步（例如干净态外部同步或首次拉取完成）
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (editor === null) return;
+    if (editor.getValue() !== draft.draftText) {
+      editor.setDoc(draft.draftText);
+    }
+  }, [draft.draftText]);
 
   // 响应聊天消息行号跳转参数
   useEffect(() => {
@@ -709,44 +594,43 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       <div className="dsh-sft-toolbar" data-dsh-sft-toolbar="true">
         <span className="dsh-sft-lang">{langLabel}</span>
         <div className="dsh-sft-actions">
+          {draft.errorCode !== undefined ? (
+            <span
+              className="dsh-sft-inline-tag dsh-sft-inline-tag-error"
+              role="alert"
+              data-dsh-sft-error="true"
+            >
+              <span className="dsh-sft-inline-tag-dot" />
+              {t(errorKeyForCode(draft.errorCode))}
+            </span>
+          ) : switchBlocked ? (
+            <span className="dsh-sft-inline-tag" role="status" data-dsh-sft-switch-guard="true">
+              <span className="dsh-sft-inline-tag-dot" />
+              {t('sidebarFileTools.editor.switchBlocked')}
+            </span>
+          ) : null}
           {dirty && !readOnly ? (
-            <>
-              <span className="dsh-sft-dirty-label" data-dsh-sft-dirty-badge="true">
-                <span className="dsh-sft-dirty-dot" />
-                {t('sidebarFileTools.editor.unsaved')}
-              </span>
-              <Tooltip label={t('sidebarFileTools.editor.discard')} side="bottom" portal>
-                <button
-                  type="button"
-                  className="dsh-sft-action"
-                  data-dsh-sft-discard="true"
-                  aria-label={t('sidebarFileTools.editor.discard')}
-                  disabled={saving}
-                  onClick={handleDiscard}
-                >
-                  <IconRefreshOutlineRegular size={14} />
-                </button>
-              </Tooltip>
-              <Tooltip
-                label={
-                  saving ? t('sidebarFileTools.editor.saving') : t('sidebarFileTools.editor.save')
-                }
-                side="bottom"
-                portal
+            <Tooltip
+              label={
+                draft.saving
+                  ? t('sidebarFileTools.editor.saving')
+                  : t('sidebarFileTools.editor.save')
+              }
+              side="bottom"
+              portal
+            >
+              <button
+                type="button"
+                className="dsh-sft-action dsh-sft-action-accent"
+                data-dsh-sft-save="true"
+                aria-label={t('sidebarFileTools.editor.save')}
+                disabled={draft.saving}
+                onClick={() => void handleSave()}
               >
-                <button
-                  type="button"
-                  className="dsh-sft-action dsh-sft-action-accent"
-                  data-dsh-sft-save="true"
-                  aria-label={t('sidebarFileTools.editor.save')}
-                  disabled={saving}
-                  onClick={() => void handleSave(false)}
-                >
-                  <IconSaveOutlineRegular size={14} />
-                </button>
-              </Tooltip>
-            </>
-          ) : savedFlash ? (
+                <IconSaveOutlineRegular size={14} />
+              </button>
+            </Tooltip>
+          ) : draft.savedFlash ? (
             <Tooltip label={t('sidebarFileTools.editor.saved')} side="bottom" portal>
               <span
                 className="dsh-sft-action"
@@ -786,92 +670,6 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
           </Tooltip>
         </div>
       </div>
-
-      {conflict ? (
-        <div className="dsh-sft-notice" role="alert" data-dsh-sft-conflict="true">
-          <span>{t('sidebarFileTools.editor.conflict')}</span>
-          <div className="dsh-sft-notice-actions">
-            <button
-              type="button"
-              className="dsh-sft-notice-btn"
-              data-dsh-sft-reload="true"
-              onClick={() => void loadFullFile()}
-            >
-              {t('sidebarFileTools.editor.reloadDisk')}
-            </button>
-            <button
-              type="button"
-              className="dsh-sft-notice-btn dsh-sft-notice-btn-primary"
-              data-dsh-sft-overwrite="true"
-              disabled={saving}
-              onClick={() => void handleSave(true)}
-            >
-              {t('sidebarFileTools.editor.overwriteSave')}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {!conflict && externalChanged ? (
-        <div className="dsh-sft-notice" role="status" data-dsh-sft-external="true">
-          <span>{t('sidebarFileTools.editor.externalChanged')}</span>
-          <div className="dsh-sft-notice-actions">
-            <button
-              type="button"
-              className="dsh-sft-notice-btn"
-              onClick={() => void loadFullFile()}
-            >
-              {t('sidebarFileTools.editor.reloadDisk')}
-            </button>
-            <button
-              type="button"
-              className="dsh-sft-notice-btn"
-              onClick={() => setExternalChanged(false)}
-            >
-              {t('sidebarFileTools.editor.dismiss')}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {switchBlocked ? (
-        <div className="dsh-sft-notice" role="alert" data-dsh-sft-switch-guard="true">
-          <span>{t('sidebarFileTools.editor.switchBlocked')}</span>
-          <div className="dsh-sft-notice-actions">
-            <button
-              type="button"
-              className="dsh-sft-notice-btn dsh-sft-notice-btn-primary"
-              disabled={saving}
-              onClick={() => void handleSave(false)}
-            >
-              {t('sidebarFileTools.editor.save')}
-            </button>
-            <button type="button" className="dsh-sft-notice-btn" onClick={handleDiscard}>
-              {t('sidebarFileTools.editor.discard')}
-            </button>
-            <button
-              type="button"
-              className="dsh-sft-notice-btn"
-              onClick={() => setSwitchBlocked(false)}
-            >
-              {t('sidebarFileTools.editor.dismiss')}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {errorCode !== undefined ? (
-        <div className="dsh-sft-notice dsh-sft-notice-error" role="alert" data-dsh-sft-error="true">
-          <span>{t(errorKeyForCode(errorCode))}</span>
-          <button
-            type="button"
-            className="dsh-sft-notice-btn"
-            onClick={() => setErrorCode(undefined)}
-          >
-            {t('sidebarFileTools.editor.dismiss')}
-          </button>
-        </div>
-      ) : null}
 
       <div ref={mountRef} className="dsh-sft-cm-host" data-dsh-sft-cm-host="true" />
     </div>

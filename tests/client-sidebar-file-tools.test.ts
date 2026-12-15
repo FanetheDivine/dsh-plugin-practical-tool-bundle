@@ -8,6 +8,13 @@ import {
   stepFontSizeDraft,
 } from '../src/client/sidebar-file-tools/config-panel.tsx';
 import {
+  isConflictDiffDirty,
+  isConflictDraftDirty,
+  isTextDirty,
+  SidebarDraftStore,
+  sidebarDraftStore,
+} from '../src/client/sidebar-file-tools/draft-store.ts';
+import {
   CODE_BODY_ID,
   defaultRenderLabelForPath,
   EDITOR_STYLE_CSS,
@@ -47,7 +54,16 @@ import {
 import {
   DOCUMENT_BODY_SLOT,
   installSidebarFileTools,
+  TAB_BODY_SLOT,
+  TAB_TITLE_SLOT,
 } from '../src/client/sidebar-file-tools/index.tsx';
+import { computeLineDiff } from '../src/client/sidebar-file-tools/line-diff.ts';
+import {
+  CONFLICT_DIFF_KIND,
+  CONFLICT_DRAFT_KIND,
+  resolveDirtyCloseTarget,
+  TEXT_PREVIEW_TAB_ID,
+} from '../src/client/sidebar-file-tools/tab-title-and-close.tsx';
 
 /** 构造内存 Storage 实现，模拟 localStorage。 */
 function makeMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
@@ -335,6 +351,9 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
       json: async () => ({ ok: true, config: { fontSize: null } }),
     }));
 
+    const registeredTabs: string[] = [];
+    let removedTabs = 0;
+
     const ctx = {
       effect(fn: () => () => void) {
         effects.push(fn());
@@ -348,6 +367,14 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
           registered.push(opts);
           return () => {
             removed += 1;
+          };
+        },
+      },
+      sidebarRightTabs: {
+        register(def: { kind: string }) {
+          registeredTabs.push(def.kind);
+          return () => {
+            removedTabs += 1;
           };
         },
       },
@@ -372,10 +399,38 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
         priority: SHADOW_PRIORITY,
         locale: expect.any(String),
       },
+      {
+        name: TAB_TITLE_SLOT,
+        key: TEXT_PREVIEW_TAB_ID,
+        priority: SHADOW_PRIORITY,
+        locale: expect.any(String),
+      },
+      {
+        name: TAB_BODY_SLOT,
+        key: CONFLICT_DRAFT_KIND,
+        locale: expect.any(String),
+      },
+      {
+        name: TAB_BODY_SLOT,
+        key: CONFLICT_DIFF_KIND,
+        locale: expect.any(String),
+      },
+      {
+        name: TAB_TITLE_SLOT,
+        key: CONFLICT_DRAFT_KIND,
+        locale: expect.any(String),
+      },
+      {
+        name: TAB_TITLE_SLOT,
+        key: CONFLICT_DIFF_KIND,
+        locale: expect.any(String),
+      },
     ]);
+    expect(registeredTabs).toEqual([CONFLICT_DRAFT_KIND, CONFLICT_DIFF_KIND]);
 
     for (const dispose of effects) dispose();
-    expect(removed).toBe(3);
+    expect(removed).toBe(8);
+    expect(removedTabs).toBe(2);
   });
 });
 
@@ -444,5 +499,256 @@ describe('sidebar-file-tools 配置页正文字号控制', () => {
 
     dispose();
     expect(styleEl!.isRemoved()).toBe(true);
+  });
+});
+
+describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确认与冲突分离 Diff', () => {
+  afterEach(() => {
+    sidebarDraftStore.dispose();
+  });
+
+  it('跨组件重挂与首次加载完成时不丢失草稿，且严格按内容实时判定未保存状态', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/README.md';
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, text: 'hello\nworld', version: 'v1' }),
+    }));
+
+    // 1. 首次挂载并拉取全量磁盘文本
+    store.ensureDraft(addr, 'hello\nworld');
+    await store.verifyDiskNow(addr);
+    expect(store.isAddressDirty(addr)).toBe(false);
+
+    // 2. 用户键入修改 -> 立刻脏
+    store.updateDraftText(addr, 'hello\nworld\nedit');
+    expect(store.isAddressDirty(addr)).toBe(true);
+    expect(store.hasAnyDirty()).toBe(true);
+
+    // 3. 模拟宿主自动刷新短暂卸载再重挂（传入磁盘旧文本） -> 绝不覆盖用户草稿
+    const remounted = store.ensureDraft(addr, 'hello\nworld');
+    expect(remounted.draftText).toBe('hello\nworld\nedit');
+    expect(store.isAddressDirty(addr)).toBe(true);
+
+    // 4. 用户手动删回与磁盘一致的内容 -> 自动清除未保存态
+    store.updateDraftText(addr, 'hello\nworld');
+    expect(store.isAddressDirty(addr)).toBe(false);
+    expect(store.hasAnyDirty()).toBe(false);
+
+    // 5. 首次拉取未返回前用户即开始输入 -> 拉取完成后保留用户已输入文本
+    const addr2 = 'dsh-resource://file/session/s1/early.txt';
+    store.ensureDraft(addr2, 'init');
+    store.updateDraftText(addr2, 'init-typed-early');
+    await store.verifyDiskNow(addr2);
+    expect(store.getDraft(addr2)?.draftText).toBe('init-typed-early');
+    expect(store.isAddressDirty(addr2)).toBe(true);
+    store.dispose();
+  });
+
+  it('编辑期间外部修改磁盘时完整保留草稿、原子提升为冲突草稿并释放原文件槽位', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/README.md';
+    let diskText = 'line1\nline2';
+    let diskVersion = 'v1';
+    const promoted: string[] = [];
+
+    store.setConflictPromoter((rec) => promoted.push(rec.conflictId));
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, text: diskText, version: diskVersion }),
+    }));
+
+    store.ensureDraft(addr, diskText);
+    await store.verifyDiskNow(addr);
+    store.updateDraftText(addr, 'line1\nmy-unsaved-edit');
+    expect(store.isAddressDirty(addr)).toBe(true);
+
+    // 外部进程修改了磁盘文件
+    diskText = 'line1\nexternal-agent-change';
+    diskVersion = 'v2';
+    const outcome = await store.verifyDiskNow(addr);
+    expect(outcome).toBe('conflict');
+    expect(promoted).toHaveLength(1);
+
+    // 原地址草稿已释放，允许用户随时另开全新干净的原文件 Tab
+    expect(store.getDraft(addr)).toBeUndefined();
+    expect(store.isAddressDirty(addr)).toBe(false);
+
+    // 冲突记录完整保存用户草稿与最新磁盘内容
+    const conflict = store.getConflict(promoted[0]!);
+    expect(conflict).toBeDefined();
+    expect(conflict!.draftText).toBe('line1\nmy-unsaved-edit');
+    expect(conflict!.diskText).toBe('line1\nexternal-agent-change');
+    expect(conflict!.diffRightText).toBe('line1\nexternal-agent-change');
+    expect(isConflictDraftDirty(conflict)).toBe(true);
+    expect(isConflictDiffDirty(conflict)).toBe(false);
+
+    // 在 Diff 右侧编辑真实磁盘文件并保存落盘
+    store.updateConflictDiffRightText(conflict!.conflictId, 'line1\nmerged-content');
+    expect(isConflictDiffDirty(store.getConflict(conflict!.conflictId))).toBe(true);
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, version: 'v3' }),
+    }));
+    const saved = await store.saveConflict(conflict!.conflictId, 'diff', false);
+    expect(saved).toBe(true);
+    expect(isConflictDiffDirty(store.getConflict(conflict!.conflictId))).toBe(false);
+    expect(store.getConflict(conflict!.conflictId)?.diskText).toBe('line1\nmerged-content');
+    store.dispose();
+  });
+
+  it('外部修改恰好与当前草稿内容一致时自动消脏而不误报冲突，且高频防抖仅发起单次核验', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/note.txt';
+    let fetchCount = 0;
+    let diskText = 'a';
+
+    vi.stubGlobal('fetch', async () => {
+      fetchCount += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, text: diskText, version: `v${fetchCount}` }),
+      };
+    });
+
+    store.ensureDraft(addr, 'a');
+    await store.verifyDiskNow(addr);
+    store.updateDraftText(addr, 'b');
+    expect(store.isAddressDirty(addr)).toBe(true);
+
+    // 磁盘内容也变成 'b' -> 自动恢复干净态
+    diskText = 'b';
+    const res = await store.verifyDiskNow(addr);
+    expect(res).toBe('synced');
+    expect(store.isAddressDirty(addr)).toBe(false);
+
+    // 连续触发 5 次 30ms 防抖核验，最终只发起 1 次 HTTP 请求
+    const before = fetchCount;
+    for (let i = 0; i < 5; i += 1) {
+      store.scheduleDiskCheck(addr, 30);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    expect(fetchCount - before).toBe(1);
+    store.dispose();
+  });
+
+  it('保存遇到 409 冲突时拉取最新磁盘内容并自动转为冲突草稿，不丢草稿', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/cfg.yaml';
+    const promoted: string[] = [];
+    store.setConflictPromoter((rec) => promoted.push(rec.conflictId));
+
+    vi.stubGlobal('fetch', async (_url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST') {
+        return { ok: false, status: 409, json: async () => ({ ok: false, error: 'conflict' }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, text: 'disk-v2', version: 'v2' }),
+      };
+    });
+
+    store.ensureDraft(addr, 'disk-v1');
+    store.updateDraftText(addr, 'draft-v1-edited');
+    const saveRes = await store.saveDraft(addr);
+    expect(saveRes.ok).toBe(false);
+    expect(saveRes.conflict).toBeDefined();
+    expect(promoted).toHaveLength(1);
+    expect(saveRes.conflict!.draftText).toBe('draft-v1-edited');
+    expect(saveRes.conflict!.diskText).toBe('disk-v2');
+    store.dispose();
+  });
+
+  it('正确识别未保存 Tab 关闭目标并放行干净 Tab', () => {
+    const addr = 'dsh-resource://file/session/s1/a.ts';
+    const cleanAddr = 'dsh-resource://file/session/s1/b.ts';
+    sidebarDraftStore.ensureDraft(addr, 'old');
+    sidebarDraftStore.updateDraftText(addr, 'new');
+    sidebarDraftStore.ensureDraft(cleanAddr, 'same');
+
+    const conflict = sidebarDraftStore.promoteToConflict(
+      {
+        address: 'dsh-resource://file/session/s1/c.md',
+        sessionId: 's1',
+        path: 'c.md',
+        basename: 'c.md',
+        draftText: 'my-draft',
+        diskText: 'old-disk',
+        diskVersion: 'v1',
+        readOnly: false,
+        loaded: true,
+        userEdited: true,
+        saving: false,
+        savedFlash: false,
+        errorCode: undefined,
+      },
+      'new-disk',
+      'v2',
+      false,
+    );
+    sidebarDraftStore.bindConflictDraftTab(conflict.conflictId, 't-draft', 'sidebar://draft/1');
+    sidebarDraftStore.bindConflictDiffTab(conflict.conflictId, 't-diff', 'sidebar://diff/1');
+
+    const sidebarRight = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => [
+        { id: 't1', kind: 'text', contentId: addr, title: 'a.ts' },
+        { id: 't2', kind: 'text', contentId: cleanAddr, title: 'b.ts' },
+        {
+          id: 't-draft',
+          kind: CONFLICT_DRAFT_KIND,
+          contentId: 'sidebar://draft/1',
+          title: 'c.md',
+        },
+        {
+          id: 't-diff',
+          kind: CONFLICT_DIFF_KIND,
+          contentId: 'sidebar://diff/1',
+          title: 'c.md',
+        },
+      ],
+    };
+
+    expect(resolveDirtyCloseTarget(sidebarRight, 't1')?.kind).toBe('text');
+    expect(resolveDirtyCloseTarget(sidebarRight, 't2')).toBeUndefined();
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-draft')?.kind).toBe('conflict-draft');
+    // Diff 右侧尚未修改 -> 干净可直关
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-diff')).toBeUndefined();
+    // Diff 右侧修改后 -> 触发二次确认
+    sidebarDraftStore.updateConflictDiffRightText(conflict.conflictId, 'edited-right');
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-diff')?.kind).toBe('conflict-diff');
+  });
+
+  it('逐行 Diff 准确标识增删改行，并在 3000 行大文档下保持毫秒级性能', () => {
+    expect(isTextDirty('abc', 'abc')).toBe(false);
+    expect(isTextDirty('abc', 'abd')).toBe(true);
+
+    const empty = computeLineDiff('a\nb\nc', 'a\nb\nc');
+    expect(empty.hasDiff).toBe(false);
+    expect(empty.leftChanged.size).toBe(0);
+    expect(empty.rightChanged.size).toBe(0);
+
+    const small = computeLineDiff('a\nold\nc\nremoved', 'a\nnew\nc\nadded1\nadded2');
+    expect(small.hasDiff).toBe(true);
+    expect([...small.leftChanged]).toEqual([2, 4]);
+    expect([...small.rightChanged]).toEqual([2, 4, 5]);
+
+    const lines = Array.from({ length: 3000 }, (_, i) => `const line_${i} = ${i};`);
+    const edited = [...lines];
+    edited[500] = 'const line_500 = 99999;';
+    edited.splice(1800, 0, '// inserted line');
+    const start = performance.now();
+    const big = computeLineDiff(lines.join('\n'), edited.join('\n'));
+    const elapsed = performance.now() - start;
+    expect(big.hasDiff).toBe(true);
+    expect(big.leftChanged.has(501)).toBe(true);
+    expect(big.rightChanged.has(501)).toBe(true);
+    expect(big.rightChanged.has(1801)).toBe(true);
+    expect(elapsed).toBeLessThan(100);
   });
 });

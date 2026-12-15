@@ -119,16 +119,27 @@ src/
         ├── hidden-files.ts                # 默认显示隐藏项、手动关闭记忆与隐藏文件夹透明度
         ├── font-size.ts                   # 字号配置读写、共享响应态与预览正文字号 CSS 注入
         ├── config-panel.tsx               # plugins.row.config 字号配置面板
-        ├── editor-engine.ts               # CodeMirror 6 封装、语言映射与宿主一致搜索面板
-        └── editable-document.tsx          # 二态文档编辑组件、手动保存、放弃修改与冲突保护
+        ├── draft-store.ts                 # 模块级草稿与冲突状态存储、实时按内容脏判与防抖/单飞磁盘核验
+        ├── line-diff.ts                   # 零依赖 Myers/LCS 逐行 Diff 计算（前缀后缀裁剪，毫秒级性能）
+        ├── tab-title-and-close.tsx        # sidebar.right.pane.tab.title 实心圆覆盖、Tab 关闭二次确认弹窗与 beforeunload
+        ├── conflict-tabs.tsx              # 独立「冲突草稿 Tab」与左右分栏可编辑「Diff Tab」注册与正文组件
+        ├── editor-engine.ts               # CodeMirror 6 封装、语言映射、Diff 行高亮扩展与宿主一致搜索面板
+        └── editable-document.tsx          # 二态文档编辑组件、按需保存图标、同行内联提示与自动冲突 Tab 切换
 
 tests/
 ├── sidebar-file-tools-host.test.ts        # 宿主 config 与 file-io 路由与冲突单测
-├── client-sidebar-file-tools.test.ts      # 前端隐藏项、透明度、字号、配置页与编辑逻辑单测
+├── client-sidebar-file-tools.test.ts      # 前端隐藏项、透明度、字号、配置页、草稿持久化、脏判、Diff 与冲突状态机单测
 ├── metadata.test.ts                       # 新增 sidebar-file-tools 子路径校验
 ├── row-status.test.ts                     # 新增 sidebarFileTools 状态断言
 └── package-pack.test.ts                   # 验证新入口与行资源进包
 ```
+
+### Phase 8 技术决策 (D-013 – D-016)
+
+- **P-008（草稿持久化与防闪烁时序）**：将文档编辑状态抽离到模块级 `DraftStore`（按 `resourceAddress` 索引，支持 `useSyncExternalStore` 订阅），彻底避免宿主 `autoRefresh` / `loading` 切态卸载重挂导致草稿丢失或一帧闪烁。脏状态严格按内容实时判定（`draftText !== diskText`，引用与长度短路 O(1)）。外部磁盘变更核验采用「事件驱动（宿主推送 `hostText` 变化 + `window.focus` / `visibilitychange` + 保存前）+ 150ms 防抖单飞 `AbortController` + 仅在页面可见且存在未保存编辑态时 4000ms 低频兜底」，避免高频轮询卡顿与并发竞态。
+- **P-009（顶部 Tab 实心圆与关闭二次确认）**：通过 `sidebar.right.pane.tab.title`（`key: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'`、`priority: -2`）复用宿主 `FileTypeIcon` 与 `classifyFileType`，在文件图标左侧原生渲染实时响应的实心圆点（零 DOM 补丁、零跳变）。在文档捕获阶段拦截 `[data-dockkit-tab-close]` 点击与 Tab 中键关闭，结合 `ctx.sidebarRight.tabsIn(sessionId)` 精确定位目标 Tab 是否未保存，未保存时弹出 DSH 风格三选一模态确认框（保存并关闭 / 不保存 / 取消），并注册 `beforeunload` 保护浏览器关闭与刷新；渲染切换按钮按 D-016 不弹窗，仅在正文顶栏同行左侧显示轻量提示。
+- **P-010（冲突 Tab 自动切换与释放原文件 Tab）**：当未保存文档检测到磁盘外部变更冲突（或保存返回 `409`）时，将草稿提升为独立冲突记录（带 `conflictId`、保留草稿、记录最新磁盘文本与版本），并调用 `ctx.sidebarRight.openTab(CONFLICT_DRAFT_KIND, { replaceTab: currentTabId, params: { conflictId } })` 在同一 Tab 槽位原子替换为独立「冲突草稿 Tab」。原 `dsh-resource://file/...` 槽位立即释放，用户在冲突草稿顶栏同行点击「打开原文件」或从左侧文件树重开该文件时，均可打开全新干净的真实文件 Tab 并独立共存。
+- **P-011（独立左右分栏可编辑 Diff Tab）**：注册 `CONFLICT_DIFF_KIND` 自定义 Tab 类型，左侧为只读 CodeMirror 6（草稿，红底标示变更/删除行），右侧为可编辑 CodeMirror 6（最新磁盘真实文件，绿底标示差异行，120ms 防抖增量刷新高亮），顶栏同行提供「采纳草稿覆盖」、按需「保存」图标（及 `Ctrl/Cmd+S`）与「打开原文件」，保存直接落盘至真实文件并同步更新冲突状态。
 
 **Structure Decision**: 沿用仓库「一行一目录 + 前端按块拆分」既定结构，宿主逻辑位于 `src/sidebar-file-tools/`，前端模块位于 `src/client/sidebar-file-tools/`，行元数据与图标位于 `rows/sidebar-file-tools/`，与 `official-features`、`sweeper`、`compaction-config` 等现有行保持一致。
 

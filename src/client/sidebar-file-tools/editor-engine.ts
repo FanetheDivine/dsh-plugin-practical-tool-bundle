@@ -52,6 +52,41 @@ const functionHighlighter = tagHighlighter([
 /** 跳转到目标行时使用的临时行高亮效果。 */
 const markLine = StateEffect.define<number>();
 
+/** Diff 对比视图的行级差异高亮载荷。 */
+interface DiffHighlightSpec {
+  readonly lines: ReadonlySet<number>;
+  readonly className: string;
+}
+
+/** 更新 Diff 差异行装饰的效果。 */
+const setDiffHighlight = StateEffect.define<DiffHighlightSpec>();
+
+/** 维护 Diff 差异行高亮装饰的状态字段。 */
+const diffMark = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, transaction) {
+    let next = marks.map(transaction.changes);
+    for (const effect of transaction.effects) {
+      if (effect.is(setDiffHighlight)) {
+        const { lines, className } = effect.value;
+        if (lines.size === 0) {
+          next = Decoration.none;
+        } else {
+          const total = transaction.state.doc.lines;
+          const sorted = [...lines].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+          next = Decoration.set(
+            sorted.map((n) =>
+              Decoration.line({ class: className }).range(transaction.state.doc.line(n).from),
+            ),
+          );
+        }
+      }
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 /** 行定位闪烁时长，与宿主预览保持一致。 */
 const MARK_FADE_MS = 2000;
 
@@ -178,6 +213,7 @@ export class EditableCodeEditor {
           indentOnInput(),
           bracketMatching(),
           lineMark,
+          diffMark,
           syntaxHighlighting(classHighlighter),
           syntaxHighlighting(functionHighlighter),
           search({ top: true }),
@@ -272,6 +308,12 @@ export class EditableCodeEditor {
     this.markTimer = setTimeout(() => {
       if (!this.destroyed) this.view.dispatch({ effects: markLine.of(-1) });
     }, MARK_FADE_MS);
+  }
+
+  /** 更新 Diff 视图中的差异行高亮集合。 */
+  setDiffLines(lines: ReadonlySet<number>, className: string): void {
+    if (this.destroyed) return;
+    this.view.dispatch({ effects: setDiffHighlight.of({ lines, className }) });
   }
 
   /** 恢复保存的垂直滚动位置。 */

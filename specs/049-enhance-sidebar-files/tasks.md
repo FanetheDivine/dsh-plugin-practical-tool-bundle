@@ -112,6 +112,22 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 ---
 
+## Phase 8: VS Code 风格未保存实心圆、草稿防丢、关闭确认与冲突分离 Diff 模型 (D-013–D-016)
+
+**Goal**: 彻底修复编辑期间外部修改磁盘导致草稿丢失的缺陷；改用模块级 `DraftStore` 与实时按内容脏判，在顶部 Tab 文件图标左侧原生渲染实心圆并删除正文顶栏的「未保存」「放弃修改」「撤销」按钮；为关闭未保存 Tab 与关闭浏览器页面增加二次确认；外部修改引发冲突时在顶栏同行左侧内联提示且自动将当前 Tab 转为独立「冲突草稿 Tab」（释放原文件 Tab 供随时另开最新真实文件），并支持打开左右分栏可编辑「Diff Tab」对比修改并保存到实际磁盘文件，确保无闪烁、无布局跳变与无性能问题。
+
+- [X] T031 新增 `src/client/sidebar-file-tools/draft-store.ts` 与 `src/client/sidebar-file-tools/line-diff.ts`：实现跨卸载持久化的 `DraftStore`（按地址索引草稿/磁盘文本/版本/冲突快照、O(1) 实时按内容脏判、150ms 防抖单飞磁盘核验）与零依赖高性能逐行 Diff 计算
+- [X] T032 扩展 `src/client/sidebar-file-tools/editor-engine.ts` 支持 CodeMirror 6 逐行 Diff 高亮装饰（`setDiffLines`）与无抖动只读/可编辑配置，补充 `tests/support/primitives.ts` 与 `tests/client-bundle.test.ts` 的 `FileTypeIcon` / `classifyFileType` 桩
+- [X] T033 新增 `src/client/sidebar-file-tools/tab-title-and-close.tsx`：以 `priority: -2` 覆盖 `sidebar.right.pane.tab.title` 在文件图标左侧渲染实时未保存实心圆；拦截 `[data-dockkit-tab-close]` 与中键关闭弹出 DSH 风格三选一确认弹窗（保存并关闭 / 不保存 / 取消），并注册 `beforeunload` 离开确认
+- [X] T034 新增 `src/client/sidebar-file-tools/conflict-tabs.tsx`：向 `ctx.sidebarRightTabs` 注册独立 `dsh-sft-conflict-draft`（冲突草稿 Tab，顶栏同行内联「磁盘已变更」「对比 Diff」「打开原文件」与保存/查找/复制）与 `dsh-sft-conflict-diff`（左右分栏 Diff Tab，左只读草稿、右可编辑最新磁盘真实文件 + 120ms 防抖逐行差异高亮 + 一键「采纳草稿覆盖」+ 手动保存落盘）
+- [X] T035 重构 `src/client/sidebar-file-tools/editable-document.tsx`、`src/client/sidebar-file-tools/index.ts` 与 `src/client/locales.ts`：接入 `DraftStore` 杜绝重挂丢稿与闪烁；删除正文顶栏「未保存」文字与「放弃修改」按钮，仅在脏态于查找图标左侧保留轻量「保存」图标；冲突时自动调用 `replaceTab` 转为冲突草稿 Tab 并释放原文件 Tab；渲染切回未保存提示改为顶栏同行轻量提示（不弹窗、不新开一行）；补全中英文词条
+- [X] T036 补充专项单元测试 `tests/client-sidebar-file-tools.test.ts`：重点覆盖跨重挂草稿不丢失、外部修改并发与单飞防抖、实时按内容脏判（改回一致自动消脏）、逐行 Diff 准确性与大文本性能基准、冲突提升与清除状态机、无冗余按钮与同行布局样式断言
+- [X] T037 运行 `pnpm format && pnpm full-check && pnpm peers check` 确认全量单测、构建打包与 peer 依赖全部通过
+- [X] T038 在 `127.0.0.1:3218` (`rdt-049-manual`) 实机现场执行 Playwright 重点端到端验收：实时 Tab 实心圆亮灭、无未保存/放弃按钮、关闭未保存 Tab 二次确认弹窗（取消 / 不保存 / 保存并关闭）、编辑中外部多次修改磁盘 100% 保稿且无闪烁跳变并自动转为冲突草稿 Tab、顶栏同行左侧内联冲突操作、打开独立左右分栏 Diff Tab 修改并保存到真实文件、同时另开全新干净的原始文件 Tab 共存，零控制台报错并保留运行现场
+- [X] T039 更新文档（`README.md`、`docs/how-it-works.md`、`CHANGELOG.md`）并完成 Phase 8 独立 commit，保持工作区与主检出干净且 `127.0.0.1:3218` 常驻运行
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1** → **Phase 2** → **Phase 3 (US1)** → **Phase 4 (US2 & US3)** → **Phase 5 (US4 & US5)** → **Phase 6 (Polish & Real-Device Verification)**
