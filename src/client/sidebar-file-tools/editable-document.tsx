@@ -15,6 +15,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { NS } from '../locales.ts';
 import { CONFLICT_TABS_CSS } from './conflict-tabs.tsx';
+import { DRAFT_PREVIEW_CSS, DraftRichPreview } from './draft-preview.tsx';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
 import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
 import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
@@ -206,8 +207,11 @@ const RENDER_PATH_ATTR = 'data-dsh-sft-render-path';
 /** 一键直切视图期间用于隐藏宿主门户下拉菜单的根节点属性名。 */
 export const SWITCHING_VIEWER_ATTR = 'data-dsh-sft-switching-viewer';
 
-/** 拦截未保存切换预览时派发的自定义事件名。 */
-export const UNSAVED_SWITCH_EVENT = 'dsh-sft:unsaved-switch-attempt';
+/** 标记当前编辑器正原地渲染未保存临时草稿的属性名。 */
+export const DRAFT_PREVIEW_ATTR = 'data-dsh-sft-draft-preview';
+
+/** 切换临时草稿实时渲染态时派发的自定义事件名。 */
+export const TOGGLE_DRAFT_PREVIEW_EVENT = 'dsh-sft:toggle-draft-preview';
 
 /** 拥有专属富预览态的文本后缀集合。 */
 const RICH_PREVIEW_EXTS = new Set(RICH_PREVIEW_EXTENSIONS);
@@ -333,7 +337,8 @@ export function syncViewerMenus(root: ParentNode): void {
     if (el.hasAttribute(NO_PREVIEW_ATTR)) el.removeAttribute(NO_PREVIEW_ATTR);
     if (trigger === null) continue;
 
-    const isRendered = el.querySelector('[data-dsh-sft-editor="true"]') === null;
+    const editorEl = el.querySelector('[data-dsh-sft-editor="true"]');
+    const isRendered = editorEl === null || editorEl.getAttribute?.(DRAFT_PREVIEW_ATTR) === 'true';
     const prevPath = trigger.getAttribute(RENDER_PATH_ATTR);
     const hostText = (trigger.textContent ?? '').trim();
     const isHostRenderLabel = hostText !== '' && !NON_RENDER_LABELS.has(hostText.toLowerCase());
@@ -366,7 +371,7 @@ export function installViewerMenuCoordinator(): () => void {
     style.id = EDITOR_STYLE_ID;
     document.head?.appendChild(style);
   }
-  style.textContent = `${EDITOR_STYLE_CSS}\n${TAB_AND_DIALOG_CSS}\n${CONFLICT_TABS_CSS}`;
+  style.textContent = `${EDITOR_STYLE_CSS}\n${TAB_AND_DIALOG_CSS}\n${CONFLICT_TABS_CSS}\n${DRAFT_PREVIEW_CSS}`;
 
   let clearSwitchTimer: ReturnType<typeof setTimeout> | undefined;
   const finishSilentSwitch = (): void => {
@@ -419,11 +424,17 @@ export function installViewerMenuCoordinator(): () => void {
     const trigger = target.closest('[data-document-viewer-menu]');
     if (trigger === null) return;
     const host = trigger.closest('[data-textpreview-state]');
-    const dirtyEditor = host?.querySelector(`[${DIRTY_ATTR}="true"]`);
-    if (dirtyEditor !== null && dirtyEditor !== undefined) {
+    const editorEl = host?.querySelector('[data-dsh-sft-editor="true"]');
+    // 未保存态（或已处于临时草稿渲染态）点击渲染按钮：不要求保存，直接原地实时渲染编辑中的临时内容
+    if (
+      editorEl !== null &&
+      editorEl !== undefined &&
+      (editorEl.getAttribute(DIRTY_ATTR) === 'true' ||
+        editorEl.getAttribute(DRAFT_PREVIEW_ATTR) === 'true')
+    ) {
       event.preventDefault();
       event.stopPropagation();
-      dirtyEditor.dispatchEvent(new CustomEvent(UNSAVED_SWITCH_EVENT, { bubbles: true }));
+      editorEl.dispatchEvent(new CustomEvent(TOGGLE_DRAFT_PREVIEW_EVENT, { bubbles: true }));
       return;
     }
     if (!trigger.hasAttribute(RENDER_LABEL_ATTR)) return;
@@ -452,7 +463,7 @@ export function installViewerMenuCoordinator(): () => void {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-textpreview-url', 'data-dsh-sft-editor'],
+      attributeFilter: ['data-textpreview-url', 'data-dsh-sft-editor', DRAFT_PREVIEW_ATTR],
     });
   }
 
@@ -499,9 +510,6 @@ export function errorKeyForCode(
 /** 仅在页面可见且存在未保存编辑时运行的低频磁盘核验兜底间隔。 */
 const DIRTY_WATCH_FALLBACK_MS = 4000;
 
-/** 二态直切被未保存状态拦截时的同行轻量提示自动消失时间。 */
-const SWITCH_GUARD_HIDE_MS = 4000;
-
 /** 右侧文档区可编辑文本正文，覆盖宿主代码与纯文本槽位。 */
 export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const { t } = props;
@@ -533,7 +541,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const readOnly = draft.readOnly;
 
   const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
-  const [switchBlocked, setSwitchBlocked] = useState(false);
+  const [previewDraft, setPreviewDraft] = useState(false);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -585,7 +593,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     );
     lastAddressRef.current = props.resourceAddress;
     lastHostTextRef.current = hostTextRef.current;
-    setSwitchBlocked(false);
+    setPreviewDraft(false);
     sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, cur.loaded ? 150 : 0);
   }, [parsed, props.resourceAddress]);
 
@@ -645,27 +653,33 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     };
   }, [dirty, props.resourceAddress]);
 
-  // 干净后自动收起渲染切换提示
-  useEffect(() => {
-    if (!dirty && switchBlocked) setSwitchBlocked(false);
-  }, [dirty, switchBlocked]);
-
-  // 监听二态直切拦截事件，在顶栏同行左侧显示轻量提示（不弹窗、不新开一行）
+  // 监听顶栏渲染按钮：未保存时直接原地切换渲染编辑中的临时草稿，无需保存
   useEffect(() => {
     const shell = shellRef.current;
     if (shell === null) return;
-    let hideTimer: ReturnType<typeof setTimeout> | undefined;
-    const onBlocked = (): void => {
-      setSwitchBlocked(true);
-      if (hideTimer !== undefined) clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => setSwitchBlocked(false), SWITCH_GUARD_HIDE_MS);
+    const onTogglePreview = (): void => {
+      setPreviewDraft((prev) => !prev);
     };
-    shell.addEventListener(UNSAVED_SWITCH_EVENT, onBlocked);
+    shell.addEventListener(TOGGLE_DRAFT_PREVIEW_EVENT, onTogglePreview);
     return () => {
-      shell.removeEventListener(UNSAVED_SWITCH_EVENT, onBlocked);
-      if (hideTimer !== undefined) clearTimeout(hideTimer);
+      shell.removeEventListener(TOGGLE_DRAFT_PREVIEW_EVENT, onTogglePreview);
     };
   }, []);
+
+  // 临时草稿渲染态下同样支持 Ctrl/Cmd+S 走统一保存路径
+  useEffect(() => {
+    if (!previewDraft || typeof window === 'undefined') return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void saveRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [previewDraft]);
 
   const initOptsRef = useRef({
     wrap: props.wrap,
@@ -751,6 +765,8 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
         ? t('sidebarFileTools.editor.copyFailed')
         : t('sidebarFileTools.editor.copy');
 
+  const effectivePath = parsed?.path ?? props.resourceAddress;
+
   return (
     <div
       ref={shellRef}
@@ -758,8 +774,15 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       data-code-preview="true"
       data-dsh-sft-editor="true"
       data-dsh-sft-dirty={dirty ? 'true' : 'false'}
+      data-dsh-sft-draft-preview={previewDraft ? 'true' : 'false'}
     >
-      <div className="dsh-sft-toolbar" data-dsh-sft-toolbar="true">
+      {previewDraft ? <DraftRichPreview path={effectivePath} text={draft.draftText} /> : null}
+
+      <div
+        className="dsh-sft-toolbar"
+        data-dsh-sft-toolbar="true"
+        style={previewDraft ? { display: 'none' } : undefined}
+      >
         <span className="dsh-sft-lang">{langLabel}</span>
         <div className="dsh-sft-actions">
           {draft.errorCode !== undefined ? (
@@ -770,11 +793,6 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
             >
               <span className="dsh-sft-inline-tag-dot" />
               {t(errorKeyForCode(draft.errorCode))}
-            </span>
-          ) : switchBlocked ? (
-            <span className="dsh-sft-inline-tag" role="status" data-dsh-sft-switch-guard="true">
-              <span className="dsh-sft-inline-tag-dot" />
-              {t('sidebarFileTools.editor.switchBlocked')}
             </span>
           ) : null}
           {dirty && !readOnly ? (
@@ -839,7 +857,12 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
         </div>
       </div>
 
-      <div ref={mountRef} className="dsh-sft-cm-host" data-dsh-sft-cm-host="true" />
+      <div
+        ref={mountRef}
+        className="dsh-sft-cm-host"
+        data-dsh-sft-cm-host="true"
+        style={previewDraft ? { display: 'none' } : undefined}
+      />
     </div>
   );
 }

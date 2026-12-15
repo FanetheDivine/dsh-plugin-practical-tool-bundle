@@ -7,6 +7,11 @@ import {
   SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
   stepFontSizeDraft,
 } from '../src/client/sidebar-file-tools/config-panel.tsx';
+import { CONFLICT_TABS_CSS } from '../src/client/sidebar-file-tools/conflict-tabs.tsx';
+import {
+  parseDelimitedRows,
+  splitMarkdownFrontmatter,
+} from '../src/client/sidebar-file-tools/draft-preview.tsx';
 import {
   isDiffDirty,
   isTextDirty,
@@ -15,6 +20,7 @@ import {
 } from '../src/client/sidebar-file-tools/draft-store.ts';
 import {
   CODE_BODY_ID,
+  DRAFT_PREVIEW_ATTR,
   defaultRenderLabelForPath,
   EDITABLE_RICH_SOURCE_RENDERER_ID,
   EDITABLE_TEXT_RENDERER_ID,
@@ -769,5 +775,62 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(big.rightChanged.has(501)).toBe(true);
     expect(big.rightChanged.has(1801)).toBe(true);
     expect(elapsed).toBeLessThan(100);
+  });
+
+  it('支持未保存临时草稿富预览解析、渲染激活态同步与 Diff 行右侧箭头定位样式', () => {
+    const split = splitMarkdownFrontmatter('---\ntitle: Demo\n---\n# Heading\nBody');
+    expect(split).toEqual({ source: 'title: Demo', body: '# Heading\nBody' });
+    expect(splitMarkdownFrontmatter('# Plain')).toBeUndefined();
+
+    expect(parseDelimitedRows('a,"b,c","d""e"\n1,2,3', ',')).toEqual([
+      ['a', 'b,c', 'd"e'],
+      ['1', '2', '3'],
+    ]);
+    expect(parseDelimitedRows('k\tv\nx\ty', '\t')).toEqual([
+      ['k', 'v'],
+      ['x', 'y'],
+    ]);
+
+    // 处于未保存临时草稿渲染态时，顶栏渲染按钮同样标记为激活高亮态
+    const triggerAttrs = new Map<string, string>();
+    const fakeTrigger = {
+      textContent: '源码',
+      getAttribute: (k: string) => triggerAttrs.get(k) ?? null,
+      hasAttribute: (k: string) => triggerAttrs.has(k),
+      setAttribute: (k: string, v: string) => {
+        triggerAttrs.set(k, v);
+      },
+    };
+    const fakeEditor = {
+      getAttribute: (k: string) => (k === DRAFT_PREVIEW_ATTR ? 'true' : null),
+    };
+    const frameAttrs = new Map<string, string>([
+      ['data-textpreview-url', 'dsh-resource://file/session/s1/README.md'],
+    ]);
+    const fakeFrame = {
+      getAttribute: (k: string) => frameAttrs.get(k) ?? null,
+      hasAttribute: (k: string) => frameAttrs.has(k),
+      setAttribute: (k: string, v: string) => {
+        frameAttrs.set(k, v);
+      },
+      removeAttribute: (k: string) => {
+        frameAttrs.delete(k);
+      },
+      querySelector: (sel: string) => {
+        if (sel === '[data-document-viewer-menu]') return fakeTrigger;
+        if (sel === '[data-dsh-sft-editor="true"]') return fakeEditor;
+        return null;
+      },
+    };
+    syncViewerMenus({
+      querySelectorAll: () => [fakeFrame],
+    } as unknown as ParentNode);
+    expect(triggerAttrs.get(RENDER_LABEL_ATTR)).toBe('Markdown');
+    expect(triggerAttrs.get(RENDER_ACTIVE_ATTR)).toBe('true');
+
+    // Diff 向右箭头挂在差异行右侧边缘紧贴中缝
+    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-arrow-wrap');
+    expect(CONFLICT_TABS_CSS).toContain('right: 4px');
+    expect(CONFLICT_TABS_CSS).toContain('padding-right: 28px');
   });
 });

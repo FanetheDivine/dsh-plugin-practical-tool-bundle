@@ -33,10 +33,9 @@ import {
   type DecorationSet,
   drawSelection,
   EditorView,
-  GutterMarker,
-  gutter,
   keymap,
   lineNumbers,
+  WidgetType,
 } from '@codemirror/view';
 import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight';
 
@@ -92,22 +91,11 @@ const diffMark = StateField.define<DecorationSet>({
 /** 行定位闪烁时长，与宿主预览保持一致。 */
 const MARK_FADE_MS = 2000;
 
-/** 更新左侧差异行向右替换箭头集合的效果。 */
+/** 更新左侧差异行右侧边缘 `→` 替换按钮集合的效果。 */
 const setDiffApplyLinesEffect = StateEffect.define<ReadonlySet<number>>();
 
-/** 维护左侧可向右替换的 1-based 差异行号集合。 */
-const diffApplyLinesField = StateField.define<ReadonlySet<number>>({
-  create: () => new Set(),
-  update(lines, transaction) {
-    for (const effect of transaction.effects) {
-      if (effect.is(setDiffApplyLinesEffect)) return effect.value;
-    }
-    return lines;
-  },
-});
-
-/** Diff 左侧单行向右替换箭头标记（参考 VS Code Compare 视图）。 */
-class DiffApplyArrowMarker extends GutterMarker {
+/** Diff 左侧单行右边缘向右替换箭头控件（紧贴分栏中缝，参考 VS Code Compare 视图）。 */
+class DiffApplyArrowWidget extends WidgetType {
   private readonly lineNumber: number;
   private readonly label: string;
   private readonly onApply: (lineNumber: number) => void;
@@ -119,11 +107,13 @@ class DiffApplyArrowMarker extends GutterMarker {
     this.onApply = onApply;
   }
 
-  override eq(other: GutterMarker): boolean {
-    return other instanceof DiffApplyArrowMarker && other.lineNumber === this.lineNumber;
+  override eq(other: WidgetType): boolean {
+    return other instanceof DiffApplyArrowWidget && other.lineNumber === this.lineNumber;
   }
 
   override toDOM(): HTMLElement {
+    const wrap = document.createElement('span');
+    wrap.className = 'dsh-sft-diff-arrow-wrap';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'dsh-sft-diff-arrow';
@@ -140,8 +130,47 @@ class DiffApplyArrowMarker extends GutterMarker {
       event.stopPropagation();
       this.onApply(this.lineNumber);
     });
-    return btn;
+    wrap.appendChild(btn);
+    return wrap;
   }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+/** 构造挂在每个差异行行尾的右边缘 `→` 箭头装饰扩展。 */
+function createDiffApplyWidgetExtension(
+  label: string,
+  onApply: (lineNumber: number) => void,
+): Extension {
+  return StateField.define<DecorationSet>({
+    create: () => Decoration.none,
+    update(marks, transaction) {
+      let next = marks.map(transaction.changes);
+      for (const effect of transaction.effects) {
+        if (effect.is(setDiffApplyLinesEffect)) {
+          const lines = effect.value;
+          if (lines.size === 0) {
+            next = Decoration.none;
+          } else {
+            const total = transaction.state.doc.lines;
+            const sorted = [...lines].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+            next = Decoration.set(
+              sorted.map((n) =>
+                Decoration.widget({
+                  widget: new DiffApplyArrowWidget(n, label, onApply),
+                  side: 1,
+                }).range(transaction.state.doc.line(n).to),
+              ),
+            );
+          }
+        }
+      }
+      return next;
+    },
+    provide: (field) => EditorView.decorations.from(field),
+  });
 }
 
 /** 维护当前行定位装饰的状态字段。 */
@@ -259,29 +288,12 @@ export class EditableCodeEditor {
    */
   constructor(parent: HTMLElement, options: EditableCodeEditorOptions) {
     const lang = resolveEditorLanguage(options.path);
-    const diffApplyGutter: Extension =
+    const diffApplyExt: Extension =
       options.onApplyDiffLine !== undefined
-        ? [
-            diffApplyLinesField,
-            gutter({
-              class: 'cm-sft-diff-apply-gutter',
-              lineMarker(view, line) {
-                const activeLines = view.state.field(diffApplyLinesField);
-                const lineNumber = view.state.doc.lineAt(line.from).number;
-                if (!activeLines.has(lineNumber)) return null;
-                return new DiffApplyArrowMarker(
-                  lineNumber,
-                  options.applyDiffLineLabel ?? 'Apply line to right',
-                  options.onApplyDiffLine!,
-                );
-              },
-              lineMarkerChange(update) {
-                return update.transactions.some((tr) =>
-                  tr.effects.some((ef) => ef.is(setDiffApplyLinesEffect)),
-                );
-              },
-            }),
-          ]
+        ? createDiffApplyWidgetExtension(
+            options.applyDiffLineLabel ?? 'Apply line to right',
+            options.onApplyDiffLine,
+          )
         : [];
 
     this.view = new EditorView({
@@ -290,7 +302,7 @@ export class EditableCodeEditor {
         doc: options.text,
         extensions: [
           lineNumbers(),
-          diffApplyGutter,
+          diffApplyExt,
           drawSelection(),
           history(),
           indentOnInput(),

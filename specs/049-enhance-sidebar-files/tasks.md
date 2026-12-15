@@ -144,6 +144,19 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 ---
 
+## Phase 10: Diff 箭头行右侧对齐、冲突弹窗原地零闪烁与未保存临时草稿直接渲染 (验收修订 v4)
+
+**Goal**: 将 Diff 左侧差异行的 `→` 整行替换按钮移至行右侧边缘紧贴中缝；修复「保存并关闭」进入冲突弹窗时的遮罩闪烁；允许存在未保存修改时点击顶栏「Markdown / HTML / SVG / CSV」按钮直接实时渲染编辑中的临时草稿内容，不拦截、不要求保存。
+
+- [X] T049 调整 `src/client/sidebar-file-tools/editor-engine.ts` 与 `src/client/sidebar-file-tools/conflict-tabs.tsx`：将 Diff `→` 替换按钮由左侧 `gutter` 改为差异行行尾 `Decoration.widget` 并定位在行右侧边缘紧贴分栏中缝
+- [X] T050 修复 `src/client/sidebar-file-tools/tab-title-and-close.tsx`：「保存并关闭」调用 `runUnifiedSave` 期间保持同一模态遮罩容器与 React `Root` 挂载不卸载，遇冲突时原地平滑切换为「保存冲突」弹窗内容，彻底消除闪烁
+- [X] T051 新增 `src/client/sidebar-file-tools/draft-preview.tsx` 并更新 `src/client/sidebar-file-tools/editable-document.tsx`、`tests/support/primitives.ts`、`tests/client-bundle.test.ts`：未保存态点击顶栏渲染按钮不再拦截，直接在组件内原地渲染编辑中的临时草稿（Markdown 复用宿主 `MarkdownText`，支持 HTML/SVG/CSV/TSV），保持 CodeMirror 撤销栈、Tab 实心圆与 `Ctrl/Cmd+S` 统一保存
+- [X] T052 更新 `tests/client-sidebar-file-tools.test.ts` 覆盖临时草稿解析渲染、渲染按钮激活态标记与右侧箭头样式断言
+- [X] T053 运行 `pnpm format && pnpm full-check && pnpm peers check` 确认全量单测、打包与 peer 依赖通过
+- [X] T054 在 `127.0.0.1:3218` (`rdt-049-manual`) 实机现场执行 Playwright 验收：Diff `→` 箭头位于左侧差异行右侧边缘、「保存并关闭」转冲突弹窗同一遮罩 DOM 节点不卸载零闪烁、编辑 `README.md` 后不保存直接点「Markdown」即时渲染出未保存新标题且 Tab 实心圆仍亮、再点「Markdown」无损切回编辑态；提交 Phase 10 并保留运行现场
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1** → **Phase 2** → **Phase 3 (US1)** → **Phase 4 (US2 & US3)** → **Phase 5 (US4 & US5)** → **Phase 6 (Polish & Real-Device Verification)**

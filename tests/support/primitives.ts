@@ -49,3 +49,8 @@ export function classifyFileType(_name: string): string {
 
 /** 单元测试用的文件类型图标桩。 */
 export const FileTypeIcon = stubIcon;
+
+/** 单元测试用的 MarkdownText 渲染桩。 */
+export function MarkdownText({ text }: { readonly text: string }): string {
+  return text;
+}

@@ -129,7 +129,6 @@ export const zh = {
   'sidebarFileTools.editor.dismiss': '关闭',
   'sidebarFileTools.editor.externalChanged': '磁盘文件已被外部修改，已保留当前草稿。',
   'sidebarFileTools.editor.conflict': '保存冲突：磁盘文件已被外部修改。',
-  'sidebarFileTools.editor.switchBlocked': '请先保存修改',
   'sidebarFileTools.closeConfirm.title': '保存更改',
   'sidebarFileTools.closeConfirm.description': '关闭前是否保存对 {name} 的更改？',
   'sidebarFileTools.closeConfirm.saveAndClose': '保存并关闭',
@@ -315,7 +314,6 @@ export const en: Record<PracticalToolKey, string> = {
   'sidebarFileTools.editor.dismiss': 'Dismiss',
   'sidebarFileTools.editor.externalChanged': 'The file changed on disk. Your draft is preserved.',
   'sidebarFileTools.editor.conflict': 'Save conflict: the file changed on disk.',
-  'sidebarFileTools.editor.switchBlocked': 'Save changes first',
   'sidebarFileTools.closeConfirm.title': 'Save changes',
   'sidebarFileTools.closeConfirm.description':
     'Do you want to save changes to {name} before closing?',

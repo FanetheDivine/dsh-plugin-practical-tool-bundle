@@ -148,6 +148,12 @@ tests/
 - **P-014（全入口统一保存管线与冲突弹窗）**：建立统一的 `requestUnifiedSave` 入口，被 `Ctrl/Cmd+S`、工具栏保存图标、「保存更改」弹窗的「保存并关闭」及 Diff 右侧保存共同调用。无改动静默放行；无冲突直接写盘并同步最新基线；存在冲突（本地版本偏离或服务端 `409`）时统一弹出冲突说明弹窗，提供「取消」「覆盖」「打开 Diff」三个按钮：选「覆盖」强制落盘（如来自「保存并关闭」则随后关闭 Tab），选「打开 Diff」保持原编辑 Tab 不动并直接在当前右侧面板打开聚焦独立 `CONFLICT_DIFF_KIND` Tab（不分栏，D-017）。
 - **P-015（Diff 左侧 CodeMirror 6 原生 Gutter 向右箭头整行替换）**：升级 `line-diff.ts` 输出对齐差异块 `hunks` 与 `applyLeftLineToRight` 纯函数；在 Diff 左侧只读 CodeMirror 6 实例挂载原生 `gutter`（`GutterMarker`），为每一处差异行渲染紧凑 `→` 按钮（随折行与滚动像素级对齐），点击通过正常 CodeMirror 事务将左侧对应行替换或插入到右侧可编辑真实文件（天然支持 `Ctrl/Cmd+Z` 撤销，D-018），右侧保存继续走 `requestUnifiedSave`。
 
+### Phase 10 技术决策 (验收修订 v4)
+
+- **P-016（Diff 向右箭头移至差异行右侧边缘）**：将左侧 Diff 的 `→` 替换按钮由左侧 `gutter` 改为 CodeMirror 6 行尾 `Decoration.widget`（`side: 1`），通过 `.cm-line.dsh-sft-diff-removed { position: relative; padding-right: 28px; }` 与右边缘绝对定位（`right: 4px`）将其紧贴左右分栏中缝显示。
+- **P-017（「保存并关闭」转冲突弹窗原地过渡零闪烁）**：点击「保存并关闭」时保持模态遮罩容器与 React `Root` 挂载不卸载，先置 `busy = true` 执行 `requestUnifiedSave`，若返回冲突则原地把 `modalState` 切换为 `conflict` 并复用同一遮罩 DOM 节点刷新卡片内容，彻底消除遮罩闪退重现。
+- **P-018（切渲染态直接实时渲染未保存临时草稿）**：在 `EditableDocumentBody` 内新增 `previewDraft` 视图态并保持 CodeMirror 容器挂载（隐藏而不销毁，保留光标与 `Ctrl+Z` 撤销栈）；存在未保存草稿时点击顶栏渲染按钮直接派发 `TOGGLE_DRAFT_PREVIEW_EVENT` 原地切换渲染：`.md`/`.markdown` 直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `MarkdownText`，`.html`/`.htm` 使用沙箱 `iframe srcDoc`，`.svg` 使用安全 `data:` 图像预览，`.csv`/`.tsv` 渲染轻量表格；渲染临时草稿期间顶栏按钮高亮激活、Tab 实心圆保持点亮并支持 `Ctrl/Cmd+S` 统一保存。
+
 **Structure Decision**: 沿用仓库「一行一目录 + 前端按块拆分」既定结构，宿主逻辑位于 `src/sidebar-file-tools/`，前端模块位于 `src/client/sidebar-file-tools/`，行元数据与图标位于 `rows/sidebar-file-tools/`，与 `official-features`、`sweeper`、`compaction-config` 等现有行保持一致。
 
 ## Complexity Tracking

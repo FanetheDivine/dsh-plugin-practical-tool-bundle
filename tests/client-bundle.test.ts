@@ -80,6 +80,7 @@ const PLATFORM_STUBS: Record<string, unknown> = {
     writeClipboard: async () => true,
     classifyFileType: () => 'text',
     FileTypeIcon: () => null,
+    MarkdownText: () => null,
     IconSaveOutlineRegular: () => null,
     IconRefreshOutlineRegular: () => null,
     IconSearchOutlineRegular: () => null,

@@ -284,51 +284,43 @@ function CloseConfirmModal({
   readonly onCancel: () => void;
 }) {
   return (
-    <div
-      className="dsh-sft-modal-backdrop"
-      data-dsh-sft-close-dialog="true"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="dsh-sft-close-title"
-    >
-      <div className="dsh-sft-modal-card">
-        <h3 id="dsh-sft-close-title" className="dsh-sft-modal-title">
-          {t('sidebarFileTools.closeConfirm.title')}
-        </h3>
-        <p className="dsh-sft-modal-desc">
-          {t('sidebarFileTools.closeConfirm.description').replace('{name}', target.filename)}
-        </p>
-        <div className="dsh-sft-modal-actions">
-          <button
-            type="button"
-            className="dsh-sft-modal-btn"
-            data-dsh-sft-confirm-cancel="true"
-            disabled={busy}
-            onClick={onCancel}
-          >
-            {t('sidebarFileTools.closeConfirm.cancel')}
-          </button>
-          <button
-            type="button"
-            className="dsh-sft-modal-btn dsh-sft-modal-btn-danger"
-            data-dsh-sft-confirm-discard="true"
-            disabled={busy}
-            onClick={onDiscardAndClose}
-          >
-            {t('sidebarFileTools.closeConfirm.discard')}
-          </button>
-          <button
-            type="button"
-            className="dsh-sft-modal-btn dsh-sft-modal-btn-primary"
-            data-dsh-sft-confirm-save="true"
-            disabled={busy}
-            onClick={onSaveAndClose}
-          >
-            {busy
-              ? t('sidebarFileTools.editor.saving')
-              : t('sidebarFileTools.closeConfirm.saveAndClose')}
-          </button>
-        </div>
+    <div className="dsh-sft-modal-card">
+      <h3 id="dsh-sft-close-title" className="dsh-sft-modal-title">
+        {t('sidebarFileTools.closeConfirm.title')}
+      </h3>
+      <p className="dsh-sft-modal-desc">
+        {t('sidebarFileTools.closeConfirm.description').replace('{name}', target.filename)}
+      </p>
+      <div className="dsh-sft-modal-actions">
+        <button
+          type="button"
+          className="dsh-sft-modal-btn"
+          data-dsh-sft-confirm-cancel="true"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {t('sidebarFileTools.closeConfirm.cancel')}
+        </button>
+        <button
+          type="button"
+          className="dsh-sft-modal-btn dsh-sft-modal-btn-danger"
+          data-dsh-sft-confirm-discard="true"
+          disabled={busy}
+          onClick={onDiscardAndClose}
+        >
+          {t('sidebarFileTools.closeConfirm.discard')}
+        </button>
+        <button
+          type="button"
+          className="dsh-sft-modal-btn dsh-sft-modal-btn-primary"
+          data-dsh-sft-confirm-save="true"
+          disabled={busy}
+          onClick={onSaveAndClose}
+        >
+          {busy
+            ? t('sidebarFileTools.editor.saving')
+            : t('sidebarFileTools.closeConfirm.saveAndClose')}
+        </button>
       </div>
     </div>
   );
@@ -350,51 +342,43 @@ function SaveConflictModal({
   readonly onOpenDiff: () => void;
 }) {
   return (
-    <div
-      className="dsh-sft-modal-backdrop"
-      data-dsh-sft-conflict-dialog="true"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="dsh-sft-conflict-title"
-    >
-      <div className="dsh-sft-modal-card">
-        <h3 id="dsh-sft-conflict-title" className="dsh-sft-modal-title">
-          {t('sidebarFileTools.conflictDialog.title')}
-        </h3>
-        <p className="dsh-sft-modal-desc">
-          {t('sidebarFileTools.conflictDialog.description').replace('{name}', filename)}
-        </p>
-        <div className="dsh-sft-modal-actions">
-          <button
-            type="button"
-            className="dsh-sft-modal-btn"
-            data-dsh-sft-conflict-cancel="true"
-            disabled={busy}
-            onClick={onCancel}
-          >
-            {t('sidebarFileTools.conflictDialog.cancel')}
-          </button>
-          <button
-            type="button"
-            className="dsh-sft-modal-btn dsh-sft-modal-btn-danger"
-            data-dsh-sft-conflict-overwrite="true"
-            disabled={busy}
-            onClick={onOverwrite}
-          >
-            {busy
-              ? t('sidebarFileTools.editor.saving')
-              : t('sidebarFileTools.conflictDialog.overwrite')}
-          </button>
-          <button
-            type="button"
-            className="dsh-sft-modal-btn dsh-sft-modal-btn-primary"
-            data-dsh-sft-conflict-open-diff="true"
-            disabled={busy}
-            onClick={onOpenDiff}
-          >
-            {t('sidebarFileTools.conflictDialog.openDiff')}
-          </button>
-        </div>
+    <div className="dsh-sft-modal-card">
+      <h3 id="dsh-sft-conflict-title" className="dsh-sft-modal-title">
+        {t('sidebarFileTools.conflictDialog.title')}
+      </h3>
+      <p className="dsh-sft-modal-desc">
+        {t('sidebarFileTools.conflictDialog.description').replace('{name}', filename)}
+      </p>
+      <div className="dsh-sft-modal-actions">
+        <button
+          type="button"
+          className="dsh-sft-modal-btn"
+          data-dsh-sft-conflict-cancel="true"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          {t('sidebarFileTools.conflictDialog.cancel')}
+        </button>
+        <button
+          type="button"
+          className="dsh-sft-modal-btn dsh-sft-modal-btn-danger"
+          data-dsh-sft-conflict-overwrite="true"
+          disabled={busy}
+          onClick={onOverwrite}
+        >
+          {busy
+            ? t('sidebarFileTools.editor.saving')
+            : t('sidebarFileTools.conflictDialog.overwrite')}
+        </button>
+        <button
+          type="button"
+          className="dsh-sft-modal-btn dsh-sft-modal-btn-primary"
+          data-dsh-sft-conflict-open-diff="true"
+          disabled={busy}
+          onClick={onOpenDiff}
+        >
+          {t('sidebarFileTools.conflictDialog.openDiff')}
+        </button>
       </div>
     </div>
   );
@@ -459,86 +443,103 @@ export function installCloseGuard(
     }
 
     const current = modalState;
-    if (current.mode === 'close') {
-      const { target } = current;
-      root?.render(
+    const modalBody =
+      current.mode === 'close' ? (
         <CloseConfirmModal
-          target={target}
+          target={current.target}
           busy={busy}
           t={t}
           onCancel={dismissModal}
           onDiscardAndClose={() => {
-            if (target.kind === 'text') {
-              sidebarDraftStore.discardDraft(target.address);
-            } else if (target.diff !== undefined) {
-              sidebarDraftStore.detachDiffTab(target.diff.diffId);
+            if (current.target.kind === 'text') {
+              sidebarDraftStore.discardDraft(current.target.address);
+            } else if (current.target.diff !== undefined) {
+              sidebarDraftStore.detachDiffTab(current.target.diff.diffId);
             }
-            const id = target.tabId;
+            const id = current.target.tabId;
             modalState = undefined;
+            busy = false;
             renderModal();
             sidebarRight?.close?.(id);
           }}
           onSaveAndClose={() => {
-            modalState = undefined;
-            busy = false;
+            // 保持同一遮罩节点挂载不卸载，若触发冲突则原地无缝切换为冲突弹窗，零闪烁
+            busy = true;
             renderModal();
             const req: UnifiedSaveRequest =
-              target.kind === 'text'
-                ? { kind: 'draft', address: target.address, closeTabIdAfterSave: target.tabId }
+              current.target.kind === 'text'
+                ? {
+                    kind: 'draft',
+                    address: current.target.address,
+                    closeTabIdAfterSave: current.target.tabId,
+                  }
                 : {
                     kind: 'diff',
-                    diffId: target.diff?.diffId ?? '',
-                    closeTabIdAfterSave: target.tabId,
+                    diffId: current.target.diff?.diffId ?? '',
+                    closeTabIdAfterSave: current.target.tabId,
                   };
             void runUnifiedSave(req);
           }}
-        />,
-      );
-      return;
-    }
-
-    root?.render(
-      <SaveConflictModal
-        filename={current.filename}
-        busy={busy}
-        t={t}
-        onCancel={dismissModal}
-        onOverwrite={() => {
-          void (async () => {
-            busy = true;
-            renderModal();
-            const res =
-              current.request.kind === 'draft'
-                ? await sidebarDraftStore.saveDraft(current.request.address, true)
-                : await sidebarDraftStore.saveDiff(current.request.diffId, true);
+        />
+      ) : (
+        <SaveConflictModal
+          filename={current.filename}
+          busy={busy}
+          t={t}
+          onCancel={dismissModal}
+          onOverwrite={() => {
+            void (async () => {
+              busy = true;
+              renderModal();
+              const res =
+                current.request.kind === 'draft'
+                  ? await sidebarDraftStore.saveDraft(current.request.address, true)
+                  : await sidebarDraftStore.saveDiff(current.request.diffId, true);
+              const resolve = current.resolve;
+              const req = current.request;
+              modalState = undefined;
+              busy = false;
+              renderModal();
+              if (res.ok) finalizeCloseAfterSave(req);
+              resolve(res.ok);
+            })();
+          }}
+          onOpenDiff={() => {
             const resolve = current.resolve;
             const req = current.request;
             modalState = undefined;
             busy = false;
             renderModal();
-            if (res.ok) finalizeCloseAfterSave(req);
-            resolve(res.ok);
-          })();
-        }}
-        onOpenDiff={() => {
-          const resolve = current.resolve;
-          const req = current.request;
-          modalState = undefined;
-          busy = false;
-          renderModal();
-          if (req.kind === 'draft') {
-            const diffRec = sidebarDraftStore.prepareDiffForAddress(req.address);
-            if (diffRec !== undefined) openOrFocusDiffTab(sidebarRight, diffRec);
-          } else {
-            const diffRec = sidebarDraftStore.getDiff(req.diffId);
-            if (diffRec !== undefined) {
-              void sidebarDraftStore.refreshDiffDisk(diffRec.diffId);
-              openOrFocusDiffTab(sidebarRight, diffRec);
+            if (req.kind === 'draft') {
+              const diffRec = sidebarDraftStore.prepareDiffForAddress(req.address);
+              if (diffRec !== undefined) openOrFocusDiffTab(sidebarRight, diffRec);
+            } else {
+              const diffRec = sidebarDraftStore.getDiff(req.diffId);
+              if (diffRec !== undefined) {
+                void sidebarDraftStore.refreshDiffDisk(diffRec.diffId);
+                openOrFocusDiffTab(sidebarRight, diffRec);
+              }
             }
-          }
-          resolve(false);
-        }}
-      />,
+            resolve(false);
+          }}
+        />
+      );
+
+    // 统一外层遮罩容器，保证「保存更改 -> 保存冲突」切换时复用同一 DOM 节点不闪烁
+    root?.render(
+      <div
+        className="dsh-sft-modal-backdrop"
+        data-dsh-sft-modal-backdrop="true"
+        data-dsh-sft-close-dialog={current.mode === 'close' ? 'true' : undefined}
+        data-dsh-sft-conflict-dialog={current.mode === 'conflict' ? 'true' : undefined}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={
+          current.mode === 'close' ? 'dsh-sft-close-title' : 'dsh-sft-conflict-title'
+        }
+      >
+        {modalBody}
+      </div>,
     );
   };
 
@@ -549,6 +550,11 @@ export function installCloseGuard(
         : await sidebarDraftStore.saveDiff(request.diffId, false);
 
     if (res.ok) {
+      if (modalState?.mode === 'close') {
+        modalState = undefined;
+        busy = false;
+        renderModal();
+      }
       finalizeCloseAfterSave(request);
       return true;
     }
@@ -566,6 +572,11 @@ export function installCloseGuard(
       });
     }
 
+    if (modalState?.mode === 'close') {
+      modalState = undefined;
+      busy = false;
+      renderModal();
+    }
     return false;
   };
 

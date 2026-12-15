@@ -141,18 +141,21 @@ export const CONFLICT_TABS_CSS = `
 .dsh-sft-diff-removed {
   background: rgba(239, 68, 68, 0.14) !important;
 }
+[data-dsh-sft-diff-left="true"] .cm-line.dsh-sft-diff-removed {
+  position: relative;
+  padding-right: 28px !important;
+}
 .dsh-sft-diff-added {
   background: rgba(34, 197, 94, 0.15) !important;
 }
-.cm-sft-diff-apply-gutter {
-  width: 22px;
-  min-width: 22px;
-}
-.cm-sft-diff-apply-gutter .cm-gutterElement {
-  display: flex;
+.dsh-sft-diff-arrow-wrap {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0;
+  z-index: 2;
 }
 .dsh-sft-diff-arrow {
   display: inline-flex;
@@ -169,7 +172,7 @@ export const CONFLICT_TABS_CSS = `
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
-  opacity: 0.78;
+  opacity: 0.82;
   transition: background-color 120ms ease, opacity 120ms ease;
 }
 .dsh-sft-diff-arrow:hover {
