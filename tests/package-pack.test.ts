@@ -27,6 +27,7 @@ const REQUIRED = [
   'dist/lite-send-message.mjs',
   'dist/lite-preset.mjs',
   'dist/bash-instead-of-pwsh.mjs',
+  'dist/sidebar-file-tools.mjs',
   'dist/client.js',
   'assets/launcher.cjs',
   'assets/mobile.css',
@@ -46,6 +47,7 @@ const REQUIRED = [
     'bash-instead-of-pwsh',
     'job-background-wait',
     'lite-preset',
+    'sidebar-file-tools',
   ].flatMap((subpath) => [
     `rows/${subpath}/locale/en.json`,
     `rows/${subpath}/locale/zh.json`,

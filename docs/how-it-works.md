@@ -17,9 +17,10 @@
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
 | `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
 | `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
+| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 右侧文件栏增强配置路由与任意文本文件全量读写路由 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
-| `dist/client.js` | 随根行 | 浏览器半部：五块界面与状态轮询 |
+| `dist/client.js` | 随根行 | 浏览器半部：六块界面与状态轮询 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -88,6 +89,10 @@
 | `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
 | `GET /compaction-config` | 根行 | 读取 `compaction-config` 行当前阈值与默认值 |
 | `POST /compaction-config` | 根行 | 通过宿主 `configEditor` 更新并热重载 `compaction-config` 行参数 |
+| `GET /sidebar-file-tools/config` | `sidebar-file-tools` | 读取右侧文本正文字号配置与可写状态 |
+| `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化或恢复默认字号 |
+| `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
+| `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
 
 路由注册用 `ctx.inject(['connection'], ...)` 加 `ctx.effect`，行被停用时注册随 fiber 释放。启动器与代次判断另需 `webServer`。
 

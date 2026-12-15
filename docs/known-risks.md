@@ -60,6 +60,13 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行不生效。
 - 规则是静态英文文本；宿主改动 job 工具名或 `run_in_background` 参数时需同步更新。
 
+## 右侧文件栏增强
+
+- 隐藏项默认开启与半透明隐藏文件夹依赖宿主 `localStorage['dsh.sidebar-files.workspace-search.v1']`、`data-files-entry="directory"`、`data-files-path` 与 `[data-files-show-hidden]` 约定；宿主调整这些键名或属性时需同步适配。
+- 文本直接编辑通过 `sidebar.right.tab.document` 槽位以 `priority: -2` 覆盖宿主的 `code` 与 `text` 两个正文键，并借助 `[data-document-viewer-menu]` 与 `[role="menu"]` 收敛为二态；宿主调整正文键名或更高优先级时需同步核对。
+- 单文件编辑上限固定为 `4 MiB`，二进制文件与非普通文件拒绝编辑；外部同时修改同一文件时返回 `409` 冲突由用户选择重新加载或覆盖保存。
+- 字号持久化依赖宿主 `configEditor.edit()` 写入当前 profile；无 `configEditor` 的只读运行环境仅支持查看当前配置。
+
 ## 共享宿主实例
 
 - 插件运行时使用宿主提供的 cordis、dsh-session、dsh-llm 与 dsh-skill。

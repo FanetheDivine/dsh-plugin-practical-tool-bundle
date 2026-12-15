@@ -93,9 +93,9 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 **Purpose**: 同步归属文档与变更日志、通过全量质量门禁与打包测试，并在真实 DSH 宿主上完成浏览器端到端验证
 
-- [ ] T022 [P] 更新 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md` 与 `CHANGELOG.md`（遵循宪章原则 III 单一归属与无括号/破折号约束）
-- [ ] T023 检查并同步 `tests/package-pack.test.ts`（如需），运行 `pnpm format && pnpm check && pnpm build && pnpm peers check` 并确认全部通过
-- [ ] T024 在真实 DSH 宿主与 Playwright 浏览器中按 `quickstart.md` 逐项验证全部验收场景（含插件行图标、隐藏项默认显示与手动关闭、隐藏文件夹 `0.55` 透明度与悬停恢复、`.md` 二态与 `.yaml` 直进编辑态、手动保存与冲突保护、代码查找、配置页字号调节及停用卸载），零控制台报错
+- [X] T022 [P] 更新 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md` 与 `CHANGELOG.md`（遵循宪章原则 III 单一归属与无括号/破折号约束）
+- [X] T023 检查并同步 `tests/package-pack.test.ts`（如需），运行 `pnpm format && pnpm check && pnpm build && pnpm peers check` 并确认全部通过
+- [X] T024 在真实 DSH 宿主与 Playwright 浏览器中按 `quickstart.md` 逐项验证全部验收场景（含插件行图标、隐藏项默认显示与手动关闭、隐藏文件夹 `0.55` 透明度与悬停恢复、`.md` 二态与 `.yaml` 直进编辑态、手动保存与冲突保护、代码查找、配置页字号调节及停用卸载），零控制台报错
 
 ---
 

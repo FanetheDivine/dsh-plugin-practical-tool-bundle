@@ -270,11 +270,24 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
         autoExpandedKeys.add(key);
         continue;
       }
-      const needsLiveToggle = page.querySelector('[data-files-row="hidden-only"]') !== null;
-      const toggle = page.querySelector<HTMLButtonElement>(
-        'button[data-files-search-toggle][aria-expanded="false"]',
-      );
-      if (!needsLiveToggle || toggle === null) continue;
+      // 若树中已有隐藏条目，说明宿主内存已处于 showHidden=true，无需同步
+      const entries = page.querySelectorAll('li[data-files-path]');
+      if (entries.length === 0 && page.querySelector('[data-files-row="hidden-only"]') === null) {
+        continue;
+      }
+      let hasVisibleHidden = false;
+      for (const item of entries) {
+        if (isHiddenFolderPath(item.getAttribute('data-files-path') ?? '')) {
+          hasVisibleHidden = true;
+          break;
+        }
+      }
+      if (hasVisibleHidden) {
+        autoExpandedKeys.add(key);
+        continue;
+      }
+      const toggle = page.querySelector<HTMLButtonElement>('button[data-files-search-toggle]');
+      if (toggle === null) continue;
       autoExpandedKeys.add(key);
       const prevFocus =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -284,7 +297,7 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
       } finally {
         programmaticClick = false;
       }
-      queueMicrotask(() => {
+      setTimeout(() => {
         const eye = page.querySelector<HTMLButtonElement>(
           'button[data-files-show-hidden][aria-pressed="false"]',
         );
@@ -298,9 +311,9 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
           }
         }
         const closeToggle = page.querySelector<HTMLButtonElement>(
-          'button[data-files-search-toggle][aria-expanded="true"]',
+          'button[data-files-search-toggle]',
         );
-        if (closeToggle !== null) {
+        if (closeToggle !== null && page.querySelector('button[data-files-show-hidden]') !== null) {
           programmaticClick = true;
           try {
             closeToggle.click();
@@ -309,7 +322,7 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
           }
         }
         prevFocus?.focus();
-      });
+      }, 0);
     }
   };
 
