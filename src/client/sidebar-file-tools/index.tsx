@@ -3,9 +3,12 @@
  * 按状态路由热装卸隐藏项控制、文本二态编辑器与配置页字号面板。
  */
 import type { Context } from '@deepseek-ai/cordis';
+// Type-only：拉取 plugins.row.config 槽位声明。
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client';
 // Type-only：拉取 ctx.slots 服务类型声明。
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import { NS } from '../locales.ts';
+import { SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY, SidebarFileToolsConfigPanel } from './config-panel.tsx';
 import {
   CODE_BODY_ID,
   EditableDocumentBody,
@@ -13,6 +16,7 @@ import {
   PLAIN_BODY_ID,
   SHADOW_PRIORITY,
 } from './editable-document.tsx';
+import { installFontSizeController } from './font-size.ts';
 import { installHiddenFilesEnhancement } from './hidden-files.ts';
 
 /** 宿主文档区正文槽位名。 */
@@ -86,8 +90,28 @@ export function installSidebarFileTools(ctx: Context): void {
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools viewer menu',
   );
 
+  ctx.effect(
+    () => installFontSizeController(),
+    'dsh-plugin-practical-tool-bundle: sidebar-file-tools font size',
+  );
+
   const slots = (ctx as unknown as { slots?: DynamicSlotsLike }).slots;
   if (slots !== undefined) {
+    ctx.effect(
+      () =>
+        ctx.slots.inject('plugins.row.config', () =>
+          ctx.slots.register(
+            {
+              name: 'plugins.row.config',
+              key: SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
+              locale: NS,
+            },
+            SidebarFileToolsConfigPanel,
+          ),
+        ),
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools row config',
+    );
+
     ctx.effect(
       () =>
         slots.inject(DOCUMENT_BODY_SLOT, () => {

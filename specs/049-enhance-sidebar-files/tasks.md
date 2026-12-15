@@ -64,11 +64,11 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 **Independent Test**: 单测验证 `code` 与 `text` 槽位以 `priority: -2` 注册、视图菜单过滤逻辑、CodeMirror 编辑器挂载与搜索面板保留、手动保存/`Ctrl+S`/放弃修改/409 冲突与外部修改不覆盖草稿
 
-- [ ] T013 [P] [US2] [US3] 在 `src/client/sidebar-file-tools/editor-engine.ts` 封装 CodeMirror 6 编辑器：行号、多语言按扩展名高亮、`classHighlighter` + `tok-function` 主题类名、折行切换、行定位与滚动恢复、`Ctrl/Cmd+S` 绑定、以及与宿主「代码」视图一致的 `search({ top: true })` 与 `openSearchPanel`
-- [ ] T014 [P] [US2] 在 `src/client/locales.ts` 新增 `sidebarFileTools.*` 中英文前端字典键（不含括号或破折号）
-- [ ] T015 [US2] [US3] 在 `src/client/sidebar-file-tools/editable-document.tsx` 实现二态可编辑文档组件与视图菜单协调器：全量加载、未保存标记、手动保存与放弃修改、外部版本变化不静默覆盖草稿、409 冲突横幅（重新加载 / 覆盖保存）、未保存切换视图提醒、隐藏无预览态文件菜单按钮与三项菜单中的「纯文本」项
-- [ ] T016 [US2] [US3] 在 `src/client/sidebar-file-tools/index.tsx` 以 `priority: -2` 将可编辑文档组件注册到 `sidebar.right.tab.document` 的 `code` 与 `text` 两个键，并接入视图菜单协调器
-- [ ] T017 [US2] [US3] 在 `tests/client-sidebar-file-tools.test.ts` 补充 US2 与 US3 单测（槽位双键覆盖、视图菜单过滤、手动保存/放弃/冲突/未保存切视图提醒与查找面板唤起）
+- [X] T013 [P] [US2] [US3] 在 `src/client/sidebar-file-tools/editor-engine.ts` 封装 CodeMirror 6 编辑器：行号、多语言按扩展名高亮、`classHighlighter` + `tok-function` 主题类名、折行切换、行定位与滚动恢复、`Ctrl/Cmd+S` 绑定、以及与宿主「代码」视图一致的 `search({ top: true })` 与 `openSearchPanel`
+- [X] T014 [P] [US2] 在 `src/client/locales.ts` 新增 `sidebarFileTools.*` 中英文前端字典键（不含括号或破折号）
+- [X] T015 [US2] [US3] 在 `src/client/sidebar-file-tools/editable-document.tsx` 实现二态可编辑文档组件与视图菜单协调器：全量加载、未保存标记、手动保存与放弃修改、外部版本变化不静默覆盖草稿、409 冲突横幅（重新加载 / 覆盖保存）、未保存切换视图提醒、隐藏无预览态文件菜单按钮与三项菜单中的「纯文本」项
+- [X] T016 [US2] [US3] 在 `src/client/sidebar-file-tools/index.tsx` 以 `priority: -2` 将可编辑文档组件注册到 `sidebar.right.tab.document` 的 `code` 与 `text` 两个键，并接入视图菜单协调器
+- [X] T017 [US2] [US3] 在 `tests/client-sidebar-file-tools.test.ts` 补充 US2 与 US3 单测（槽位双键覆盖、视图菜单过滤、手动保存/放弃/冲突/未保存切视图提醒与查找面板唤起）
 
 **Checkpoint**: User Story 2 与 3 独立可用并通过单测
 
@@ -80,10 +80,10 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 **Independent Test**: 单测验证配置面板读写/校验/保存/恢复默认/只读降级，验证注入的字号 CSS 仅覆盖 `[data-textpreview-body]` 与编辑器正文且在 `null` 或停用时彻底移除
 
-- [ ] T018 [P] [US4] 在 `src/client/sidebar-file-tools/font-size.ts` 实现字号配置客户端 API、共享订阅态与 `<style id="dsh-sft-font-size">` 样式注入/移除（仅作用于右侧文本预览与编辑正文）
-- [ ] T019 [P] [US4] [US5] 在 `src/client/sidebar-file-tools/config-panel.tsx` 实现 `plugins.row.config` 字号配置面板（键 `dsh-plugin-practical-tool-bundle#sidebar-file-tools`，支持 `10` 至 `28` px 输入与步进、保存、恢复默认与只读提示）
-- [ ] T020 [US4] 在 `src/client/sidebar-file-tools/index.tsx` 挂载字号样式控制器与 `plugins.row.config` 配置面板
-- [ ] T021 [US4] 在 `tests/client-sidebar-file-tools.test.ts` 补充 US4 配置面板与字号样式作用域及卸载单测
+- [X] T018 [P] [US4] 在 `src/client/sidebar-file-tools/font-size.ts` 实现字号配置客户端 API、共享订阅态与 `<style id="dsh-sft-font-size">` 样式注入/移除（仅作用于右侧文本预览与编辑正文）
+- [X] T019 [P] [US4] [US5] 在 `src/client/sidebar-file-tools/config-panel.tsx` 实现 `plugins.row.config` 字号配置面板（键 `dsh-plugin-practical-tool-bundle#sidebar-file-tools`，支持 `10` 至 `28` px 输入与步进、保存、恢复默认与只读提示）
+- [X] T020 [US4] 在 `src/client/sidebar-file-tools/index.tsx` 挂载字号样式控制器与 `plugins.row.config` 配置面板
+- [X] T021 [US4] 在 `tests/client-sidebar-file-tools.test.ts` 补充 US4 配置面板与字号样式作用域及卸载单测
 
 **Checkpoint**: 全部 5 个 User Stories 实现完成且所有代码单测通过
 

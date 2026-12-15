@@ -3,6 +3,11 @@ import type { Context } from '@deepseek-ai/cordis';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  mapConfigErrorKey,
+  SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
+  stepFontSizeDraft,
+} from '../src/client/sidebar-file-tools/config-panel.tsx';
+import {
   CODE_BODY_ID,
   errorKeyForCode,
   HIDE_PLAIN_ITEM_ATTR,
@@ -14,6 +19,13 @@ import {
   syncViewerMenus,
 } from '../src/client/sidebar-file-tools/editable-document.tsx';
 import { resolveEditorLanguage } from '../src/client/sidebar-file-tools/editor-engine.ts';
+import {
+  applyFontSizeStyle,
+  buildFontSizeCss,
+  FONT_SIZE_STYLE_ID,
+  installFontSizeController,
+  parseFontSizeDraft,
+} from '../src/client/sidebar-file-tools/font-size.ts';
 import {
   HIDDEN_DIR_ATTR,
   HIDDEN_DIR_STYLE_CSS,
@@ -287,10 +299,15 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(twoItems[1]?.hasAttribute(HIDE_PLAIN_ITEM_ATTR)).toBe(false);
   });
 
-  it('以 priority -2 同时覆盖宿主代码与纯文本正文槽位并随卸载移除', () => {
-    const registered: Array<{ name: string; key: string; priority: number }> = [];
+  it('以 priority -2 同时覆盖宿主代码与纯文本正文槽位并注册配置页槽位，随卸载全部移除', () => {
+    const registered: Array<{ name: string; key: string; priority?: number }> = [];
     let removed = 0;
     const effects: Array<() => void> = [];
+
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      json: async () => ({ ok: true, config: { fontSize: null } }),
+    }));
 
     const ctx = {
       effect(fn: () => () => void) {
@@ -301,7 +318,7 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
         inject(_slot: string, cb: () => () => void) {
           return cb();
         },
-        register(opts: { name: string; key: string; priority: number }) {
+        register(opts: { name: string; key: string; priority?: number }) {
           registered.push(opts);
           return () => {
             removed += 1;
@@ -312,6 +329,11 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
 
     installSidebarFileTools(ctx);
     expect(registered).toEqual([
+      {
+        name: 'plugins.row.config',
+        key: SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
+        locale: expect.any(String),
+      },
       {
         name: DOCUMENT_BODY_SLOT,
         key: CODE_BODY_ID,
@@ -327,6 +349,74 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     ]);
 
     for (const dispose of effects) dispose();
-    expect(removed).toBe(2);
+    expect(removed).toBe(3);
+  });
+});
+
+describe('sidebar-file-tools 配置页正文字号控制', () => {
+  it('校验字号草稿输入与步进边界', () => {
+    expect(parseFontSizeDraft('')).toBeNull();
+    expect(parseFontSizeDraft('  ')).toBeNull();
+    expect(parseFontSizeDraft('10')).toBe(10);
+    expect(parseFontSizeDraft('28')).toBe(28);
+    expect(parseFontSizeDraft('9')).toBeUndefined();
+    expect(parseFontSizeDraft('29')).toBeUndefined();
+    expect(parseFontSizeDraft('14.5')).toBeUndefined();
+
+    expect(stepFontSizeDraft('', 1)).toBe('15');
+    expect(stepFontSizeDraft('10', -1)).toBe('10');
+    expect(stepFontSizeDraft('28', 1)).toBe('28');
+
+    expect(mapConfigErrorKey('invalid-request')).toBe('sidebarFileTools.config.error.invalid');
+    expect(mapConfigErrorKey('unavailable')).toBe('sidebarFileTools.config.error.unavailable');
+    expect(mapConfigErrorKey('apply-failed')).toBe('sidebarFileTools.config.error.apply');
+    expect(mapConfigErrorKey(undefined)).toBe('sidebarFileTools.config.error.unknown');
+  });
+
+  it('生成的字号样式严格限定在右侧文档正文区域，并在恢复默认或卸载时彻底移除', async () => {
+    const css = buildFontSizeCss(18);
+    expect(css).toContain('[data-textpreview-body]');
+    expect(css).toContain('font-size: 18px !important;');
+    expect(css).not.toContain('data-files-page');
+    expect(css).not.toContain('data-files-entry');
+
+    let styleEl: ReturnType<typeof makeFakeElement> | null = null;
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      head: {
+        appendChild: (node: ReturnType<typeof makeFakeElement>) => {
+          styleEl = node;
+        },
+      },
+      getElementById: (id: string) =>
+        id === FONT_SIZE_STYLE_ID && styleEl && !styleEl.isRemoved() ? styleEl : null,
+      createElement: (tag: string) => makeFakeElement(tag),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+    vi.stubGlobal('window', {
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+
+    applyFontSizeStyle(16);
+    expect(styleEl).not.toBeNull();
+    expect(styleEl!.textContent).toContain('16px');
+
+    applyFontSizeStyle(null);
+    expect(styleEl!.isRemoved()).toBe(true);
+
+    styleEl = null;
+    const dispose = installFontSizeController({
+      read: async () => ({ ok: true, config: { fontSize: 20 } }),
+      save: async (fontSize) => ({ ok: true, config: { fontSize } }),
+      reset: async () => ({ ok: true, config: { fontSize: null } }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(styleEl).not.toBeNull();
+    expect(styleEl!.textContent).toContain('20px');
+
+    dispose();
+    expect(styleEl!.isRemoved()).toBe(true);
   });
 });
