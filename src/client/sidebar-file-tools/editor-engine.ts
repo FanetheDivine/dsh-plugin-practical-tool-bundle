@@ -35,7 +35,8 @@ import {
   EditorView,
   keymap,
   lineNumbers,
-  WidgetType,
+  ViewPlugin,
+  type ViewUpdate,
 } from '@codemirror/view';
 import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight';
 
@@ -91,86 +92,123 @@ const diffMark = StateField.define<DecorationSet>({
 /** 行定位闪烁时长，与宿主预览保持一致。 */
 const MARK_FADE_MS = 2000;
 
-/** 更新左侧差异行右侧边缘 `→` 替换按钮集合的效果。 */
+/** 更新左侧 Diff 独立列 `→` 替换按钮行号集合的效果。 */
 const setDiffApplyLinesEffect = StateEffect.define<ReadonlySet<number>>();
 
-/** Diff 左侧单行右边缘向右替换箭头控件（紧贴分栏中缝，参考 VS Code Compare 视图）。 */
-class DiffApplyArrowWidget extends WidgetType {
-  private readonly lineNumber: number;
-  private readonly label: string;
-  private readonly onApply: (lineNumber: number) => void;
+/** 维护左侧 Diff 独立列可向右替换的 1-based 差异行号集合。 */
+const diffApplyLinesField = StateField.define<ReadonlySet<number>>({
+  create: () => new Set(),
+  update(lines, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setDiffApplyLinesEffect)) return effect.value;
+    }
+    return lines;
+  },
+});
 
-  constructor(lineNumber: number, label: string, onApply: (lineNumber: number) => void) {
-    super();
-    this.lineNumber = lineNumber;
-    this.label = label;
-    this.onApply = onApply;
-  }
-
-  override eq(other: WidgetType): boolean {
-    return other instanceof DiffApplyArrowWidget && other.lineNumber === this.lineNumber;
-  }
-
-  override toDOM(): HTMLElement {
-    const wrap = document.createElement('span');
-    wrap.className = 'dsh-sft-diff-arrow-wrap';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'dsh-sft-diff-arrow';
-    btn.textContent = '→';
-    btn.title = this.label;
-    btn.setAttribute('aria-label', this.label);
-    btn.setAttribute('data-dsh-sft-diff-apply-line', String(this.lineNumber));
-    btn.addEventListener('mousedown', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-    });
-    btn.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      this.onApply(this.lineNumber);
-    });
-    wrap.appendChild(btn);
-    return wrap;
-  }
-
-  override ignoreEvent(): boolean {
-    return true;
-  }
-}
-
-/** 构造挂在每个差异行行尾的右边缘 `→` 箭头装饰扩展。 */
-function createDiffApplyWidgetExtension(
+/**
+ * 构造挂载在 `.cm-scroller` 右侧（`.cm-content` 之外）的独立 `→` 操作列插件：
+ * 不占用红色差异行背景，按钮与对应差异行精确垂直对齐并随滚动原生同步，字号继承编辑器正文。
+ */
+function createDiffApplyColumnExtension(
   label: string,
   onApply: (lineNumber: number) => void,
 ): Extension {
-  return StateField.define<DecorationSet>({
-    create: () => Decoration.none,
-    update(marks, transaction) {
-      let next = marks.map(transaction.changes);
-      for (const effect of transaction.effects) {
-        if (effect.is(setDiffApplyLinesEffect)) {
-          const lines = effect.value;
-          if (lines.size === 0) {
-            next = Decoration.none;
-          } else {
-            const total = transaction.state.doc.lines;
-            const sorted = [...lines].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
-            next = Decoration.set(
-              sorted.map((n) =>
-                Decoration.widget({
-                  widget: new DiffApplyArrowWidget(n, label, onApply),
-                  side: 1,
-                }).range(transaction.state.doc.line(n).to),
-              ),
-            );
-          }
+  const plugin = ViewPlugin.fromClass(
+    class {
+      private readonly view: EditorView;
+      private readonly col: HTMLDivElement;
+      private readonly resizeObserver: ResizeObserver | undefined;
+      private scheduled = false;
+
+      constructor(view: EditorView) {
+        this.view = view;
+        this.col = document.createElement('div');
+        this.col.className = 'dsh-sft-diff-arrow-col';
+        this.col.setAttribute('data-dsh-sft-diff-arrow-col', 'true');
+        view.scrollDOM.appendChild(this.col);
+        if (typeof ResizeObserver !== 'undefined') {
+          this.resizeObserver = new ResizeObserver(() => this.scheduleSync());
+          this.resizeObserver.observe(view.contentDOM);
+        }
+        this.scheduleSync();
+      }
+
+      update(update: ViewUpdate): void {
+        const linesChanged = update.transactions.some((tr) =>
+          tr.effects.some((ef) => ef.is(setDiffApplyLinesEffect)),
+        );
+        if (linesChanged || update.docChanged || update.viewportChanged || update.geometryChanged) {
+          this.scheduleSync();
         }
       }
-      return next;
+
+      private scheduleSync(): void {
+        if (this.scheduled) return;
+        this.scheduled = true;
+        this.view.requestMeasure({
+          read: (view) => {
+            const activeLines = view.state.field(diffApplyLinesField);
+            const total = view.state.doc.lines;
+            const colRect = this.col.getBoundingClientRect();
+            const topBase = view.documentTop - colRect.top;
+            const contentHeight = view.contentDOM.offsetHeight;
+            const entries: Array<{
+              readonly line: number;
+              readonly top: number;
+              readonly height: number;
+            }> = [];
+            if (activeLines.size > 0 && total > 0) {
+              const sorted = [...activeLines]
+                .filter((n) => n >= 1 && n <= total)
+                .sort((a, b) => a - b);
+              for (const n of sorted) {
+                const block = view.lineBlockAt(view.state.doc.line(n).from);
+                entries.push({
+                  line: n,
+                  top: topBase + block.top,
+                  height: block.height,
+                });
+              }
+            }
+            return { contentHeight, entries };
+          },
+          write: ({ contentHeight, entries }) => {
+            this.scheduled = false;
+            this.col.style.minHeight = `${Math.max(contentHeight, 1)}px`;
+            this.col.replaceChildren();
+            for (const entry of entries) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'dsh-sft-diff-arrow';
+              btn.textContent = '→';
+              btn.title = label;
+              btn.setAttribute('aria-label', label);
+              btn.setAttribute('data-dsh-sft-diff-apply-line', String(entry.line));
+              btn.style.top = `${entry.top}px`;
+              btn.style.height = `${entry.height}px`;
+              btn.addEventListener('mousedown', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              });
+              btn.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onApply(entry.line);
+              });
+              this.col.appendChild(btn);
+            }
+          },
+        });
+      }
+
+      destroy(): void {
+        this.resizeObserver?.disconnect();
+        this.col.remove();
+      }
     },
-    provide: (field) => EditorView.decorations.from(field),
-  });
+  );
+  return [diffApplyLinesField, plugin];
 }
 
 /** 维护当前行定位装饰的状态字段。 */
@@ -290,7 +328,7 @@ export class EditableCodeEditor {
     const lang = resolveEditorLanguage(options.path);
     const diffApplyExt: Extension =
       options.onApplyDiffLine !== undefined
-        ? createDiffApplyWidgetExtension(
+        ? createDiffApplyColumnExtension(
             options.applyDiffLineLabel ?? 'Apply line to right',
             options.onApplyDiffLine,
           )

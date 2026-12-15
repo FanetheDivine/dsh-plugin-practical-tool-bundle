@@ -154,6 +154,11 @@ tests/
 - **P-017（「保存并关闭」转冲突弹窗原地过渡零闪烁）**：点击「保存并关闭」时保持模态遮罩容器与 React `Root` 挂载不卸载，先置 `busy = true` 执行 `requestUnifiedSave`，若返回冲突则原地把 `modalState` 切换为 `conflict` 并复用同一遮罩 DOM 节点刷新卡片内容，彻底消除遮罩闪退重现。
 - **P-018（切渲染态直接实时渲染未保存临时草稿）**：在 `EditableDocumentBody` 内新增 `previewDraft` 视图态并保持 CodeMirror 容器挂载（隐藏而不销毁，保留光标与 `Ctrl+Z` 撤销栈）；存在未保存草稿时点击顶栏渲染按钮直接派发 `TOGGLE_DRAFT_PREVIEW_EVENT` 原地切换渲染：`.md`/`.markdown` 直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `MarkdownText`，`.html`/`.htm` 使用沙箱 `iframe srcDoc`，`.svg` 使用安全 `data:` 图像预览，`.csv`/`.tsv` 渲染轻量表格；渲染临时草稿期间顶栏按钮高亮激活、Tab 实心圆保持点亮并支持 `Ctrl/Cmd+S` 统一保存。
 
+### Phase 11 技术决策 (验收修订 v5)
+
+- **P-019（Diff 向右箭头独立操作列与正文字号一致）**：在左侧只读 CodeMirror 6 实例通过 `ViewPlugin` 在 `.cm-scroller` 内紧跟 `.cm-content` 之后挂载独立 flex 列 `.dsh-sft-diff-arrow-col`（位于红色 `.dsh-sft-diff-removed` 背景之外），基于 `view.documentTop - colRect.top + view.lineBlockAt(from).top` 亚像素精确对齐每处差异行的 `top` 与 `height`，随 `.cm-scroller` 原生同步滚动；按钮设置 `font-size: inherit` 确保字号与编辑器正文完全一致并随全局字号设置联动。
+- **P-020（原编辑 Tab 与 Diff 左侧实时联动）**：在 `SidebarDraftStore` 中新增 `syncDiffDraftForAddress`，当原编辑 Tab 触发 `updateDraftText` / `discardDraft` / `saveDraft` / `verifyDiskNow` 改变草稿内容时，实时更新同地址活跃 `DiffRecord.draftText` 并通知订阅者，Diff 左侧文本、差异高亮与独立列箭头即时联动刷新。
+
 **Structure Decision**: 沿用仓库「一行一目录 + 前端按块拆分」既定结构，宿主逻辑位于 `src/sidebar-file-tools/`，前端模块位于 `src/client/sidebar-file-tools/`，行元数据与图标位于 `rows/sidebar-file-tools/`，与 `official-features`、`sweeper`、`compaction-config` 等现有行保持一致。
 
 ## Complexity Tracking

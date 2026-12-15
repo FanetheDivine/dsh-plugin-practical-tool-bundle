@@ -326,7 +326,16 @@ export class SidebarDraftStore {
     return entry;
   }
 
-  /** 用户在常规编辑器键入内容，实时更新草稿并按内容重算脏态。 */
+  /** 当原编辑 Tab 草稿内容变动时，实时同步同地址已打开 Diff Tab 的左侧草稿。 */
+  private syncDiffDraftText(address: string, nextDraftText: string): void {
+    for (const [id, rec] of this.diffs.entries()) {
+      if (rec.address === address && rec.draftText !== nextDraftText) {
+        this.diffs.set(id, { ...rec, draftText: nextDraftText });
+      }
+    }
+  }
+
+  /** 用户在常规编辑器键入内容，实时更新草稿、同步 Diff 左侧并按内容重算脏态。 */
   updateDraftText(address: string, nextText: string): void {
     const existing = this.drafts.get(address);
     if (existing === undefined || existing.draftText === nextText) return;
@@ -337,6 +346,7 @@ export class SidebarDraftStore {
       savedFlash: false,
       errorCode: undefined,
     });
+    this.syncDiffDraftText(address, nextText);
     this.emit();
   }
 
@@ -433,6 +443,7 @@ export class SidebarDraftStore {
         loaded: true,
         errorCode: undefined,
       });
+      this.syncDiffDraftText(address, nextDraftText);
       this.emit();
       return 'synced';
     }
@@ -462,6 +473,7 @@ export class SidebarDraftStore {
         readOnly,
         errorCode: undefined,
       });
+      this.syncDiffDraftText(address, diskText);
       this.emit();
       return 'synced';
     }

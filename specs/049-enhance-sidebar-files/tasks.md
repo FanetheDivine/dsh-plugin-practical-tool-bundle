@@ -157,6 +157,18 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 ---
 
+## Phase 11: Diff 箭头独立列、正文字号一致与左侧草稿实时联动 (验收修订 v5)
+
+**Goal**: 将 Diff 左侧的 `→` 整行替换按钮移出红色差异块、放入紧贴内容区右侧的独立列中并与编辑器正文保持完全相同的字号；原编辑 Tab 修改内容时，同地址已打开 Diff Tab 的左侧草稿、差异高亮与箭头实时跟随更新。
+
+- [X] T055 升级 `src/client/sidebar-file-tools/editor-engine.ts` 与 `src/client/sidebar-file-tools/conflict-tabs.tsx`：在 `.cm-scroller` 内紧跟 `.cm-content` 之后挂载独立 flex 操作列 `.dsh-sft-diff-arrow-col`（位于红色差异块外侧），以 `view.lineBlockAt` 精确垂直对齐每处差异行，按钮字号继承编辑器正文字号（`font-size: inherit`）
+- [X] T056 升级 `src/client/sidebar-file-tools/draft-store.ts`：在 `updateDraftText` / `discardDraft` / `saveDraft` / `verifyDiskNow` 变更草稿内容时实时同步更新同地址活跃 `DiffRecord.draftText`
+- [X] T057 更新 `tests/client-sidebar-file-tools.test.ts`：补充原 Tab 修改草稿实时同步 Diff 左侧与独立列/字号继承样式断言
+- [X] T058 运行 `pnpm format && pnpm full-check && pnpm peers check` 确认全量单测、打包与 peer 依赖通过
+- [X] T059 在 `127.0.0.1:3218` (`rdt-049-manual`) 实机现场执行 Playwright 验收：实测 `→` 按钮不在红色 `.dsh-sft-diff-removed` 内且位于独立列（`arrowRect.left >= contentRect.right - 1`）、`getComputedStyle(arrow).fontSize === getComputedStyle(cmContent).fontSize`、切回原 Tab 追加新行后切回 Diff 左侧立即出现新行与新 `→` 按钮；提交 Phase 11 并保留运行现场
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1** → **Phase 2** → **Phase 3 (US1)** → **Phase 4 (US2 & US3)** → **Phase 5 (US4 & US5)** → **Phase 6 (Polish & Real-Device Verification)**

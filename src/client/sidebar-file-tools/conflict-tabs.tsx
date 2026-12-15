@@ -141,38 +141,41 @@ export const CONFLICT_TABS_CSS = `
 .dsh-sft-diff-removed {
   background: rgba(239, 68, 68, 0.14) !important;
 }
-[data-dsh-sft-diff-left="true"] .cm-line.dsh-sft-diff-removed {
-  position: relative;
-  padding-right: 28px !important;
-}
 .dsh-sft-diff-added {
   background: rgba(34, 197, 94, 0.15) !important;
 }
-.dsh-sft-diff-arrow-wrap {
-  position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  z-index: 2;
+[data-dsh-sft-diff-left="true"] .cm-content {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+}
+.dsh-sft-diff-arrow-col {
+  flex: 0 0 26px;
+  width: 26px;
+  position: relative;
+  align-self: stretch;
+  background: var(--dsw-alias-bg-base, transparent);
+  border-left: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.06));
+  user-select: none;
+  box-sizing: border-box;
 }
 .dsh-sft-diff-arrow {
+  position: absolute;
+  left: 0;
+  right: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 3px;
   background: transparent;
   color: var(--dsw-alias-state-business-primary, #4176e6);
-  font-size: 12px;
-  font-weight: 600;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
-  opacity: 0.82;
+  opacity: 0.86;
   transition: background-color 120ms ease, opacity 120ms ease;
 }
 .dsh-sft-diff-arrow:hover {

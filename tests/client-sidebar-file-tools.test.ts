@@ -828,9 +828,20 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(triggerAttrs.get(RENDER_LABEL_ATTR)).toBe('Markdown');
     expect(triggerAttrs.get(RENDER_ACTIVE_ATTR)).toBe('true');
 
-    // Diff 向右箭头挂在差异行右侧边缘紧贴中缝
-    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-arrow-wrap');
-    expect(CONFLICT_TABS_CSS).toContain('right: 4px');
-    expect(CONFLICT_TABS_CSS).toContain('padding-right: 28px');
+    // Diff 向右箭头作为红色块外侧的独立操作列，且字号继承正文
+    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-arrow-col');
+    expect(CONFLICT_TABS_CSS).toContain('font-size: inherit');
+    expect(CONFLICT_TABS_CSS).not.toContain('dsh-sft-diff-arrow-wrap');
+
+    // 原编辑 Tab 继续修改草稿时，同地址已打开 Diff Tab 的左侧草稿实时联动更新
+    const liveStore = new SidebarDraftStore();
+    const liveAddr = 'dsh-resource://file/session/s1/live.txt';
+    liveStore.ensureDraft(liveAddr, 'orig');
+    liveStore.updateDraftText(liveAddr, 'draft-1');
+    const liveDiff = liveStore.prepareDiffForAddress(liveAddr)!;
+    expect(liveDiff.draftText).toBe('draft-1');
+    liveStore.updateDraftText(liveAddr, 'draft-2-live-updated');
+    expect(liveStore.getDiff(liveDiff.diffId)?.draftText).toBe('draft-2-live-updated');
+    liveStore.dispose();
   });
 });
