@@ -100,6 +100,12 @@
     },
     "./bash-instead-of-pwsh/locale/*.json": "./rows/bash-instead-of-pwsh/locale/*.json",
     "./bash-instead-of-pwsh/icon": "./rows/bash-instead-of-pwsh/icon.svg",
+    "./sidebar-file-tools": {
+      "types": "./dist/sidebar-file-tools.d.ts",
+      "import": "./dist/sidebar-file-tools.mjs"
+    },
+    "./sidebar-file-tools/locale/*.json": "./rows/sidebar-file-tools/locale/*.json",
+    "./sidebar-file-tools/icon": "./rows/sidebar-file-tools/icon.svg",
     "./client": {
       "types": "./dist/client/index.d.ts",
       "default": "./dist/client.js"

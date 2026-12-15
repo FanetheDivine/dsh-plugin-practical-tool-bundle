@@ -53,6 +53,7 @@ export function readRowStatus(loader: LoaderLike | undefined): RowStatus {
       officialFeatures: null,
       compactionConfig: null,
       slimToolSchema: null,
+      sidebarFileTools: null,
     };
   }
   const byId = new Map<string, LoaderEntryLike>();
@@ -77,5 +78,6 @@ export function readRowStatus(loader: LoaderLike | undefined): RowStatus {
     officialFeatures: at('officialFeatures'),
     compactionConfig: at('compactionConfig'),
     slimToolSchema: at('slimToolSchema'),
+    sidebarFileTools: at('sidebarFileTools'),
   };
 }

@@ -32,13 +32,13 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 **Purpose**: 建立功能行注册骨架、风格一致图标、状态路由纳管与宿主 HTTP 路由（`config` 与 `file`）
 
-- [ ] T003 [P] [US5] 新增 36×36 风格一致行图标 `rows/sidebar-file-tools/icon.svg`（蓝紫渐变主体 + 青绿渐变右下角徽章 + 白色圆头线条 + `<title>` + `role="img"`）
-- [ ] T004 [P] [US5] 新增中英文行元数据 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json`（标题分别为「右侧文件栏增强」与 `Sidebar file tools`，不含括号与破折号）
-- [ ] T005 [P] 更新 `package.json` 导出（`./sidebar-file-tools`、`./sidebar-file-tools/locale/*.json`、`./sidebar-file-tools/icon`）、`cordis.patch.yml` 新增默认启用的 `id: sidebar-file-tools` 行、`src/rows.ts` 新增行 id 与路由常量、`src/row-status.ts` 纳管 `sidebarFileTools`
-- [ ] T006 [P] 在 `src/sidebar-file-tools/config.ts` 实现字号配置服务与路由：`fontSize` 校验（`null` 或 `[10, 28]` 整数）、读取当前生效配置与通过宿主 `configEditor.edit()` 持久化/恢复默认
-- [ ] T007 [P] 在 `src/sidebar-file-tools/file-io.ts` 实现任意宿主可读文本文件全量读取与手动保存服务：复用 `ctx.workspaceFiles.scopeOf` 与 `ctx.fs`（`resolve` / `stat` / `readText` / `writeText` 配合 `replaceIfVersion`），单文件上限 `4 MiB`，拒绝二进制与非普通文件，409 返回版本冲突
-- [ ] T008 在 `src/sidebar-file-tools/index.ts` 注册 `GET`/`POST /api/dsh-practical-tools/sidebar-file-tools/config` 与 `GET`/`POST /api/dsh-practical-tools/sidebar-file-tools/file` 路由，行停用时经 `ctx.effect` 自动卸载
-- [ ] T009 更新 `tests/metadata.test.ts` 与 `tests/row-status.test.ts`，并新增 `tests/sidebar-file-tools-host.test.ts` 覆盖字号读写校验、任意路径读写、4 MiB 上限、二进制拒绝、409 冲突与 `force` 覆盖
+- [X] T003 [P] [US5] 新增 36×36 风格一致行图标 `rows/sidebar-file-tools/icon.svg`（蓝紫渐变主体 + 青绿渐变右下角徽章 + 白色圆头线条 + `<title>` + `role="img"`）
+- [X] T004 [P] [US5] 新增中英文行元数据 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json`（标题分别为「右侧文件栏增强」与 `Sidebar file tools`，不含括号与破折号）
+- [X] T005 [P] 更新 `package.json` 导出（`./sidebar-file-tools`、`./sidebar-file-tools/locale/*.json`、`./sidebar-file-tools/icon`）、`cordis.patch.yml` 新增默认启用的 `id: sidebar-file-tools` 行、`src/rows.ts` 新增行 id 与路由常量、`src/row-status.ts` 纳管 `sidebarFileTools`
+- [X] T006 [P] 在 `src/sidebar-file-tools/config.ts` 实现字号配置服务与路由：`fontSize` 校验（`null` 或 `[10, 28]` 整数）、读取当前生效配置与通过宿主 `configEditor.edit()` 持久化/恢复默认
+- [X] T007 [P] 在 `src/sidebar-file-tools/file-io.ts` 实现任意宿主可读文本文件全量读取与手动保存服务：复用 `ctx.workspaceFiles.scopeOf` 与 `ctx.fs`（`resolve` / `stat` / `readText` / `writeText` 配合 `replaceIfVersion`），单文件上限 `4 MiB`，拒绝二进制与非普通文件，409 返回版本冲突
+- [X] T008 在 `src/sidebar-file-tools/index.ts` 注册 `GET`/`POST /api/dsh-practical-tools/sidebar-file-tools/config` 与 `GET`/`POST /api/dsh-practical-tools/sidebar-file-tools/file` 路由，行停用时经 `ctx.effect` 自动卸载
+- [X] T009 更新 `tests/metadata.test.ts` 与 `tests/row-status.test.ts`，并新增 `tests/sidebar-file-tools-host.test.ts` 覆盖字号读写校验、任意路径读写、4 MiB 上限、二进制拒绝、409 冲突与 `force` 覆盖
 
 **Checkpoint**: 宿主行与全部 HTTP 契约测试通过
 

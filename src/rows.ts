@@ -27,6 +27,12 @@ export const OFFICIAL_FEATURES_PATH = `${API_BASE}/official-features`;
 /** 压缩参数配置路由：读取或更新 `compaction-config` 行的阈值参数。 */
 export const COMPACTION_CONFIG_PATH = `${API_BASE}/compaction-config`;
 
+/** 右侧文件栏增强配置路由：读取或更新正文字号配置。 */
+export const SIDEBAR_FILE_TOOLS_CONFIG_PATH = `${API_BASE}/sidebar-file-tools/config`;
+
+/** 右侧文件栏增强文件读写路由：读取全量文本或手动保存。 */
+export const SIDEBAR_FILE_TOOLS_FILE_PATH = `${API_BASE}/sidebar-file-tools/file`;
+
 /** profile 中各行的 id，与 cordis.patch.yml 一致。 */
 export const ROW_IDS = {
   root: PLUGIN_NAME,
@@ -38,6 +44,7 @@ export const ROW_IDS = {
   officialFeatures: 'official-features',
   compactionConfig: 'compaction-config',
   slimToolSchema: 'slim-tool-schema',
+  sidebarFileTools: 'sidebar-file-tools',
 } as const;
 
 /** 状态路由回答中使用的行名。 */
@@ -49,7 +56,8 @@ export type RowName =
   | 'mobile'
   | 'officialFeatures'
   | 'compactionConfig'
-  | 'slimToolSchema';
+  | 'slimToolSchema'
+  | 'sidebarFileTools';
 
 /** 行名到 profile 行 id 的映射。 */
 export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
@@ -61,4 +69,5 @@ export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
   officialFeatures: ROW_IDS.officialFeatures,
   compactionConfig: ROW_IDS.compactionConfig,
   slimToolSchema: ROW_IDS.slimToolSchema,
+  sidebarFileTools: ROW_IDS.sidebarFileTools,
 };
