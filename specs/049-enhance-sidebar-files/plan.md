@@ -141,6 +141,13 @@ tests/
 - **P-010（冲突 Tab 自动切换与释放原文件 Tab）**：当未保存文档检测到磁盘外部变更冲突（或保存返回 `409`）时，将草稿提升为独立冲突记录（带 `conflictId`、保留草稿、记录最新磁盘文本与版本），并调用 `ctx.sidebarRight.openTab(CONFLICT_DRAFT_KIND, { replaceTab: currentTabId, params: { conflictId } })` 在同一 Tab 槽位原子替换为独立「冲突草稿 Tab」。原 `dsh-resource://file/...` 槽位立即释放，用户在冲突草稿顶栏同行点击「打开原文件」或从左侧文件树重开该文件时，均可打开全新干净的真实文件 Tab 并独立共存。
 - **P-011（独立左右分栏可编辑 Diff Tab）**：注册 `CONFLICT_DIFF_KIND` 自定义 Tab 类型，左侧为只读 CodeMirror 6（草稿，红底标示变更/删除行），右侧为可编辑 CodeMirror 6（最新磁盘真实文件，绿底标示差异行，120ms 防抖增量刷新高亮），顶栏同行提供「采纳草稿覆盖」、按需「保存」图标（及 `Ctrl/Cmd+S`）与「打开原文件」，保存直接落盘至真实文件并同步更新冲突状态。
 
+### Phase 9 技术决策 (验收修订 v3, D-017 – D-018)
+
+- **P-012（`loading: 'renderer'` 彻底消除编辑与保存 loading）**：向宿主 `ctx.documentPreviews` 注册两套 `loading: 'renderer'` 正文渲染器——`EDITABLE_TEXT_RENDERER_ID`（`priority: 'extension'`，匹配 `.txt`、`.yaml`、`.ts`、`.json` 等常规文本文件）与 `EDITABLE_RICH_SOURCE_RENDERER_ID`（`priority: 'builtin'`，匹配 `.md`/`.html`/`.svg`/`.csv`/`.tsv`，排在宿主富预览之后供顶栏一键直切切换），并保留 `CODE_BODY_ID` / `PLAIN_BODY_ID` 覆盖与 CSS 兜底隐藏 `[data-document-loading]`。在 `renderer` 模式下，宿主 `TextPreview` 永不触发 `reloadPages()`、永不展示 `LoadingIndicator`、永不卸载编辑器，仅递增 `content.revision` 通知变更；当内容未变化时 `Ctrl/Cmd+S` 静默无操作。
+- **P-013（移除顶栏冲突文案与自动切 Tab，保留干净编辑态）**：删除 `CONFLICT_DRAFT_KIND` 及正文顶栏「磁盘已变更」「对比 Diff」提示。编辑期间磁盘外部变更时，存储层保留用户 `draftText`、更新 `diskText` / `diskVersion` 并在 `baseVersion` 不一致时记录冲突标记，绝不覆盖草稿、绝不切换 Tab。
+- **P-014（全入口统一保存管线与冲突弹窗）**：建立统一的 `requestUnifiedSave` 入口，被 `Ctrl/Cmd+S`、工具栏保存图标、「保存更改」弹窗的「保存并关闭」及 Diff 右侧保存共同调用。无改动静默放行；无冲突直接写盘并同步最新基线；存在冲突（本地版本偏离或服务端 `409`）时统一弹出冲突说明弹窗，提供「取消」「覆盖」「打开 Diff」三个按钮：选「覆盖」强制落盘（如来自「保存并关闭」则随后关闭 Tab），选「打开 Diff」保持原编辑 Tab 不动并直接在当前右侧面板打开聚焦独立 `CONFLICT_DIFF_KIND` Tab（不分栏，D-017）。
+- **P-015（Diff 左侧 CodeMirror 6 原生 Gutter 向右箭头整行替换）**：升级 `line-diff.ts` 输出对齐差异块 `hunks` 与 `applyLeftLineToRight` 纯函数；在 Diff 左侧只读 CodeMirror 6 实例挂载原生 `gutter`（`GutterMarker`），为每一处差异行渲染紧凑 `→` 按钮（随折行与滚动像素级对齐），点击通过正常 CodeMirror 事务将左侧对应行替换或插入到右侧可编辑真实文件（天然支持 `Ctrl/Cmd+Z` 撤销，D-018），右侧保存继续走 `requestUnifiedSave`。
+
 **Structure Decision**: 沿用仓库「一行一目录 + 前端按块拆分」既定结构，宿主逻辑位于 `src/sidebar-file-tools/`，前端模块位于 `src/client/sidebar-file-tools/`，行元数据与图标位于 `rows/sidebar-file-tools/`，与 `official-features`、`sweeper`、`compaction-config` 等现有行保持一致。
 
 ## Complexity Tracking

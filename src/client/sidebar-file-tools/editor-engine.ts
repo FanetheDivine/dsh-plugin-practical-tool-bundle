@@ -33,6 +33,8 @@ import {
   type DecorationSet,
   drawSelection,
   EditorView,
+  GutterMarker,
+  gutter,
   keymap,
   lineNumbers,
 } from '@codemirror/view';
@@ -89,6 +91,58 @@ const diffMark = StateField.define<DecorationSet>({
 
 /** 行定位闪烁时长，与宿主预览保持一致。 */
 const MARK_FADE_MS = 2000;
+
+/** 更新左侧差异行向右替换箭头集合的效果。 */
+const setDiffApplyLinesEffect = StateEffect.define<ReadonlySet<number>>();
+
+/** 维护左侧可向右替换的 1-based 差异行号集合。 */
+const diffApplyLinesField = StateField.define<ReadonlySet<number>>({
+  create: () => new Set(),
+  update(lines, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(setDiffApplyLinesEffect)) return effect.value;
+    }
+    return lines;
+  },
+});
+
+/** Diff 左侧单行向右替换箭头标记（参考 VS Code Compare 视图）。 */
+class DiffApplyArrowMarker extends GutterMarker {
+  private readonly lineNumber: number;
+  private readonly label: string;
+  private readonly onApply: (lineNumber: number) => void;
+
+  constructor(lineNumber: number, label: string, onApply: (lineNumber: number) => void) {
+    super();
+    this.lineNumber = lineNumber;
+    this.label = label;
+    this.onApply = onApply;
+  }
+
+  override eq(other: GutterMarker): boolean {
+    return other instanceof DiffApplyArrowMarker && other.lineNumber === this.lineNumber;
+  }
+
+  override toDOM(): HTMLElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dsh-sft-diff-arrow';
+    btn.textContent = '→';
+    btn.title = this.label;
+    btn.setAttribute('aria-label', this.label);
+    btn.setAttribute('data-dsh-sft-diff-apply-line', String(this.lineNumber));
+    btn.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    btn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.onApply(this.lineNumber);
+    });
+    return btn;
+  }
+}
 
 /** 维护当前行定位装饰的状态字段。 */
 const lineMark = StateField.define<DecorationSet>({
@@ -183,6 +237,9 @@ export interface EditableCodeEditorOptions {
   readonly phrases: Record<string, string>;
   readonly onChange: (value: string) => void;
   readonly onSave: () => void;
+  /** 仅 Diff 左侧只读面板传入：在差异行旁渲染 VS Code 风格向右替换箭头（`→`）。 */
+  readonly onApplyDiffLine?: (lineNumber: number) => void;
+  readonly applyDiffLineLabel?: string;
 }
 
 /** 封装单个 CodeMirror 6 可编辑实例，负责文档同步、折行、只读切换、查找面板与滚动定位。 */
@@ -202,12 +259,38 @@ export class EditableCodeEditor {
    */
   constructor(parent: HTMLElement, options: EditableCodeEditorOptions) {
     const lang = resolveEditorLanguage(options.path);
+    const diffApplyGutter: Extension =
+      options.onApplyDiffLine !== undefined
+        ? [
+            diffApplyLinesField,
+            gutter({
+              class: 'cm-sft-diff-apply-gutter',
+              lineMarker(view, line) {
+                const activeLines = view.state.field(diffApplyLinesField);
+                const lineNumber = view.state.doc.lineAt(line.from).number;
+                if (!activeLines.has(lineNumber)) return null;
+                return new DiffApplyArrowMarker(
+                  lineNumber,
+                  options.applyDiffLineLabel ?? 'Apply line to right',
+                  options.onApplyDiffLine!,
+                );
+              },
+              lineMarkerChange(update) {
+                return update.transactions.some((tr) =>
+                  tr.effects.some((ef) => ef.is(setDiffApplyLinesEffect)),
+                );
+              },
+            }),
+          ]
+        : [];
+
     this.view = new EditorView({
       parent,
       state: EditorState.create({
         doc: options.text,
         extensions: [
           lineNumbers(),
+          diffApplyGutter,
           drawSelection(),
           history(),
           indentOnInput(),
@@ -268,6 +351,16 @@ export class EditableCodeEditor {
     });
   }
 
+  /** 以普通用户编辑事务替换文档（进入撤销栈支持 Ctrl/Cmd+Z，并触发 onChange）。 */
+  replaceDocAsUserEdit(text: string): void {
+    if (this.destroyed) return;
+    const current = this.view.state.doc.toString();
+    if (current === text) return;
+    this.view.dispatch({
+      changes: { from: 0, to: current.length, insert: text },
+    });
+  }
+
   /** 同步折行、只读状态与本地化查找短语。 */
   configure(options: {
     readonly wrap: boolean;
@@ -314,6 +407,12 @@ export class EditableCodeEditor {
   setDiffLines(lines: ReadonlySet<number>, className: string): void {
     if (this.destroyed) return;
     this.view.dispatch({ effects: setDiffHighlight.of({ lines, className }) });
+  }
+
+  /** 更新 Diff 左侧可向右替换的差异行号集合（渲染 `→` 按钮）。 */
+  setDiffApplyLines(lines: ReadonlySet<number>): void {
+    if (this.destroyed) return;
+    this.view.dispatch({ effects: setDiffApplyLinesEffect.of(lines) });
   }
 
   /** 恢复保存的垂直滚动位置。 */

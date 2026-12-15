@@ -1,27 +1,20 @@
 /**
- * 顶部文件 Tab 未保存实心圆标题覆盖、Tab 关闭二次确认弹窗与页面离开保护：
+ * 顶部文件 Tab 未保存实心圆标题覆盖、全路径统一保存与冲突弹窗、Tab 关闭二次确认与页面离开保护：
  * 1. 通过 `sidebar.right.pane.tab.title` (priority: -2) 在宿主 FileTypeIcon 左侧原生渲染实心圆点。
- * 2. 捕获 `[data-dockkit-tab-close]` 点击与 Tab 中键关闭，仅在存在未保存内容时弹出三选一确认框。
- * 3. 监听 `beforeunload`，存在任意未保存文档时阻止意外关闭或刷新浏览器页面。
+ * 2. 提供统一保存入口 `requestUnifiedSave`：Ctrl/Cmd+S、保存图标、「保存并关闭」与 Diff 保存全部走此路径；
+ *    遇磁盘冲突弹出「取消 / 覆盖 / 打开 Diff」三选一弹窗。
+ * 3. 拦截未保存 Tab 关闭与 `beforeunload`，弹出三选一确认弹窗防止误丢草稿。
  */
 import { classifyFileType, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { PracticalToolKey } from '../locales.ts';
-import {
-  type ConflictRecord,
-  isConflictDiffDirty,
-  isConflictDraftDirty,
-  sidebarDraftStore,
-} from './draft-store.ts';
+import { type DiffRecord, isDiffDirty, sidebarDraftStore } from './draft-store.ts';
 
 /** 宿主文本预览 Tab 标题槽位键。 */
 export const TEXT_PREVIEW_TAB_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview';
 
-/** 自定义冲突草稿 Tab 类型标识。 */
-export const CONFLICT_DRAFT_KIND = 'dsh-sft-conflict-draft';
-
-/** 自定义冲突 Diff Tab 类型标识。 */
+/** 独立 Diff Tab 类型标识。 */
 export const CONFLICT_DIFF_KIND = 'dsh-sft-conflict-diff';
 
 /** 宿主 Tab 记录最小结构。 */
@@ -55,9 +48,40 @@ export interface TabTitleSlotProps {
   };
 }
 
+/** 统一保存请求载荷。 */
+export type UnifiedSaveRequest =
+  | {
+      readonly kind: 'draft';
+      readonly address: string;
+      readonly closeTabIdAfterSave?: string | undefined;
+    }
+  | {
+      readonly kind: 'diff';
+      readonly diffId: string;
+      readonly closeTabIdAfterSave?: string | undefined;
+    };
+
+type UnifiedSaveDispatcher = (request: UnifiedSaveRequest) => Promise<boolean>;
+
+let activeSaveDispatcher: UnifiedSaveDispatcher | undefined;
+
+/**
+ * 全插件统一保存入口：
+ * Ctrl/Cmd+S、工具栏保存图标、「保存更改」弹窗的「保存并关闭」以及 Diff 保存均走此函数。
+ */
+export async function requestUnifiedSave(request: UnifiedSaveRequest): Promise<boolean> {
+  if (activeSaveDispatcher !== undefined) {
+    return activeSaveDispatcher(request);
+  }
+  const res =
+    request.kind === 'draft'
+      ? await sidebarDraftStore.saveDraft(request.address, false)
+      : await sidebarDraftStore.saveDiff(request.diffId, false);
+  return res.ok;
+}
+
 /**
  * 覆盖宿主文本 Tab 标题芯片：在文件图标左侧按内容实时渲染实心圆点。
- * 仅在当前 Tab 的脏态布尔值变化时重渲染，避免输入期多余更新。
  */
 export function DocumentTabTitle({ useTabInfo }: TabTitleSlotProps) {
   const { tab } = useTabInfo();
@@ -81,7 +105,7 @@ export function DocumentTabTitle({ useTabInfo }: TabTitleSlotProps) {
   );
 }
 
-/** Tab 实心圆与关闭确认弹窗样式。 */
+/** Tab 实心圆、关闭确认与冲突确认弹窗样式。 */
 export const TAB_AND_DIALOG_CSS = `
 .dsh-sft-tab-dot {
   display: inline-block;
@@ -91,9 +115,6 @@ export const TAB_AND_DIALOG_CSS = `
   background: var(--dsw-alias-state-business-primary, #4176e6);
   flex-shrink: 0;
   margin-right: 4px;
-}
-.dsh-sft-tab-dot-conflict {
-  background: var(--dsw-alias-state-warning-primary, #d97706);
 }
 .dsh-sft-tab-file-icon {
   flex-shrink: 0;
@@ -110,7 +131,7 @@ export const TAB_AND_DIALOG_CSS = `
   backdrop-filter: blur(2px);
 }
 .dsh-sft-modal-card {
-  width: min(400px, calc(100vw - 32px));
+  width: min(420px, calc(100vw - 32px));
   padding: 20px 22px 18px;
   border-radius: 12px;
   background: var(--dsw-alias-bg-layer, var(--dsw-alias-bg-base, #ffffff));
@@ -181,25 +202,13 @@ export function findTabById(
   return sidebarRight.tabsIn(sessionId).find((item) => item.id === tabId);
 }
 
-/** 在当前会话已打开 Tab 中按资源地址查找宿主 `text` Tab。 */
-export function findTextTabByAddress(
-  sidebarRight: SidebarRightLike | undefined,
-  address: string,
-): SidebarTabRecordLike | undefined {
-  const sessionId = sidebarRight?.mounted?.getSnapshot();
-  if (sessionId === undefined || sidebarRight?.tabsIn === undefined) return undefined;
-  return sidebarRight
-    .tabsIn(sessionId)
-    .find((item) => item.kind === 'text' && item.contentId === address);
-}
-
 /** 待确认关闭的目标信息。 */
-interface PendingCloseTarget {
+export interface PendingCloseTarget {
   readonly tabId: string;
   readonly filename: string;
-  readonly kind: 'text' | 'conflict-draft' | 'conflict-diff';
+  readonly kind: 'text' | 'conflict-diff';
   readonly address: string;
-  readonly conflict?: ConflictRecord;
+  readonly diff?: DiffRecord;
 }
 
 /** 检查指定 Tab 是否存在未保存内容，有则返回待确认关闭描述符。 */
@@ -221,41 +230,43 @@ export function resolveDirtyCloseTarget(
     };
   }
 
-  if (tab.kind === CONFLICT_DRAFT_KIND) {
-    const conflict = sidebarDraftStore.findConflictByTab(tab.id, tab.contentId);
-    if (!isConflictDraftDirty(conflict) || conflict === undefined) return undefined;
-    return {
-      tabId: tab.id,
-      filename: conflict.basename,
-      kind: 'conflict-draft',
-      address: conflict.address,
-      conflict,
-    };
-  }
-
   if (tab.kind === CONFLICT_DIFF_KIND) {
-    const conflict = sidebarDraftStore.findConflictByTab(tab.id, tab.contentId);
-    if (!isConflictDiffDirty(conflict) || conflict === undefined) return undefined;
+    const diff = sidebarDraftStore.findDiffByTab(tab.id, tab.contentId);
+    if (!isDiffDirty(diff) || diff === undefined) return undefined;
     return {
       tabId: tab.id,
-      filename: conflict.basename,
+      filename: diff.basename,
       kind: 'conflict-diff',
-      address: conflict.address,
-      conflict,
+      address: diff.address,
+      diff,
     };
   }
 
   return undefined;
 }
 
-interface CloseConfirmModalProps {
-  readonly target: PendingCloseTarget;
-  readonly busy: boolean;
-  readonly t: (key: PracticalToolKey) => string;
-  readonly onSaveAndClose: () => void;
-  readonly onDiscardAndClose: () => void;
-  readonly onCancel: () => void;
+/** 在当前右侧面板直接打开或聚焦独立 Diff Tab（不分栏，保持原编辑 Tab 不动）。 */
+export function openOrFocusDiffTab(
+  sidebarRight: SidebarRightLike | undefined,
+  record: DiffRecord,
+): void {
+  if (record.diffTabId !== undefined && findTabById(sidebarRight, record.diffTabId) !== undefined) {
+    sidebarRight?.focus?.(record.diffTabId);
+    return;
+  }
+  sidebarRight?.openTab?.(CONFLICT_DIFF_KIND, {
+    params: { diffId: record.diffId },
+  });
 }
+
+type ModalState =
+  | { readonly mode: 'close'; readonly target: PendingCloseTarget }
+  | {
+      readonly mode: 'conflict';
+      readonly request: UnifiedSaveRequest;
+      readonly filename: string;
+      readonly resolve: (saved: boolean) => void;
+    };
 
 function CloseConfirmModal({
   target,
@@ -264,7 +275,14 @@ function CloseConfirmModal({
   onSaveAndClose,
   onDiscardAndClose,
   onCancel,
-}: CloseConfirmModalProps) {
+}: {
+  readonly target: PendingCloseTarget;
+  readonly busy: boolean;
+  readonly t: (key: PracticalToolKey) => string;
+  readonly onSaveAndClose: () => void;
+  readonly onDiscardAndClose: () => void;
+  readonly onCancel: () => void;
+}) {
   return (
     <div
       className="dsh-sft-modal-backdrop"
@@ -316,10 +334,74 @@ function CloseConfirmModal({
   );
 }
 
+function SaveConflictModal({
+  filename,
+  busy,
+  t,
+  onCancel,
+  onOverwrite,
+  onOpenDiff,
+}: {
+  readonly filename: string;
+  readonly busy: boolean;
+  readonly t: (key: PracticalToolKey) => string;
+  readonly onCancel: () => void;
+  readonly onOverwrite: () => void;
+  readonly onOpenDiff: () => void;
+}) {
+  return (
+    <div
+      className="dsh-sft-modal-backdrop"
+      data-dsh-sft-conflict-dialog="true"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dsh-sft-conflict-title"
+    >
+      <div className="dsh-sft-modal-card">
+        <h3 id="dsh-sft-conflict-title" className="dsh-sft-modal-title">
+          {t('sidebarFileTools.conflictDialog.title')}
+        </h3>
+        <p className="dsh-sft-modal-desc">
+          {t('sidebarFileTools.conflictDialog.description').replace('{name}', filename)}
+        </p>
+        <div className="dsh-sft-modal-actions">
+          <button
+            type="button"
+            className="dsh-sft-modal-btn"
+            data-dsh-sft-conflict-cancel="true"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            {t('sidebarFileTools.conflictDialog.cancel')}
+          </button>
+          <button
+            type="button"
+            className="dsh-sft-modal-btn dsh-sft-modal-btn-danger"
+            data-dsh-sft-conflict-overwrite="true"
+            disabled={busy}
+            onClick={onOverwrite}
+          >
+            {busy
+              ? t('sidebarFileTools.editor.saving')
+              : t('sidebarFileTools.conflictDialog.overwrite')}
+          </button>
+          <button
+            type="button"
+            className="dsh-sft-modal-btn dsh-sft-modal-btn-primary"
+            data-dsh-sft-conflict-open-diff="true"
+            disabled={busy}
+            onClick={onOpenDiff}
+          >
+            {t('sidebarFileTools.conflictDialog.openDiff')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
- * 安装未保存关闭保护：
- * 1. 拦截右侧未保存 Tab 的关闭按钮与中键关闭，弹出三选一确认弹窗。
- * 2. 监听 `beforeunload` 保护浏览器标签页关闭与刷新。
+ * 安装统一保存冲突弹窗与未保存关闭保护。
  */
 export function installCloseGuard(
   sidebarRight: SidebarRightLike | undefined,
@@ -329,11 +411,12 @@ export function installCloseGuard(
 
   let container: HTMLDivElement | undefined;
   let root: Root | undefined;
-  let activeTarget: PendingCloseTarget | undefined;
+  let modalState: ModalState | undefined;
   let busy = false;
 
-  const closeDialog = (): void => {
-    activeTarget = undefined;
+  const dismissModal = (): void => {
+    const prev = modalState;
+    modalState = undefined;
     busy = false;
     if (root !== undefined) {
       root.unmount();
@@ -343,11 +426,29 @@ export function installCloseGuard(
       container.remove();
       container = undefined;
     }
+    if (prev?.mode === 'conflict') {
+      prev.resolve(false);
+    }
   };
 
-  const renderDialog = (): void => {
-    if (activeTarget === undefined) {
-      closeDialog();
+  const finalizeCloseAfterSave = (request: UnifiedSaveRequest): void => {
+    if (request.closeTabIdAfterSave === undefined) return;
+    if (request.kind === 'diff') {
+      sidebarDraftStore.detachDiffTab(request.diffId);
+    }
+    sidebarRight?.close?.(request.closeTabIdAfterSave);
+  };
+
+  const renderModal = (): void => {
+    if (modalState === undefined) {
+      if (root !== undefined) {
+        root.unmount();
+        root = undefined;
+      }
+      if (container !== undefined) {
+        container.remove();
+        container = undefined;
+      }
       return;
     }
     if (container === undefined) {
@@ -356,79 +457,138 @@ export function installCloseGuard(
       document.body.appendChild(container);
       root = createRoot(container);
     }
-    const target = activeTarget;
-    root?.render(
-      <CloseConfirmModal
-        target={target}
-        busy={busy}
-        t={t}
-        onCancel={closeDialog}
-        onDiscardAndClose={() => {
-          if (target.kind === 'text') {
-            sidebarDraftStore.discardDraft(target.address);
-          } else if (target.conflict !== undefined) {
-            sidebarDraftStore.detachConflictTab(
-              target.conflict.conflictId,
-              target.kind === 'conflict-draft' ? 'draft' : 'diff',
-            );
-          }
-          const id = target.tabId;
-          closeDialog();
-          sidebarRight?.close?.(id);
-        }}
-        onSaveAndClose={() => {
-          void (async () => {
-            busy = true;
-            renderDialog();
-            let ok = false;
+
+    const current = modalState;
+    if (current.mode === 'close') {
+      const { target } = current;
+      root?.render(
+        <CloseConfirmModal
+          target={target}
+          busy={busy}
+          t={t}
+          onCancel={dismissModal}
+          onDiscardAndClose={() => {
             if (target.kind === 'text') {
-              const res = await sidebarDraftStore.saveDraft(target.address);
-              ok = res.ok;
-            } else if (target.conflict !== undefined) {
-              ok = await sidebarDraftStore.saveConflict(
-                target.conflict.conflictId,
-                target.kind === 'conflict-draft' ? 'draft' : 'diff',
-                target.kind === 'conflict-draft',
-              );
-              if (ok) {
-                sidebarDraftStore.detachConflictTab(
-                  target.conflict.conflictId,
-                  target.kind === 'conflict-draft' ? 'draft' : 'diff',
-                );
-              }
+              sidebarDraftStore.discardDraft(target.address);
+            } else if (target.diff !== undefined) {
+              sidebarDraftStore.detachDiffTab(target.diff.diffId);
             }
             const id = target.tabId;
-            closeDialog();
-            if (ok) sidebarRight?.close?.(id);
+            modalState = undefined;
+            renderModal();
+            sidebarRight?.close?.(id);
+          }}
+          onSaveAndClose={() => {
+            modalState = undefined;
+            busy = false;
+            renderModal();
+            const req: UnifiedSaveRequest =
+              target.kind === 'text'
+                ? { kind: 'draft', address: target.address, closeTabIdAfterSave: target.tabId }
+                : {
+                    kind: 'diff',
+                    diffId: target.diff?.diffId ?? '',
+                    closeTabIdAfterSave: target.tabId,
+                  };
+            void runUnifiedSave(req);
+          }}
+        />,
+      );
+      return;
+    }
+
+    root?.render(
+      <SaveConflictModal
+        filename={current.filename}
+        busy={busy}
+        t={t}
+        onCancel={dismissModal}
+        onOverwrite={() => {
+          void (async () => {
+            busy = true;
+            renderModal();
+            const res =
+              current.request.kind === 'draft'
+                ? await sidebarDraftStore.saveDraft(current.request.address, true)
+                : await sidebarDraftStore.saveDiff(current.request.diffId, true);
+            const resolve = current.resolve;
+            const req = current.request;
+            modalState = undefined;
+            busy = false;
+            renderModal();
+            if (res.ok) finalizeCloseAfterSave(req);
+            resolve(res.ok);
           })();
+        }}
+        onOpenDiff={() => {
+          const resolve = current.resolve;
+          const req = current.request;
+          modalState = undefined;
+          busy = false;
+          renderModal();
+          if (req.kind === 'draft') {
+            const diffRec = sidebarDraftStore.prepareDiffForAddress(req.address);
+            if (diffRec !== undefined) openOrFocusDiffTab(sidebarRight, diffRec);
+          } else {
+            const diffRec = sidebarDraftStore.getDiff(req.diffId);
+            if (diffRec !== undefined) {
+              void sidebarDraftStore.refreshDiffDisk(diffRec.diffId);
+              openOrFocusDiffTab(sidebarRight, diffRec);
+            }
+          }
+          resolve(false);
         }}
       />,
     );
   };
 
+  const runUnifiedSave = async (request: UnifiedSaveRequest): Promise<boolean> => {
+    const res =
+      request.kind === 'draft'
+        ? await sidebarDraftStore.saveDraft(request.address, false)
+        : await sidebarDraftStore.saveDiff(request.diffId, false);
+
+    if (res.ok) {
+      finalizeCloseAfterSave(request);
+      return true;
+    }
+
+    if (res.conflict === true) {
+      const filename =
+        request.kind === 'draft'
+          ? (sidebarDraftStore.getDraft(request.address)?.basename ?? request.address)
+          : (sidebarDraftStore.getDiff(request.diffId)?.basename ?? request.diffId);
+      return new Promise<boolean>((resolve) => {
+        if (modalState?.mode === 'conflict') modalState.resolve(false);
+        modalState = { mode: 'conflict', request, filename, resolve };
+        busy = false;
+        renderModal();
+      });
+    }
+
+    return false;
+  };
+
+  activeSaveDispatcher = runUnifiedSave;
+
   const interceptTabClose = (event: MouseEvent, tabId: string | null): void => {
     if (tabId === null || tabId === '') return;
     const target = resolveDirtyCloseTarget(sidebarRight, tabId);
     if (target === undefined) {
-      // 干净的冲突草稿/Diff Tab 正常放行关闭并清理记录
       const tab = findTabById(sidebarRight, tabId);
-      if (tab?.kind === CONFLICT_DRAFT_KIND || tab?.kind === CONFLICT_DIFF_KIND) {
-        const rec = sidebarDraftStore.findConflictByTab(tab.id, tab.contentId);
-        if (rec !== undefined) {
-          sidebarDraftStore.detachConflictTab(
-            rec.conflictId,
-            tab.kind === CONFLICT_DRAFT_KIND ? 'draft' : 'diff',
-          );
-        }
+      if (tab?.kind === CONFLICT_DIFF_KIND) {
+        const rec = sidebarDraftStore.findDiffByTab(tab.id, tab.contentId);
+        if (rec !== undefined) sidebarDraftStore.detachDiffTab(rec.diffId);
       }
       return;
     }
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
-    activeTarget = target;
+    if (modalState?.mode === 'conflict') modalState.resolve(false);
+    modalState = { mode: 'close', target };
     busy = false;
-    renderDialog();
+    renderModal();
   };
 
   const onClickCapture = (event: MouseEvent): void => {
@@ -447,9 +607,9 @@ export function installCloseGuard(
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && activeTarget !== undefined && !busy) {
+    if (event.key === 'Escape' && modalState !== undefined && !busy) {
       event.preventDefault();
-      closeDialog();
+      dismissModal();
     }
   };
 
@@ -465,10 +625,11 @@ export function installCloseGuard(
   window.addEventListener('beforeunload', onBeforeUnload);
 
   return () => {
+    if (activeSaveDispatcher === runUnifiedSave) activeSaveDispatcher = undefined;
     document.removeEventListener('click', onClickCapture, true);
     document.removeEventListener('auxclick', onAuxClickCapture, true);
     document.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('beforeunload', onBeforeUnload);
-    closeDialog();
+    dismissModal();
   };
 }

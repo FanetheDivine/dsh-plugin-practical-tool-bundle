@@ -1,7 +1,7 @@
 /**
  * 「右侧文件栏增强」前端子插件装配入口：
- * 按状态路由热装卸隐藏项控制、文本二态编辑器、顶部 Tab 未保存实心圆、
- * 未保存关闭二次确认、冲突草稿/Diff 独立 Tab 与配置页字号面板。
+ * 按状态路由热装卸隐藏项控制、零 loading 文本二态编辑器、顶部 Tab 未保存实心圆、
+ * 全入口统一保存与冲突弹窗、未保存关闭二次确认、独立 Diff Tab 与配置页字号面板。
  */
 import type { Context } from '@deepseek-ai/cordis';
 // Type-only：拉取 plugins.row.config 槽位声明。
@@ -10,22 +10,25 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client';
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import { en, NS, type PracticalToolKey, zh } from '../locales.ts';
 import { SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY, SidebarFileToolsConfigPanel } from './config-panel.tsx';
-import { createConflictTabComponents, type SidebarRightTabRegistryLike } from './conflict-tabs.tsx';
+import { createDiffTabComponents, type SidebarRightTabRegistryLike } from './conflict-tabs.tsx';
 import { sidebarDraftStore } from './draft-store.ts';
 import {
   CODE_BODY_ID,
+  EDITABLE_RICH_SOURCE_RENDERER_ID,
+  EDITABLE_SOURCE_MENU_LABEL,
+  EDITABLE_TEXT_EXTENSIONS,
+  EDITABLE_TEXT_RENDERER_ID,
   EditableDocumentBody,
   installViewerMenuCoordinator,
   PLAIN_BODY_ID,
+  RICH_PREVIEW_EXTENSIONS,
   SHADOW_PRIORITY,
 } from './editable-document.tsx';
 import { installFontSizeController } from './font-size.ts';
 import { installHiddenFilesEnhancement } from './hidden-files.ts';
 import {
   CONFLICT_DIFF_KIND,
-  CONFLICT_DRAFT_KIND,
   DocumentTabTitle,
-  findTextTabByAddress,
   installCloseGuard,
   type SidebarRightLike,
   TEXT_PREVIEW_TAB_ID,
@@ -52,6 +55,19 @@ interface DynamicSlotsLike {
     },
     component: unknown,
   ): () => void;
+}
+
+/** 宿主 `ctx.documentPreviews` 注册接口最小声明。 */
+interface DocumentPreviewRegistryLike {
+  register(definition: {
+    readonly id: string;
+    readonly extensions: readonly string[];
+    readonly priority?: 'extension' | 'builtin';
+    readonly title: () => string;
+    readonly loading: 'renderer' | 'text-pages' | 'bytes-complete';
+    readonly wrap?: boolean;
+    readonly sourceLines?: boolean;
+  }): () => void;
 }
 
 /** 从可选的 `ctx.workspaces` 服务读取已知工作区目录路径列表。 */
@@ -109,7 +125,6 @@ function createTranslator(ctx: Context): (key: PracticalToolKey) => string {
 export function installSidebarFileTools(ctx: Context): void {
   const translate = createTranslator(ctx);
 
-  // 卸载时清理模块级草稿存储与在途磁盘核验定时器
   ctx.effect(
     () => () => {
       sidebarDraftStore.dispose();
@@ -173,7 +188,27 @@ export function installSidebarFileTools(ctx: Context): void {
             },
             EditableDocumentBody,
           );
+          const offTextRenderer = slots.register(
+            {
+              name: DOCUMENT_BODY_SLOT,
+              key: EDITABLE_TEXT_RENDERER_ID,
+              priority: SHADOW_PRIORITY,
+              locale: NS,
+            },
+            EditableDocumentBody,
+          );
+          const offRichRenderer = slots.register(
+            {
+              name: DOCUMENT_BODY_SLOT,
+              key: EDITABLE_RICH_SOURCE_RENDERER_ID,
+              priority: SHADOW_PRIORITY,
+              locale: NS,
+            },
+            EditableDocumentBody,
+          );
           return () => {
+            offRichRenderer();
+            offTextRenderer();
             offPlain();
             offCode();
           };
@@ -199,43 +234,47 @@ export function installSidebarFileTools(ctx: Context): void {
     );
   }
 
-  // 挂载依赖宿主 sidebarRight / sidebarRightTabs 的关闭二次确认与冲突分离 Tab 能力
+  // 注册零 loading 的 `loading: 'renderer'` 文档预览定义，消除编辑与保存时的宿主 loading 闪烁
+  const mountDocumentPreviewRenderers = (
+    documentPreviews: DocumentPreviewRegistryLike | undefined,
+  ): (() => void) => {
+    if (documentPreviews === undefined) return () => undefined;
+    const offText = documentPreviews.register({
+      id: EDITABLE_TEXT_RENDERER_ID,
+      extensions: EDITABLE_TEXT_EXTENSIONS,
+      priority: 'extension',
+      title: () => EDITABLE_SOURCE_MENU_LABEL,
+      loading: 'renderer',
+      wrap: true,
+      sourceLines: true,
+    });
+    const offRich = documentPreviews.register({
+      id: EDITABLE_RICH_SOURCE_RENDERER_ID,
+      extensions: RICH_PREVIEW_EXTENSIONS,
+      priority: 'builtin',
+      title: () => EDITABLE_SOURCE_MENU_LABEL,
+      loading: 'renderer',
+      wrap: true,
+      sourceLines: true,
+    });
+    return () => {
+      offRich();
+      offText();
+    };
+  };
+
+  // 挂载依赖宿主 sidebarRight / sidebarRightTabs 的统一保存冲突弹窗、关闭确认与独立 Diff Tab
   const mountSidebarRightFeatures = (
     sidebarRight: SidebarRightLike | undefined,
     sidebarRightTabs: SidebarRightTabRegistryLike | undefined,
   ): (() => void) => {
     const disposers: Array<() => void> = [];
-
-    // 绑定冲突自动提升回调：在同一 Tab 槽位原子替换为独立冲突草稿 Tab，释放原文件槽位
-    sidebarDraftStore.setConflictPromoter((record) => {
-      const existing = findTextTabByAddress(sidebarRight, record.address);
-      sidebarRight?.openTab?.(CONFLICT_DRAFT_KIND, {
-        replaceTab: existing?.id,
-        params: { conflictId: record.conflictId },
-      });
-    });
-    disposers.push(() => sidebarDraftStore.setConflictPromoter(undefined));
-
-    // 安装未保存关闭二次确认（Tab 关闭按钮、中键关闭与 beforeunload）
     disposers.push(installCloseGuard(sidebarRight, translate));
 
-    // 注册「冲突草稿 Tab」与左右分栏可编辑「Diff Tab」
     if (sidebarRightTabs !== undefined && slots !== undefined) {
-      const {
-        ConflictDraftTabTitle,
-        ConflictDraftTabBody,
-        ConflictDiffTabTitle,
-        ConflictDiffTabBody,
-      } = createConflictTabComponents(sidebarRight, translate);
-
-      disposers.push(
-        sidebarRightTabs.register({
-          id: CONFLICT_DRAFT_KIND,
-          kind: CONFLICT_DRAFT_KIND,
-          multiple: true,
-          priority: 'extension',
-          title: () => translate('sidebarFileTools.conflict.draftSuffix'),
-        }),
+      const { ConflictDiffTabTitle, ConflictDiffTabBody } = createDiffTabComponents(
+        sidebarRight,
+        translate,
       );
       disposers.push(
         sidebarRightTabs.register({
@@ -247,36 +286,20 @@ export function installSidebarFileTools(ctx: Context): void {
         }),
       );
       disposers.push(
-        slots.inject(TAB_BODY_SLOT, () => {
-          const offDraftBody = slots.register(
-            { name: TAB_BODY_SLOT, key: CONFLICT_DRAFT_KIND, locale: NS },
-            ConflictDraftTabBody,
-          );
-          const offDiffBody = slots.register(
+        slots.inject(TAB_BODY_SLOT, () =>
+          slots.register(
             { name: TAB_BODY_SLOT, key: CONFLICT_DIFF_KIND, locale: NS },
             ConflictDiffTabBody,
-          );
-          return () => {
-            offDiffBody();
-            offDraftBody();
-          };
-        }),
+          ),
+        ),
       );
       disposers.push(
-        slots.inject(TAB_TITLE_SLOT, () => {
-          const offDraftTitle = slots.register(
-            { name: TAB_TITLE_SLOT, key: CONFLICT_DRAFT_KIND, locale: NS },
-            ConflictDraftTabTitle,
-          );
-          const offDiffTitle = slots.register(
+        slots.inject(TAB_TITLE_SLOT, () =>
+          slots.register(
             { name: TAB_TITLE_SLOT, key: CONFLICT_DIFF_KIND, locale: NS },
             ConflictDiffTabTitle,
-          );
-          return () => {
-            offDiffTitle();
-            offDraftTitle();
-          };
-        }),
+          ),
+        ),
       );
     }
 
@@ -288,6 +311,13 @@ export function installSidebarFileTools(ctx: Context): void {
   };
 
   if (typeof ctx.inject === 'function') {
+    ctx.inject(['documentPreviews' as never], (subCtx) => {
+      const typed = subCtx as unknown as { documentPreviews?: DocumentPreviewRegistryLike };
+      subCtx.effect(
+        () => mountDocumentPreviewRenderers(typed.documentPreviews),
+        'dsh-plugin-practical-tool-bundle: sidebar-file-tools renderer previews',
+      );
+    });
     ctx.inject(['sidebarRight' as never, 'sidebarRightTabs' as never], (subCtx) => {
       const typed = subCtx as unknown as {
         sidebarRight?: SidebarRightLike;
@@ -295,17 +325,22 @@ export function installSidebarFileTools(ctx: Context): void {
       };
       subCtx.effect(
         () => mountSidebarRightFeatures(typed.sidebarRight, typed.sidebarRightTabs),
-        'dsh-plugin-practical-tool-bundle: sidebar-file-tools close guard & conflict tabs',
+        'dsh-plugin-practical-tool-bundle: sidebar-file-tools close guard & diff tab',
       );
     });
   } else {
     const typed = ctx as unknown as {
+      documentPreviews?: DocumentPreviewRegistryLike;
       sidebarRight?: SidebarRightLike;
       sidebarRightTabs?: SidebarRightTabRegistryLike;
     };
     ctx.effect(
+      () => mountDocumentPreviewRenderers(typed.documentPreviews),
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools renderer previews',
+    );
+    ctx.effect(
       () => mountSidebarRightFeatures(typed.sidebarRight, typed.sidebarRightTabs),
-      'dsh-plugin-practical-tool-bundle: sidebar-file-tools close guard & conflict tabs',
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools close guard & diff tab',
     );
   }
 }

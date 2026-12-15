@@ -177,8 +177,8 @@
 ### 右侧文件栏增强
 
 - 隐藏项与透明度：首次进入工作区时为宿主 `showHidden` 偏好写入默认开启，并记住单工作区手动关闭；为名称以 `.` 开头的隐藏文件夹打上透明度标记，悬停或选中恢复清晰。
-- 正文编辑与草稿持久：以 `priority: -2` 覆盖 `sidebar.right.tab.document` 的代码与纯文本槽位，草稿状态集中在模块级 `SidebarDraftStore` 中跨组件重挂持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点。
-- 关闭保护与冲突分离：捕获 `[data-dockkit-tab-close]` 与 `beforeunload`，在存在未保存内容时二次确认关闭；外部修改磁盘导致冲突时，经 150ms 防抖单飞核验原子将当前 Tab 替换为独立「冲突草稿 Tab」以释放原文件 Tab 槽位，支持在顶栏同行直接打开左右分栏可编辑「Diff Tab」或另开最新原文件 Tab。
+- 正文编辑与草稿持久：向宿主 `ctx.documentPreviews` 注册 `loading: 'renderer'` 正文渲染器（并保留兜底槽位覆盖），彻底避免磁盘变更与保存触发宿主 `loading` 或卸载重挂；草稿状态集中在模块级 `SidebarDraftStore` 中持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点。
+- 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一弹出「取消 / 覆盖 / 打开 Diff」确认框。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧差异行通过 CodeMirror 6 原生 Gutter 提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销。
 - 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
 
 ## 依赖复用

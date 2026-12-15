@@ -1,31 +1,24 @@
 /**
- * 冲突分离 Tab 与左右分栏可编辑 Diff Tab：
- * 1. `dsh-sft-conflict-draft`：冲突草稿 Tab，完整保留用户草稿，顶栏同行左侧内联「磁盘已变更 / 对比 Diff / 打开原文件」，释放原文件 Tab 槽位。
- * 2. `dsh-sft-conflict-diff`：左右分栏 Diff Tab，左只读草稿、右可编辑最新磁盘真实文件，120ms 防抖逐行差异高亮并支持一键采纳与手动保存。
+ * 独立 Diff Tab（D-017, D-018）：
+ * 在当前右侧面板直接作为独立 Tab 打开（不分栏），左侧为只读草稿并在每处差异行旁提供
+ * VS Code 风格向右箭头（`→`）整行替换按钮，右侧为可编辑最新磁盘真实文件，
+ * 支持 `Ctrl/Cmd+Z` 撤销并通过统一保存入口 `requestUnifiedSave` 落盘。
  */
 import {
   classifyFileType,
   FileTypeIcon,
   IconCheckOutlineRegular,
-  IconCopyOutlineRegular,
   IconSaveOutlineRegular,
   IconSearchOutlineRegular,
   Tooltip,
-  writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { PracticalToolKey } from '../locales.ts';
-import {
-  type ConflictRecord,
-  isConflictDiffDirty,
-  isConflictDraftDirty,
-  sidebarDraftStore,
-} from './draft-store.ts';
+import { isDiffDirty, sidebarDraftStore } from './draft-store.ts';
 import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
-import { computeLineDiff } from './line-diff.ts';
+import { applyLeftLineToRight, computeLineDiff } from './line-diff.ts';
 import {
-  CONFLICT_DIFF_KIND,
-  findTabById,
+  requestUnifiedSave,
   type SidebarRightLike,
   type SidebarTabRecordLike,
 } from './tab-title-and-close.tsx';
@@ -55,17 +48,17 @@ export interface SidebarRightTabRegistryLike {
   }): () => void;
 }
 
-/** 从 Tab 参数或绑定索引中解析 conflictId。 */
-function resolveConflictId(
+/** 从 Tab 参数或绑定索引中解析 diffId。 */
+function resolveDiffId(
   tab: SidebarTabRecordLike,
   params: Record<string, unknown> | undefined,
 ): string | undefined {
-  const fromParam = typeof params?.conflictId === 'string' ? params.conflictId : undefined;
+  const fromParam = typeof params?.diffId === 'string' ? params.diffId : undefined;
   if (fromParam !== undefined) return fromParam;
-  return sidebarDraftStore.findConflictByTab(tab.id, tab.contentId)?.conflictId;
+  return sidebarDraftStore.findDiffByTab(tab.id, tab.contentId)?.diffId;
 }
 
-/** 冲突草稿与 Diff Tab 专属样式（复用宿主主题变量与行级 Diff 高亮）。 */
+/** Diff Tab 与向右整行替换箭头样式。 */
 export const CONFLICT_TABS_CSS = `
 .dsh-sft-inline-tag {
   display: inline-flex;
@@ -106,9 +99,9 @@ export const CONFLICT_TABS_CSS = `
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
   color: var(--dsw-alias-label-primary, #1f2328);
 }
-.dsh-sft-inline-link-accent {
-  color: var(--dsw-alias-state-business-primary, #4176e6);
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary, #4176e6) 35%, transparent);
+.dsh-sft-inline-link:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .dsh-sft-diff-shell {
   display: flex;
@@ -151,6 +144,38 @@ export const CONFLICT_TABS_CSS = `
 .dsh-sft-diff-added {
   background: rgba(34, 197, 94, 0.15) !important;
 }
+.cm-sft-diff-apply-gutter {
+  width: 22px;
+  min-width: 22px;
+}
+.cm-sft-diff-apply-gutter .cm-gutterElement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.dsh-sft-diff-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dsw-alias-state-business-primary, #4176e6);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: background-color 120ms ease, opacity 120ms ease;
+}
+.dsh-sft-diff-arrow:hover {
+  opacity: 1;
+  background: var(--dsw-alias-interactive-bg-hover, rgba(65, 118, 230, 0.14));
+}
 .dsh-sft-empty-state {
   display: flex;
   align-items: center;
@@ -176,63 +201,22 @@ function buildSearchPhrases(t: (key: PracticalToolKey) => string): Record<string
   };
 }
 
-/** 打开或聚焦冲突记录对应的 Diff Tab。 */
-export function openOrFocusDiffTab(
-  sidebarRight: SidebarRightLike | undefined,
-  record: ConflictRecord,
-): void {
-  if (record.diffTabId !== undefined && findTabById(sidebarRight, record.diffTabId) !== undefined) {
-    sidebarRight?.focus?.(record.diffTabId);
-    return;
-  }
-  sidebarRight?.openTab?.(CONFLICT_DIFF_KIND, {
-    params: { conflictId: record.conflictId },
-  });
-}
-
-/** 构造冲突草稿 Tab 标题与正文组件集合。 */
-export function createConflictTabComponents(
+/** 构造独立 Diff Tab 的标题与正文组件。 */
+export function createDiffTabComponents(
   sidebarRight: SidebarRightLike | undefined,
   t: (key: PracticalToolKey) => string,
 ) {
-  function ConflictDraftTabTitle({ useTabInfo }: CustomTabSlotProps) {
-    const info = useTabInfo();
-    const { tab } = info;
-    const conflictId = resolveConflictId(tab, tab.navigation?.params ?? info.navigation?.params);
-    useSyncExternalStore(
-      sidebarDraftStore.subscribe,
-      sidebarDraftStore.getRevision,
-      sidebarDraftStore.getRevision,
-    );
-    const rec = conflictId !== undefined ? sidebarDraftStore.getConflict(conflictId) : undefined;
-    const dirty = isConflictDraftDirty(rec);
-    const base = rec?.basename ?? tab.title;
-    return (
-      <>
-        {dirty ? (
-          <span
-            className="dsh-sft-tab-dot dsh-sft-tab-dot-conflict"
-            data-dsh-sft-tab-dirty-dot="true"
-            aria-hidden="true"
-          />
-        ) : null}
-        <FileTypeIcon kind={classifyFileType(base)} size={16} className="dsh-sft-tab-file-icon" />
-        {rec !== undefined ? `${base} · ${t('sidebarFileTools.conflict.draftSuffix')}` : tab.title}
-      </>
-    );
-  }
-
   function ConflictDiffTabTitle({ useTabInfo }: CustomTabSlotProps) {
     const info = useTabInfo();
     const { tab } = info;
-    const conflictId = resolveConflictId(tab, tab.navigation?.params ?? info.navigation?.params);
+    const diffId = resolveDiffId(tab, tab.navigation?.params ?? info.navigation?.params);
     useSyncExternalStore(
       sidebarDraftStore.subscribe,
       sidebarDraftStore.getRevision,
       sidebarDraftStore.getRevision,
     );
-    const rec = conflictId !== undefined ? sidebarDraftStore.getConflict(conflictId) : undefined;
-    const dirty = isConflictDiffDirty(rec);
+    const rec = diffId !== undefined ? sidebarDraftStore.getDiff(diffId) : undefined;
+    const dirty = isDiffDirty(rec);
     const base = rec?.basename ?? tab.title;
     return (
       <>
@@ -245,199 +229,37 @@ export function createConflictTabComponents(
     );
   }
 
-  function ConflictDraftTabBody({ useTabInfo }: CustomTabSlotProps) {
-    const info = useTabInfo();
-    const { tab } = info;
-    const conflictId = resolveConflictId(tab, tab.navigation?.params ?? info.navigation?.params);
-    useSyncExternalStore(
-      sidebarDraftStore.subscribe,
-      sidebarDraftStore.getRevision,
-      sidebarDraftStore.getRevision,
-    );
-    const rec = conflictId !== undefined ? sidebarDraftStore.getConflict(conflictId) : undefined;
-    const mountRef = useRef<HTMLDivElement | null>(null);
-    const editorRef = useRef<EditableCodeEditor | null>(null);
-    const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
-
-    useEffect(() => {
-      if (conflictId !== undefined) {
-        sidebarDraftStore.bindConflictDraftTab(conflictId, tab.id, tab.contentId);
-      }
-    }, [conflictId, tab.contentId, tab.id]);
-
-    const phrases = useMemo(() => buildSearchPhrases(t), []);
-    const recRef = useRef(rec);
-    recRef.current = rec;
-
-    useEffect(() => {
-      const mount = mountRef.current;
-      const cur = conflictId !== undefined ? sidebarDraftStore.getConflict(conflictId) : undefined;
-      if (mount === null || cur === undefined) return;
-      const instance = new EditableCodeEditor(mount, {
-        text: cur.draftText,
-        path: cur.path,
-        wrap: true,
-        readOnly: false,
-        phrases,
-        onChange: (value) => {
-          sidebarDraftStore.updateConflictDraftText(cur.conflictId, value);
-        },
-        onSave: () => {
-          void sidebarDraftStore.saveConflict(cur.conflictId, 'draft', true);
-        },
-      });
-      editorRef.current = instance;
-      return () => {
-        instance.destroy();
-        editorRef.current = null;
-      };
-    }, [conflictId, phrases]);
-
-    const handleCopy = useCallback(async (): Promise<void> => {
-      const text = recRef.current?.draftText ?? '';
-      const ok = await writeClipboard(text);
-      setCopied(ok ? 'ok' : 'fail');
-      setTimeout(() => setCopied('idle'), 1000);
-    }, []);
-
-    if (rec === undefined) {
-      return (
-        <div className="dsh-sft-empty-state" data-dsh-sft-conflict-empty="true">
-          {t('sidebarFileTools.conflict.expired')}
-        </div>
-      );
-    }
-
-    const dirty = isConflictDraftDirty(rec);
-    const langLabel = resolveEditorLanguage(rec.path).label;
-    const copyLabel =
-      copied === 'ok'
-        ? t('sidebarFileTools.editor.copied')
-        : copied === 'fail'
-          ? t('sidebarFileTools.editor.copyFailed')
-          : t('sidebarFileTools.editor.copy');
-
-    return (
-      <div
-        className="dsh-sft-editor-shell"
-        data-textpreview-body="true"
-        data-code-preview="true"
-        data-dsh-sft-conflict-draft="true"
-        data-dsh-sft-dirty={dirty ? 'true' : 'false'}
-      >
-        <div className="dsh-sft-toolbar" data-dsh-sft-toolbar="true">
-          <span className="dsh-sft-lang">{langLabel}</span>
-          <div className="dsh-sft-actions">
-            <span className="dsh-sft-inline-tag" data-dsh-sft-conflict-inline="true">
-              <span className="dsh-sft-inline-tag-dot" />
-              {t('sidebarFileTools.conflict.diskChanged')}
-            </span>
-            <button
-              type="button"
-              className="dsh-sft-inline-link dsh-sft-inline-link-accent"
-              data-dsh-sft-open-diff="true"
-              onClick={() => openOrFocusDiffTab(sidebarRight, rec)}
-            >
-              {t('sidebarFileTools.conflict.openDiff')}
-            </button>
-            <button
-              type="button"
-              className="dsh-sft-inline-link"
-              data-dsh-sft-open-original="true"
-              onClick={() => sidebarRight?.openResource?.(rec.address)}
-            >
-              {t('sidebarFileTools.conflict.openOriginal')}
-            </button>
-            {dirty && !rec.readOnly ? (
-              <Tooltip label={t('sidebarFileTools.conflict.overwriteTooltip')} side="bottom" portal>
-                <button
-                  type="button"
-                  className="dsh-sft-action dsh-sft-action-accent"
-                  data-dsh-sft-save="true"
-                  aria-label={t('sidebarFileTools.conflict.overwriteTooltip')}
-                  disabled={rec.saving}
-                  onClick={() => void sidebarDraftStore.saveConflict(rec.conflictId, 'draft', true)}
-                >
-                  <IconSaveOutlineRegular size={14} />
-                </button>
-              </Tooltip>
-            ) : rec.savedFlash ? (
-              <Tooltip label={t('sidebarFileTools.editor.saved')} side="bottom" portal>
-                <span
-                  className="dsh-sft-action"
-                  data-dsh-sft-saved-badge="true"
-                  role="status"
-                  aria-label={t('sidebarFileTools.editor.saved')}
-                >
-                  <IconCheckOutlineRegular size={14} />
-                </span>
-              </Tooltip>
-            ) : null}
-            <Tooltip label={t('sidebarFileTools.editor.search')} side="bottom" portal>
-              <button
-                type="button"
-                className="dsh-sft-action"
-                data-dsh-sft-search="true"
-                aria-label={t('sidebarFileTools.editor.search')}
-                onClick={() => editorRef.current?.openSearch()}
-              >
-                <IconSearchOutlineRegular size={14} />
-              </button>
-            </Tooltip>
-            <Tooltip label={copyLabel} side="bottom" portal>
-              <button
-                type="button"
-                className="dsh-sft-action"
-                data-dsh-sft-copy="true"
-                aria-label={copyLabel}
-                onClick={() => void handleCopy()}
-              >
-                {copied === 'ok' ? (
-                  <IconCheckOutlineRegular size={14} />
-                ) : (
-                  <IconCopyOutlineRegular size={14} />
-                )}
-              </button>
-            </Tooltip>
-          </div>
-        </div>
-        <div ref={mountRef} className="dsh-sft-cm-host" data-dsh-sft-cm-host="true" />
-      </div>
-    );
-  }
-
   function ConflictDiffTabBody({ useTabInfo }: CustomTabSlotProps) {
     const info = useTabInfo();
     const { tab } = info;
-    const conflictId = resolveConflictId(tab, tab.navigation?.params ?? info.navigation?.params);
+    const diffId = resolveDiffId(tab, tab.navigation?.params ?? info.navigation?.params);
     useSyncExternalStore(
       sidebarDraftStore.subscribe,
       sidebarDraftStore.getRevision,
       sidebarDraftStore.getRevision,
     );
-    const rec = conflictId !== undefined ? sidebarDraftStore.getConflict(conflictId) : undefined;
+    const rec = diffId !== undefined ? sidebarDraftStore.getDiff(diffId) : undefined;
     const leftMountRef = useRef<HTMLDivElement | null>(null);
     const rightMountRef = useRef<HTMLDivElement | null>(null);
     const leftEditorRef = useRef<EditableCodeEditor | null>(null);
     const rightEditorRef = useRef<EditableCodeEditor | null>(null);
-    const recRef = useRef(rec);
-    recRef.current = rec;
     const phrases = useMemo(() => buildSearchPhrases(t), []);
 
     useEffect(() => {
-      if (conflictId !== undefined) {
-        sidebarDraftStore.bindConflictDiffTab(conflictId, tab.id, tab.contentId);
-        void sidebarDraftStore.refreshConflictDisk(conflictId);
+      if (diffId !== undefined) {
+        sidebarDraftStore.bindDiffTab(diffId, tab.id, tab.contentId);
+        void sidebarDraftStore.refreshDiffDisk(diffId);
       }
-    }, [conflictId, tab.contentId, tab.id]);
+    }, [diffId, tab.contentId, tab.id]);
 
-    // 挂载左右两个 CodeMirror 6 实例（左只读草稿、右可编辑真实磁盘文件）
+    // 挂载左右两个 CodeMirror 6 实例（左只读草稿含 → 整行替换槽，右可编辑真实磁盘文件）
     useEffect(() => {
       const leftEl = leftMountRef.current;
       const rightEl = rightMountRef.current;
-      const cur = conflictId !== undefined ? sidebarDraftStore.getConflict(conflictId) : undefined;
+      const cur = diffId !== undefined ? sidebarDraftStore.getDiff(diffId) : undefined;
       if (leftEl === null || rightEl === null || cur === undefined) return;
 
+      const id = cur.diffId;
       const leftEd = new EditableCodeEditor(leftEl, {
         text: cur.draftText,
         path: cur.path,
@@ -446,6 +268,17 @@ export function createConflictTabComponents(
         phrases,
         onChange: () => undefined,
         onSave: () => undefined,
+        applyDiffLineLabel: t('sidebarFileTools.conflict.applyLine'),
+        onApplyDiffLine: (lineNumber) => {
+          const latest = sidebarDraftStore.getDiff(id);
+          const rightEd = rightEditorRef.current;
+          if (latest === undefined || latest.readOnly || rightEd === null) return;
+          const nextRight = applyLeftLineToRight(latest.draftText, rightEd.getValue(), lineNumber);
+          if (nextRight !== rightEd.getValue()) {
+            // 走普通编辑事务，天然支持 Ctrl/Cmd+Z 撤销
+            rightEd.replaceDocAsUserEdit(nextRight);
+          }
+        },
       });
       const rightEd = new EditableCodeEditor(rightEl, {
         text: cur.diffRightText,
@@ -454,16 +287,16 @@ export function createConflictTabComponents(
         readOnly: cur.readOnly,
         phrases,
         onChange: (value) => {
-          sidebarDraftStore.updateConflictDiffRightText(cur.conflictId, value);
+          sidebarDraftStore.updateDiffRightText(id, value);
         },
         onSave: () => {
-          void sidebarDraftStore.saveConflict(cur.conflictId, 'diff', false);
+          void requestUnifiedSave({ kind: 'diff', diffId: id });
         },
       });
       leftEditorRef.current = leftEd;
       rightEditorRef.current = rightEd;
 
-      // 柔和双向滚动同步（带防重入锁）
+      // 柔和双向滚动同步
       let syncing = false;
       const syncScroll = (src: HTMLElement, dst: HTMLElement) => () => {
         if (syncing) return;
@@ -486,25 +319,30 @@ export function createConflictTabComponents(
         leftEditorRef.current = null;
         rightEditorRef.current = null;
       };
-    }, [conflictId, phrases]);
+    }, [diffId, phrases]);
 
-    // 外部变动或一键采纳时同步左右文档内容
+    // 外部刷新时同步左右文档内容（用户编辑右侧时不重置光标）
     useEffect(() => {
       if (rec === undefined) return;
       leftEditorRef.current?.setDoc(rec.draftText);
-      rightEditorRef.current?.setDoc(rec.diffRightText);
+      const rightEd = rightEditorRef.current;
+      if (rightEd !== null && rightEd.getValue() !== rec.diffRightText) {
+        rightEd.setDoc(rec.diffRightText);
+      }
     }, [rec?.draftText, rec?.diffRightText, rec]);
 
-    // 120ms 防抖计算逐行差异高亮，避免编辑时频繁全量重算
+    // 80ms 防抖计算逐行差异高亮与左侧 → 箭头集合
     useEffect(() => {
       if (rec === undefined) return;
-      const timer = setTimeout(() => {
+      const applyDiffVisuals = (): void => {
         const diff = computeLineDiff(rec.draftText, rec.diffRightText);
         leftEditorRef.current?.setDiffLines(diff.leftChanged, 'dsh-sft-diff-removed');
+        leftEditorRef.current?.setDiffApplyLines(rec.readOnly ? new Set() : diff.leftChanged);
         rightEditorRef.current?.setDiffLines(diff.rightChanged, 'dsh-sft-diff-added');
-      }, 120);
+      };
+      const timer = setTimeout(applyDiffVisuals, 80);
       return () => clearTimeout(timer);
-    }, [rec?.draftText, rec?.diffRightText, rec]);
+    }, [rec?.draftText, rec?.diffRightText, rec?.readOnly, rec]);
 
     if (rec === undefined) {
       return (
@@ -514,7 +352,7 @@ export function createConflictTabComponents(
       );
     }
 
-    const rightDirty = isConflictDiffDirty(rec);
+    const rightDirty = isDiffDirty(rec);
     const langLabel = resolveEditorLanguage(rec.path).label;
 
     return (
@@ -530,20 +368,12 @@ export function createConflictTabComponents(
             {rec.basename} · {langLabel}
           </span>
           <div className="dsh-sft-actions">
-            {rec.errorCode === 'conflict' ? (
-              <span className="dsh-sft-inline-tag dsh-sft-inline-tag-error">
-                <span className="dsh-sft-inline-tag-dot" />
-                {t('sidebarFileTools.conflict.diskChangedAgain')}
-              </span>
-            ) : null}
             <button
               type="button"
               className="dsh-sft-inline-link"
               data-dsh-sft-diff-apply-draft="true"
               disabled={rec.readOnly || rec.diffRightText === rec.draftText}
-              onClick={() =>
-                sidebarDraftStore.updateConflictDiffRightText(rec.conflictId, rec.draftText)
-              }
+              onClick={() => rightEditorRef.current?.replaceDocAsUserEdit(rec.draftText)}
             >
               {t('sidebarFileTools.conflict.applyDraft')}
             </button>
@@ -563,13 +393,7 @@ export function createConflictTabComponents(
                   data-dsh-sft-diff-save="true"
                   aria-label={t('sidebarFileTools.editor.save')}
                   disabled={rec.saving}
-                  onClick={() =>
-                    void sidebarDraftStore.saveConflict(
-                      rec.conflictId,
-                      'diff',
-                      rec.errorCode === 'conflict',
-                    )
-                  }
+                  onClick={() => void requestUnifiedSave({ kind: 'diff', diffId: rec.diffId })}
                 >
                   <IconSaveOutlineRegular size={14} />
                 </button>
@@ -618,8 +442,6 @@ export function createConflictTabComponents(
   }
 
   return {
-    ConflictDraftTabTitle,
-    ConflictDraftTabBody,
     ConflictDiffTabTitle,
     ConflictDiffTabBody,
   };

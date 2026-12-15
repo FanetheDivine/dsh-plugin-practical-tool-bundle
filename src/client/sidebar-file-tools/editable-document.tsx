@@ -17,17 +17,20 @@ import type { NS } from '../locales.ts';
 import { CONFLICT_TABS_CSS } from './conflict-tabs.tsx';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
 import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
-import { TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
+import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
 
 export { parseFileResourceAddress } from './draft-store.ts';
 
-/** 宿主 `sidebar.right.tab.document` 槽位传入的正文渲染属性最小接口。 */
+/** 宿主 `sidebar.right.tab.document` 槽位传入的正文渲染属性最小接口（兼容 text 与 renderer 模式）。 */
 export interface DocumentBodySlotProps {
   readonly resourceAddress: string;
   readonly content: {
     readonly kind?: string;
     readonly text?: string;
     readonly eof?: boolean;
+    readonly revision?: number;
+    readonly loaded?: (version: string) => void;
+    readonly failed?: () => void;
   };
   readonly wrap: boolean;
   readonly scrollportRef?: (el: HTMLElement | null) => void;
@@ -41,14 +44,146 @@ export interface DocumentBodySlotProps {
   readonly t: TranslateNS<typeof NS>;
 }
 
-/** 宿主文档区「代码」正文槽位条目 id。 */
+/** 宿主文档区「代码」正文槽位条目 id（供未知无后缀文件兜底）。 */
 export const CODE_BODY_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/code';
 
-/** 宿主文档区「纯文本」正文槽位条目 id。 */
+/** 宿主文档区「纯文本」正文槽位条目 id（供未知无后缀文件兜底）。 */
 export const PLAIN_BODY_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/text';
+
+/** 零 loading 常规文本编辑器渲染器 id（priority: extension, loading: renderer）。 */
+export const EDITABLE_TEXT_RENDERER_ID = 'dsh-plugin-practical-tool-bundle/editable-text';
+
+/** 零 loading 富预览源码编辑器渲染器 id（priority: builtin, loading: renderer，供 Markdown 等一键切至编辑态）。 */
+export const EDITABLE_RICH_SOURCE_RENDERER_ID =
+  'dsh-plugin-practical-tool-bundle/editable-rich-source';
+
+/** 富预览源码渲染器的菜单项标识（用于无下拉直切优先命中零 loading 渲染器）。 */
+export const EDITABLE_SOURCE_MENU_LABEL = '源码';
 
 /** 覆盖宿主正文条目所用的槽位优先级，高于宿主默认 `0` 与 `-1`。 */
 export const SHADOW_PRIORITY = -2;
+
+/** 由 `loading: 'renderer'` 接管的常规非富预览文本后缀，彻底消除编辑与 Ctrl+S 时的宿主 loading。 */
+export const EDITABLE_TEXT_EXTENSIONS: readonly string[] = [
+  'txt',
+  'text',
+  'log',
+  'yaml',
+  'yml',
+  'json',
+  'jsonc',
+  'jsonl',
+  'ts',
+  'tsx',
+  'mts',
+  'cts',
+  'js',
+  'jsx',
+  'mjs',
+  'cjs',
+  'py',
+  'pyw',
+  'pyi',
+  'css',
+  'scss',
+  'sass',
+  'less',
+  'xml',
+  'xsd',
+  'xsl',
+  'plist',
+  'sql',
+  'sh',
+  'bash',
+  'zsh',
+  'fish',
+  'ps1',
+  'psm1',
+  'bat',
+  'cmd',
+  'toml',
+  'ini',
+  'conf',
+  'cfg',
+  'env',
+  'properties',
+  'go',
+  'rs',
+  'java',
+  'kt',
+  'kts',
+  'scala',
+  'c',
+  'h',
+  'cpp',
+  'cc',
+  'cxx',
+  'hpp',
+  'cs',
+  'rb',
+  'php',
+  'lua',
+  'swift',
+  'm',
+  'mm',
+  'dart',
+  'vue',
+  'svelte',
+  'astro',
+  'graphql',
+  'gql',
+  'proto',
+  'prisma',
+  'tf',
+  'tfvars',
+  'hcl',
+  'dockerfile',
+  'gitignore',
+  'gitattributes',
+  'dockerignore',
+  'editorconfig',
+  'npmrc',
+  'nvmrc',
+  'eslintrc',
+  'prettierrc',
+  'babelrc',
+  'lock',
+  'mdx',
+  'rst',
+  'tex',
+  'bib',
+  'r',
+  'jl',
+  'ex',
+  'exs',
+  'erl',
+  'hs',
+  'ml',
+  'clj',
+  'vim',
+  'diff',
+  'patch',
+  'cmake',
+  'gradle',
+  'groovy',
+  'nix',
+  'zig',
+  'sol',
+  'wgsl',
+  'glsl',
+  'hlsl',
+];
+
+/** 具备宿主富渲染预览的文本后缀，由 builtin 优先级 renderer 承接未渲染编辑态。 */
+export const RICH_PREVIEW_EXTENSIONS: readonly string[] = [
+  'md',
+  'markdown',
+  'html',
+  'htm',
+  'svg',
+  'csv',
+  'tsv',
+];
 
 /** 注入编辑器主题与渲染直切按钮样式的 `<style>` id。 */
 export const EDITOR_STYLE_ID = 'dsh-sft-editor-style';
@@ -75,10 +210,12 @@ export const SWITCHING_VIEWER_ATTR = 'data-dsh-sft-switching-viewer';
 export const UNSAVED_SWITCH_EVENT = 'dsh-sft:unsaved-switch-attempt';
 
 /** 拥有专属富预览态的文本后缀集合。 */
-const RICH_PREVIEW_EXTS = new Set(['md', 'markdown', 'html', 'htm', 'svg', 'csv', 'tsv']);
+const RICH_PREVIEW_EXTS = new Set(RICH_PREVIEW_EXTENSIONS);
 
-/** 宿主各语言中「代码」与「纯文本」视图标签，避免误记为富渲染名称。 */
+/** 宿主各语言中「代码」「纯文本」与本插件零 loading「源码」视图标签，避免误记为富渲染名称。 */
 const NON_RENDER_LABELS = new Set([
+  EDITABLE_SOURCE_MENU_LABEL.toLowerCase(),
+  'source',
   '代码',
   'code',
   'コード',
@@ -95,6 +232,7 @@ const NON_RENDER_LABELS = new Set([
 
 /** 编辑器与顶栏渲染直切按钮样式：完整对齐宿主 SourceBody.module.css 与 --shiki-token-* 配色。 */
 export const EDITOR_STYLE_CSS = [
+  `[data-textpreview-body]:has([data-dsh-sft-editor="true"]) > [data-document-loading="true"] { display: none !important; }`,
   `[${NO_PREVIEW_ATTR}="true"] [data-document-viewer-menu] { display: none !important; }`,
   `[${SWITCHING_VIEWER_ATTR}="true"] [role="menu"] { opacity: 0 !important; pointer-events: none !important; }`,
   `[data-document-viewer-menu][${RENDER_LABEL_ATTR}] { font-size: 0 !important; gap: 0 !important; }`,
@@ -107,13 +245,6 @@ export const EDITOR_STYLE_CSS = [
   '.dsh-sft-action { border-radius: var(--dsw-radius-sm); width: 24px; height: 24px; color: var(--dsw-alias-label-secondary); cursor: pointer; background: 0 0; border: 0; justify-content: center; align-items: center; padding: 0; display: inline-flex; }',
   '.dsh-sft-action:disabled { opacity: 0.4; cursor: not-allowed; }',
   '.dsh-sft-action-accent { color: var(--dsw-alias-state-business-primary); }',
-  '.dsh-sft-dirty-label { display: inline-flex; align-items: center; gap: 5px; font: 11px/18px var(--dsw-font-family); color: var(--dsw-alias-label-tertiary); margin-right: 2px; white-space: nowrap; }',
-  '.dsh-sft-dirty-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--dsw-alias-state-business-primary); flex: none; }',
-  '.dsh-sft-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--dsw-alias-label-secondary); font: var(--dsw-font-markdown-small); margin: 0; padding: 4px 18px 8px 22px; flex-shrink: 0; }',
-  '.dsh-sft-notice-error { color: var(--dsw-alias-state-error-primary, #c92a2a); }',
-  '.dsh-sft-notice-actions { display: flex; align-items: center; gap: 6px; }',
-  '.dsh-sft-notice-btn { min-height: 22px; color: var(--dsw-alias-label-secondary); border-radius: var(--dsw-radius-sm); cursor: pointer; background: 0 0; border: .5px solid var(--dsw-alias-border-l2); padding: 1px 8px; font: inherit; }',
-  '.dsh-sft-notice-btn-primary { color: var(--dsw-alias-state-business-primary); border-color: var(--dsw-alias-state-business-primary); }',
   '.dsh-sft-cm-host { flex: auto; min-width: 0; min-height: 0; position: relative; }',
   '.dsh-sft-cm-host .cm-editor { height: 100%; color: var(--dsw-alias-label-primary); font: var(--dsw-font-markdown-code-block); background: 0 0; }',
   '.dsh-sft-cm-host .cm-cursor { border-left-color: var(--dsw-alias-label-primary); }',
@@ -254,10 +385,17 @@ export function installViewerMenuCoordinator(): () => void {
       if (items.length < 2) continue;
       let target: HTMLElement | undefined;
       if (wasRendered) {
+        // 优先命中本插件注册的零 loading「源码」renderer 项，避免切回编辑态出现宿主 loading
         target =
+          items.find(
+            (item) =>
+              (item.textContent ?? '').trim().toLowerCase() ===
+              EDITABLE_SOURCE_MENU_LABEL.toLowerCase(),
+          ) ??
           items.find((item) =>
             NON_RENDER_LABELS.has((item.textContent ?? '').trim().toLowerCase()),
-          ) ?? items[1];
+          ) ??
+          items[1];
       } else {
         target =
           items.find(
@@ -423,7 +561,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   );
 
   const handleSave = useCallback(async (): Promise<void> => {
-    await sidebarDraftStore.saveDraft(props.resourceAddress);
+    await requestUnifiedSave({ kind: 'draft', address: props.resourceAddress });
   }, [props.resourceAddress]);
 
   const saveRef = useRef(handleSave);
@@ -451,14 +589,38 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, cur.loaded ? 150 : 0);
   }, [parsed, props.resourceAddress]);
 
-  // 宿主自动刷新推送新文本时触发 150ms 防抖单飞核验（脏态冲突将自动提升为冲突草稿 Tab）
+  const rendererRevision = props.content.kind === 'renderer' ? props.content.revision : undefined;
+  const rendererLoaded = props.content.kind === 'renderer' ? props.content.loaded : undefined;
+  const rendererFailed = props.content.kind === 'renderer' ? props.content.failed : undefined;
+
+  // renderer 模式下，宿主文件监听到磁盘变化时递增 revision（不卸载组件、不闪 loading），触发防抖单飞核验
   useEffect(() => {
+    if (rendererRevision === undefined) return;
+    sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, draftRef.current.loaded ? 120 : 0);
+  }, [props.resourceAddress, rendererRevision]);
+
+  // renderer 模式下回报已处理的磁盘版本，让宿主 TextPreview 保持同步而不循环重载
+  useEffect(() => {
+    if (rendererLoaded !== undefined && draft.loaded && draft.diskVersion !== undefined) {
+      rendererLoaded(draft.diskVersion);
+    }
+  }, [draft.diskVersion, draft.loaded, rendererLoaded]);
+
+  useEffect(() => {
+    if (rendererFailed !== undefined && !draft.loaded && draft.errorCode !== undefined) {
+      rendererFailed();
+    }
+  }, [draft.errorCode, draft.loaded, rendererFailed]);
+
+  // 宿主 text-pages 兜底模式推送新文本时触发 150ms 防抖单飞核验
+  useEffect(() => {
+    if (props.content.kind === 'renderer') return;
     if (lastAddressRef.current !== props.resourceAddress) return;
     const prev = lastHostTextRef.current;
     lastHostTextRef.current = hostText;
     if (hostText === prev || hostText === draftRef.current.diskText) return;
     sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, 150);
-  }, [hostText, props.resourceAddress]);
+  }, [hostText, props.content.kind, props.resourceAddress]);
 
   // 窗口回焦/恢复可见时核验一次磁盘；仅在可见且存在未保存编辑时启用 4s 低频兜底检测
   useEffect(() => {
@@ -574,7 +736,13 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     [parsed?.path, props.resourceAddress],
   );
 
-  if (props.content.kind !== undefined && props.content.kind !== 'text') return null;
+  if (
+    props.content.kind !== undefined &&
+    props.content.kind !== 'text' &&
+    props.content.kind !== 'renderer'
+  ) {
+    return null;
+  }
 
   const copyLabel =
     copied === 'ok'

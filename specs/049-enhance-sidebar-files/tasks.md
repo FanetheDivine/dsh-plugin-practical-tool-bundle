@@ -128,6 +128,22 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 ---
 
+## Phase 9: 零 Loading 渲染器、统一保存冲突弹窗与 Diff 向右整行替换 (验收修订 v3, D-017–D-018)
+
+**Goal**: 通过 `ctx.documentPreviews` 的 `loading: 'renderer'` 模式彻底消除编辑与 `Ctrl+S` 保存时的宿主 `loading` 闪烁；移除顶栏「磁盘已变更」「对比 Diff」提示与自动冲突草稿 Tab 切换；将 `Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」及 Diff 保存全部收敛到同一保存管线，冲突时统一呼出「取消 / 覆盖 / 打开 Diff」弹窗；「打开 Diff」保持原 Tab 不动直接新开独立 Diff Tab（不分栏）；Diff 左侧差异行通过 CodeMirror 6 原生 Gutter 提供 VS Code 风格向右箭头（`→`）整行替换并支持 `Ctrl/Cmd+Z` 撤销。
+
+- [X] T040 升级 `src/client/sidebar-file-tools/line-diff.ts`：补充对齐差异块 `hunks` 计算与 `applyLeftLineToRight` 整行替换/插入纯函数
+- [X] T041 升级 `src/client/sidebar-file-tools/draft-store.ts`：移除自动提升冲突草稿 Tab 逻辑，区分 `baseVersion` 与 `diskVersion` 精确识别外部磁盘冲突；提供统一的 `prepareDiffSnapshot`、`syncDiskFromExternalSave` 与统一保存冲突返回结构；内容无变化时保存直接静默 noop
+- [X] T042 升级 `src/client/sidebar-file-tools/editor-engine.ts`：新增 CodeMirror 6 原生差异操作槽（`setDiffApplyLines` + `GutterMarker` 渲染 `→` 按钮）与可撤销程序替换（`replaceDocAsUserEdit`，支持 `Ctrl/Cmd+Z` 撤销）
+- [X] T043 重构 `src/client/sidebar-file-tools/tab-title-and-close.tsx`：删除 `CONFLICT_DRAFT_KIND` 死代码，新增统一保存协调器 `requestUnifiedSave` 与冲突说明弹窗（`取消` / `覆盖` / `打开 Diff`），将「保存更改」弹窗的「保存并关闭」、编辑器保存与 Diff 保存全部接入同一路径
+- [X] T044 重构 `src/client/sidebar-file-tools/conflict-tabs.tsx`：移除冲突草稿 Tab 组件，升级 Diff Tab 为左侧带 `→` 整行替换箭头的只读草稿 + 右侧可编辑真实磁盘文件（走 `requestUnifiedSave` 统一保存，保存成功后同步原 Tab 磁盘基线）
+- [X] T045 升级 `src/client/sidebar-file-tools/editable-document.tsx`、`src/client/sidebar-file-tools/index.tsx` 与 `src/client/locales.ts`：注册 `ctx.documentPreviews` 的 `loading: 'renderer'` 正文渲染器（常规文本 `extension` + 富预览源码 `builtin`）消除全部 `loading` 闪烁，接入 `content.revision` / `content.loaded` 与 `requestUnifiedSave`，补全冲突弹窗与 Diff 箭头中英文词条
+- [X] T046 补充专项单元测试 `tests/client-sidebar-file-tools.test.ts`：覆盖无改动静默保存、外部变更不丢稿且不自动切 Tab、保存冲突弹窗三分支、Diff `computeLineDiffHunks` 与 `applyLeftLineToRight`（替换/插入/删除对齐）以及 `loading: 'renderer'` 渲染器注册与卸载
+- [X] T047 运行 `pnpm format && pnpm full-check && pnpm peers check` 确认全量单测、打包与 peer 依赖通过
+- [X] T048 在 `127.0.0.1:3218` (`rdt-049-manual`) 实机现场执行 Playwright 重点验收：`.txt` 与 `.md` 编辑中外部改写磁盘及 `Ctrl+S` 全程 0 次出现 `[data-document-loading]`；无「磁盘已变更」「对比 Diff」提示；`Ctrl+S` / 保存图标 / 「保存并关闭」遇冲突全部弹出「取消 / 覆盖 / 打开 Diff」弹窗；「打开 Diff」直接新开独立 Tab（不分栏、原 Tab 保留）；点击左侧 `→` 箭头整行替换到右侧并可 `Ctrl+Z` 撤销再保存落盘；同步文档并提交 Phase 9，保留运行现场
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1** → **Phase 2** → **Phase 3 (US1)** → **Phase 4 (US2 & US3)** → **Phase 5 (US4 & US5)** → **Phase 6 (Polish & Real-Device Verification)**

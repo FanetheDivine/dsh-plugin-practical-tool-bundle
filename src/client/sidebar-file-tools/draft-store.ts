@@ -1,8 +1,9 @@
 /**
- * 模块级文档草稿与冲突状态存储：
- * 1. 脱离 React 组件生命周期持久化草稿，避免宿主自动刷新或短暂重载导致编辑内容丢失与闪烁。
- * 2. 实时按内容与磁盘最新已知版本比对判定是否未保存（引用与长度 O(1) 短路）。
- * 3. 磁盘外部变更核验采用 150ms 防抖 + 单飞 AbortController，冲突时原子提升为独立冲突记录并释放原文件槽位。
+ * 模块级文档草稿与 Diff 状态存储：
+ * 1. 脱离 React 组件生命周期持久化草稿，杜绝重挂丢稿与闪烁。
+ * 2. 实时按当前内容与磁盘最新内容比对判定未保存状态（O(1) 短路）；内容无变化时保存静默 noop。
+ * 3. 区分 `baseVersion` 与 `diskVersion`：编辑期间外部改写磁盘静默保稿、不弹顶栏提示也不切 Tab，
+ *    仅在用户通过任意保存入口保存时由统一保存管线弹出「取消 / 覆盖 / 打开 Diff」冲突弹窗。
  */
 import { SIDEBAR_FILE_TOOLS_FILE_PATH } from '../../rows.ts';
 
@@ -26,6 +27,9 @@ export interface DocumentDraft {
   readonly basename: string;
   readonly draftText: string;
   readonly diskText: string;
+  /** 用户当前编辑基线版本，用于保存时精准发现外部变更冲突。 */
+  readonly baseVersion: string | undefined;
+  /** 最近一次从磁盘观测到的版本。 */
   readonly diskVersion: string | undefined;
   readonly readOnly: boolean;
   readonly loaded: boolean;
@@ -35,24 +39,28 @@ export interface DocumentDraft {
   readonly errorCode: string | undefined;
 }
 
-/** 冲突草稿与 Diff 共享记录（按 conflictId 索引）。 */
-export interface ConflictRecord {
-  readonly conflictId: string;
+/** 独立 Diff Tab 对应的状态记录（按 diffId 索引）。 */
+export interface DiffRecord {
+  readonly diffId: string;
   readonly address: string;
   readonly sessionId: string | undefined;
   readonly path: string;
   readonly basename: string;
+  /** 左侧只读草稿快照。 */
   readonly draftText: string;
+  /** 最新已知磁盘内容。 */
   readonly diskText: string;
+  /** 右侧编辑基线版本。 */
+  readonly baseVersion: string | undefined;
+  /** 最新磁盘版本。 */
   readonly diskVersion: string | undefined;
+  /** 右侧可编辑真实磁盘文件缓冲。 */
   readonly diffRightText: string;
   readonly readOnly: boolean;
   readonly saving: boolean;
   readonly savedFlash: boolean;
   readonly errorCode: string | undefined;
-  readonly draftTabId: string | undefined;
   readonly diffTabId: string | undefined;
-  readonly draftTabContentId: string | undefined;
   readonly diffTabContentId: string | undefined;
 }
 
@@ -65,11 +73,12 @@ export interface DiskReadResult {
   readonly errorCode?: string | undefined;
 }
 
-/** 单次保存结果。 */
+/** 统一保存结果（供 Ctrl+S、保存图标、「保存并关闭」与 Diff 保存共用）。 */
 export interface SaveDraftResult {
   readonly ok: boolean;
-  readonly conflict?: ConflictRecord;
-  readonly errorCode?: string;
+  readonly noop?: boolean | undefined;
+  readonly conflict?: boolean | undefined;
+  readonly errorCode?: string | undefined;
 }
 
 /** 解析宿主文件资源地址（支持 session 工作区路径与 absolute 绝对路径）。 */
@@ -128,14 +137,8 @@ export function isDraftDirty(entry: DocumentDraft | undefined): boolean {
   return isTextDirty(entry.draftText, entry.diskText);
 }
 
-/** 冲突草稿是否与当前磁盘最新内容存在差异。 */
-export function isConflictDraftDirty(record: ConflictRecord | undefined): boolean {
-  if (record === undefined) return false;
-  return isTextDirty(record.draftText, record.diskText);
-}
-
 /** Diff 视图右侧真实磁盘编辑区是否未保存。 */
-export function isConflictDiffDirty(record: ConflictRecord | undefined): boolean {
+export function isDiffDirty(record: DiffRecord | undefined): boolean {
   if (record === undefined) return false;
   return isTextDirty(record.diffRightText, record.diskText);
 }
@@ -221,32 +224,22 @@ export async function writeDiskFile(
 }
 
 type Listener = () => void;
-type ConflictPromoter = (record: ConflictRecord) => void;
 
 const DEFAULT_DEBOUNCE_MS = 150;
 const SAVED_FLASH_MS = 1800;
 
 /**
- * 集中式文档草稿与冲突存储，支撑：
- * - 组件跨卸载保稿（杜绝宿主自动刷新/重载丢稿与闪烁）
- * - 顶部 Tab 实心圆、关闭二次确认与冲突分离 Tab 同步感知脏态
- * - 单飞防抖磁盘核验，避免并发竞态与性能抖动
+ * 集中式文档草稿与 Diff 存储。
  */
 export class SidebarDraftStore {
   private readonly drafts = new Map<string, DocumentDraft>();
-  private readonly conflicts = new Map<string, ConflictRecord>();
+  private readonly diffs = new Map<string, DiffRecord>();
   private readonly listeners = new Set<Listener>();
   private readonly checkTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly inFlightChecks = new Map<string, AbortController>();
   private readonly flashTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  private promoter: ConflictPromoter | undefined;
-  private conflictSeq = 0;
+  private diffSeq = 0;
   private revision = 0;
-
-  /** 注册冲突提升回调（由客户端入口绑定到 `ctx.sidebarRight.openTab(..., { replaceTab })`）。 */
-  setConflictPromoter(promoter: ConflictPromoter | undefined): void {
-    this.promoter = promoter;
-  }
 
   /** `useSyncExternalStore` 订阅入口。 */
   subscribe = (listener: Listener): (() => void) => {
@@ -256,7 +249,7 @@ export class SidebarDraftStore {
     };
   };
 
-  /** 当前全局版本号，供 `useSyncExternalStore` 读取稳定快照。 */
+  /** 当前全局版本号。 */
   getRevision = (): number => this.revision;
 
   private emit(): void {
@@ -269,21 +262,24 @@ export class SidebarDraftStore {
     return this.drafts.get(address);
   }
 
-  /** 按 conflictId 获取冲突记录。 */
-  getConflict(conflictId: string): ConflictRecord | undefined {
-    return this.conflicts.get(conflictId);
+  /** 按 diffId 获取 Diff 记录。 */
+  getDiff(diffId: string): DiffRecord | undefined {
+    return this.diffs.get(diffId);
   }
 
-  /** 通过 Tab 的 `tabId` 或 `contentId` 反查冲突记录。 */
-  findConflictByTab(tabId: string, contentId?: string): ConflictRecord | undefined {
-    for (const rec of this.conflicts.values()) {
-      if (rec.draftTabId === tabId || rec.diffTabId === tabId) return rec;
-      if (
-        contentId !== undefined &&
-        (rec.draftTabContentId === contentId || rec.diffTabContentId === contentId)
-      ) {
-        return rec;
-      }
+  /** 按原文件地址查找已存在的 Diff 记录。 */
+  findDiffByAddress(address: string): DiffRecord | undefined {
+    for (const rec of this.diffs.values()) {
+      if (rec.address === address) return rec;
+    }
+    return undefined;
+  }
+
+  /** 通过 Tab 的 `tabId` 或 `contentId` 反查 Diff 记录。 */
+  findDiffByTab(tabId: string, contentId?: string): DiffRecord | undefined {
+    for (const rec of this.diffs.values()) {
+      if (rec.diffTabId === tabId) return rec;
+      if (contentId !== undefined && rec.diffTabContentId === contentId) return rec;
     }
     return undefined;
   }
@@ -298,15 +294,13 @@ export class SidebarDraftStore {
     for (const entry of this.drafts.values()) {
       if (isDraftDirty(entry)) return true;
     }
-    for (const rec of this.conflicts.values()) {
-      if (isConflictDraftDirty(rec) || isConflictDiffDirty(rec)) return true;
+    for (const rec of this.diffs.values()) {
+      if (isDiffDirty(rec)) return true;
     }
     return false;
   }
 
-  /**
-   * 确保地址在存储中存在初始记录；若已存在未保存草稿，直接复用绝不覆盖！
-   */
+  /** 确保地址在存储中存在初始记录；若已存在则原样复用，绝不覆盖未保存草稿。 */
   ensureDraft(address: string, initialHostText: string, readOnlyFallback = false): DocumentDraft {
     const existing = this.drafts.get(address);
     if (existing !== undefined) return existing;
@@ -318,6 +312,7 @@ export class SidebarDraftStore {
       basename: basenameOfPath(parsed?.path ?? address),
       draftText: initialHostText,
       diskText: initialHostText,
+      baseVersion: undefined,
       diskVersion: undefined,
       readOnly: parsed === undefined ? true : readOnlyFallback,
       loaded: false,
@@ -351,19 +346,7 @@ export class SidebarDraftStore {
     if (this.drafts.delete(address)) this.emit();
   }
 
-  /** 清除常规文档错误提示。 */
-  clearDraftError(address: string): void {
-    const existing = this.drafts.get(address);
-    if (existing === undefined || existing.errorCode === undefined) return;
-    this.drafts.set(address, { ...existing, errorCode: undefined });
-    this.emit();
-  }
-
-  /**
-   * 防抖单飞核验磁盘文件：
-   * - 首次挂载或磁盘变更事件触发时，合并 150ms 内的多次原子写入事件，杜绝抖动与竞态。
-   * - 若文件已脏且磁盘内容变为与草稿不同，自动原子提升为独立冲突草稿记录。
-   */
+  /** 防抖单飞核验磁盘文件，合并短时间内的多次写入事件，杜绝抖动与竞态。 */
   scheduleDiskCheck(address: string, delayMs = DEFAULT_DEBOUNCE_MS): void {
     const existing = this.drafts.get(address);
     if (existing === undefined || parseFileResourceAddress(address) === undefined) return;
@@ -398,12 +381,16 @@ export class SidebarDraftStore {
     }
   }
 
-  /** 立即执行一次单飞磁盘核验（供防抖回调与测试直接调用）。 */
+  /**
+   * 立即执行一次单飞磁盘核验：
+   * - 干净态：静默同步磁盘最新内容与基线版本。
+   * - 脏态且磁盘与草稿不同：保留用户草稿与原 `baseVersion`，仅更新 `diskText`/`diskVersion` 静默待保存时弹窗处理。
+   * - 脏态且磁盘恰好与草稿一致：自动消脏并对齐 `baseVersion`。
+   */
   async verifyDiskNow(address: string): Promise<'unchanged' | 'synced' | 'conflict' | 'error'> {
     const entry = this.drafts.get(address);
     if (entry === undefined || parseFileResourceAddress(address) === undefined) return 'unchanged';
 
-    // 单飞控制：中止同地址尚未返回的旧请求
     const prev = this.inFlightChecks.get(address);
     if (prev !== undefined) prev.abort();
     const controller = new AbortController();
@@ -427,7 +414,6 @@ export class SidebarDraftStore {
       return 'error';
     }
 
-    // 读取期间若草稿已被提升或关闭，则忽略过期响应
     const cur = this.drafts.get(address);
     if (cur === undefined) return 'unchanged';
 
@@ -435,13 +421,13 @@ export class SidebarDraftStore {
     const diskVersion = res.version;
     const readOnly = res.readOnly === true;
 
-    // 首次拉取全量内容
     if (!cur.loaded) {
       const nextDraftText = cur.userEdited ? cur.draftText : diskText;
       this.drafts.set(address, {
         ...cur,
         draftText: nextDraftText,
         diskText,
+        baseVersion: diskVersion,
         diskVersion,
         readOnly,
         loaded: true,
@@ -451,23 +437,27 @@ export class SidebarDraftStore {
       return 'synced';
     }
 
-    // 磁盘文本未变化
     if (diskText === cur.diskText) {
       if (diskVersion !== cur.diskVersion || readOnly !== cur.readOnly) {
-        this.drafts.set(address, { ...cur, diskVersion, readOnly });
+        const dirty = isDraftDirty(cur);
+        this.drafts.set(address, {
+          ...cur,
+          diskVersion,
+          baseVersion: dirty ? cur.baseVersion : diskVersion,
+          readOnly,
+        });
         this.emit();
       }
       return 'unchanged';
     }
 
-    // 磁盘文本发生变化！
     const dirty = isDraftDirty(cur);
     if (!dirty) {
-      // 干净态：静默同步磁盘最新内容，无闪烁无提示
       this.drafts.set(address, {
         ...cur,
         draftText: diskText,
         diskText,
+        baseVersion: diskVersion,
         diskVersion,
         readOnly,
         errorCode: undefined,
@@ -476,11 +466,11 @@ export class SidebarDraftStore {
       return 'synced';
     }
 
-    // 脏态下，若磁盘内容刚好变得与用户草稿完全一致，自动恢复干净态！
     if (diskText === cur.draftText) {
       this.drafts.set(address, {
         ...cur,
         diskText,
+        baseVersion: diskVersion,
         diskVersion,
         readOnly,
         errorCode: undefined,
@@ -489,70 +479,61 @@ export class SidebarDraftStore {
       return 'synced';
     }
 
-    // 真正冲突：磁盘已改且与用户未保存草稿不同 -> 原子提升为独立冲突草稿记录！
-    this.promoteToConflict(cur, diskText, diskVersion, readOnly);
+    // 脏态下外部修改了磁盘：保稿不动、不自动切 Tab、仅刷新观测到的最新磁盘版本，待用户保存时统一弹窗
+    this.drafts.set(address, {
+      ...cur,
+      diskText,
+      diskVersion,
+      readOnly,
+    });
+    this.emit();
     return 'conflict';
   }
 
   /**
-   * 原子将冲突草稿提升为独立 ConflictRecord，并清理原文件地址草稿以释放原文件 Tab 位置。
+   * 统一常规文档保存入口：
+   * - 内容无变化（`!isDraftDirty`）直接静默 noop，不发写盘请求、不闪 loading。
+   * - 非强制保存时若检测到外部版本已偏离或服务端返回 409，刷新最新磁盘文本并返回 `{ ok: false, conflict: true }`。
    */
-  promoteToConflict(
-    entry: DocumentDraft,
-    latestDiskText: string,
-    latestDiskVersion: string | undefined,
-    readOnly: boolean,
-  ): ConflictRecord {
-    this.cancelCheck(entry.address);
-    this.conflictSeq += 1;
-    const conflictId = `sft-conflict-${this.conflictSeq}`;
-    const record: ConflictRecord = {
-      conflictId,
-      address: entry.address,
-      sessionId: entry.sessionId,
-      path: entry.path,
-      basename: entry.basename,
-      draftText: entry.draftText,
-      diskText: latestDiskText,
-      diskVersion: latestDiskVersion,
-      diffRightText: latestDiskText,
-      readOnly,
-      saving: false,
-      savedFlash: false,
-      errorCode: undefined,
-      draftTabId: undefined,
-      diffTabId: undefined,
-      draftTabContentId: undefined,
-      diffTabContentId: undefined,
-    };
-    this.conflicts.set(conflictId, record);
-    // 释放原地址脏草稿，保证用户后续另开原文件 Tab 时展示干净的最新磁盘版本
-    this.drafts.delete(entry.address);
-    this.emit();
-    this.promoter?.(record);
-    return record;
-  }
-
-  /** 保存常规文档草稿；若保存遇到 409 磁盘冲突，立刻读取最新磁盘文本并提升为冲突草稿。 */
-  async saveDraft(address: string): Promise<SaveDraftResult> {
+  async saveDraft(address: string, force = false): Promise<SaveDraftResult> {
     const cur = this.drafts.get(address);
-    if (cur === undefined || cur.readOnly || cur.saving || !isDraftDirty(cur)) {
-      return { ok: true };
+    if (cur === undefined || cur.readOnly || cur.saving) return { ok: true, noop: true };
+
+    if (!force && !isDraftDirty(cur)) {
+      return { ok: true, noop: true };
     }
+
+    if (
+      !force &&
+      cur.baseVersion !== undefined &&
+      cur.diskVersion !== undefined &&
+      cur.baseVersion !== cur.diskVersion &&
+      cur.draftText !== cur.diskText
+    ) {
+      await this.verifyDiskNow(address);
+      const after = this.drafts.get(address);
+      if (after !== undefined && after.draftText === after.diskText) {
+        return { ok: true, noop: true };
+      }
+      return { ok: false, conflict: true, errorCode: 'conflict' };
+    }
+
     this.drafts.set(address, { ...cur, saving: true, errorCode: undefined });
     this.emit();
 
     const textToSave = cur.draftText;
-    const res = await writeDiskFile(cur.sessionId, cur.path, textToSave, cur.diskVersion, false);
+    const res = await writeDiskFile(cur.sessionId, cur.path, textToSave, cur.baseVersion, force);
 
     const latest = this.drafts.get(address);
     if (latest === undefined) return { ok: res.ok };
 
     if (res.ok) {
+      const nextVer = res.version ?? latest.diskVersion;
       this.drafts.set(address, {
         ...latest,
         diskText: textToSave,
-        diskVersion: res.version ?? latest.diskVersion,
+        baseVersion: nextVer,
+        diskVersion: nextVer,
         saving: false,
         savedFlash: true,
         errorCode: undefined,
@@ -565,14 +546,32 @@ export class SidebarDraftStore {
     if (res.conflict === true) {
       const disk = await readDiskFile(latest.sessionId, latest.path);
       const latestNow = this.drafts.get(address);
-      if (latestNow === undefined) return { ok: false, errorCode: 'conflict' };
-      const conflictRecord = this.promoteToConflict(
-        { ...latestNow, saving: false },
-        disk.ok && disk.text !== undefined ? disk.text : latestNow.diskText,
-        disk.version ?? latestNow.diskVersion,
-        disk.readOnly === true,
-      );
-      return { ok: false, conflict: conflictRecord, errorCode: 'conflict' };
+      if (latestNow !== undefined) {
+        const nextDiskText = disk.ok && disk.text !== undefined ? disk.text : latestNow.diskText;
+        const nextDiskVer = disk.version ?? latestNow.diskVersion;
+        if (nextDiskText === latestNow.draftText) {
+          this.drafts.set(address, {
+            ...latestNow,
+            diskText: nextDiskText,
+            baseVersion: nextDiskVer,
+            diskVersion: nextDiskVer,
+            saving: false,
+            errorCode: undefined,
+          });
+          this.emit();
+          return { ok: true, noop: true };
+        }
+        this.drafts.set(address, {
+          ...latestNow,
+          diskText: nextDiskText,
+          diskVersion: nextDiskVer,
+          readOnly: disk.readOnly === true ? true : latestNow.readOnly,
+          saving: false,
+          errorCode: undefined,
+        });
+        this.emit();
+      }
+      return { ok: false, conflict: true, errorCode: 'conflict' };
     }
 
     this.drafts.set(address, {
@@ -582,6 +581,163 @@ export class SidebarDraftStore {
     });
     this.emit();
     return { ok: false, errorCode: res.errorCode ?? 'unknown' };
+  }
+
+  /**
+   * 为指定文件地址准备或刷新 Diff 快照记录（供冲突弹窗「打开 Diff」调用）。
+   */
+  prepareDiffForAddress(address: string): DiffRecord | undefined {
+    const entry = this.drafts.get(address);
+    if (entry === undefined) return undefined;
+
+    const existing = this.findDiffByAddress(address);
+    if (existing !== undefined) {
+      const updated: DiffRecord = {
+        ...existing,
+        draftText: entry.draftText,
+        diskText: entry.diskText,
+        baseVersion: entry.diskVersion,
+        diskVersion: entry.diskVersion,
+        diffRightText: isDiffDirty(existing) ? existing.diffRightText : entry.diskText,
+        readOnly: entry.readOnly,
+        errorCode: undefined,
+      };
+      this.diffs.set(existing.diffId, updated);
+      this.emit();
+      return updated;
+    }
+
+    this.diffSeq += 1;
+    const diffId = `sft-diff-${this.diffSeq}`;
+    const record: DiffRecord = {
+      diffId,
+      address: entry.address,
+      sessionId: entry.sessionId,
+      path: entry.path,
+      basename: entry.basename,
+      draftText: entry.draftText,
+      diskText: entry.diskText,
+      baseVersion: entry.diskVersion,
+      diskVersion: entry.diskVersion,
+      diffRightText: entry.diskText,
+      readOnly: entry.readOnly,
+      saving: false,
+      savedFlash: false,
+      errorCode: undefined,
+      diffTabId: undefined,
+      diffTabContentId: undefined,
+    };
+    this.diffs.set(diffId, record);
+    this.emit();
+    return record;
+  }
+
+  /** 绑定 Diff Tab 的宿主标识（用于去重聚焦与关闭确认）。 */
+  bindDiffTab(diffId: string, tabId: string, contentId: string): void {
+    const rec = this.diffs.get(diffId);
+    if (rec === undefined) return;
+    if (rec.diffTabId === tabId && rec.diffTabContentId === contentId) return;
+    this.diffs.set(diffId, { ...rec, diffTabId: tabId, diffTabContentId: contentId });
+    this.emit();
+  }
+
+  /** 更新 Diff Tab 右侧可编辑真实磁盘文件缓冲。 */
+  updateDiffRightText(diffId: string, nextText: string): void {
+    const rec = this.diffs.get(diffId);
+    if (rec === undefined || rec.diffRightText === nextText) return;
+    this.diffs.set(diffId, {
+      ...rec,
+      diffRightText: nextText,
+      savedFlash: false,
+      errorCode: undefined,
+    });
+    this.emit();
+  }
+
+  /** 刷新 Diff 记录对应的最新磁盘内容。 */
+  async refreshDiffDisk(diffId: string): Promise<void> {
+    const rec = this.diffs.get(diffId);
+    if (rec === undefined) return;
+    const res = await readDiskFile(rec.sessionId, rec.path);
+    const cur = this.diffs.get(diffId);
+    if (!res.ok || res.text === undefined || cur === undefined) return;
+    const rightWasClean = cur.diffRightText === cur.diskText;
+    if (res.text === cur.diskText && res.version === cur.diskVersion) return;
+    this.diffs.set(diffId, {
+      ...cur,
+      diskText: res.text,
+      baseVersion: rightWasClean ? res.version : cur.baseVersion,
+      diskVersion: res.version,
+      diffRightText: rightWasClean ? res.text : cur.diffRightText,
+      readOnly: res.readOnly === true,
+    });
+    this.emit();
+  }
+
+  /**
+   * 统一 Diff 右侧真实磁盘文件保存入口。
+   */
+  async saveDiff(diffId: string, force = false): Promise<SaveDraftResult> {
+    const rec = this.diffs.get(diffId);
+    if (rec === undefined || rec.readOnly || rec.saving) return { ok: true, noop: true };
+    if (!force && !isDiffDirty(rec)) return { ok: true, noop: true };
+
+    this.diffs.set(diffId, { ...rec, saving: true, errorCode: undefined });
+    this.emit();
+
+    const textToSave = rec.diffRightText;
+    const res = await writeDiskFile(rec.sessionId, rec.path, textToSave, rec.baseVersion, force);
+    const cur = this.diffs.get(diffId);
+    if (cur === undefined) return { ok: res.ok };
+
+    if (res.ok) {
+      const nextVer = res.version ?? cur.diskVersion;
+      this.diffs.set(diffId, {
+        ...cur,
+        diskText: textToSave,
+        baseVersion: nextVer,
+        diskVersion: nextVer,
+        saving: false,
+        savedFlash: true,
+        errorCode: undefined,
+      });
+      const orig = this.drafts.get(cur.address);
+      if (orig !== undefined) {
+        const origMatches = orig.draftText === textToSave;
+        this.drafts.set(cur.address, {
+          ...orig,
+          diskText: textToSave,
+          diskVersion: nextVer,
+          baseVersion: origMatches ? nextVer : orig.baseVersion,
+        });
+      }
+      this.emit();
+      this.scheduleSavedFlashClear(diffId);
+      return { ok: true };
+    }
+
+    if (res.conflict === true) {
+      await this.refreshDiffDisk(diffId);
+      const after = this.diffs.get(diffId);
+      if (after !== undefined) {
+        this.diffs.set(diffId, { ...after, saving: false, errorCode: undefined });
+        this.emit();
+      }
+      return { ok: false, conflict: true, errorCode: 'conflict' };
+    }
+
+    this.diffs.set(diffId, {
+      ...cur,
+      saving: false,
+      errorCode: res.errorCode ?? 'unknown',
+    });
+    this.emit();
+    return { ok: false, errorCode: res.errorCode ?? 'unknown' };
+  }
+
+  /** Diff Tab 关闭后清理记录。 */
+  detachDiffTab(diffId: string): void {
+    if (this.diffs.delete(diffId)) this.emit();
   }
 
   private scheduleSavedFlashClear(key: string): void {
@@ -595,159 +751,13 @@ export class SidebarDraftStore {
         this.emit();
         return;
       }
-      const conflict = this.conflicts.get(key);
-      if (conflict !== undefined && conflict.savedFlash) {
-        this.conflicts.set(key, { ...conflict, savedFlash: false });
+      const diff = this.diffs.get(key);
+      if (diff !== undefined && diff.savedFlash) {
+        this.diffs.set(key, { ...diff, savedFlash: false });
         this.emit();
       }
     }, SAVED_FLASH_MS);
     this.flashTimers.set(key, timer);
-  }
-
-  // ===== 冲突草稿 Tab & Diff Tab 操作 =====
-
-  /** 绑定冲突草稿 Tab 的宿主标识（用于去重与关闭确认识别）。 */
-  bindConflictDraftTab(conflictId: string, tabId: string, contentId: string): void {
-    const rec = this.conflicts.get(conflictId);
-    if (rec === undefined) return;
-    if (rec.draftTabId === tabId && rec.draftTabContentId === contentId) return;
-    this.conflicts.set(conflictId, { ...rec, draftTabId: tabId, draftTabContentId: contentId });
-    this.emit();
-  }
-
-  /** 绑定冲突 Diff Tab 的宿主标识（用于防重复打开与关闭确认识别）。 */
-  bindConflictDiffTab(conflictId: string, tabId: string, contentId: string): void {
-    const rec = this.conflicts.get(conflictId);
-    if (rec === undefined) return;
-    if (rec.diffTabId === tabId && rec.diffTabContentId === contentId) return;
-    this.conflicts.set(conflictId, { ...rec, diffTabId: tabId, diffTabContentId: contentId });
-    this.emit();
-  }
-
-  /** 在冲突草稿 Tab 中继续编辑草稿文本。 */
-  updateConflictDraftText(conflictId: string, nextText: string): void {
-    const rec = this.conflicts.get(conflictId);
-    if (rec === undefined || rec.draftText === nextText) return;
-    this.conflicts.set(conflictId, {
-      ...rec,
-      draftText: nextText,
-      savedFlash: false,
-      errorCode: undefined,
-    });
-    this.emit();
-  }
-
-  /** 在 Diff Tab 右侧可编辑真实文件区键入修改。 */
-  updateConflictDiffRightText(conflictId: string, nextText: string): void {
-    const rec = this.conflicts.get(conflictId);
-    if (rec === undefined || rec.diffRightText === nextText) return;
-    this.conflicts.set(conflictId, {
-      ...rec,
-      diffRightText: nextText,
-      savedFlash: false,
-      errorCode: undefined,
-    });
-    this.emit();
-  }
-
-  /** 刷新冲突记录对应的磁盘最新内容（若右侧未编辑则同步更新右侧视图）。 */
-  async refreshConflictDisk(conflictId: string): Promise<void> {
-    const rec = this.conflicts.get(conflictId);
-    if (rec === undefined) return;
-    const res = await readDiskFile(rec.sessionId, rec.path);
-    const cur = this.conflicts.get(conflictId);
-    if (!res.ok || res.text === undefined || cur === undefined) return;
-    const rightWasClean = cur.diffRightText === cur.diskText;
-    if (res.text === cur.diskText && res.version === cur.diskVersion) return;
-    this.conflicts.set(conflictId, {
-      ...cur,
-      diskText: res.text,
-      diskVersion: res.version,
-      diffRightText: rightWasClean ? res.text : cur.diffRightText,
-      readOnly: res.readOnly === true,
-    });
-    this.emit();
-  }
-
-  /**
-   * 保存冲突中的修改到真实磁盘文件：
-   * - `source === 'draft'`：以当前草稿覆盖保存到真实磁盘文件（用户明确选择覆盖）。
-   * - `source === 'diff'`：保存 Diff 右侧编辑后的真实磁盘文件。
-   */
-  async saveConflict(
-    conflictId: string,
-    source: 'draft' | 'diff',
-    force = false,
-  ): Promise<boolean> {
-    const rec = this.conflicts.get(conflictId);
-    if (rec === undefined || rec.readOnly || rec.saving) return false;
-    const textToSave = source === 'draft' ? rec.draftText : rec.diffRightText;
-    this.conflicts.set(conflictId, { ...rec, saving: true, errorCode: undefined });
-    this.emit();
-
-    const res = await writeDiskFile(
-      rec.sessionId,
-      rec.path,
-      textToSave,
-      rec.diskVersion,
-      source === 'draft' ? true : force,
-    );
-    const cur = this.conflicts.get(conflictId);
-    if (cur === undefined) return res.ok;
-
-    if (res.ok) {
-      this.conflicts.set(conflictId, {
-        ...cur,
-        diskText: textToSave,
-        diskVersion: res.version ?? cur.diskVersion,
-        diffRightText: source === 'draft' ? textToSave : cur.diffRightText,
-        saving: false,
-        savedFlash: true,
-        errorCode: undefined,
-      });
-      this.emit();
-      this.scheduleSavedFlashClear(conflictId);
-      return true;
-    }
-
-    if (res.conflict === true) {
-      // 右侧编辑保存期间磁盘又被再次改写：刷新磁盘基线并提示用户再次确认
-      await this.refreshConflictDisk(conflictId);
-      const after = this.conflicts.get(conflictId);
-      if (after !== undefined) {
-        this.conflicts.set(conflictId, { ...after, saving: false, errorCode: 'conflict' });
-        this.emit();
-      }
-      return false;
-    }
-
-    this.conflicts.set(conflictId, {
-      ...cur,
-      saving: false,
-      errorCode: res.errorCode ?? 'unknown',
-    });
-    this.emit();
-    return false;
-  }
-
-  /** 当冲突草稿 Tab 或 Diff Tab 确认关闭后按需清理记录。 */
-  detachConflictTab(conflictId: string, role: 'draft' | 'diff'): void {
-    const rec = this.conflicts.get(conflictId);
-    if (rec === undefined) return;
-    const next: ConflictRecord =
-      role === 'draft'
-        ? { ...rec, draftTabId: undefined, draftTabContentId: undefined }
-        : { ...rec, diffTabId: undefined, diffTabContentId: undefined };
-    // 若两个 Tab 都已关闭，释放冲突记录；仅关 Diff 时把右侧缓冲重置为磁盘版
-    if (next.draftTabId === undefined && next.diffTabId === undefined) {
-      this.conflicts.delete(conflictId);
-    } else {
-      this.conflicts.set(conflictId, {
-        ...next,
-        diffRightText: role === 'diff' ? next.diskText : next.diffRightText,
-      });
-    }
-    this.emit();
   }
 
   /** 插件停用或测试复位时清空所有定时器与记录。 */
@@ -759,11 +769,10 @@ export class SidebarDraftStore {
     for (const timer of this.flashTimers.values()) clearTimeout(timer);
     this.flashTimers.clear();
     this.drafts.clear();
-    this.conflicts.clear();
-    this.promoter = undefined;
+    this.diffs.clear();
     this.emit();
   }
 }
 
-/** 当前客户端生命周期共享的文档草稿与冲突存储实例。 */
+/** 当前客户端生命周期共享的文档草稿与 Diff 存储实例。 */
 export const sidebarDraftStore = new SidebarDraftStore();
