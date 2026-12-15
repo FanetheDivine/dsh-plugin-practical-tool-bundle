@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/dsh-plugin-practical-tool-bundle)](https://www.npmjs.com/package/dsh-plugin-practical-tool-bundle)
 
-一组可在 Plugins 页逐项开关的 DSH 实用工具。
+让 DSH 变得更好用
 
 ## 简洁模式
 
