@@ -42,6 +42,7 @@ export default defineConfig([
       'lite-send-message': 'src/lite-send-message/index.ts',
       'lite-preset': 'src/lite-preset.ts',
       'bash-instead-of-pwsh': 'src/bash-instead-of-pwsh.ts',
+      'sidebar-file-tools': 'src/sidebar-file-tools/index.ts',
     },
     outDir: 'dist',
     format: ['esm'],

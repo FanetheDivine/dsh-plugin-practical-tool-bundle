@@ -1,0 +1,137 @@
+# Implementation Plan: 右侧文件栏增强
+
+**Branch**: `feat/049-enhance-sidebar-files` | **Date**: 2026-12-15 | **Spec**: [spec.md](./spec.md)
+
+**Input**: Feature specification from `/specs/049-enhance-sidebar-files/spec.md`
+
+**Status**: Waived
+
+## Open Decisions
+
+*无未决项。*
+
+## Clarifications
+
+### Session 2026-12-15
+
+- [P-001] 宿主文件系统读写与冲突保护：使用宿主 `ctx.workspaceFiles.scopeOf(sessionId)` 与 `ctx.fs`（`resolve` / `stat` / `readText` / `writeText` 配合 `replaceIfVersion`），在缺失 `ctx.fs` 的单测或轻量场景下可注入模拟接口；允许读写任意宿主可读可写文本文件，单文件读写上限 4 MiB。
+- [P-002] 二态预览与编辑视图接管：通过 `sidebar.right.tab.document` 槽位以 `priority: -2` 同时覆盖宿主 `code` 与 `text` 渲染器键（优先于默认 `0` 与宿主 `source` 的 `-1`）；对无渲染预览态文本文件隐藏 `[data-document-viewer-menu]`，对有渲染预览态文本文件仅保留预览态与编辑态并隐藏菜单中多余的「纯文本」项。
+- [P-003] 编辑器与查找能力：基于 CodeMirror 6（`@codemirror/state`、`@codemirror/view`、`@codemirror/commands`、`@codemirror/search`、`@codemirror/language`、`@lezer/highlight` 与常用语言包）内联进 `dist/client.js`，使用宿主一致的 `classHighlighter` + `tok-function` 语法类名与 `search({ top: true })` 内置查找面板，完整保持宿主「代码」视图原有搜索能力不变。
+- [P-004] 隐藏项与透明度：通过 `localStorage` 键 `dsh.sidebar-files.workspace-search.v1` 预置未手动关闭过的工作区 `showHidden: true`，监听用户真实点击 `[data-files-show-hidden]` 记录单工作区手动关闭状态，并对已挂载面板即时同步；通过 `MutationObserver` 识别名称以 `.` 开头的 `li[data-files-entry="directory"]` 标记属性，CSS 仅对直接行容器 `> div` 应用 `opacity: 0.55`，悬停、聚焦与选中恢复 `1`。
+- [P-005] 字号配置与持久化：新增 `GET`/`POST /api/dsh-practical-tools/sidebar-file-tools/config` 路由，读写 `sidebar-file-tools` 行配置中的 `fontSize`（`null` 表示宿主默认，或 `10` 至 `28` 整数像素），经宿主 `configEditor.edit()` 持久化至 profile；通过 `plugins.row.config` 槽位提供插件行配置面板，前端按生效值注入样式仅作用于 `[data-textpreview-body]` 与编辑器正文，预览页顶栏不添加任何字号按钮。
+
+## Review Record
+
+- 2026-12-15 | Decision: Waived | Scope: current full document | Open items: none | Risks: 依赖宿主 `sidebar.right.tab.document` 槽位键名、`dsh.sidebar-files.workspace-search.v1` 存储键、`data-files-entry`/`data-files-path`/`data-document-viewer-menu` DOM 属性与 `ctx.fs` 契约，宿主升级需同步核对；`dist/client.js` 内联 CodeMirror 6 核心与常用语言包会增大客户端单包体积 — 用户明确指示「后续自行推进 等我验收」，按宪章 Governance 记录 `Waived` 并继续生成任务与实施。
+
+## Summary
+
+在 `dsh-plugin-practical-tool-bundle` 中新增默认启用的独立功能行 `sidebar-file-tools`（中文「右侧文件栏增强」，英文 `Sidebar file tools`），复用宿主右侧文件树与文档预览框架，补齐五项能力：未手动关闭的工作区默认显示 `.` 开头隐藏项、仅对隐藏文件夹行应用 `0.55` 透明度并在悬停/选中恢复清晰、文本文件「预览态 / 编辑态」二态切换与全量文本手动保存编辑（含外部变更冲突检测）、保留宿主代码视图原有文件内搜索能力，以及在插件行配置页中持久化调节右侧文本正文字号。
+
+## Technical Context
+
+**Language/Version**: TypeScript 6.0 / Node.js `>=24.9.0`（ESM 宿主入口 + CJS 浏览器闭包产物）
+
+**Primary Dependencies**:
+- 宿主共享（保持 external，不新增 `@deepseek-ai/dsh-*` 依赖）：`@deepseek-ai/cordis`、React 19、宿主 `dsh-client-ui-primitives`、`dsh-client-ui-slots`、`dsh-client-ui-plugin-manager`
+- 插件自备（列于 `devDependencies` 并由 `tsdown` 内联进 `dist/client.js`，避免向用户 profile 安装无运行时引用的客户端包）：`@codemirror/state`、`@codemirror/view`、`@codemirror/commands`、`@codemirror/search`、`@codemirror/language`、`@lezer/highlight` 及常用语言语法包（`javascript`、`json`、`markdown`、`yaml`、`html`、`css`、`python`、`xml`、`sql`）
+
+**Storage**:
+- `fontSize` 经宿主 `configEditor` 持久化到当前 profile 的 `cordis.patch.yml` 的 `sidebar-file-tools` 行配置中
+- 隐藏项手动关闭记录持久化于浏览器 `localStorage`（`dsh.practical-tools.sft.manual-hidden-off.v1`），与宿主 `dsh.sidebar-files.workspace-search.v1` 协同
+
+**Testing**: Vitest（`pnpm run test:code`、`pnpm run test:dist`）、Biome（`pnpm run lint`）、TypeScript（`pnpm run typecheck`）、真实 DSH 实例 + Playwright 浏览器端到端验证
+
+**Target Platform**: DSH Web 客户端与桌面端（对齐 `@deepseek-ai/dsh@0.3.0-rc.2`）
+
+**Project Type**: DSH 插件包内新增功能行（宿主子路径模块 + 前端子插件模块 + 行元数据与 SVG 图标）
+
+**Performance Goals**:
+- 隐藏项自动开启与透明度标记在目录树渲染后 `< 100ms` 内生效
+- 文本文件读取与保存接口在常规代码文件（`< 512 KiB`）上 `< 100ms` 完成
+- 禁用功能行后 1 个状态轮询周期内完全卸载注入槽位、样式表与监听器
+
+**Constraints**:
+- 单文本文件读写上限 `4 MiB`（`4 * 1024 * 1024` 字节），拒绝二进制与含 NUL 字节文件
+- 合法字号范围：`null`（宿主默认）或 `[10, 28]` 整数像素
+- 全部用户可见文案不得包含括号或破折号（符合 `tests/metadata.test.ts` 的 `FORBIDDEN_COPY_PATTERN`）
+- 仓库内全部跟踪文件只包含公网 URL 与仓库内相对路径（宪章原则 V）
+
+**Scale/Scope**: 1 个新功能行（`src/sidebar-file-tools/` + `src/client/sidebar-file-tools/` + `rows/sidebar-file-tools/`），更新根行状态、路由常量、前端状态监听、中英文字典、测试与归属文档
+
+## Constitution Check
+
+*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+
+| 原则 | 检查项 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| I. 宿主依赖版本 | 全部 `@deepseek-ai/*` 依赖锁为 `0.3.0-rc.2` 且通过 `pnpm peers check` | PASS | 本次不新增或变更任何 `@deepseek-ai/*` 依赖；新增 CodeMirror 包属于纯第三方前端依赖，放入 `dependencies` 并打进 `dist/client.js` |
+| II. 测试同步 | 新增宿主与前端单测、更新 metadata/package-pack 回归测试并执行端到端验证 | PASS | 为宿主文件读写/配置服务、前端隐藏项/透明度/编辑器/配置页与打包回归编写完整测试，并做真实 DSH 浏览器实测 |
+| III. 文档结构 | 同步更新 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md`、`CHANGELOG.md`、元数据与文件/函数注释 | PASS | 每类信息只写入其归属文档，禁止互述，新增文件顶部与函数/常量均补齐一句话注释 |
+| IV. 质量门禁 | 变更后执行 `pnpm format && pnpm check && pnpm build` | PASS | 每个实施阶段均验证格式、类型、Lint、单测与打包回归 |
+| V. 公开引用 | 全部跟踪文件不含本机绝对路径或私有 URL | PASS | 所有代码、规格与文档仅使用仓库内路径或占位符 |
+
+*Phase 1 设计完成后复核：全部五条原则继续 PASS。*
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/049-enhance-sidebar-files/
+├── spec.md                  # 需求规格
+├── plan.md                  # 本文件
+├── research.md              # Phase 0 技术调研
+├── data-model.md            # Phase 1 数据模型与状态流转
+├── quickstart.md            # Phase 1 本地与端到端验收指南
+├── contracts/
+│   └── http-routes.md       # HTTP 路由契约
+├── checklists/
+│   └── requirements.md      # 规格质量检查清单
+└── tasks.md                 # Phase 2 任务分解（由 /speckit-tasks 生成）
+```
+
+### Source Code (repository root)
+
+```text
+rows/sidebar-file-tools/
+├── icon.svg                               # 36×36 风格一致行图标
+└── locale/
+    ├── en.json                            # 英文行元数据
+    └── zh.json                            # 中文行元数据
+
+src/
+├── rows.ts                                # 新增行 id 与路由常量
+├── row-status.ts                          # 纳管 sidebarFileTools 状态
+├── sidebar-file-tools/
+│   ├── index.ts                           # 功能行入口，注册 config 与 file 路由
+│   ├── config.ts                          # 字号配置读写、校验与 configEditor 持久化
+│   └── file-io.ts                         # 任意可读文本文件全量读取、原子写入与版本冲突校验
+└── client/
+    ├── index.ts                           # 前端入口（不变或注释同步）
+    ├── status.ts                          # 纳管 sidebarFileTools 子插件装卸
+    ├── locales.ts                         # 新增中英文前端字典键
+    └── sidebar-file-tools/
+        ├── index.tsx                      # 子插件装配入口（样式、隐藏项、编辑器、配置页）
+        ├── hidden-files.ts                # 默认显示隐藏项、手动关闭记忆与隐藏文件夹透明度
+        ├── font-size.ts                   # 字号配置读写、共享响应态与预览正文字号 CSS 注入
+        ├── config-panel.tsx               # plugins.row.config 字号配置面板
+        ├── editor-engine.ts               # CodeMirror 6 封装、语言映射与宿主一致搜索面板
+        └── editable-document.tsx          # 二态文档编辑组件、手动保存、放弃修改与冲突保护
+
+tests/
+├── sidebar-file-tools-host.test.ts        # 宿主 config 与 file-io 路由与冲突单测
+├── client-sidebar-file-tools.test.ts      # 前端隐藏项、透明度、字号、配置页与编辑逻辑单测
+├── metadata.test.ts                       # 新增 sidebar-file-tools 子路径校验
+├── row-status.test.ts                     # 新增 sidebarFileTools 状态断言
+└── package-pack.test.ts                   # 验证新入口与行资源进包
+```
+
+**Structure Decision**: 沿用仓库「一行一目录 + 前端按块拆分」既定结构，宿主逻辑位于 `src/sidebar-file-tools/`，前端模块位于 `src/client/sidebar-file-tools/`，行元数据与图标位于 `rows/sidebar-file-tools/`，与 `official-features`、`sweeper`、`compaction-config` 等现有行保持一致。
+
+## Complexity Tracking
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+| --- | --- | --- |
+| 规格与计划审查采用 `Waived` 自主推进 | 用户要求：「后续自行推进 等我验收」 | 遵循宪章 Governance 优先级（用户明确要求高于中间人工停顿），全部规格决策已先在 clarify 确认，完整设计文档与检查项均照常落盘供验收审查 |
+

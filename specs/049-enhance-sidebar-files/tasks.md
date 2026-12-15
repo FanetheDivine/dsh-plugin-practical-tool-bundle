@@ -1,0 +1,105 @@
+---
+description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
+---
+
+# Tasks: 右侧文件栏增强
+
+**Input**: Design documents from `/specs/049-enhance-sidebar-files/`
+
+**Prerequisites**: `plan.md` (Waived), `spec.md` (Waived), `research.md`, `data-model.md`, `contracts/http-routes.md`, `quickstart.md`
+
+**Commit Rule**: 每个阶段对应一个独立 commit，并在提交前通过 `pnpm format && pnpm check`。
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: 可并行执行（不同文件，无未完成依赖）
+- **[Story]**: 对应规格中的用户故事编号（`[US1]` 至 `[US5]`）
+
+---
+
+## Phase 1: Setup (依赖与构建入口配置)
+
+**Purpose**: 安装 CodeMirror 6 编辑器与常用语言依赖并配置打包入口
+
+- [X] T001 在 `package.json` 添加 CodeMirror 6 与 `@lezer/highlight` 依赖（`@codemirror/state`、`@codemirror/view`、`@codemirror/commands`、`@codemirror/search`、`@codemirror/language`、`@lezer/highlight` 及常用 `@codemirror/lang-*` 语言包），运行 `pnpm install` 并验证 `pnpm peers check` 无 peer 冲突
+- [X] T002 在 `tsdown.config.ts` 的宿主构建 `entry` 新增 `'sidebar-file-tools': 'src/sidebar-file-tools/index.ts'`，并确认浏览器构建将 CodeMirror 内联进 `dist/client.js`
+
+**Checkpoint**: 依赖安装与构建配置就绪，进入 Phase 2
+
+---
+
+## Phase 2: Foundational (功能行声明、元数据图标与宿主配置/文件读写服务)
+
+**Purpose**: 建立功能行注册骨架、风格一致图标、状态路由纳管与宿主 HTTP 路由（`config` 与 `file`）
+
+- [ ] T003 [P] [US5] 新增 36×36 风格一致行图标 `rows/sidebar-file-tools/icon.svg`（蓝紫渐变主体 + 青绿渐变右下角徽章 + 白色圆头线条 + `<title>` + `role="img"`）
+- [ ] T004 [P] [US5] 新增中英文行元数据 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json`（标题分别为「右侧文件栏增强」与 `Sidebar file tools`，不含括号与破折号）
+- [ ] T005 [P] 更新 `package.json` 导出（`./sidebar-file-tools`、`./sidebar-file-tools/locale/*.json`、`./sidebar-file-tools/icon`）、`cordis.patch.yml` 新增默认启用的 `id: sidebar-file-tools` 行、`src/rows.ts` 新增行 id 与路由常量、`src/row-status.ts` 纳管 `sidebarFileTools`
+- [ ] T006 [P] 在 `src/sidebar-file-tools/config.ts` 实现字号配置服务与路由：`fontSize` 校验（`null` 或 `[10, 28]` 整数）、读取当前生效配置与通过宿主 `configEditor.edit()` 持久化/恢复默认
+- [ ] T007 [P] 在 `src/sidebar-file-tools/file-io.ts` 实现任意宿主可读文本文件全量读取与手动保存服务：复用 `ctx.workspaceFiles.scopeOf` 与 `ctx.fs`（`resolve` / `stat` / `readText` / `writeText` 配合 `replaceIfVersion`），单文件上限 `4 MiB`，拒绝二进制与非普通文件，409 返回版本冲突
+- [ ] T008 在 `src/sidebar-file-tools/index.ts` 注册 `GET`/`POST /api/dsh-practical-tools/sidebar-file-tools/config` 与 `GET`/`POST /api/dsh-practical-tools/sidebar-file-tools/file` 路由，行停用时经 `ctx.effect` 自动卸载
+- [ ] T009 更新 `tests/metadata.test.ts` 与 `tests/row-status.test.ts`，并新增 `tests/sidebar-file-tools-host.test.ts` 覆盖字号读写校验、任意路径读写、4 MiB 上限、二进制拒绝、409 冲突与 `force` 覆盖
+
+**Checkpoint**: 宿主行与全部 HTTP 契约测试通过
+
+---
+
+## Phase 3: User Story 1 - 默认显示隐藏项与隐藏文件夹透明度 (Priority: P1)
+
+**Goal**: 未手动关闭的工作区默认显示 `.` 开头条目并尊重单工作区手动关闭，仅 `.` 开头隐藏文件夹呈现 `0.55` 透明度且悬停/选中恢复 `1.0`
+
+**Independent Test**: 单测验证 `localStorage` 预置、真实点击记录手动关闭、程序化开启未配置工作区、仅隐藏文件夹标记 `data-dsh-sft-hidden-dir` 而不影响隐藏文件与嵌套常规目录、停用完全卸载
+
+- [ ] T010 [P] [US1] 在 `src/client/sidebar-file-tools/hidden-files.ts` 实现隐藏项自动开启控制器、真实点击手动关闭记忆（`dsh.practical-tools.sft.manual-hidden-off.v1`）、`MutationObserver` 隐藏文件夹末段判定与样式注入/卸载
+- [ ] T011 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 建立子插件装配入口并接入 `hidden-files.ts`，在 `src/client/status.ts` 纳管 `sidebarFileTools` 子插件热装卸
+- [ ] T012 [US1] 新增 `tests/client-sidebar-file-tools.test.ts` 覆盖 US1 隐藏项默认开启、手动关闭保留、隐藏文件夹透明度精准标记及停用清理
+
+**Checkpoint**: User Story 1 独立可用并通过单测
+
+---
+
+## Phase 4: User Story 2 & 3 - 文本二态预览、手动保存编辑与保留宿主代码搜索 (Priority: P1)
+
+**Goal**: 文本文件仅区分预览态与编辑态（移除纯文本选项，无预览态文本直接进入带行号代码编辑态），支持任意可读文本文件手动保存、放弃修改、未保存切视图提醒、外部变更与冲突保护，并保持宿主「代码」视图原有搜索能力不变
+
+**Independent Test**: 单测验证 `code` 与 `text` 槽位以 `priority: -2` 注册、视图菜单过滤逻辑、CodeMirror 编辑器挂载与搜索面板保留、手动保存/`Ctrl+S`/放弃修改/409 冲突与外部修改不覆盖草稿
+
+- [ ] T013 [P] [US2] [US3] 在 `src/client/sidebar-file-tools/editor-engine.ts` 封装 CodeMirror 6 编辑器：行号、多语言按扩展名高亮、`classHighlighter` + `tok-function` 主题类名、折行切换、行定位与滚动恢复、`Ctrl/Cmd+S` 绑定、以及与宿主「代码」视图一致的 `search({ top: true })` 与 `openSearchPanel`
+- [ ] T014 [P] [US2] 在 `src/client/locales.ts` 新增 `sidebarFileTools.*` 中英文前端字典键（不含括号或破折号）
+- [ ] T015 [US2] [US3] 在 `src/client/sidebar-file-tools/editable-document.tsx` 实现二态可编辑文档组件与视图菜单协调器：全量加载、未保存标记、手动保存与放弃修改、外部版本变化不静默覆盖草稿、409 冲突横幅（重新加载 / 覆盖保存）、未保存切换视图提醒、隐藏无预览态文件菜单按钮与三项菜单中的「纯文本」项
+- [ ] T016 [US2] [US3] 在 `src/client/sidebar-file-tools/index.tsx` 以 `priority: -2` 将可编辑文档组件注册到 `sidebar.right.tab.document` 的 `code` 与 `text` 两个键，并接入视图菜单协调器
+- [ ] T017 [US2] [US3] 在 `tests/client-sidebar-file-tools.test.ts` 补充 US2 与 US3 单测（槽位双键覆盖、视图菜单过滤、手动保存/放弃/冲突/未保存切视图提醒与查找面板唤起）
+
+**Checkpoint**: User Story 2 与 3 独立可用并通过单测
+
+---
+
+## Phase 5: User Story 4 & 5 - 插件配置页字号设置 (Priority: P2)
+
+**Goal**: 仅在「右侧文件栏增强」插件行配置页中调节、持久化并恢复默认字号，实时作用于右侧文本预览与编辑正文且不影响文件树，预览页顶栏保持无字号按钮
+
+**Independent Test**: 单测验证配置面板读写/校验/保存/恢复默认/只读降级，验证注入的字号 CSS 仅覆盖 `[data-textpreview-body]` 与编辑器正文且在 `null` 或停用时彻底移除
+
+- [ ] T018 [P] [US4] 在 `src/client/sidebar-file-tools/font-size.ts` 实现字号配置客户端 API、共享订阅态与 `<style id="dsh-sft-font-size">` 样式注入/移除（仅作用于右侧文本预览与编辑正文）
+- [ ] T019 [P] [US4] [US5] 在 `src/client/sidebar-file-tools/config-panel.tsx` 实现 `plugins.row.config` 字号配置面板（键 `dsh-plugin-practical-tool-bundle#sidebar-file-tools`，支持 `10` 至 `28` px 输入与步进、保存、恢复默认与只读提示）
+- [ ] T020 [US4] 在 `src/client/sidebar-file-tools/index.tsx` 挂载字号样式控制器与 `plugins.row.config` 配置面板
+- [ ] T021 [US4] 在 `tests/client-sidebar-file-tools.test.ts` 补充 US4 配置面板与字号样式作用域及卸载单测
+
+**Checkpoint**: 全部 5 个 User Stories 实现完成且所有代码单测通过
+
+---
+
+## Phase 6: Polish, 文档同步、构建打包与实机端到端验证
+
+**Purpose**: 同步归属文档与变更日志、通过全量质量门禁与打包测试，并在真实 DSH 宿主上完成浏览器端到端验证
+
+- [ ] T022 [P] 更新 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md` 与 `CHANGELOG.md`（遵循宪章原则 III 单一归属与无括号/破折号约束）
+- [ ] T023 检查并同步 `tests/package-pack.test.ts`（如需），运行 `pnpm format && pnpm check && pnpm build && pnpm peers check` 并确认全部通过
+- [ ] T024 在真实 DSH 宿主与 Playwright 浏览器中按 `quickstart.md` 逐项验证全部验收场景（含插件行图标、隐藏项默认显示与手动关闭、隐藏文件夹 `0.55` 透明度与悬停恢复、`.md` 二态与 `.yaml` 直进编辑态、手动保存与冲突保护、代码查找、配置页字号调节及停用卸载），零控制台报错
+
+---
+
+## Dependencies & Execution Order
+
+- **Phase 1** → **Phase 2** → **Phase 3 (US1)** → **Phase 4 (US2 & US3)** → **Phase 5 (US4 & US5)** → **Phase 6 (Polish & Real-Device Verification)**
+- Phase 2 内部 `T003`、`T004`、`T005`、`T006`、`T007` 可并行；Phase 4 内部 `T013`、`T014` 可并行；Phase 5 内部 `T018`、`T019` 可并行。
