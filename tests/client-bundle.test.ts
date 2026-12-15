@@ -75,6 +75,15 @@ const PLATFORM_STUBS: Record<string, unknown> = {
   'react/jsx-runtime': { Fragment: 'Fragment', jsx: () => null, jsxs: () => null },
   'react-dom': { createRoot: () => ({ render: () => undefined }) },
   'react-dom/client': { createRoot: () => ({ render: () => undefined }) },
+  '@deepseek-ai/dsh-client-ui-primitives': {
+    Tooltip: () => null,
+    writeClipboard: async () => true,
+    IconSaveOutlineRegular: () => null,
+    IconRefreshOutlineRegular: () => null,
+    IconSearchOutlineRegular: () => null,
+    IconCopyOutlineRegular: () => null,
+    IconCheckOutlineRegular: () => null,
+  },
 };
 
 /** 在桩 window 中执行产物，返回注册列表。 */

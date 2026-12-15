@@ -99,6 +99,19 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 ---
 
+## Phase 7: UI 原生对齐与渲染名称一键直切 (D-011, D-012)
+
+**Goal**: 将编辑正文 UI 100% 对齐 DSH 原版 `SourcePreview`（复用平台图标/Tooltip、无边框极简顶栏、无边框行号槽、`--shiki-token-*` 语法配色与右上角悬浮查找卡片，干净态隐藏保存控件、脏态在查找图标左侧以同风格浮现保存/放弃图标），并将有渲染预览态文件的顶栏下拉菜单改为「Markdown」等渲染名称一键直切按钮（渲染态加粗高亮、未渲染态普通字重次级色、无下拉菜单）
+
+- [X] T025 更新 `tsdown.config.ts` 将 `@deepseek-ai/dsh-client-ui-primitives/client` 加入 `PLATFORM_MODULES`，同步 `tests/support/primitives.ts` 与 `tests/client-bundle.test.ts` 的平台模块映射与桩
+- [X] T026 更新 `src/client/sidebar-file-tools/editor-engine.ts` 移除多余的当前行高亮扩展，保持与 DSH `SourcePreview` 一致的轻量编辑体验与原生查找面板
+- [X] T027 重构 `src/client/sidebar-file-tools/editable-document.tsx`：复用 `@deepseek-ai/dsh-client-ui-primitives/client` 的 `Tooltip`、`writeClipboard` 与原生图标；完整对齐 DSH `SourceBody.module.css` 与 `--shiki-token-*` 语法高亮及右上角悬浮查找卡片；实现 D-011（干净态仅保留查找与复制图标，脏态在查找图标左侧浮现未保存指示、放弃修改与保存图标，保存成功短暂切为勾选图标）与 D-012（顶栏渲染名称按钮渲染态加粗高亮、一键静默直切未渲染编辑态与渲染态且不展示下拉菜单）
+- [X] T028 更新 `tests/client-sidebar-file-tools.test.ts` 覆盖渲染名称直切状态标记、原生 `--shiki-token-*` 与悬浮查找卡片 CSS 断言
+- [X] T029 运行 `pnpm format && pnpm full-check && pnpm peers check` 确认全量单测、打包契约与 peer 依赖零问题
+- [X] T030 将新产物热更新/应用到 `127.0.0.1:3218` (`rdt-049-manual`) 实机现场，执行 Playwright 端到端验收全部新 UI 与直切交互，并保留运行现场等待用户人工验收
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1** → **Phase 2** → **Phase 3 (US1)** → **Phase 4 (US2 & US3)** → **Phase 5 (US4 & US5)** → **Phase 6 (Polish & Real-Device Verification)**

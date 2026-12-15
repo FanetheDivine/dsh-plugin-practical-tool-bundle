@@ -1,7 +1,17 @@
 /**
- * 右侧文档区二态文本编辑器：覆盖宿主「代码」与「纯文本」正文槽位，
- * 提供行号、手动保存、脏状态保护、冲突处理、二态菜单收敛与宿主一致的查找面板。
+ * 右侧文档区二态文本编辑器：以与 DSH 原版 SourcePreview 一致的视觉呈现覆盖宿主正文槽位，
+ * 复用平台图标与 Tooltip、--shiki-token-* 语法配色与右上角悬浮查找卡片；
+ * 有渲染预览的文件在顶栏提供渲染名称一键直切按钮，编辑态在查找图标左侧按需展示保存控件。
  */
+import {
+  IconCheckOutlineRegular,
+  IconCopyOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconSaveOutlineRegular,
+  IconSearchOutlineRegular,
+  Tooltip,
+  writeClipboard,
+} from '@deepseek-ai/dsh-client-ui-primitives';
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SIDEBAR_FILE_TOOLS_FILE_PATH } from '../../rows.ts';
@@ -43,17 +53,26 @@ export const PLAIN_BODY_ID = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview
 /** 覆盖宿主正文条目所用的槽位优先级，高于宿主默认 `0` 与 `-1`。 */
 export const SHADOW_PRIORITY = -2;
 
-/** 注入编辑器主题与二态菜单收敛样式的 `<style>` id。 */
+/** 注入编辑器主题与渲染直切按钮样式的 `<style>` id。 */
 export const EDITOR_STYLE_ID = 'dsh-sft-editor-style';
 
 /** 标记编辑器存在未保存修改的属性名。 */
 export const DIRTY_ATTR = 'data-dsh-sft-dirty';
 
-/** 标记无富预览态文件容器以隐藏模式切换菜单的属性名。 */
+/** 标记无富预览态文件容器以隐藏模式切换按钮的属性名。 */
 export const NO_PREVIEW_ATTR = 'data-dsh-sft-no-preview';
 
-/** 标记三态菜单中冗余「纯文本」项的属性名。 */
-export const HIDE_PLAIN_ITEM_ATTR = 'data-dsh-sft-hide-plain-item';
+/** 缓存顶栏渲染按钮展示名称（如 Markdown）的属性名。 */
+export const RENDER_LABEL_ATTR = 'data-dsh-sft-render-label';
+
+/** 标记顶栏渲染按钮当前是否处于渲染预览态的属性名。 */
+export const RENDER_ACTIVE_ATTR = 'data-dsh-sft-render-active';
+
+/** 记录渲染按钮绑定文件路径的属性名，切文件时刷新渲染标签。 */
+const RENDER_PATH_ATTR = 'data-dsh-sft-render-path';
+
+/** 一键直切视图期间用于隐藏宿主门户下拉菜单的根节点属性名。 */
+export const SWITCHING_VIEWER_ATTR = 'data-dsh-sft-switching-viewer';
 
 /** 拦截未保存切换预览时派发的自定义事件名。 */
 export const UNSAVED_SWITCH_EVENT = 'dsh-sft:unsaved-switch-attempt';
@@ -61,8 +80,13 @@ export const UNSAVED_SWITCH_EVENT = 'dsh-sft:unsaved-switch-attempt';
 /** 拥有专属富预览态的文本后缀集合。 */
 const RICH_PREVIEW_EXTS = new Set(['md', 'markdown', 'html', 'htm', 'svg', 'csv', 'tsv']);
 
-/** 宿主各语言中「纯文本」菜单项的标签文本，用于在三态菜单中收敛为二态。 */
-const PLAIN_TEXT_LABELS = new Set([
+/** 宿主各语言中「代码」与「纯文本」视图标签，避免误记为富渲染名称。 */
+const NON_RENDER_LABELS = new Set([
+  '代码',
+  'code',
+  'コード',
+  'código',
+  'coder',
   '纯文本',
   'plain text',
   'プレーンテキスト',
@@ -72,42 +96,58 @@ const PLAIN_TEXT_LABELS = new Set([
   'обычный текст',
 ]);
 
-/** 编辑器内联样式：对齐宿主 `--dsw-*` 设计令牌与 CodeMirror 6 顶部查找条。 */
+/** 编辑器与顶栏渲染直切按钮样式：完整对齐宿主 SourceBody.module.css 与 --shiki-token-* 配色。 */
 export const EDITOR_STYLE_CSS = [
   `[${NO_PREVIEW_ATTR}="true"] [data-document-viewer-menu] { display: none !important; }`,
-  `[${HIDE_PLAIN_ITEM_ATTR}="true"] { display: none !important; }`,
-  '.dsh-sft-editor-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--dsw-color-surface-primary, transparent); }',
-  '.dsh-sft-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--dsw-color-border-subtle, rgba(127,127,127,0.18)); background: var(--dsw-color-surface-secondary, transparent); flex-shrink: 0; font-size: 12px; }',
-  '.dsh-sft-toolbar-group { display: flex; align-items: center; gap: 6px; min-width: 0; }',
-  '.dsh-sft-lang { color: var(--dsw-color-text-tertiary, #888); text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; font-weight: 500; }',
-  '.dsh-sft-status { font-size: 11px; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }',
-  '.dsh-sft-status-dirty { color: var(--dsw-color-text-warning, #b45309); background: rgba(245, 158, 11, 0.14); }',
-  '.dsh-sft-status-saved { color: var(--dsw-color-text-success, #15803d); background: rgba(34, 197, 94, 0.12); }',
-  '.dsh-sft-btn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--dsw-color-border-subtle, rgba(127,127,127,0.24)); background: transparent; color: var(--dsw-color-text-secondary, inherit); font-size: 12px; cursor: pointer; }',
-  '.dsh-sft-btn:hover:not(:disabled) { background: var(--dsw-color-surface-hover, rgba(127,127,127,0.12)); color: var(--dsw-color-text-primary, inherit); }',
-  '.dsh-sft-btn:disabled { opacity: 0.45; cursor: not-allowed; }',
-  '.dsh-sft-btn-primary { background: var(--dsw-color-accent-primary, #3e5ce6); border-color: transparent; color: #fff; }',
-  '.dsh-sft-btn-primary:hover:not(:disabled) { opacity: 0.92; background: var(--dsw-color-accent-primary, #3e5ce6); color: #fff; }',
-  '.dsh-sft-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--dsw-color-border-subtle, rgba(127,127,127,0.18)); flex-shrink: 0; }',
-  '.dsh-sft-banner-warn { background: rgba(245, 158, 11, 0.12); color: var(--dsw-color-text-primary, inherit); }',
-  '.dsh-sft-banner-error { background: rgba(239, 68, 68, 0.12); color: var(--dsw-color-text-danger, #dc2626); }',
-  '.dsh-sft-banner-actions { display: flex; align-items: center; gap: 6px; }',
-  '.dsh-sft-cm-host { flex: 1 1 auto; min-height: 0; overflow: hidden; }',
-  '.dsh-sft-cm-host .cm-editor { height: 100%; font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace); font-size: var(--dsh-sft-font-size, 13px); line-height: 1.55; color: var(--dsw-color-text-primary, inherit); background: transparent; }',
+  `[${SWITCHING_VIEWER_ATTR}="true"] [role="menu"] { opacity: 0 !important; pointer-events: none !important; }`,
+  `[data-document-viewer-menu][${RENDER_LABEL_ATTR}] { font-size: 0 !important; gap: 0 !important; }`,
+  `[data-document-viewer-menu][${RENDER_LABEL_ATTR}]::after { content: attr(${RENDER_LABEL_ATTR}); font-size: 12px; line-height: 18px; font-weight: 400; color: var(--dsw-alias-label-secondary); }`,
+  `[data-document-viewer-menu][${RENDER_ACTIVE_ATTR}="true"]::after { font-weight: 600; color: var(--dsw-alias-state-business-primary); }`,
+  '.dsh-sft-editor-shell { white-space: normal; flex-direction: column; flex: auto; width: 100%; min-width: 0; height: 100%; min-height: 0; display: flex; overflow: hidden; }',
+  '.dsh-sft-toolbar { font: 11px/18px var(--dsw-font-family); justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px 8px 22px; display: flex; flex-shrink: 0; }',
+  '.dsh-sft-lang { overflow-wrap: anywhere; min-width: 0; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); }',
+  '.dsh-sft-actions { flex: none; gap: 4px; display: flex; align-items: center; }',
+  '.dsh-sft-action { border-radius: var(--dsw-radius-sm); width: 24px; height: 24px; color: var(--dsw-alias-label-secondary); cursor: pointer; background: 0 0; border: 0; justify-content: center; align-items: center; padding: 0; display: inline-flex; }',
+  '.dsh-sft-action:disabled { opacity: 0.4; cursor: not-allowed; }',
+  '.dsh-sft-action-accent { color: var(--dsw-alias-state-business-primary); }',
+  '.dsh-sft-dirty-label { display: inline-flex; align-items: center; gap: 5px; font: 11px/18px var(--dsw-font-family); color: var(--dsw-alias-label-tertiary); margin-right: 2px; white-space: nowrap; }',
+  '.dsh-sft-dirty-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--dsw-alias-state-business-primary); flex: none; }',
+  '.dsh-sft-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--dsw-alias-label-secondary); font: var(--dsw-font-markdown-small); margin: 0; padding: 4px 18px 8px 22px; flex-shrink: 0; }',
+  '.dsh-sft-notice-error { color: var(--dsw-alias-state-error-primary, #c92a2a); }',
+  '.dsh-sft-notice-actions { display: flex; align-items: center; gap: 6px; }',
+  '.dsh-sft-notice-btn { min-height: 22px; color: var(--dsw-alias-label-secondary); border-radius: var(--dsw-radius-sm); cursor: pointer; background: 0 0; border: .5px solid var(--dsw-alias-border-l2); padding: 1px 8px; font: inherit; }',
+  '.dsh-sft-notice-btn-primary { color: var(--dsw-alias-state-business-primary); border-color: var(--dsw-alias-state-business-primary); }',
+  '.dsh-sft-cm-host { flex: auto; min-width: 0; min-height: 0; position: relative; }',
+  '.dsh-sft-cm-host .cm-editor { height: 100%; color: var(--dsw-alias-label-primary); font: var(--dsw-font-markdown-code-block); background: 0 0; }',
+  '.dsh-sft-cm-host .cm-cursor { border-left-color: var(--dsw-alias-label-primary); }',
+  '.dsh-sft-cm-host .cm-scroller { font: inherit; overflow: auto; }',
+  '.dsh-sft-cm-host .cm-content { padding: 12px 0; caret-color: var(--dsw-alias-label-primary); }',
+  '.dsh-sft-cm-host .cm-line { padding: 0 16px 0 8px; }',
+  '.dsh-sft-cm-host .cm-gutters { background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-tertiary); border: 0; }',
+  '.dsh-sft-cm-host .cm-lineNumbers .cm-gutterElement { padding: 0 8px 0 16px; }',
+  '.dsh-sft-cm-host .cm-selectionBackground, .dsh-sft-cm-host .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--dsw-alias-bg-document-selection); }',
+  '.dsh-sft-cm-host .cm-content::selection, .dsh-sft-cm-host .cm-content ::selection { background: var(--dsw-alias-bg-document-selection); }',
+  '.dsh-sft-cm-host .cm-searchMatch { background: var(--dsw-alias-bg-document-selection); }',
+  '.dsh-sft-cm-host .cm-searchMatch-selected { outline: 1px solid var(--dsw-alias-state-business-primary); }',
+  '.dsh-sft-cm-host .cm-panels-top { width: min(400px, 100% - 32px); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border-radius: var(--dsw-radius-lg); box-shadow: var(--dsw-elevation-panel); border: 0; position: absolute; top: 8px; left: auto; right: 16px; overflow: hidden; z-index: 4; }',
+  '.dsh-sft-cm-host .cm-panel.cm-search { font: var(--dsw-font-markdown-small); flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; display: flex; }',
+  '.dsh-sft-cm-host .cm-panel.cm-search :is(input, button, label) { font: inherit; margin: 0; }',
+  '.dsh-sft-cm-host .cm-panel.cm-search label { white-space: normal; align-items: center; gap: 4px; display: inline-flex; }',
+  '.dsh-sft-cm-host .cm-panel.cm-search input[type=checkbox] { accent-color: var(--dsw-alias-state-business-primary); margin: 0; }',
+  '.dsh-sft-cm-host .cm-panel.cm-search input[name=search] { width: 0; min-width: 0; color: inherit; border: .5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: 0 0; flex: 100%; padding: 4px 8px; }',
+  '.dsh-sft-cm-host .cm-panel.cm-search button { min-height: 24px; color: var(--dsw-alias-label-secondary); border-radius: var(--dsw-radius-sm); cursor: pointer; background: 0 0; border: 0; padding: 2px 6px; }',
+  '.dsh-sft-cm-host .cm-panel.cm-search button[name=close] { width: 24px; margin-left: auto; font-size: 18px; position: static; }',
+  '.dsh-sft-cm-host .cm-panel.cm-search :is(br, input[name=replace], button[name=replace], button[name=replaceAll]) { display: none; }',
   '.dsh-sft-cm-host .cm-editor.cm-focused { outline: none; }',
-  '.dsh-sft-cm-host .cm-scroller { overflow: auto; font-family: inherit; }',
-  '.dsh-sft-cm-host .cm-content { padding: 8px 0; caret-color: var(--dsw-color-text-primary, currentColor); }',
-  '.dsh-sft-cm-host .cm-line { padding: 0 12px; }',
-  '.dsh-sft-cm-host .cm-gutters { background: var(--dsw-color-surface-secondary, transparent); color: var(--dsw-color-text-tertiary, #888); border-right: 1px solid var(--dsw-color-border-subtle, rgba(127,127,127,0.18)); }',
-  '.dsh-sft-cm-host .cm-lineNumbers .cm-gutterElement { padding: 0 8px 0 12px; min-width: 36px; }',
-  '.dsh-sft-cm-host .cm-activeLine { background: var(--dsw-color-surface-hover, rgba(127,127,127,0.08)); }',
-  '.dsh-sft-cm-host .cm-activeLineGutter { background: var(--dsw-color-surface-hover, rgba(127,127,127,0.1)); }',
-  '.dsh-sft-cm-host .cm-panels { background: var(--dsw-color-surface-secondary, transparent); color: var(--dsw-color-text-primary, inherit); border-bottom: 1px solid var(--dsw-color-border-subtle, rgba(127,127,127,0.18)); }',
-  '.dsh-sft-cm-host .cm-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; font-size: 12px; }',
-  '.dsh-sft-cm-host .cm-search input.cm-textfield { background: var(--dsw-color-surface-primary, transparent); color: inherit; border: 1px solid var(--dsw-color-border-subtle, rgba(127,127,127,0.28)); border-radius: 5px; padding: 3px 6px; font-size: 12px; }',
-  '.dsh-sft-cm-host .cm-search button.cm-button { background: transparent; color: inherit; border: 1px solid var(--dsw-color-border-subtle, rgba(127,127,127,0.28)); border-radius: 5px; padding: 2px 7px; font-size: 12px; cursor: pointer; }',
-  '.dsh-sft-cm-host .cm-search label { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; }',
-  '.dsh-sft-cm-host .cm-search button[name="close"] { margin-left: auto; border: none; background: transparent; cursor: pointer; color: inherit; font-size: 14px; }',
+  '.dsh-sft-action:focus-visible, .dsh-sft-cm-host .cm-editor:has(.cm-content:focus-visible), .dsh-sft-cm-host .cm-search :is(input, button):focus-visible { outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -1px; }',
+  '@media (hover: hover) { .dsh-sft-action:hover:not(:disabled), .dsh-sft-notice-btn:hover:not(:disabled), .dsh-sft-cm-host .cm-panel.cm-search button:hover { background: var(--dsw-alias-interactive-bg-hover); } }',
+  '.dsh-sft-cm-host .tok-keyword { color: var(--shiki-token-keyword); }',
+  '.dsh-sft-cm-host .tok-comment { color: var(--shiki-token-comment); }',
+  '.dsh-sft-cm-host .tok-string, .dsh-sft-cm-host .tok-string2 { color: var(--shiki-token-string); }',
+  '.dsh-sft-cm-host .tok-number, .dsh-sft-cm-host .tok-bool, .dsh-sft-cm-host .tok-atom, .dsh-sft-cm-host .tok-typeName, .dsh-sft-cm-host .tok-className { color: var(--shiki-token-constant); }',
+  '.dsh-sft-cm-host .tok-punctuation, .dsh-sft-cm-host .tok-operator { color: var(--shiki-token-punctuation); }',
+  '.dsh-sft-cm-host .tok-link { color: var(--shiki-token-link); }',
+  '.dsh-sft-cm-host .tok-function { color: var(--shiki-token-function); }',
 ].join('\n');
 
 /** 判断路径是否属于具备专属富预览态的文本文件。 */
@@ -153,34 +193,76 @@ export function parseFileResourceAddress(
   }
 }
 
-/** 扫描文档区与弹出菜单，收敛无富预览文件的切换入口及三态菜单中的冗余「纯文本」项。 */
+/** 根据富预览文件扩展名推导兜底渲染标签名称。 */
+export function defaultRenderLabelForPath(filePath: string): string {
+  const normalized = filePath.replaceAll('\\', '/').toLowerCase();
+  const base = normalized.slice(normalized.lastIndexOf('/') + 1);
+  const dot = base.lastIndexOf('.');
+  const ext = dot > 0 ? base.slice(dot + 1) : '';
+  switch (ext) {
+    case 'md':
+    case 'markdown':
+      return 'Markdown';
+    case 'html':
+    case 'htm':
+      return 'HTML';
+    case 'svg':
+      return 'SVG';
+    case 'csv':
+      return 'CSV';
+    case 'tsv':
+      return 'TSV';
+    default:
+      return ext.toUpperCase();
+  }
+}
+
+/** 扫描文档区，为无富预览文件隐藏切换按钮，为有富预览文件同步渲染名称与高亮状态。 */
 export function syncViewerMenus(root: ParentNode): void {
   const previews = root.querySelectorAll('[data-textpreview-url]');
   for (const el of previews) {
     const url = el.getAttribute('data-textpreview-url') ?? '';
     const parsed = parseFileResourceAddress(url);
-    const shouldHideMenu = parsed !== undefined && !hasRichPreview(parsed.path);
-    if (shouldHideMenu) {
-      if (el.getAttribute(NO_PREVIEW_ATTR) !== 'true') el.setAttribute(NO_PREVIEW_ATTR, 'true');
-    } else if (el.hasAttribute(NO_PREVIEW_ATTR)) {
-      el.removeAttribute(NO_PREVIEW_ATTR);
-    }
-  }
+    const hasPreview = parsed !== undefined && hasRichPreview(parsed.path);
+    const trigger = el.querySelector('[data-document-viewer-menu]');
 
-  const menus = root.querySelectorAll('[role="menu"]');
-  for (const menu of menus) {
-    const items = menu.querySelectorAll('[role="menuitem"]');
-    if (items.length < 3) continue;
-    for (const item of items) {
-      const label = (item.textContent ?? '').trim().toLowerCase();
-      if (PLAIN_TEXT_LABELS.has(label)) {
-        item.setAttribute(HIDE_PLAIN_ITEM_ATTR, 'true');
+    if (!hasPreview) {
+      if (el.getAttribute(NO_PREVIEW_ATTR) !== 'true') el.setAttribute(NO_PREVIEW_ATTR, 'true');
+      if (trigger !== null) {
+        trigger.removeAttribute(RENDER_LABEL_ATTR);
+        trigger.removeAttribute(RENDER_ACTIVE_ATTR);
+        trigger.removeAttribute(RENDER_PATH_ATTR);
       }
+      continue;
     }
+
+    if (el.hasAttribute(NO_PREVIEW_ATTR)) el.removeAttribute(NO_PREVIEW_ATTR);
+    if (trigger === null) continue;
+
+    const isRendered = el.querySelector('[data-dsh-sft-editor="true"]') === null;
+    const prevPath = trigger.getAttribute(RENDER_PATH_ATTR);
+    const hostText = (trigger.textContent ?? '').trim();
+    const isHostRenderLabel = hostText !== '' && !NON_RENDER_LABELS.has(hostText.toLowerCase());
+
+    if (isRendered && isHostRenderLabel) {
+      if (trigger.getAttribute(RENDER_LABEL_ATTR) !== hostText) {
+        trigger.setAttribute(RENDER_LABEL_ATTR, hostText);
+      }
+      trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+    } else if (prevPath !== parsed.path || !trigger.hasAttribute(RENDER_LABEL_ATTR)) {
+      trigger.setAttribute(RENDER_LABEL_ATTR, defaultRenderLabelForPath(parsed.path));
+      trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+    }
+
+    const activeFlag = isRendered ? 'true' : 'false';
+    if (trigger.getAttribute(RENDER_ACTIVE_ATTR) !== activeFlag) {
+      trigger.setAttribute(RENDER_ACTIVE_ATTR, activeFlag);
+    }
+    trigger.setAttribute('aria-pressed', activeFlag);
   }
 }
 
-/** 安装编辑器样式、二态视图菜单收敛与未保存切换拦截监听。 */
+/** 安装编辑器样式、顶栏渲染名称一键直切按钮与未保存切换拦截监听。 */
 export function installViewerMenuCoordinator(): () => void {
   if (typeof document === 'undefined') return () => undefined;
 
@@ -192,6 +274,44 @@ export function installViewerMenuCoordinator(): () => void {
   }
   style.textContent = EDITOR_STYLE_CSS;
 
+  let clearSwitchTimer: ReturnType<typeof setTimeout> | undefined;
+  const finishSilentSwitch = (): void => {
+    if (clearSwitchTimer !== undefined) {
+      clearTimeout(clearSwitchTimer);
+      clearSwitchTimer = undefined;
+    }
+    document.documentElement?.removeAttribute(SWITCHING_VIEWER_ATTR);
+  };
+
+  /** 在宿主门户菜单挂载瞬间自动点选对侧视图，实现无下拉菜单的一键直切。 */
+  const pickOppositeViewer = (wasRendered: boolean, attemptsLeft: number): void => {
+    const menus = document.querySelectorAll('[role="menu"]');
+    for (const menu of menus) {
+      const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+      if (items.length < 2) continue;
+      let target: HTMLElement | undefined;
+      if (wasRendered) {
+        target =
+          items.find((item) =>
+            NON_RENDER_LABELS.has((item.textContent ?? '').trim().toLowerCase()),
+          ) ?? items[1];
+      } else {
+        target =
+          items.find(
+            (item) => !NON_RENDER_LABELS.has((item.textContent ?? '').trim().toLowerCase()),
+          ) ?? items[0];
+      }
+      target?.click();
+      finishSilentSwitch();
+      return;
+    }
+    if (attemptsLeft > 0) {
+      setTimeout(() => pickOppositeViewer(wasRendered, attemptsLeft - 1), 16);
+    } else {
+      finishSilentSwitch();
+    }
+  };
+
   const onCaptureClick = (event: MouseEvent): void => {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -199,10 +319,18 @@ export function installViewerMenuCoordinator(): () => void {
     if (trigger === null) return;
     const host = trigger.closest('[data-textpreview-state]');
     const dirtyEditor = host?.querySelector(`[${DIRTY_ATTR}="true"]`);
-    if (dirtyEditor === null || dirtyEditor === undefined) return;
-    event.preventDefault();
-    event.stopPropagation();
-    dirtyEditor.dispatchEvent(new CustomEvent(UNSAVED_SWITCH_EVENT, { bubbles: true }));
+    if (dirtyEditor !== null && dirtyEditor !== undefined) {
+      event.preventDefault();
+      event.stopPropagation();
+      dirtyEditor.dispatchEvent(new CustomEvent(UNSAVED_SWITCH_EVENT, { bubbles: true }));
+      return;
+    }
+    if (!trigger.hasAttribute(RENDER_LABEL_ATTR)) return;
+    const wasRendered = trigger.getAttribute(RENDER_ACTIVE_ATTR) === 'true';
+    document.documentElement?.setAttribute(SWITCHING_VIEWER_ATTR, 'true');
+    if (clearSwitchTimer !== undefined) clearTimeout(clearSwitchTimer);
+    clearSwitchTimer = setTimeout(finishSilentSwitch, 240);
+    setTimeout(() => pickOppositeViewer(wasRendered, 10), 0);
   };
 
   document.addEventListener('click', onCaptureClick, true);
@@ -223,19 +351,23 @@ export function installViewerMenuCoordinator(): () => void {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-textpreview-url', 'aria-expanded'],
+      attributeFilter: ['data-textpreview-url', 'data-dsh-sft-editor'],
     });
   }
 
   return () => {
+    finishSilentSwitch();
     observer?.disconnect();
     document.removeEventListener('click', onCaptureClick, true);
     document.getElementById(EDITOR_STYLE_ID)?.remove();
     for (const el of document.querySelectorAll(`[${NO_PREVIEW_ATTR}]`)) {
       el.removeAttribute(NO_PREVIEW_ATTR);
     }
-    for (const el of document.querySelectorAll(`[${HIDE_PLAIN_ITEM_ATTR}]`)) {
-      el.removeAttribute(HIDE_PLAIN_ITEM_ATTR);
+    for (const el of document.querySelectorAll(`[${RENDER_LABEL_ATTR}]`)) {
+      el.removeAttribute(RENDER_LABEL_ATTR);
+      el.removeAttribute(RENDER_ACTIVE_ATTR);
+      el.removeAttribute(RENDER_PATH_ATTR);
+      el.removeAttribute('aria-pressed');
     }
   };
 }
@@ -442,13 +574,9 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   }, [conflict, externalChanged, loadFullFile, savedText]);
 
   const handleCopy = useCallback(async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(draftRef.current);
-      setCopied('ok');
-    } catch {
-      setCopied('fail');
-    }
-    setTimeout(() => setCopied('idle'), 1500);
+    const ok = await writeClipboard(draftRef.current);
+    setCopied(ok ? 'ok' : 'fail');
+    setTimeout(() => setCopied('idle'), 1000);
   }, []);
 
   // 切换文件时拉取全量文本与版本号；同一文件外部刷新时仅在无脏草稿时静默同步
@@ -563,85 +691,109 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
 
   if (props.content.kind !== undefined && props.content.kind !== 'text') return null;
 
+  const copyLabel =
+    copied === 'ok'
+      ? t('sidebarFileTools.editor.copied')
+      : copied === 'fail'
+        ? t('sidebarFileTools.editor.copyFailed')
+        : t('sidebarFileTools.editor.copy');
+
   return (
     <div
       ref={shellRef}
       className="dsh-sft-editor-shell"
+      data-code-preview="true"
       data-dsh-sft-editor="true"
       data-dsh-sft-dirty={dirty ? 'true' : 'false'}
     >
       <div className="dsh-sft-toolbar" data-dsh-sft-toolbar="true">
-        <div className="dsh-sft-toolbar-group">
-          <span className="dsh-sft-lang">{langLabel}</span>
-          {dirty ? (
-            <span className="dsh-sft-status dsh-sft-status-dirty" data-dsh-sft-dirty-badge="true">
-              {t('sidebarFileTools.editor.unsaved')}
-            </span>
-          ) : savedFlash ? (
-            <span className="dsh-sft-status dsh-sft-status-saved" data-dsh-sft-saved-badge="true">
-              {t('sidebarFileTools.editor.saved')}
-            </span>
-          ) : null}
-        </div>
-        <div className="dsh-sft-toolbar-group">
+        <span className="dsh-sft-lang">{langLabel}</span>
+        <div className="dsh-sft-actions">
           {dirty && !readOnly ? (
+            <>
+              <span className="dsh-sft-dirty-label" data-dsh-sft-dirty-badge="true">
+                <span className="dsh-sft-dirty-dot" />
+                {t('sidebarFileTools.editor.unsaved')}
+              </span>
+              <Tooltip label={t('sidebarFileTools.editor.discard')} side="bottom" portal>
+                <button
+                  type="button"
+                  className="dsh-sft-action"
+                  data-dsh-sft-discard="true"
+                  aria-label={t('sidebarFileTools.editor.discard')}
+                  disabled={saving}
+                  onClick={handleDiscard}
+                >
+                  <IconRefreshOutlineRegular size={14} />
+                </button>
+              </Tooltip>
+              <Tooltip
+                label={
+                  saving ? t('sidebarFileTools.editor.saving') : t('sidebarFileTools.editor.save')
+                }
+                side="bottom"
+                portal
+              >
+                <button
+                  type="button"
+                  className="dsh-sft-action dsh-sft-action-accent"
+                  data-dsh-sft-save="true"
+                  aria-label={t('sidebarFileTools.editor.save')}
+                  disabled={saving}
+                  onClick={() => void handleSave(false)}
+                >
+                  <IconSaveOutlineRegular size={14} />
+                </button>
+              </Tooltip>
+            </>
+          ) : savedFlash ? (
+            <Tooltip label={t('sidebarFileTools.editor.saved')} side="bottom" portal>
+              <span
+                className="dsh-sft-action"
+                data-dsh-sft-saved-badge="true"
+                role="status"
+                aria-label={t('sidebarFileTools.editor.saved')}
+              >
+                <IconCheckOutlineRegular size={14} />
+              </span>
+            </Tooltip>
+          ) : null}
+          <Tooltip label={t('sidebarFileTools.editor.search')} side="bottom" portal>
             <button
               type="button"
-              className="dsh-sft-btn"
-              data-dsh-sft-discard="true"
-              disabled={saving}
-              onClick={handleDiscard}
+              className="dsh-sft-action"
+              data-dsh-sft-search="true"
+              aria-label={t('sidebarFileTools.editor.search')}
+              onClick={() => editorRef.current?.openSearch()}
             >
-              {t('sidebarFileTools.editor.discard')}
+              <IconSearchOutlineRegular size={14} />
             </button>
-          ) : null}
-          {!readOnly ? (
+          </Tooltip>
+          <Tooltip label={copyLabel} side="bottom" portal>
             <button
               type="button"
-              className={dirty ? 'dsh-sft-btn dsh-sft-btn-primary' : 'dsh-sft-btn'}
-              data-dsh-sft-save="true"
-              disabled={!dirty || saving}
-              onClick={() => void handleSave(false)}
+              className="dsh-sft-action"
+              data-dsh-sft-copy="true"
+              aria-label={copyLabel}
+              onClick={() => void handleCopy()}
             >
-              {saving ? t('sidebarFileTools.editor.saving') : t('sidebarFileTools.editor.save')}
+              {copied === 'ok' ? (
+                <IconCheckOutlineRegular size={14} />
+              ) : (
+                <IconCopyOutlineRegular size={14} />
+              )}
             </button>
-          ) : null}
-          <button
-            type="button"
-            className="dsh-sft-btn"
-            data-dsh-sft-search="true"
-            aria-label={t('sidebarFileTools.editor.search')}
-            title={t('sidebarFileTools.editor.search')}
-            onClick={() => editorRef.current?.openSearch()}
-          >
-            {t('sidebarFileTools.search.find')}
-          </button>
-          <button
-            type="button"
-            className="dsh-sft-btn"
-            data-dsh-sft-copy="true"
-            onClick={() => void handleCopy()}
-          >
-            {copied === 'ok'
-              ? t('sidebarFileTools.editor.copied')
-              : copied === 'fail'
-                ? t('sidebarFileTools.editor.copyFailed')
-                : t('sidebarFileTools.editor.copy')}
-          </button>
+          </Tooltip>
         </div>
       </div>
 
       {conflict ? (
-        <div
-          className="dsh-sft-banner dsh-sft-banner-warn"
-          role="alert"
-          data-dsh-sft-conflict="true"
-        >
+        <div className="dsh-sft-notice" role="alert" data-dsh-sft-conflict="true">
           <span>{t('sidebarFileTools.editor.conflict')}</span>
-          <div className="dsh-sft-banner-actions">
+          <div className="dsh-sft-notice-actions">
             <button
               type="button"
-              className="dsh-sft-btn"
+              className="dsh-sft-notice-btn"
               data-dsh-sft-reload="true"
               onClick={() => void loadFullFile()}
             >
@@ -649,7 +801,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
             </button>
             <button
               type="button"
-              className="dsh-sft-btn dsh-sft-btn-primary"
+              className="dsh-sft-notice-btn dsh-sft-notice-btn-primary"
               data-dsh-sft-overwrite="true"
               disabled={saving}
               onClick={() => void handleSave(true)}
@@ -661,17 +813,21 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       ) : null}
 
       {!conflict && externalChanged ? (
-        <div
-          className="dsh-sft-banner dsh-sft-banner-warn"
-          role="status"
-          data-dsh-sft-external="true"
-        >
+        <div className="dsh-sft-notice" role="status" data-dsh-sft-external="true">
           <span>{t('sidebarFileTools.editor.externalChanged')}</span>
-          <div className="dsh-sft-banner-actions">
-            <button type="button" className="dsh-sft-btn" onClick={() => void loadFullFile()}>
+          <div className="dsh-sft-notice-actions">
+            <button
+              type="button"
+              className="dsh-sft-notice-btn"
+              onClick={() => void loadFullFile()}
+            >
               {t('sidebarFileTools.editor.reloadDisk')}
             </button>
-            <button type="button" className="dsh-sft-btn" onClick={() => setExternalChanged(false)}>
+            <button
+              type="button"
+              className="dsh-sft-notice-btn"
+              onClick={() => setExternalChanged(false)}
+            >
               {t('sidebarFileTools.editor.dismiss')}
             </button>
           </div>
@@ -679,25 +835,25 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       ) : null}
 
       {switchBlocked ? (
-        <div
-          className="dsh-sft-banner dsh-sft-banner-warn"
-          role="alert"
-          data-dsh-sft-switch-guard="true"
-        >
+        <div className="dsh-sft-notice" role="alert" data-dsh-sft-switch-guard="true">
           <span>{t('sidebarFileTools.editor.switchBlocked')}</span>
-          <div className="dsh-sft-banner-actions">
+          <div className="dsh-sft-notice-actions">
             <button
               type="button"
-              className="dsh-sft-btn dsh-sft-btn-primary"
+              className="dsh-sft-notice-btn dsh-sft-notice-btn-primary"
               disabled={saving}
               onClick={() => void handleSave(false)}
             >
               {t('sidebarFileTools.editor.save')}
             </button>
-            <button type="button" className="dsh-sft-btn" onClick={handleDiscard}>
+            <button type="button" className="dsh-sft-notice-btn" onClick={handleDiscard}>
               {t('sidebarFileTools.editor.discard')}
             </button>
-            <button type="button" className="dsh-sft-btn" onClick={() => setSwitchBlocked(false)}>
+            <button
+              type="button"
+              className="dsh-sft-notice-btn"
+              onClick={() => setSwitchBlocked(false)}
+            >
               {t('sidebarFileTools.editor.dismiss')}
             </button>
           </div>
@@ -705,9 +861,13 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       ) : null}
 
       {errorCode !== undefined ? (
-        <div className="dsh-sft-banner dsh-sft-banner-error" role="alert" data-dsh-sft-error="true">
+        <div className="dsh-sft-notice dsh-sft-notice-error" role="alert" data-dsh-sft-error="true">
           <span>{t(errorKeyForCode(errorCode))}</span>
-          <button type="button" className="dsh-sft-btn" onClick={() => setErrorCode(undefined)}>
+          <button
+            type="button"
+            className="dsh-sft-notice-btn"
+            onClick={() => setErrorCode(undefined)}
+          >
             {t('sidebarFileTools.editor.dismiss')}
           </button>
         </div>

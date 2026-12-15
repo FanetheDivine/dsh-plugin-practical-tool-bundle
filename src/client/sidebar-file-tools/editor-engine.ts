@@ -33,8 +33,6 @@ import {
   type DecorationSet,
   drawSelection,
   EditorView,
-  highlightActiveLine,
-  highlightActiveLineGutter,
   keymap,
   lineNumbers,
 } from '@codemirror/view';
@@ -175,8 +173,6 @@ export class EditableCodeEditor {
         doc: options.text,
         extensions: [
           lineNumbers(),
-          highlightActiveLineGutter(),
-          highlightActiveLine(),
           drawSelection(),
           history(),
           indentOnInput(),

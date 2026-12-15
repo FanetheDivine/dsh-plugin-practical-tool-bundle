@@ -9,12 +9,15 @@ import {
 } from '../src/client/sidebar-file-tools/config-panel.tsx';
 import {
   CODE_BODY_ID,
+  defaultRenderLabelForPath,
+  EDITOR_STYLE_CSS,
   errorKeyForCode,
-  HIDE_PLAIN_ITEM_ATTR,
   hasRichPreview,
   NO_PREVIEW_ATTR,
   PLAIN_BODY_ID,
   parseFileResourceAddress,
+  RENDER_ACTIVE_ATTR,
+  RENDER_LABEL_ATTR,
   SHADOW_PRIORITY,
   syncViewerMenus,
 } from '../src/client/sidebar-file-tools/editable-document.tsx';
@@ -262,41 +265,64 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(errorKeyForCode('other')).toBe('sidebarFileTools.editor.error.unknown');
   });
 
-  it('收敛无富预览文件菜单并在三态菜单中隐藏冗余纯文本项', () => {
-    const yamlFrame = makeFakeElement('div', {
-      'data-textpreview-url': 'dsh-resource://file/session/s1/config.yaml',
-    });
-    const mdFrame = makeFakeElement('div', {
-      'data-textpreview-url': 'dsh-resource://file/session/s1/README.md',
-    });
+  it('无富预览文件隐藏模式按钮，有富预览文件同步渲染名称直切与高亮状态，并包含原生语法高亮样式', () => {
+    expect(defaultRenderLabelForPath('README.md')).toBe('Markdown');
+    expect(defaultRenderLabelForPath('index.html')).toBe('HTML');
+    expect(defaultRenderLabelForPath('icon.svg')).toBe('SVG');
+    expect(defaultRenderLabelForPath('data.csv')).toBe('CSV');
 
-    const threeItems = [
-      Object.assign(makeFakeElement('button'), { textContent: 'Markdown' }),
-      Object.assign(makeFakeElement('button'), { textContent: '代码' }),
-      Object.assign(makeFakeElement('button'), { textContent: '纯文本' }),
-    ];
-    const twoItems = [
-      Object.assign(makeFakeElement('button'), { textContent: '表格' }),
-      Object.assign(makeFakeElement('button'), { textContent: 'Plain text' }),
-    ];
-
-    const menuThree = { querySelectorAll: () => threeItems };
-    const menuTwo = { querySelectorAll: () => twoItems };
-    const root = {
-      querySelectorAll: (selector: string) => {
-        if (selector === '[data-textpreview-url]') return [yamlFrame, mdFrame];
-        if (selector === '[role="menu"]') return [menuThree, menuTwo];
-        return [];
+    const yamlTrigger = Object.assign(makeFakeElement('button'), { textContent: '代码' });
+    const yamlFrame = Object.assign(
+      makeFakeElement('div', {
+        'data-textpreview-url': 'dsh-resource://file/session/s1/config.yaml',
+      }),
+      {
+        querySelector: (selector: string) =>
+          selector === '[data-document-viewer-menu]' ? yamlTrigger : null,
       },
+    );
+
+    let mdInEditMode = false;
+    const mdTrigger = Object.assign(makeFakeElement('button'), { textContent: 'Markdown' });
+    const mdFrame = Object.assign(
+      makeFakeElement('div', {
+        'data-textpreview-url': 'dsh-resource://file/session/s1/README.md',
+      }),
+      {
+        querySelector: (selector: string) => {
+          if (selector === '[data-document-viewer-menu]') return mdTrigger;
+          if (selector === '[data-dsh-sft-editor="true"]') return mdInEditMode ? {} : null;
+          return null;
+        },
+      },
+    );
+
+    const root = {
+      querySelectorAll: (selector: string) =>
+        selector === '[data-textpreview-url]' ? [yamlFrame, mdFrame] : [],
     } as unknown as ParentNode;
 
+    // 1. 渲染态：yaml 隐藏按钮；md 显示 Markdown 且加粗高亮激活
     syncViewerMenus(root);
     expect(yamlFrame.getAttribute(NO_PREVIEW_ATTR)).toBe('true');
     expect(mdFrame.hasAttribute(NO_PREVIEW_ATTR)).toBe(false);
-    expect(threeItems[2]?.getAttribute(HIDE_PLAIN_ITEM_ATTR)).toBe('true');
-    expect(threeItems[1]?.hasAttribute(HIDE_PLAIN_ITEM_ATTR)).toBe(false);
-    // 二态菜单保留 Plain text（如 tsv）
-    expect(twoItems[1]?.hasAttribute(HIDE_PLAIN_ITEM_ATTR)).toBe(false);
+    expect(mdTrigger.getAttribute(RENDER_LABEL_ATTR)).toBe('Markdown');
+    expect(mdTrigger.getAttribute(RENDER_ACTIVE_ATTR)).toBe('true');
+
+    // 2. 切到未渲染编辑态后：即使宿主按钮文字变为「代码」，依然保留 Markdown 标签并取消高亮
+    mdInEditMode = true;
+    mdTrigger.textContent = '代码';
+    syncViewerMenus(root);
+    expect(mdTrigger.getAttribute(RENDER_LABEL_ATTR)).toBe('Markdown');
+    expect(mdTrigger.getAttribute(RENDER_ACTIVE_ATTR)).toBe('false');
+
+    // 3. 确认对齐 DSH 原版 SourcePreview 样式与 --shiki-token-* 配色
+    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-keyword');
+    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-string');
+    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-comment');
+    expect(EDITOR_STYLE_CSS).toContain('position: absolute');
+    expect(EDITOR_STYLE_CSS).toContain('border: 0');
+    expect(EDITOR_STYLE_CSS).toContain('font-weight: 600');
   });
 
   it('以 priority -2 同时覆盖宿主代码与纯文本正文槽位并注册配置页槽位，随卸载全部移除', () => {

@@ -19,10 +19,13 @@
 - [P-003] 编辑器与查找能力：基于 CodeMirror 6（`@codemirror/state`、`@codemirror/view`、`@codemirror/commands`、`@codemirror/search`、`@codemirror/language`、`@lezer/highlight` 与常用语言包）内联进 `dist/client.js`，使用宿主一致的 `classHighlighter` + `tok-function` 语法类名与 `search({ top: true })` 内置查找面板，完整保持宿主「代码」视图原有搜索能力不变。
 - [P-004] 隐藏项与透明度：通过 `localStorage` 键 `dsh.sidebar-files.workspace-search.v1` 预置未手动关闭过的工作区 `showHidden: true`，监听用户真实点击 `[data-files-show-hidden]` 记录单工作区手动关闭状态，并对已挂载面板即时同步；通过 `MutationObserver` 识别名称以 `.` 开头的 `li[data-files-entry="directory"]` 标记属性，CSS 仅对直接行容器 `> div` 应用 `opacity: 0.55`，悬停、聚焦与选中恢复 `1`。
 - [P-005] 字号配置与持久化：新增 `GET`/`POST /api/dsh-practical-tools/sidebar-file-tools/config` 路由，读写 `sidebar-file-tools` 行配置中的 `fontSize`（`null` 表示宿主默认，或 `10` 至 `28` 整数像素），经宿主 `configEditor.edit()` 持久化至 profile；通过 `plugins.row.config` 槽位提供插件行配置面板，前端按生效值注入样式仅作用于 `[data-textpreview-body]` 与编辑器正文，预览页顶栏不添加任何字号按钮。
+- [P-006] 正文编辑区与 DSH 原版 `SourcePreview` 视觉一致化（对应 D-011、D-012）：将 `@deepseek-ai/dsh-client-ui-primitives/client` 加入 `PLATFORM_MODULES` 保持 external，直接复用宿主原生 `Tooltip`、`writeClipboard` 与 14px 图标（`IconSaveOutlineRegular`、`IconRefreshOutlineRegular`、`IconSearchOutlineRegular`、`IconCopyOutlineRegular`、`IconCheckOutlineRegular`）；完整对齐宿主 `SourceBody.module.css`（无底色无分割线顶部栏、小写等宽语言名、无边框行号槽、`--shiki-token-*` 语法高亮配色与右上角悬浮查找卡片）；干净态仅展示「查找」与「复制」两个图标，有未保存改动时在「查找」左侧浮现未保存指示、放弃修改与保存图标（保存成功短暂切为勾选图标）。
+- [P-007] 有渲染预览态文件的顶栏渲染名称一键直切（对应 D-012）：不重写宿主 `TextPreview` 整壳，改为协调宿主 `[data-document-viewer-menu]` 锚点按钮——固定展示对应渲染器名称（如「Markdown」），处于渲染预览态时加粗（`600`）并以宿主主题主色高亮，处于未渲染编辑态时恢复普通字重与次级颜色；点击锚点静默完成预览态 ↔ 编辑态直切且不闪现下拉菜单，未保存时仍拦截提醒。
 
 ## Review Record
 
 - 2026-12-15 | Decision: Waived | Scope: current full document | Open items: none | Risks: 依赖宿主 `sidebar.right.tab.document` 槽位键名、`dsh.sidebar-files.workspace-search.v1` 存储键、`data-files-entry`/`data-files-path`/`data-document-viewer-menu` DOM 属性与 `ctx.fs` 契约，宿主升级需同步核对；`dist/client.js` 内联 CodeMirror 6 核心与常用语言包会增大客户端单包体积 — 用户明确指示「后续自行推进 等我验收」，按宪章 Governance 记录 `Waived` 并继续生成任务与实施。
+- 2026-12-15 | Decision: Waived | Scope: current full document (P-006, P-007) | Open items: none | Risks: 依赖 `@deepseek-ai/dsh-client-ui-primitives/client` 平台模块、`--shiki-token-*` CSS 变量与宿主文档菜单门户项顺序 — 用户授权按同流程自主推进并保留实机现场。
 
 ## Summary
 
