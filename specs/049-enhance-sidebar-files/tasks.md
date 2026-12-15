@@ -50,9 +50,9 @@ description: "Task list for 右侧文件栏增强 (049-enhance-sidebar-files)"
 
 **Independent Test**: 单测验证 `localStorage` 预置、真实点击记录手动关闭、程序化开启未配置工作区、仅隐藏文件夹标记 `data-dsh-sft-hidden-dir` 而不影响隐藏文件与嵌套常规目录、停用完全卸载
 
-- [ ] T010 [P] [US1] 在 `src/client/sidebar-file-tools/hidden-files.ts` 实现隐藏项自动开启控制器、真实点击手动关闭记忆（`dsh.practical-tools.sft.manual-hidden-off.v1`）、`MutationObserver` 隐藏文件夹末段判定与样式注入/卸载
-- [ ] T011 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 建立子插件装配入口并接入 `hidden-files.ts`，在 `src/client/status.ts` 纳管 `sidebarFileTools` 子插件热装卸
-- [ ] T012 [US1] 新增 `tests/client-sidebar-file-tools.test.ts` 覆盖 US1 隐藏项默认开启、手动关闭保留、隐藏文件夹透明度精准标记及停用清理
+- [X] T010 [P] [US1] 在 `src/client/sidebar-file-tools/hidden-files.ts` 实现隐藏项自动开启控制器、真实点击手动关闭记忆（`dsh.practical-tools.sft.manual-hidden-off.v1`）、`MutationObserver` 隐藏文件夹末段判定与样式注入/卸载
+- [X] T011 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 建立子插件装配入口并接入 `hidden-files.ts`，在 `src/client/status.ts` 纳管 `sidebarFileTools` 子插件热装卸
+- [X] T012 [US1] 新增 `tests/client-sidebar-file-tools.test.ts` 覆盖 US1 隐藏项默认开启、手动关闭保留、隐藏文件夹透明度精准标记及停用清理
 
 **Checkpoint**: User Story 1 独立可用并通过单测
 
