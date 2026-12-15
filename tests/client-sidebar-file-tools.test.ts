@@ -1,6 +1,19 @@
 // 「右侧文件栏增强」前端单元测试：覆盖隐藏项默认开启、手动关闭记忆、隐藏文件夹透明度标记与卸载。
+import type { Context } from '@deepseek-ai/cordis';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  CODE_BODY_ID,
+  errorKeyForCode,
+  HIDE_PLAIN_ITEM_ATTR,
+  hasRichPreview,
+  NO_PREVIEW_ATTR,
+  PLAIN_BODY_ID,
+  parseFileResourceAddress,
+  SHADOW_PRIORITY,
+  syncViewerMenus,
+} from '../src/client/sidebar-file-tools/editable-document.tsx';
+import { resolveEditorLanguage } from '../src/client/sidebar-file-tools/editor-engine.ts';
 import {
   HIDDEN_DIR_ATTR,
   HIDDEN_DIR_STYLE_CSS,
@@ -16,6 +29,10 @@ import {
   syncHiddenDirMarks,
   workspaceKey,
 } from '../src/client/sidebar-file-tools/hidden-files.ts';
+import {
+  DOCUMENT_BODY_SLOT,
+  installSidebarFileTools,
+} from '../src/client/sidebar-file-tools/index.tsx';
 
 /** 构造内存 Storage 实现，模拟 localStorage。 */
 function makeMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
@@ -181,5 +198,135 @@ describe('sidebar-file-tools 隐藏项与隐藏文件夹透明度', () => {
     expect(injectedStyle!.isRemoved()).toBe(true);
     expect(hiddenDir.hasAttribute(HIDDEN_DIR_ATTR)).toBe(false);
     expect(listeners.has('click')).toBe(false);
+  });
+});
+
+describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', () => {
+  it('区分带富预览态与无富预览态的文本后缀', () => {
+    for (const file of [
+      'README.md',
+      'docs/a.MARKDOWN',
+      'index.html',
+      'icon.svg',
+      'data.csv',
+      'a.tsv',
+    ]) {
+      expect(hasRichPreview(file)).toBe(true);
+    }
+    for (const file of ['config.yaml', 'app.ts', 'package.json', '.env', 'notes.txt', 'Makefile']) {
+      expect(hasRichPreview(file)).toBe(false);
+    }
+  });
+
+  it('解析 session 与 absolute 两种宿主文件资源地址', () => {
+    expect(parseFileResourceAddress('dsh-resource://file/session/sess-1/src/app.ts?v=1')).toEqual({
+      sessionId: 'sess-1',
+      path: 'src/app.ts',
+    });
+    expect(parseFileResourceAddress('dsh-resource://file/absolute/etc/hosts')).toEqual({
+      path: '/etc/hosts',
+    });
+    expect(parseFileResourceAddress('dsh-resource://file/absolute/D%3A/notes/a.yaml')).toEqual({
+      path: 'D:/notes/a.yaml',
+    });
+    expect(parseFileResourceAddress('dsh-resource://file/absolute//server/share/a.txt')).toEqual({
+      path: '//server/share/a.txt',
+    });
+    expect(parseFileResourceAddress('https://example.com/file.txt')).toBeUndefined();
+  });
+
+  it('识别常见代码与文本语言并映射服务端错误码', () => {
+    expect(resolveEditorLanguage('src/index.ts').label).toBe('typescript');
+    expect(resolveEditorLanguage('config.yml').label).toBe('yaml');
+    expect(resolveEditorLanguage('README.md').label).toBe('markdown');
+    expect(resolveEditorLanguage('.env').label).toBe('text');
+
+    expect(errorKeyForCode('not-found')).toBe('sidebarFileTools.editor.error.notFound');
+    expect(errorKeyForCode('permission-denied')).toBe(
+      'sidebarFileTools.editor.error.permissionDenied',
+    );
+    expect(errorKeyForCode('too-large')).toBe('sidebarFileTools.editor.error.tooLarge');
+    expect(errorKeyForCode('not-text')).toBe('sidebarFileTools.editor.error.notText');
+    expect(errorKeyForCode('other')).toBe('sidebarFileTools.editor.error.unknown');
+  });
+
+  it('收敛无富预览文件菜单并在三态菜单中隐藏冗余纯文本项', () => {
+    const yamlFrame = makeFakeElement('div', {
+      'data-textpreview-url': 'dsh-resource://file/session/s1/config.yaml',
+    });
+    const mdFrame = makeFakeElement('div', {
+      'data-textpreview-url': 'dsh-resource://file/session/s1/README.md',
+    });
+
+    const threeItems = [
+      Object.assign(makeFakeElement('button'), { textContent: 'Markdown' }),
+      Object.assign(makeFakeElement('button'), { textContent: '代码' }),
+      Object.assign(makeFakeElement('button'), { textContent: '纯文本' }),
+    ];
+    const twoItems = [
+      Object.assign(makeFakeElement('button'), { textContent: '表格' }),
+      Object.assign(makeFakeElement('button'), { textContent: 'Plain text' }),
+    ];
+
+    const menuThree = { querySelectorAll: () => threeItems };
+    const menuTwo = { querySelectorAll: () => twoItems };
+    const root = {
+      querySelectorAll: (selector: string) => {
+        if (selector === '[data-textpreview-url]') return [yamlFrame, mdFrame];
+        if (selector === '[role="menu"]') return [menuThree, menuTwo];
+        return [];
+      },
+    } as unknown as ParentNode;
+
+    syncViewerMenus(root);
+    expect(yamlFrame.getAttribute(NO_PREVIEW_ATTR)).toBe('true');
+    expect(mdFrame.hasAttribute(NO_PREVIEW_ATTR)).toBe(false);
+    expect(threeItems[2]?.getAttribute(HIDE_PLAIN_ITEM_ATTR)).toBe('true');
+    expect(threeItems[1]?.hasAttribute(HIDE_PLAIN_ITEM_ATTR)).toBe(false);
+    // 二态菜单保留 Plain text（如 tsv）
+    expect(twoItems[1]?.hasAttribute(HIDE_PLAIN_ITEM_ATTR)).toBe(false);
+  });
+
+  it('以 priority -2 同时覆盖宿主代码与纯文本正文槽位并随卸载移除', () => {
+    const registered: Array<{ name: string; key: string; priority: number }> = [];
+    let removed = 0;
+    const effects: Array<() => void> = [];
+
+    const ctx = {
+      effect(fn: () => () => void) {
+        effects.push(fn());
+        return () => true;
+      },
+      slots: {
+        inject(_slot: string, cb: () => () => void) {
+          return cb();
+        },
+        register(opts: { name: string; key: string; priority: number }) {
+          registered.push(opts);
+          return () => {
+            removed += 1;
+          };
+        },
+      },
+    } as unknown as Context;
+
+    installSidebarFileTools(ctx);
+    expect(registered).toEqual([
+      {
+        name: DOCUMENT_BODY_SLOT,
+        key: CODE_BODY_ID,
+        priority: SHADOW_PRIORITY,
+        locale: expect.any(String),
+      },
+      {
+        name: DOCUMENT_BODY_SLOT,
+        key: PLAIN_BODY_ID,
+        priority: SHADOW_PRIORITY,
+        locale: expect.any(String),
+      },
+    ]);
+
+    for (const dispose of effects) dispose();
+    expect(removed).toBe(2);
   });
 });

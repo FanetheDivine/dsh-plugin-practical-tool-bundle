@@ -3,7 +3,34 @@
  * 按状态路由热装卸隐藏项控制、文本二态编辑器与配置页字号面板。
  */
 import type { Context } from '@deepseek-ai/cordis';
+// Type-only：拉取 ctx.slots 服务类型声明。
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
+import { NS } from '../locales.ts';
+import {
+  CODE_BODY_ID,
+  EditableDocumentBody,
+  installViewerMenuCoordinator,
+  PLAIN_BODY_ID,
+  SHADOW_PRIORITY,
+} from './editable-document.tsx';
 import { installHiddenFilesEnhancement } from './hidden-files.ts';
+
+/** 宿主文档区正文槽位名。 */
+export const DOCUMENT_BODY_SLOT = 'sidebar.right.tab.document';
+
+/** 宿主动态槽位注册接口最小视图，避免引入额外平台包依赖。 */
+interface DynamicSlotsLike {
+  inject(slot: string, callback: () => () => void): () => void;
+  register(
+    options: {
+      readonly name: string;
+      readonly key: string;
+      readonly priority: number;
+      readonly locale: typeof NS;
+    },
+    component: typeof EditableDocumentBody,
+  ): () => void;
+}
 
 /** 从可选的 `ctx.workspaces` 服务读取已知工作区目录路径列表。 */
 function collectKnownCwds(ctx: Context): readonly string[] {
@@ -53,4 +80,41 @@ export function installSidebarFileTools(ctx: Context): void {
       }),
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools hidden files',
   );
+
+  ctx.effect(
+    () => installViewerMenuCoordinator(),
+    'dsh-plugin-practical-tool-bundle: sidebar-file-tools viewer menu',
+  );
+
+  const slots = (ctx as unknown as { slots?: DynamicSlotsLike }).slots;
+  if (slots !== undefined) {
+    ctx.effect(
+      () =>
+        slots.inject(DOCUMENT_BODY_SLOT, () => {
+          const offCode = slots.register(
+            {
+              name: DOCUMENT_BODY_SLOT,
+              key: CODE_BODY_ID,
+              priority: SHADOW_PRIORITY,
+              locale: NS,
+            },
+            EditableDocumentBody,
+          );
+          const offPlain = slots.register(
+            {
+              name: DOCUMENT_BODY_SLOT,
+              key: PLAIN_BODY_ID,
+              priority: SHADOW_PRIORITY,
+              locale: NS,
+            },
+            EditableDocumentBody,
+          );
+          return () => {
+            offCode();
+            offPlain();
+          };
+        }),
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools document body',
+    );
+  }
 }
