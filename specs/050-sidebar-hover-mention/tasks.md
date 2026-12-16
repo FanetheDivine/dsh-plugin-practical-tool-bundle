@@ -49,11 +49,11 @@ description: "Task list for 右侧文件树悬停 @ 添加到对话 (050-sidebar
 
 **Independent Test**: 全量检查与构建通过；真实 DSH 中悬停文件与文件夹、点击插入、原生右键光标插入、无控制台错误，并保留运行现场供人工确认
 
-- [ ] T007 [P] [US3] 更新 `README.md` 与 `rows/sidebar-file-tools/locale/zh.json`、`rows/sidebar-file-tools/locale/en.json`
-- [ ] T008 [P] [US3] 更新 `docs/how-it-works.md` 与 `docs/known-risks.md`
-- [ ] T009 [US3] 扩展 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 覆盖悬停 @ 按钮、点击光标插入与原生右键「添加到对话」
-- [ ] T010 运行 `pnpm format && pnpm check && pnpm build`
-- [ ] T011 [US3] 按 `quickstart.md` 完成真实 DSH 实机验证，保留 GUI 进程、隔离 profile、结果文件与截图
+- [x] T007 [P] [US3] 更新 `README.md` 与 `rows/sidebar-file-tools/locale/zh.json`、`rows/sidebar-file-tools/locale/en.json`
+- [x] T008 [P] [US3] 更新 `docs/how-it-works.md` 与 `docs/known-risks.md`
+- [x] T009 [US3] 扩展 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 覆盖悬停 @ 按钮、点击光标插入与原生右键「添加到对话」
+- [x] T010 运行 `pnpm format && pnpm check && pnpm build`
+- [x] T011 [US3] 按 `quickstart.md` 完成真实 DSH 实机验证，保留 GUI 进程、隔离 profile、结果文件与截图
 
 **Checkpoint**: 全量检查、构建与实机验证通过并提交 Phase 3 commit
 

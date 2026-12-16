@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Sidebar file tools",
-    "description": "Show hidden entries with dimmed hidden folders, edit text files directly, and adjust text font size."
+    "description": "Show hidden entries with dimmed hidden folders, edit text files directly, adjust text font size, and add files or folders to the chat at the cursor from a hover @ button."
   }
 }
