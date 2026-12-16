@@ -6,7 +6,13 @@ import type {
   AssembleListener,
   PromptPresentationLike,
 } from '../src/job-background-wait/index.ts';
-import { apply, inject, name } from '../src/job-background-wait/index.ts';
+import {
+  apply,
+  declaresSdkTool,
+  inject,
+  name,
+  PTC_SDK_SECTION,
+} from '../src/job-background-wait/index.ts';
 import { HOST_SECTION_NAME, JOB_WAIT_RULE } from '../src/job-background-wait/rule.ts';
 import type { Context } from '../src/types.ts';
 import { makeCtx } from './helpers.ts';
@@ -114,7 +120,11 @@ describe('job-background-wait', () => {
     apply(host.ctx);
     const assembly = makeAssembly();
     for (const scope of ['standard', 'ptc', 'lite', 'custom-executor-preset', 'task-session']) {
-      const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_list'], scope));
+      const result = await runWaterfall(
+        host.listeners,
+        assembly,
+        withToolStep(['job_list'], scope),
+      );
       const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
       expect(replaced?.text).toBe(JOB_WAIT_RULE);
       expect(result.sections.some((section) => section.text.includes(HOST_WORDING))).toBe(false);
@@ -196,6 +206,68 @@ describe('job-background-wait 单一说法', () => {
     expect(result.sections).toHaveLength(1);
   });
 });
+
+describe('job-background-wait PTC SDK 绑定', () => {
+  /** 在段落样板中加入 PTC SDK 段。 */
+  function makePtcAssembly(sdkText: string): PromptPresentationLike {
+    const assembly = makeAssembly();
+    return {
+      ...assembly,
+      sections: [...assembly.sections, { name: PTC_SDK_SECTION, text: sdkText }],
+    };
+  }
+
+  it('只声明 run_code 时按 SDK 段里的顶层工具声明识别并替换', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const sdk = [
+      'declare const tools: {',
+      '  /** Read a background job. */',
+      '  job_output: {',
+      '    job_id: string;',
+      '  };',
+      '};',
+    ].join('\n');
+    const result = await runWaterfall(
+      host.listeners,
+      makePtcAssembly(sdk),
+      withToolStep(['run_code']),
+    );
+    expect(result.sections.find((section) => section.name === HOST_SECTION_NAME)?.text).toBe(
+      JOB_WAIT_RULE,
+    );
+  });
+
+  it('SDK 段只在注释里提到 job_output 时不替换', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const sdk = [
+      'declare const tools: {',
+      '  /** Collect with job_output and stop with job_kill. */',
+      '  bash: { command: string };',
+      '};',
+    ].join('\n');
+    const assembly = makePtcAssembly(sdk);
+    const result = await runWaterfall(host.listeners, assembly, withToolStep(['run_code']));
+    expect(result).toBe(assembly);
+  });
+
+  it('SDK 段没有 job 工具声明时不替换', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makePtcAssembly('declare const tools: {\n  read: { path: string };\n};');
+    const result = await runWaterfall(host.listeners, assembly, withToolStep(['run_code']));
+    expect(result).toBe(assembly);
+  });
+
+  it('SDK 工具声明识别只匹配顶层属性行', () => {
+    const text =
+      'declare const tools: {\n  job_kill: {\n    job_id: string;\n    job_output: string;\n  };\n};';
+    expect(declaresSdkTool(text, 'job_kill')).toBe(true);
+    expect(declaresSdkTool(text, 'job_output')).toBe(false);
+  });
+});
+
 describe('job-background-wait 停用回退', () => {
   it('停用后释放监听，装配回到宿主原文', async () => {
     const host = makeHost();
