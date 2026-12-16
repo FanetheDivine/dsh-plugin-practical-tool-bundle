@@ -39,12 +39,12 @@ description: "Task list for 简洁模式系统提示词缺陷修复"
 
 ### Tests for User Story 1
 
-- [ ] T002 [P] [US1] 更新 `tests/job-background-wait.test.ts` 的装配上下文样板为 `toolStep.declarations`，补充简洁模式可见 job 工具时替换规则与无 `toolStep` 时保持原文的断言
+- [x] T002 [P] [US1] 更新 `tests/job-background-wait.test.ts` 的装配上下文样板为 `toolStep.declarations`，补充简洁模式可见 job 工具时替换规则与无 `toolStep` 时保持原文的断言
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] 修改 `src/job-background-wait/index.ts`：读取 `context.toolStep.declarations` 的工具名判定 `job_output`、`job_list`、`job_kill`，替换 `tool:jobs` 段文本，移除 `toolSet` 类型
-- [ ] T004 [US1] 运行 `pnpm test:code --reporter=verbose tests/job-background-wait.test.ts` 并确认通过
+- [x] T003 [US1] 修改 `src/job-background-wait/index.ts`：读取 `context.toolStep.declarations` 的工具名判定 `job_output`、`job_list`、`job_kill`，替换 `tool:jobs` 段文本，移除 `toolSet` 类型
+- [x] T004 [US1] 运行 `pnpm test:code --reporter=verbose tests/job-background-wait.test.ts` 并确认通过
 
 **Checkpoint**: 简洁模式与普通会话的后台任务规则恢复注入
 

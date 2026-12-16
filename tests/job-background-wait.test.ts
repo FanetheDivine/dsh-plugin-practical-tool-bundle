@@ -31,11 +31,9 @@ function makeAssembly(): PromptPresentationLike {
   };
 }
 
-/** 构造只暴露指定工具名的已采纳工具集。 */
-function makeToolSet(toolNames: readonly string[]) {
-  return {
-    view: () => new Map(toolNames.map((toolName) => [toolName, { name: toolName }])),
-  };
+/** 构造只声明指定工具名的模型步。 */
+function makeToolStep(toolNames: readonly string[]) {
+  return { declarations: toolNames.map((name) => ({ name })) };
 }
 
 /** 在公共模拟 ctx 上安装可卸载的瀑布监听。 */
@@ -73,9 +71,9 @@ async function runWaterfall(
   return dispatch(0);
 }
 
-/** 装配时带指定可见工具。 */
-function withTools(toolNames: readonly string[], scope = 'agent-1'): AssembleContextLike {
-  return { scope, toolSet: makeToolSet(toolNames) };
+/** 装配时带指定模型步声明。 */
+function withToolStep(toolNames: readonly string[], scope = 'agent-1'): AssembleContextLike {
+  return { scope, toolStep: makeToolStep(toolNames) };
 }
 
 describe('job-background-wait', () => {
@@ -94,7 +92,7 @@ describe('job-background-wait', () => {
     const host = makeHost();
     apply(host.ctx);
     const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
     const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
     expect(replaced?.text).toBe(JOB_WAIT_RULE);
   });
@@ -103,7 +101,7 @@ describe('job-background-wait', () => {
     const host = makeHost();
     apply(host.ctx);
     const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
     expect(result.sections.map((section) => section.name)).toEqual([
       'tool:bash',
       HOST_SECTION_NAME,
@@ -116,7 +114,7 @@ describe('job-background-wait', () => {
     apply(host.ctx);
     const assembly = makeAssembly();
     for (const scope of ['standard', 'ptc', 'lite', 'custom-executor-preset']) {
-      const result = await runWaterfall(host.listeners, assembly, withTools(['job_list'], scope));
+      const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_list'], scope));
       const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
       expect(replaced?.text).toBe(JOB_WAIT_RULE);
     }
@@ -127,7 +125,7 @@ describe('job-background-wait 单一说法', () => {
   it('会话里后台任务段恰好一段，宿主原文不再出现', async () => {
     const host = makeHost();
     apply(host.ctx);
-    const result = await runWaterfall(host.listeners, makeAssembly(), withTools(['job_output']));
+    const result = await runWaterfall(host.listeners, makeAssembly(), withToolStep(['job_output']));
     const jobSections = result.sections.filter((section) => section.name === HOST_SECTION_NAME);
     expect(jobSections).toHaveLength(1);
     expect(result.sections.some((section) => section.text.includes(HOST_WORDING))).toBe(false);
@@ -139,7 +137,7 @@ describe('job-background-wait 单一说法', () => {
     const result = await runWaterfall(
       host.listeners,
       makeAssembly(),
-      withTools(['job_list', 'job_kill']),
+      withToolStep(['job_list', 'job_kill']),
     );
     const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
     expect(replaced?.text).toBe(JOB_WAIT_RULE);
@@ -149,17 +147,30 @@ describe('job-background-wait 单一说法', () => {
     const host = makeHost();
     apply(host.ctx);
     const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withTools(['bash', 'read']));
+    const result = await runWaterfall(host.listeners, assembly, withToolStep(['bash', 'read']));
     expect(result).toBe(assembly);
   });
 
-  it('装配不带工具集时保持宿主原文', async () => {
+  it('装配不带 toolStep 时保持宿主原文', async () => {
     const host = makeHost();
     apply(host.ctx);
     const assembly = makeAssembly();
     const result = await runWaterfall(host.listeners, assembly, { scope: 'agent-1' });
     expect(result).toBe(assembly);
     expect(result.sections[1].text).toContain(HOST_WORDING);
+  });
+
+  it('toolStep 声明里包含任一 job 工具即替换', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const result = await runWaterfall(
+      host.listeners,
+      makeAssembly(),
+      withToolStep(['bash', 'job_kill', 'read']),
+    );
+    expect(result.sections.find((section) => section.name === HOST_SECTION_NAME)?.text).toBe(
+      JOB_WAIT_RULE,
+    );
   });
 
   it('没有宿主段时不新增段落', async () => {
@@ -170,7 +181,7 @@ describe('job-background-wait 单一说法', () => {
       contexts: [],
       variables: {},
     };
-    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
     expect(result).toBe(assembly);
     expect(result.sections).toHaveLength(1);
   });
@@ -182,7 +193,7 @@ describe('job-background-wait 停用回退', () => {
     host.dispose();
     expect(host.listeners).toHaveLength(0);
     const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
     expect(result).toBe(assembly);
     expect(result.sections[1].text).toContain(HOST_WORDING);
   });
@@ -193,7 +204,7 @@ describe('job-background-wait 停用回退', () => {
     host.dispose();
     apply(host.ctx);
     expect(host.listeners).toHaveLength(1);
-    const result = await runWaterfall(host.listeners, makeAssembly(), withTools(['job_output']));
+    const result = await runWaterfall(host.listeners, makeAssembly(), withToolStep(['job_output']));
     expect(result.sections.find((section) => section.name === HOST_SECTION_NAME)?.text).toBe(
       JOB_WAIT_RULE,
     );
@@ -205,7 +216,7 @@ describe('job-background-wait 副作用边界', () => {
     const host = makeHost();
     apply(host.ctx);
     const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withTools(['job_output']));
+    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
     expect(result.contexts).toBe(assembly.contexts);
     expect(result.variables).toBe(assembly.variables);
     expect(host.mock._registeredTools).toHaveLength(0);
@@ -214,7 +225,7 @@ describe('job-background-wait 副作用边界', () => {
   it('同一装配重复经过结果一致', async () => {
     const host = makeHost();
     apply(host.ctx);
-    const context = withTools(['job_output']);
+    const context = withToolStep(['job_output']);
     const once = await runWaterfall(host.listeners, makeAssembly(), context);
     const twice = await runWaterfall(host.listeners, once, context);
     expect(twice).toEqual(once);

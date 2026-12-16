@@ -1,6 +1,6 @@
 /**
  * 后台任务等待行：在提示词装配瀑布上把宿主的 `tool:jobs` 段替换为统一等待规则。
- * 会话可见任一后台任务工具时生效，不区分预设；停用随 fiber 释放监听。
+ * 按装配上下文的 `toolStep.declarations` 判定可见工具，不区分预设；停用随 fiber 释放监听。
  */
 import type { Context } from '../types.ts';
 import { HOST_SECTION_NAME, JOB_TOOL_NAMES, JOB_WAIT_RULE } from './rule.ts';
@@ -32,15 +32,20 @@ export interface PromptPresentationLike {
   readonly variables: Readonly<Record<string, string | undefined>>;
 }
 
-/** 该步已采纳的工具集，只用按作用域读取可见工具。 */
-export interface ResolvedToolSetLike {
-  view(scope?: unknown): ReadonlyMap<string, unknown>;
+/** 一个工具声明的最小子集。 */
+export interface ToolDeclarationLike {
+  readonly name: string;
+}
+
+/** 模型步声明的工具集。 */
+export interface ToolStepLike {
+  readonly declarations: readonly ToolDeclarationLike[];
 }
 
 /** 一次装配的上下文，只列本行读取的字段。 */
 export interface AssembleContextLike {
   readonly scope?: unknown;
-  readonly toolSet?: ResolvedToolSetLike;
+  readonly toolStep?: ToolStepLike;
 }
 
 /** 瀑布下游的续接函数。 */
@@ -60,12 +65,14 @@ interface HostContext {
 
 /**
  * 会话是否可见任一后台任务工具。
- * @param context - 本次装配的上下文，缺 `toolSet` 时视为不可见。
+ * @param context - 本次装配的上下文，缺 `toolStep` 时视为不可见。
  */
 export function hasJobTools(context: AssembleContextLike): boolean {
-  const visible = context.toolSet?.view(context.scope);
-  if (visible === undefined) return false;
-  return JOB_TOOL_NAMES.some((toolName) => visible.has(toolName));
+  const declarations = context.toolStep?.declarations;
+  if (declarations === undefined) return false;
+  return declarations.some((declaration) =>
+    JOB_TOOL_NAMES.some((toolName) => declaration.name === toolName),
+  );
 }
 
 /**
