@@ -32,13 +32,13 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Purpose**: 实现全部文件操作宿主服务与路由、本机剪贴板桥接、前端 HTTP 客户端、草稿前缀迁移与 Tab 联动引擎，并配齐宿主侧真实文件系统单测。
 
-- [ ] T003 [P] 在 `src/sidebar-file-tools/os-clipboard.ts` 实现零第三方依赖的跨平台系统剪贴板文件路径读取器（`win32` PowerShell `GetFileDropList()`、`darwin` `osascript`、`linux` `wl-paste`/`xclip`，3 秒超时，失败返回空列表）
-- [ ] T004 [P] 在 `src/sidebar-file-tools/file-ops.ts` 实现宿主文件操作服务：工作区根目录保护（`dev+ino` 与路径双校验）、`lstat` 软链接安全重命名与删除、大小写不敏感两步重命名及 Windows `EPERM`/`EBUSY` 重试、多级 `/xx/xx` 原子新建（`open(..., 'wx')` 与段名合法性校验）、三类格式路径解析（相对路径/绝对路径/Windows `/c/xx`）、任意目录列表（上限 2000 条）、防循环粘贴与同名自动生成副本（`name copy.ext` / `dir copy`）及原子临时文件写入
-- [ ] T005 在 `src/sidebar-file-tools/index.ts` 注册 `/ops/rename`、`/ops/create`、`/ops/delete`、`/ops/resolve`、`/ops/list`、`/ops/clipboard`、`/ops/paste` 七条路由并随功能行启停装卸
-- [ ] T006 [P] 在 `src/client/sidebar-file-tools/file-ops-api.ts` 实现前端 `/ops/*` 请求客户端、统一错误码到中文/英文提示映射与树刷新事件通道（含原生 `[data-files-reload]` 兜底触发）
-- [ ] T007 [P] 在 `src/client/sidebar-file-tools/draft-store.ts` 扩展 `migratePathPrefix` 与 `buildFileResourceAddress` / `resolveAddressAbsolutePath`，原子迁移重命名或移动后的草稿与 Diff 记录并保留全部未保存内容与版本信息
-- [ ] T008 在 `src/client/sidebar-file-tools/tab-sync.ts` 实现重命名/剪切移动后的 `sidebarRight.openResourceIn(..., { replaceTab })` 原地迁移与删除后的关联 Tab 关闭联动（干净 Tab 直接关闭，脏 Tab 走 `installCloseGuard` 确认）
-- [ ] T009 在 `tests/sidebar-file-ops-host.test.ts` 编写宿主文件操作全量真实文件系统测试（重命名/大小写重命名/软链接/根目录保护、多级 `/xx/xx` 新建/防覆盖/非法名拦截、三类路径解析含 win32 与 posix、删除与软链接保护、目录列表、复制/剪切/同名副本/循环拦截/上传降级及模拟 `ctx` 路由测试）
+- [X] T003 [P] 在 `src/sidebar-file-tools/os-clipboard.ts` 实现零第三方依赖的跨平台系统剪贴板文件路径读取器（`win32` PowerShell `GetFileDropList()`、`darwin` `osascript`、`linux` `wl-paste`/`xclip`，3 秒超时，失败返回空列表）
+- [X] T004 [P] 在 `src/sidebar-file-tools/file-ops.ts` 实现宿主文件操作服务：工作区根目录保护（`dev+ino` 与路径双校验）、`lstat` 软链接安全重命名与删除、大小写不敏感两步重命名及 Windows `EPERM`/`EBUSY` 重试、多级 `/xx/xx` 原子新建（`open(..., 'wx')` 与段名合法性校验）、三类格式路径解析（相对路径/绝对路径/Windows `/c/xx`）、任意目录列表（上限 2000 条）、防循环粘贴与同名自动生成副本（`name copy.ext` / `dir copy`）及原子临时文件写入
+- [X] T005 在 `src/sidebar-file-tools/index.ts` 注册 `/ops/rename`、`/ops/create`、`/ops/delete`、`/ops/resolve`、`/ops/list`、`/ops/clipboard`、`/ops/paste` 七条路由并随功能行启停装卸
+- [X] T006 [P] 在 `src/client/sidebar-file-tools/file-ops-api.ts` 实现前端 `/ops/*` 请求客户端、统一错误码到中文/英文提示映射与树刷新事件通道（含原生 `[data-files-reload]` 兜底触发）
+- [X] T007 [P] 在 `src/client/sidebar-file-tools/draft-store.ts` 扩展 `migratePathPrefix` 与 `buildFileResourceAddress` / `resolveAddressAbsolutePath`，原子迁移重命名或移动后的草稿与 Diff 记录并保留全部未保存内容与版本信息
+- [X] T008 在 `src/client/sidebar-file-tools/tab-sync.ts` 实现重命名/剪切移动后的 `sidebarRight.openResourceIn(..., { replaceTab })` 原地迁移与删除后的关联 Tab 关闭联动（干净 Tab 直接关闭，脏 Tab 走 `installCloseGuard` 确认）
+- [X] T009 在 `tests/sidebar-file-ops-host.test.ts` 编写宿主文件操作全量真实文件系统测试（重命名/大小写重命名/软链接/根目录保护、多级 `/xx/xx` 新建/防覆盖/非法名拦截、三类路径解析含 win32 与 posix、删除与软链接保护、目录列表、复制/剪切/同名副本/循环拦截/上传降级及模拟 `ctx` 路由测试）
 
 **Checkpoint**: 宿主文件操作接口与单测全部通过，前端同步底座就绪。
 

@@ -81,6 +81,89 @@ export interface SaveDraftResult {
   readonly errorCode?: string | undefined;
 }
 
+/** 将路径规范化为正斜杠并去除多余尾斜杠（保留 `/` 与 `C:/`）。 */
+export function normalizePosixPath(targetPath: string): string {
+  const posix = targetPath.replace(/\\/g, '/');
+  if (posix === '/' || /^[A-Za-z]:\/$/.test(posix)) return posix;
+  return posix.replace(/\/+$/, '');
+}
+
+/** 生成跨平台路径比对键（Windows 盘符路径大小写不敏感）。 */
+export function pathCompareKey(targetPath: string): string {
+  const norm = normalizePosixPath(targetPath);
+  return /^[A-Za-z]:\//.test(norm) || norm.startsWith('//') ? norm.toLowerCase() : norm;
+}
+
+/** 判断绝对路径是否为 Windows 或 POSIX 绝对路径。 */
+export function isAbsolutePosixPath(targetPath: string): boolean {
+  return targetPath.startsWith('/') || /^[A-Za-z]:\//.test(targetPath);
+}
+
+/** 构造宿主 `dsh-resource://file/session/<sessionId>/<path>` 资源地址（与宿主 fileAddressFor 一致）。 */
+export function buildSessionFileAddress(
+  sessionId: string,
+  cwd: string | undefined,
+  targetPath: string,
+): string {
+  const normalized = normalizePosixPath(targetPath);
+  let innerPath = normalized;
+  if (cwd !== undefined && cwd.trim() !== '' && isAbsolutePosixPath(normalized)) {
+    const rootNorm = normalizePosixPath(cwd);
+    const rootKey = pathCompareKey(rootNorm);
+    const targetKey = pathCompareKey(normalized);
+    if (targetKey === rootKey) {
+      innerPath = '';
+    } else {
+      const prefix = rootKey.endsWith('/') ? rootKey : `${rootKey}/`;
+      if (targetKey.startsWith(prefix)) {
+        innerPath = normalized.slice(
+          rootNorm.endsWith('/') ? rootNorm.length : rootNorm.length + 1,
+        );
+      }
+    }
+  }
+  const encodedPath = innerPath
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  return `${FILE_ADDRESS_PREFIX}session/${encodeURIComponent(sessionId)}/${encodedPath}`;
+}
+
+/** 把资源地址解析为绝对正斜杠路径，用于重命名、移动与删除时的前缀匹配。 */
+export function resolveAddressAbsolutePath(
+  address: string,
+  cwd: string | undefined,
+): string | undefined {
+  const parsed = parseFileResourceAddress(address);
+  if (parsed === undefined) return undefined;
+  const raw = normalizePosixPath(parsed.path);
+  if (isAbsolutePosixPath(raw)) return raw;
+  if (cwd === undefined || cwd.trim() === '') return raw;
+  const root = normalizePosixPath(cwd);
+  const cleanRel = raw.replace(/^(?:\.?\/)+/, '');
+  return root.endsWith('/') ? `${root}${cleanRel}` : `${root}/${cleanRel}`;
+}
+
+/** 若 `candidatePath` 等于 `oldPrefix` 或位于其子树下，返回替换前缀后的新绝对路径。 */
+export function remapPathPrefix(
+  candidatePath: string,
+  oldPrefix: string,
+  newPrefix: string,
+): string | undefined {
+  const candNorm = normalizePosixPath(candidatePath);
+  const oldNorm = normalizePosixPath(oldPrefix);
+  const newNorm = normalizePosixPath(newPrefix);
+  const candKey = pathCompareKey(candNorm);
+  const oldKey = pathCompareKey(oldNorm);
+  if (candKey === oldKey) return newNorm;
+  const prefix = oldKey.endsWith('/') ? oldKey : `${oldKey}/`;
+  if (candKey.startsWith(prefix)) {
+    const suffix = candNorm.slice(oldNorm.endsWith('/') ? oldNorm.length : oldNorm.length + 1);
+    return newNorm.endsWith('/') ? `${newNorm}${suffix}` : `${newNorm}/${suffix}`;
+  }
+  return undefined;
+}
+
 /** 解析宿主文件资源地址（支持 session 工作区路径与 absolute 绝对路径）。 */
 export function parseFileResourceAddress(address: string): ParsedFileAddress | undefined {
   if (!address.startsWith(FILE_ADDRESS_PREFIX)) return undefined;
@@ -750,6 +833,102 @@ export class SidebarDraftStore {
   /** Diff Tab 关闭后清理记录。 */
   detachDiffTab(diffId: string): void {
     if (this.diffs.delete(diffId)) this.emit();
+  }
+
+  /**
+   * 重命名或剪切移动成功后，原子迁移所有匹配路径或子树下的草稿与 Diff 记录，
+   * 确保新 Tab 首帧即保留未保存草稿并将后续保存写入新路径。
+   */
+  migratePathPrefix(
+    sessionId: string | undefined,
+    cwd: string | undefined,
+    oldAbsPath: string,
+    newAbsPath: string,
+  ): ReadonlyMap<string, string> {
+    const addressMap = new Map<string, string>();
+    let changed = false;
+
+    const draftEntries = [...this.drafts.entries()];
+    for (const [oldAddress, draft] of draftEntries) {
+      if (
+        sessionId !== undefined &&
+        draft.sessionId !== undefined &&
+        draft.sessionId !== sessionId
+      ) {
+        continue;
+      }
+      const abs = resolveAddressAbsolutePath(oldAddress, cwd);
+      if (abs === undefined) continue;
+      const nextAbs = remapPathPrefix(abs, oldAbsPath, newAbsPath);
+      if (nextAbs === undefined) continue;
+
+      const nextAddress =
+        draft.sessionId !== undefined
+          ? buildSessionFileAddress(draft.sessionId, cwd, nextAbs)
+          : `${FILE_ADDRESS_PREFIX}absolute/${nextAbs
+              .replace(/^\/+/, '')
+              .split('/')
+              .map(encodeURIComponent)
+              .join('/')}`;
+      const nextParsed = parseFileResourceAddress(nextAddress);
+      const nextPath = nextParsed?.path ?? nextAbs;
+
+      // 迁移定时检查与闪光提示映射
+      const pendingCheck = this.checkTimers.get(oldAddress);
+      if (pendingCheck !== undefined) {
+        clearTimeout(pendingCheck);
+        this.checkTimers.delete(oldAddress);
+      }
+      const inFlight = this.inFlightChecks.get(oldAddress);
+      if (inFlight !== undefined) {
+        inFlight.abort();
+        this.inFlightChecks.delete(oldAddress);
+      }
+      const flashTimer = this.flashTimers.get(oldAddress);
+      if (flashTimer !== undefined) {
+        clearTimeout(flashTimer);
+        this.flashTimers.delete(oldAddress);
+      }
+
+      this.drafts.delete(oldAddress);
+      this.drafts.set(nextAddress, {
+        ...draft,
+        address: nextAddress,
+        path: nextPath,
+        basename: basenameOfPath(nextPath),
+      });
+      addressMap.set(oldAddress, nextAddress);
+      changed = true;
+    }
+
+    for (const [diffId, diff] of [...this.diffs.entries()]) {
+      if (sessionId !== undefined && diff.sessionId !== undefined && diff.sessionId !== sessionId) {
+        continue;
+      }
+      const abs = resolveAddressAbsolutePath(diff.address, cwd);
+      if (abs === undefined) continue;
+      const nextAbs = remapPathPrefix(abs, oldAbsPath, newAbsPath);
+      if (nextAbs === undefined) continue;
+
+      const nextAddress =
+        addressMap.get(diff.address) ??
+        (diff.sessionId !== undefined
+          ? buildSessionFileAddress(diff.sessionId, cwd, nextAbs)
+          : diff.address);
+      const nextParsed = parseFileResourceAddress(nextAddress);
+      const nextPath = nextParsed?.path ?? nextAbs;
+
+      this.diffs.set(diffId, {
+        ...diff,
+        address: nextAddress,
+        path: nextPath,
+        basename: basenameOfPath(nextPath),
+      });
+      changed = true;
+    }
+
+    if (changed) this.emit();
+    return addressMap;
   }
 
   private scheduleSavedFlashClear(key: string): void {

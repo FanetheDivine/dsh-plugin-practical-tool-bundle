@@ -23,6 +23,8 @@ export interface SidebarTabRecordLike {
   readonly kind: string;
   readonly contentId: string;
   readonly title: string;
+  readonly paneId?: string | undefined;
+  readonly params?: Record<string, unknown> | undefined;
 }
 
 /** 宿主 `ctx.sidebarRight` 运行时最小接口。 */
@@ -34,11 +36,38 @@ export interface SidebarRightLike {
     options?: {
       readonly replaceTab?: string | undefined;
       readonly params?: Record<string, unknown> | undefined;
+      readonly paneId?: string | undefined;
     },
   ): void;
-  openResource?(address: string, options?: { readonly revealIfOpened?: boolean }): void;
+  openTabIn?(
+    sessionId: string,
+    kind: string,
+    options?: {
+      readonly replaceTab?: string | undefined;
+      readonly params?: Record<string, unknown> | undefined;
+      readonly paneId?: string | undefined;
+    },
+  ): void;
+  openResource?(
+    address: string,
+    options?: {
+      readonly revealIfOpened?: boolean | undefined;
+      readonly replaceTab?: string | undefined;
+      readonly paneId?: string | undefined;
+    },
+  ): void;
+  openResourceIn?(
+    sessionId: string,
+    address: string,
+    options?: {
+      readonly revealIfOpened?: boolean | undefined;
+      readonly replaceTab?: string | undefined;
+      readonly paneId?: string | undefined;
+    },
+  ): void;
   focus?(tabId: string): void;
   close?(tabId: string): void;
+  closeIn?(sessionId: string, tabId: string): void;
 }
 
 /** `sidebar.right.pane.tab.title` 槽位接收的 props 结构。 */
