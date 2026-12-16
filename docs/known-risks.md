@@ -50,13 +50,14 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 仅在 Windows 上且会话处于 `danger-full-access` 模式（或未启用 `sandboxPolicy`）时生效；Git Bash（MSYS2）不兼容 Windows 低完整性 `windows-acl` 受限令牌（会产生 `couldn't create signal pipe, Win32 error 5`），因此 `read-only` 与 `workspace-write` 会话保留宿主 `pwsh`。
 - 依赖用户本机已安装 Git for Windows（或配置 `bashPath` / `DSH_GIT_BASH_PATH`）；探测只在行启用时执行一次，安装或修复 Git Bash 后需重启或重载本行生效。
 - 依赖宿主运行中安装里的 `@deepseek-ai/dsh-bash-local` 与 `@deepseek-ai/dsh-tool-bash`、`agent/created` 串行 await、`session/event`（`sandbox/mode`）、`tools.restrict` 与作用域工具语义；宿主升级调整任一项时需同步核对。
+- 退出码说明去重依赖宿主段名 `tool:bash`、`tool:pwsh` 与装配上下文的 `agent`；宿主改动段名或上下文契约时去重失效，两段退出码说明同时出现。宿主调整 `tool:pwsh` 文案或 Windows 被杀进程标记说明时需同步核对。
 - 报错提示依赖宿主 `parseExitStatus` 的尾部 `[exit code: N]` / `[killed by signal: X]` 正则契约，通过把提示插在尾部标记之前保持终端卡片兼容；宿主调整渲染契约时需同步核对。
 - 默认保留 Git Bash 原生 MSYS 路径转换（不全局强设 `MSYS_NO_PATHCONV=1`），模型向 Windows 原生程序传递 `/` 开头参数时需按提示自行规避。
 
 ## 后台任务等待规范
 
 - 按段名 `tool:jobs` 定位宿主提示；宿主升级改段名时替换失效，会话继续显示官方原文。
-- 判定依赖装配上下文带 `toolSet`；宿主旁路装配（如会话标题生成）不带该字段，本行保持原文。
+- 判定依赖装配上下文的 `toolStep.declarations` 与 PTC 会话的 `tools:sdk` 段顶层工具声明；宿主旁路装配（如会话标题生成）不带 `toolStep`，本行保持原文。宿主调整 PTC 绑定声明格式或 `tools:sdk` 段名时需同步核对。
 - 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行不生效。
 - 规则是静态英文文本；宿主改动 job 工具名或 `run_in_background` 参数时需同步更新。
 

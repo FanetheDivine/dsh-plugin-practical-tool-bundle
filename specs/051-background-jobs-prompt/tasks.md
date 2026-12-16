@@ -33,9 +33,9 @@ description: "Task list for 简洁模式系统提示词缺陷修复"
 
 ## Phase 3: User Story 1 - 简洁模式会话出现后台任务等待规则 (Priority: P1) 🎯 MVP
 
-**Goal**: `job-background-wait` 按当前宿主 `toolStep.declarations` 判定可见 job 工具，把 `tool:jobs` 段替换为 `## Background jobs` 规则。
+**Goal**: `job-background-wait` 按当前宿主 `toolStep.declarations` 与 PTC `tools:sdk` 绑定判定可见 job 工具，把 `tool:jobs` 段替换为 `## Background jobs` 规则。
 
-**Independent Test**: 运行 `tests/job-background-wait.test.ts`，装配上下文带 job 工具声明时 `tool:jobs` 文本等于规则常量，无声明时保持原文。
+**Independent Test**: 运行 `tests/job-background-wait.test.ts`，装配上下文带 job 工具声明或 PTC SDK 顶层声明时 `tool:jobs` 文本等于规则常量，无声明时保持原文。
 
 ### Tests for User Story 1
 
@@ -43,7 +43,7 @@ description: "Task list for 简洁模式系统提示词缺陷修复"
 
 ### Implementation for User Story 1
 
-- [x] T003 [US1] 修改 `src/job-background-wait/index.ts`：读取 `context.toolStep.declarations` 的工具名判定 `job_output`、`job_list`、`job_kill`，替换 `tool:jobs` 段文本，移除 `toolSet` 类型
+- [x] T003 [US1] 修改 `src/job-background-wait/index.ts`：读取 `context.toolStep.declarations` 的工具名与 PTC `tools:sdk` 段的顶层工具声明判定 `job_output`、`job_list`、`job_kill`，替换 `tool:jobs` 段文本，移除 `toolSet` 类型
 - [x] T004 [US1] 运行 `pnpm test:code --reporter=verbose tests/job-background-wait.test.ts` 并确认通过
 
 **Checkpoint**: 简洁模式与普通会话的后台任务规则恢复注入
@@ -76,7 +76,7 @@ description: "Task list for 简洁模式系统提示词缺陷修复"
 
 **Independent Test**: `tests/job-background-wait.test.ts` 中多预设作用域均得到同一规则，不可见 job 工具会话保持原文。
 
-- [x] T009 [US3] 在 `tests/job-background-wait.test.ts` 补充多预设与不可见工具场景断言，确认标准、`ptc`、`lite`、自建与任务类会话一致
+- [x] T009 [US3] 在 `tests/job-background-wait.test.ts` 补充多预设、PTC SDK 绑定与不可见工具场景断言，确认标准、`ptc`、`lite`、自建与任务类会话一致
 - [x] T010 [US3] 运行 `pnpm test:code --reporter=verbose tests/job-background-wait.test.ts` 并确认通过
 
 **Checkpoint**: 规则注入与预设 id 无关
@@ -100,11 +100,11 @@ description: "Task list for 简洁模式系统提示词缺陷修复"
 
 **Purpose**: 文档同步、质量门禁与真机验证
 
-- [ ] T013 [P] 更新 `docs/how-it-works.md`：后台任务行改为按 `toolStep.declarations` 判定；替换行补充置空 `tool:bash` 段机制
-- [ ] T014 [P] 更新 `docs/known-risks.md`：记录后台任务行对 `toolStep` 与段名的依赖，以及退出码去重对宿主段名、文案与 Windows 被杀进程标记的依赖
-- [ ] T015 [P] 更新 `CHANGELOG.md` 的 Unreleased 条目，并核对 `README.md` 功能简介是否需要调整
-- [ ] T016 运行 `pnpm format && pnpm check` 与 `pnpm build`，修复全部问题
-- [ ] T017 使用 `.dsh/skills/real-device-test/` 流程在 Windows 真实宿主验证简洁模式系统提示词，写入 `specs/051-background-jobs-prompt/real-device-report.md`
+- [x] T013 [P] 更新 `docs/how-it-works.md`：后台任务行按 `toolStep.declarations` 与 PTC SDK 绑定判定；替换行补充置空 `tool:bash` 段机制
+- [x] T014 [P] 更新 `docs/known-risks.md`：记录后台任务行对 `toolStep`、PTC `tools:sdk` 段与段名的依赖，以及退出码去重对宿主段名、文案与 Windows 被杀进程标记的依赖
+- [x] T015 [P] 更新 `CHANGELOG.md` 的 Unreleased 条目，并核对 `README.md` 功能简介是否需要调整
+- [x] T016 运行 `pnpm format && pnpm check` 与 `pnpm build`，修复全部问题
+- [x] T017 使用 `.dsh/skills/real-device-test/` 流程在 Windows 真实宿主验证简洁模式、标准模式、PTC 与极简模式系统提示词，写入 `specs/051-background-jobs-prompt/real-device-report.md`
 
 ---
 

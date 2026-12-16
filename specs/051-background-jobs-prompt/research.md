@@ -4,16 +4,18 @@
 
 ## R1 后台任务规则缺失的根因
 
-**Decision**: `job-background-wait` 改为从装配上下文的 `toolStep.declarations` 读取工具名判定可见性。
+**Decision**: `job-background-wait` 从装配上下文的 `toolStep.declarations` 读取工具名判定可见性；PTC 根只声明 `run_code` 时，再读取装配结果 `tools:sdk` 段的顶层工具声明识别程序绑定。
 
 **Rationale**:
 - 宿主 `@deepseek-ai/dsh-system-prompt` 0.3.0-rc.2 的 `AssembleContext` 提供 `session`、`scope`、`signal`；`@deepseek-ai/dsh-agent` 增补 `agent`；`@deepseek-ai/dsh-tools` 增补 `toolStep?: ToolStep`。
 - `ToolStep.declarations` 是该模型步声明给模型的工具定义列表，包含工具名 `name`，已反映作用域限制与工具隐藏。
+- 宿主 PTC 根 `getAll()` 只返回 `run_code`；job 工具通过 `PtcToolRegistry.bindings()` 暴露为程序绑定，并在 `tools:sdk` 段按顶层属性声明。真机 PTC 会话的请求工具表只有 `run_code`，系统提示词包含 SDK 声明。
 - 现有实现读取 `context.toolSet?.view(context.scope)`，该字段在当前宿主不存在，`hasJobTools` 恒返回 false，宿主 `tool:jobs` 原文保持不变。
 - 宿主仍正常注册 `tool:jobs` 段，缺陷只在可见性判定，不需要新增段落。
 
 **Alternatives considered**:
-- 通过 `ctx.tools.get(name, scope)` 查询：需要额外声明 `tools` 依赖，且当前模型的精确工具面由 `toolStep` 固定，直接读 `toolStep.declarations` 更贴近实际声明。
+- 通过 `ctx.tools.get(name, scope)` 查询：需要额外声明 `tools` 依赖，当前模型的精确工具面由 `toolStep` 固定，PTC 根也只返回 `run_code`。
+- 仅凭 `tool:jobs` 段存在判定：该段由 `dsh-tool-jobs` 直接注册，工具被作用域限制隐藏时仍会渲染，无法反映实际可见工具。
 - 保留 `toolSet` 兼容分支：宿主版本已锁定 0.3.0-rc.2，双路径会让测试样板分叉。
 
 ## R2 后台任务段替换语义
@@ -59,7 +61,7 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `src/job-background-wait/index.ts` | 上下文接口改为读取 `toolStep.declarations`，移除 `toolSet` 类型 |
+| `src/job-background-wait/index.ts` | 上下文接口改为读取 `toolStep.declarations` 与 `tools:sdk` 顶层工具声明，移除 `toolSet` 类型 |
 | `src/bash-instead-of-pwsh/prompt.ts` | 新增纯函数：按段落名把 `tool:bash` 文本置空 |
 | `src/bash-instead-of-pwsh/index.ts` | `inject` 增加 `systemPrompt`；注册并释放瀑布监听 |
 | `tests/job-background-wait.test.ts` | 样板改为 `toolStep`，补缺 `toolStep` 回归用例 |
@@ -72,9 +74,9 @@
 **Decision**: 单元测试用现有 `makeCtx` 与宿主模拟对象直接驱动瀑布监听。
 
 **Rationale**:
-- `job-background-wait` 的断言覆盖声明工具名匹配、缺少 `toolStep`、缺少段落、停用回退与幂等。
+- `job-background-wait` 的断言覆盖声明工具名匹配、PTC SDK 顶层工具声明识别、SDK 注释不误判、缺少 `toolStep`、缺少段落、停用回退与幂等。
 - `bash-instead-of-pwsh` 的断言覆盖生效会话置空 `tool:bash`、保留 `tool:pwsh`、非替换会话原样、受限模式切换恢复与卸载释放监听。
-- 真实 Windows 宿主请求体只能由真机验证覆盖，重点核对简洁模式实际系统提示词。
+- 真实 Windows 宿主请求体只能由真机验证覆盖，重点核对简洁模式、标准模式、PTC 与极简模式的实际系统提示词。
 
 ## R7 文档与风险
 

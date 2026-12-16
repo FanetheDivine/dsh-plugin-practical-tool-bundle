@@ -17,10 +17,7 @@ import {
 import { type BashToolDefinitionLike, decorateBashTool } from './description.ts';
 import { loadShellPlugins, type PluginLike, type ShellPlugins } from './host-plugins.ts';
 import { type GitBashProbe, probeGitBash } from './probe.ts';
-import {
-  type PromptPresentationLike,
-  suppressBashExitGuidance,
-} from './prompt.ts';
+import { type PromptPresentationLike, suppressBashExitGuidance } from './prompt.ts';
 
 /** 插件名，与 cordis.patch.yml 中的行 id 一致。 */
 export const name = 'bash-instead-of-pwsh';

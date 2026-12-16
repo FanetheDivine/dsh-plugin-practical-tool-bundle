@@ -22,16 +22,18 @@
 - [P-006] Q: 替换行是否增加 `systemPrompt` 依赖？ -> A: 增加 `systemPrompt` 依赖，与 `job-background-wait` 行保持一致。
 - [P-007] Q: 宿主段名或文案漂移如何处理？ -> A: 单元测试锁定 `tool:jobs`、`tool:bash`、`tool:pwsh` 契约；真机验证核对实际系统提示词，风险写入 `docs/known-risks.md`。
 - [P-008] Q: 是否保留旧 `toolSet` 兼容分支？ -> A: 不保留。本包宿主版本锁定 `0.3.0-rc.2`，只按当前契约读取 `toolStep`，避免双路径分叉。
+- [P-009] Q: PTC 根只把 `run_code` 放进 `toolStep.declarations` 时如何判定 job 工具可见？ -> A: 读取装配结果 `tools:sdk` 段的顶层属性声明，命中 `job_output`、`job_list`、`job_kill` 任一即注入；该段缺失或只在注释里提及时不注入。依据：宿主 PTC 注册表把 job 工具作为程序绑定写入该段，真机 PTC 会话确认。
 
 ## Review Record
 
 - 2026-12-16 | Decision: Waived | Scope: current full document | Open items: none | Risks: 依赖宿主 0.3.0-rc.2 的 `toolStep`、`agent` 装配上下文与 `tool:jobs`、`tool:bash`、`tool:pwsh` 段纹理；Windows 被杀进程退出标记需真机核对。用户要求自行推进。
+- 2026-12-16 | Decision: Waived | Scope: P-009 PTC SDK 绑定补充 | Open items: none | Risks: 依赖 PTC `tools:sdk` 段名与顶层属性声明格式。用户已授权自行推进。
 
 ## Summary
 
 修复两处系统提示词缺陷。
 
-1. `job-background-wait` 行仍按宿主已移除的 `toolSet` 判定可见工具，导致简洁模式等会话的系统提示词保留宿主 `tool:jobs` 原文，缺少 `## Background jobs` 规则。修复为按当前宿主 `AssembleContext.toolStep.declarations` 判定可见 job 工具，再把 `tool:jobs` 段文本替换为现有规则。
+1. `job-background-wait` 行仍按宿主已移除的 `toolSet` 判定可见工具，导致简洁模式等会话的系统提示词保留宿主 `tool:jobs` 原文，缺少 `## Background jobs` 规则。修复为按当前宿主 `AssembleContext.toolStep.declarations` 与 PTC `tools:sdk` 段绑定判定可见 job 工具，再把 `tool:jobs` 段文本替换为现有规则。
 2. Windows 上 `bash-instead-of-pwsh` 替换生效时，会话同时收到 `tool:bash` 与 `tool:pwsh` 的退出码说明。修复为在该行的系统提示词瀑布中把 `tool:bash` 段文本置空，保留含 Windows 被杀进程规则的 `tool:pwsh` 段。
 
 两处修复只改系统提示词段，不改工具定义、执行器、参数、结果与前端。
@@ -91,7 +93,7 @@ specs/051-background-jobs-prompt/
 ```text
 src/
 ├── job-background-wait/
-│   ├── index.ts         # 改为按 toolStep.declarations 判定可见 job 工具
+│   ├── index.ts         # 按 toolStep.declarations 与 PTC SDK 绑定判定可见 job 工具
 │   └── rule.ts          # 不改：规则原文与段名
 ├── bash-instead-of-pwsh/
 │   ├── index.ts         # 注册系统提示词瀑布监听，按生效会话置空 tool:bash 段
@@ -116,8 +118,8 @@ CHANGELOG.md
 
 | 文件 | 改动 |
 | --- | --- |
-| `docs/how-it-works.md` | 更新后台任务行的注入条件；补充替换行置空 `tool:bash` 退出码段的机制 |
-| `docs/known-risks.md` | 更新后台任务行对 `toolStep` 与段名的依赖；补充退出码去重对宿主段名与文案的依赖及 Windows 被杀进程标记风险 |
+| `docs/how-it-works.md` | 更新后台任务行的注入条件（含 PTC SDK 绑定）；补充替换行置空 `tool:bash` 退出码段的机制 |
+| `docs/known-risks.md` | 更新后台任务行对 `toolStep`、PTC SDK 段与段名的依赖；补充退出码去重对宿主段名与文案的依赖及 Windows 被杀进程标记风险 |
 | `README.md` | 核对两节功能简介，保持用户视角，无行为范围变化时不扩写 |
 | `CHANGELOG.md` | Unreleased 下新增两处系统提示词修复条目 |
 
