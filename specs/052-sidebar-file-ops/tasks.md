@@ -50,10 +50,10 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Independent Test**: 右键文件/文件夹选择「重命名」，验证行内输入、Enter 提交、Escape 取消、同名冲突提示、根目录隐藏该项以及已打开未保存草稿 Tab 无缝迁移。
 
-- [ ] T010 [P] [US1] 在 `src/client/sidebar-file-tools/inline-tree-input.tsx` 实现复用 `@deepseek-ai/dsh-client-ui-primitives` `Input` 的行内重命名编辑器（Portal 挂载于目标 `li[data-files-path]` 标签槽位，文件默认选中主干名、目录与点文件全选，兼容中文 IME，Enter 提交、Escape 取消、失焦按需提交）
-- [ ] T011 [US1] 在 `src/client/sidebar-file-tools/context-menu.ts` 建立 `ctx.contextMenus.register`（`file` 与 `directory` 目标）与 `contextMenu.icon` 图标注册模块，接入「重命名」菜单项（根目录隐藏，完成后调用 `syncRenamedPath` 与 `ctx.contextMenus.notify`）
-- [ ] T012 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 挂载文件操作上下文菜单、行内编辑宿主与统一样式清理，确保功能行停用时完整卸载
-- [ ] T013 [US1] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US1 测试（右键菜单根目录过滤、草稿前缀迁移、重命名后 Tab `replaceTab` 联动与行内重命名交互）
+- [X] T010 [P] [US1] 在 `src/client/sidebar-file-tools/inline-tree-input.tsx` 实现复用 `@deepseek-ai/dsh-client-ui-primitives` `Input` 的行内重命名编辑器（Portal 挂载于目标 `li[data-files-path]` 标签槽位，文件默认选中主干名、目录与点文件全选，兼容中文 IME，Enter 提交、Escape 取消、失焦按需提交）
+- [X] T011 [US1] 在 `src/client/sidebar-file-tools/context-menu.tsx` 建立 `ctx.contextMenus.register`（`file` 与 `directory` 目标）与 `contextMenu.icon` 图标注册模块，接入「重命名」菜单项（根目录隐藏，完成后调用 `syncRenamedPath` 与 `ctx.contextMenus.notify`）
+- [X] T012 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 挂载文件操作上下文菜单、行内编辑宿主与统一样式清理，确保功能行停用时完整卸载
+- [X] T013 [US1] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US1 测试（右键菜单根目录过滤、草稿前缀迁移、重命名后 Tab `replaceTab` 联动与行内重命名交互）
 
 **Checkpoint**: US1 重命名与草稿迁移闭环独立可用并通过测试。
 

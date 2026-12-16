@@ -11,6 +11,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import { en, NS, type PracticalToolKey, zh } from '../locales.ts';
 import { SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY, SidebarFileToolsConfigPanel } from './config-panel.tsx';
 import { createDiffTabComponents, type SidebarRightTabRegistryLike } from './conflict-tabs.tsx';
+import {
+  type ContextMenusLike,
+  type FileOpsHostBridge,
+  installFileOpsContextMenu,
+} from './context-menu.tsx';
 import { sidebarDraftStore } from './draft-store.ts';
 import {
   CODE_BODY_ID,
@@ -27,6 +32,7 @@ import {
 import { installFontSizeController } from './font-size.ts';
 import { installHiddenFilesEnhancement } from './hidden-files.ts';
 import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
+import { disposeInlineTreeInput } from './inline-tree-input.tsx';
 import {
   CONFLICT_DIFF_KIND,
   DocumentTabTitle,
@@ -117,6 +123,22 @@ function createTranslator(ctx: Context): (key: PracticalToolKey) => string {
     ).locale?.getLocale?.().active;
     return active?.toLowerCase().startsWith('en') ? en[key] : zh[key];
   };
+}
+
+/** 从宿主 `sessions` 服务读取指定会话的工作区根目录 `cwd`。 */
+function readSessionCwd(host: HostServicesLike, sessionId: string | undefined): string | undefined {
+  if (sessionId === undefined || sessionId === '') return undefined;
+  const sessions = host.get('sessions') as
+    | {
+        readonly list?: {
+          getSnapshot?: () => { readonly byId?: Record<string, { cwd?: string }> };
+        };
+        getSnapshot?: () => { readonly byId?: Record<string, { cwd?: string }> };
+      }
+    | undefined;
+  const byId = sessions?.list?.getSnapshot?.()?.byId ?? sessions?.getSnapshot?.()?.byId;
+  const cwd = byId?.[sessionId]?.cwd;
+  return typeof cwd === 'string' && cwd.trim() !== '' ? cwd : undefined;
 }
 
 /**
@@ -273,6 +295,22 @@ export function installSidebarFileTools(ctx: Context): void {
     };
   };
 
+  // 文件操作桥接（重命名、新建、删除、路径跳转、剪贴板与快捷键共用）
+  const hostServices = ctx as unknown as HostServicesLike;
+  const fileOpsBridge: FileOpsHostBridge = {
+    getSessionCwd: (sessionId) => readSessionCwd(hostServices, sessionId),
+    getSidebarRight: () => hostServices.get('sidebarRight') as SidebarRightLike | undefined,
+    getContextMenus: () => hostServices.get('contextMenus') as ContextMenusLike | undefined,
+    t: translate,
+  };
+
+  ctx.effect(
+    () => () => {
+      disposeInlineTreeInput();
+    },
+    'dsh-plugin-practical-tool-bundle: sidebar-file-tools inline input cleanup',
+  );
+
   // 挂载依赖宿主 sidebarRight / sidebarRightTabs 的统一保存冲突弹窗、关闭确认与独立 Diff Tab
   const mountSidebarRightFeatures = (
     sidebarRight: SidebarRightLike | undefined,
@@ -338,11 +376,19 @@ export function installSidebarFileTools(ctx: Context): void {
         'dsh-plugin-practical-tool-bundle: sidebar-file-tools close guard & diff tab',
       );
     });
+    ctx.inject(['contextMenus' as never], (subCtx) => {
+      const typed = subCtx as unknown as { contextMenus?: ContextMenusLike };
+      subCtx.effect(
+        () => installFileOpsContextMenu(typed.contextMenus, slots, fileOpsBridge),
+        'dsh-plugin-practical-tool-bundle: sidebar-file-tools context menus',
+      );
+    });
   } else {
     const typed = ctx as unknown as {
       documentPreviews?: DocumentPreviewRegistryLike;
       sidebarRight?: SidebarRightLike;
       sidebarRightTabs?: SidebarRightTabRegistryLike;
+      contextMenus?: ContextMenusLike;
     };
     ctx.effect(
       () => mountDocumentPreviewRenderers(typed.documentPreviews),
@@ -351,6 +397,10 @@ export function installSidebarFileTools(ctx: Context): void {
     ctx.effect(
       () => mountSidebarRightFeatures(typed.sidebarRight, typed.sidebarRightTabs),
       'dsh-plugin-practical-tool-bundle: sidebar-file-tools close guard & diff tab',
+    );
+    ctx.effect(
+      () => installFileOpsContextMenu(typed.contextMenus, slots, fileOpsBridge),
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools context menus',
     );
   }
 }
