@@ -13,6 +13,7 @@ import {
 import { NS, type PracticalToolKey } from '../locales.ts';
 import { openDeleteConfirmModal } from './delete-confirm.tsx';
 import { basenameOfPath, normalizePosixPath, pathCompareKey } from './draft-store.ts';
+import { executePasteIntoDirectory, triggerEntryCopy, triggerEntryCut } from './file-clipboard.ts';
 import {
   apiCreateEntry,
   apiDeleteEntry,
@@ -285,6 +286,36 @@ export function installFileOpsContextMenu(
         },
       },
     ];
+
+    if (!isRoot) {
+      actions.push({
+        id: 'copy',
+        label: bridge.t('sidebarFileTools.ops.menu.copy'),
+        icon: { key: OPS_ICON_KEYS.copy },
+        separatorBefore: true,
+        run: () => {
+          triggerEntryCopy(bridge, target.sessionId, target.path);
+        },
+      });
+      actions.push({
+        id: 'cut',
+        label: bridge.t('sidebarFileTools.ops.menu.cut'),
+        icon: { key: OPS_ICON_KEYS.cut },
+        run: () => {
+          triggerEntryCut(bridge, target.sessionId, target.path);
+        },
+      });
+    }
+
+    actions.push({
+      id: 'paste',
+      label: bridge.t('sidebarFileTools.ops.menu.paste'),
+      icon: { key: OPS_ICON_KEYS.paste },
+      separatorBefore: isRoot,
+      run: () => {
+        void executePasteIntoDirectory(bridge, target.sessionId, targetDir);
+      },
+    });
 
     if (!isRoot) {
       actions.push({

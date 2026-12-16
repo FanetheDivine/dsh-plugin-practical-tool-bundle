@@ -35,6 +35,8 @@ import {
   RICH_PREVIEW_EXTENSIONS,
   SHADOW_PRIORITY,
 } from './editable-document.tsx';
+import { clearFileClipboard } from './file-clipboard.ts';
+import { installFileShortcuts } from './file-shortcuts.ts';
 import { installFontSizeController } from './font-size.ts';
 import { installHiddenFilesEnhancement } from './hidden-files.ts';
 import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
@@ -316,6 +318,7 @@ export function installSidebarFileTools(ctx: Context): void {
       disposeInlineTreeInput();
       disposeDeleteConfirm();
       disposeDirBrowserStyle();
+      clearFileClipboard();
     },
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools inline input cleanup',
   );
@@ -323,6 +326,11 @@ export function installSidebarFileTools(ctx: Context): void {
   ctx.effect(
     () => installPathBarEdit(fileOpsBridge),
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools path bar edit',
+  );
+
+  ctx.effect(
+    () => installFileShortcuts(fileOpsBridge),
+    'dsh-plugin-practical-tool-bundle: sidebar-file-tools shortcuts',
   );
 
   // 挂载依赖宿主 sidebarRight / sidebarRightTabs 的统一保存冲突弹窗、关闭确认与独立 Diff Tab

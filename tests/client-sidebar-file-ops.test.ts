@@ -21,6 +21,13 @@ import {
   sidebarDraftStore,
 } from '../src/client/sidebar-file-tools/draft-store.ts';
 import {
+  clearFileClipboard,
+  decidePasteSource,
+  executePasteIntoDirectory,
+  getFileClipboard,
+  setFileClipboard,
+} from '../src/client/sidebar-file-tools/file-clipboard.ts';
+import {
   computeRenameSelection,
   disposeInlineTreeInput,
 } from '../src/client/sidebar-file-tools/inline-tree-input.tsx';
@@ -33,6 +40,7 @@ import type {
 
 afterEach(() => {
   disposeInlineTreeInput();
+  clearFileClipboard();
   sidebarDraftStore.dispose();
   vi.restoreAllMocks();
 });
@@ -419,5 +427,99 @@ describe('US4: 删除菜单危险标记、永久删除提示与确认执行', ()
     expect(res.ok).toBe(true);
     expect(closeIn).toHaveBeenCalledWith('s1', 't1');
     expect(notify).toHaveBeenCalledWith('已删除 a.ts', true);
+  });
+});
+
+describe('US5: 应用内复制/剪切与系统剪贴板仲裁及粘贴联动', () => {
+  it('decidePasteSource 根据 osSnapshot 自动裁决应用内复制/剪切、系统剪贴板与上传降级', () => {
+    const inApp = {
+      mode: 'copy' as const,
+      sessionId: 's1',
+      paths: ['D:/work/proj/a.ts'],
+      osSnapshot: ['C:/Users/old.png'],
+      updatedAt: 1,
+    };
+
+    // 系统剪贴板未变化 -> 使用应用内剪贴板
+    expect(decidePasteSource(inApp, ['C:/Users/old.png'])).toEqual({
+      kind: 'in-app',
+      mode: 'copy',
+      paths: ['D:/work/proj/a.ts'],
+    });
+
+    // 系统剪贴板发生变化 -> 用户在外部复制了新文件 -> 优先系统剪贴板
+    expect(decidePasteSource(inApp, ['C:/Users/new-folder'])).toEqual({
+      kind: 'os-clipboard',
+    });
+
+    // 无应用内剪贴板时：优先系统剪贴板，否则浏览器上传降级，否则为空
+    expect(decidePasteSource(undefined, ['C:/Users/doc.pdf'])).toEqual({ kind: 'os-clipboard' });
+    expect(
+      decidePasteSource(undefined, [], [{ relativePath: 'x.txt', contentBase64: 'QQ==' }]),
+    ).toEqual({
+      kind: 'upload',
+      files: [{ relativePath: 'x.txt', contentBase64: 'QQ==' }],
+    });
+    expect(decidePasteSource(undefined, [], [])).toEqual({ kind: 'empty' });
+  });
+
+  it('剪切粘贴成功后清空应用内剪贴板并迁移已打开草稿 Tab', async () => {
+    const cwd = 'D:/work/proj';
+    const oldAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/a.ts');
+    const newAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/pkg/a.ts');
+    sidebarDraftStore.ensureDraft(oldAddr, 'orig');
+    sidebarDraftStore.updateDraftText(oldAddr, 'edited before cut');
+
+    setFileClipboard('cut', 's1', ['D:/work/proj/src/a.ts'], async () => ({ paths: [] }));
+    expect(getFileClipboard()?.mode).toBe('cut');
+
+    const openResourceIn = vi.fn();
+    const notify = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes('/ops/clipboard')) {
+          return new Response(JSON.stringify({ ok: true, paths: [], supported: true }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            mode: 'move',
+            items: [
+              {
+                sourcePath: 'D:/work/proj/src/a.ts',
+                destPath: 'D:/work/proj/pkg/a.ts',
+                kind: 'file',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }),
+    );
+
+    const ok = await executePasteIntoDirectory(
+      {
+        getSessionCwd: () => cwd,
+        getSidebarRight: () => ({
+          mounted: { getSnapshot: () => 's1' },
+          tabsIn: () => [{ id: 'tab-a', kind: 'text', contentId: oldAddr, title: 'a.ts' }],
+          openResourceIn,
+        }),
+        getContextMenus: () => ({ register: () => () => {}, notify }),
+        t: translate,
+      },
+      's1',
+      'D:/work/proj/pkg',
+    );
+
+    expect(ok).toBe(true);
+    expect(getFileClipboard()).toBeUndefined();
+    expect(sidebarDraftStore.getDraft(newAddr)?.draftText).toBe('edited before cut');
+    expect(openResourceIn).toHaveBeenCalledWith('s1', newAddr, { replaceTab: 'tab-a' });
   });
 });

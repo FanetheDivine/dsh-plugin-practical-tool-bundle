@@ -1,0 +1,212 @@
+/**
+ * 右侧文件树键盘快捷键与粘贴事件控制器（US5 / D-006）：
+ * 在文件树获得焦点且当前不在文本输入框、路径栏或代码编辑器内时，
+ * 支持 `F2` 重命名、`Delete` 删除、`Ctrl/Cmd+C` 复制、`Ctrl/Cmd+X` 剪切与 `Ctrl/Cmd+V` 粘贴。
+ */
+import {
+  type FileOpsHostBridge,
+  isWorkspaceRootPath,
+  parentDirectoryOf,
+  triggerEntryDelete,
+  triggerEntryRename,
+} from './context-menu.tsx';
+import {
+  executePasteIntoDirectory,
+  extractUploadFilesFromDataTransfer,
+  triggerEntryCopy,
+  triggerEntryCut,
+} from './file-clipboard.ts';
+
+/** 判断元素是否处于文本输入、代码编辑器或行内编辑态（此时快捷键必须让位给原生编辑）。 */
+export function isTextEditingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const tag = target.tagName.toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  if (
+    target.closest(
+      'input, textarea, [contenteditable="true"], [contenteditable=""], .cm-editor, [data-dsh-sft-inline-host], [data-dsh-sft-path-edit]',
+    ) !== null
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** 解析当前焦点所在的文件树条目行信息。 */
+export interface FocusedTreeEntry {
+  readonly path: string;
+  readonly kind: 'file' | 'directory';
+}
+
+/** 从 DOM 元素向上查找所属文件树条目（文件或目录行）。 */
+function resolveRowFromElement(element: Element | null): FocusedTreeEntry | undefined {
+  if (element === null) return undefined;
+  const row = element.closest<HTMLElement>('li[data-files-path][data-files-entry]');
+  if (row === null) return undefined;
+  const entryPath = row.getAttribute('data-files-path');
+  const entryKind = row.getAttribute('data-files-entry');
+  if (entryPath === null || entryPath.trim() === '') return undefined;
+  if (entryKind !== 'file' && entryKind !== 'directory') return undefined;
+  return { path: entryPath, kind: entryKind };
+}
+
+/** 从文件树容器读取当前显示的根目录路径（兼容原生文件页与外部目录浏览页）。 */
+function resolveTreeRootPath(container: Element | null): string | undefined {
+  if (container === null) return undefined;
+  const page =
+    container.closest('[data-files-page]') ?? container.closest('[data-dsh-sft-dir-page]');
+  if (page === null) return undefined;
+  const customRoot = page.getAttribute('data-dsh-sft-dir-root');
+  if (customRoot !== null && customRoot.trim() !== '') return customRoot;
+  const label = page.querySelector<HTMLElement>('[data-files-path]');
+  const title = label?.getAttribute('title');
+  if (title !== null && title !== undefined && title.trim() !== '') return title;
+  return undefined;
+}
+
+/**
+ * 安装聚焦右侧文件树时的快捷键与 `paste` 监听器。
+ * @param bridge - 宿主服务与翻译桥接。
+ * @returns 清理函数。
+ */
+export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
+  if (typeof document === 'undefined') return () => {};
+
+  let lastFocusedEntry: FocusedTreeEntry | undefined;
+  let lastTreeContainer: Element | null = null;
+
+  const rememberFocus = (target: EventTarget | null): void => {
+    if (!(target instanceof Element)) return;
+    const body = target.closest('[data-files-body]');
+    if (body === null) return;
+    lastTreeContainer = body;
+    const row = resolveRowFromElement(target);
+    if (row !== undefined) lastFocusedEntry = row;
+  };
+
+  const onFocusIn = (event: FocusEvent): void => {
+    rememberFocus(event.target);
+  };
+
+  const onPointerDown = (event: MouseEvent): void => {
+    rememberFocus(event.target);
+  };
+
+  const getActiveTreeContext = ():
+    | {
+        readonly container: Element;
+        readonly entry?: FocusedTreeEntry;
+      }
+    | undefined => {
+    const active = document.activeElement;
+    if (active instanceof Element) {
+      const body = active.closest('[data-files-body]');
+      if (body !== null) {
+        const entry = resolveRowFromElement(active) ?? lastFocusedEntry;
+        return entry === undefined ? { container: body } : { container: body, entry };
+      }
+      const page = active.closest('[data-files-page]');
+      if (page !== null) {
+        const bodyInPage = page.querySelector('[data-files-body]');
+        if (bodyInPage !== null) {
+          return lastFocusedEntry === undefined
+            ? { container: bodyInPage }
+            : { container: bodyInPage, entry: lastFocusedEntry };
+        }
+      }
+    }
+    if (lastTreeContainer !== null && document.contains(lastTreeContainer)) {
+      // 仅当焦点不在外部输入或弹窗内且最近点击过文件树时才放行，这里要求焦点确实停留在 body 或文件树内
+      if (active === document.body || active === null) {
+        return lastFocusedEntry === undefined
+          ? { container: lastTreeContainer }
+          : { container: lastTreeContainer, entry: lastFocusedEntry };
+      }
+    }
+    return undefined;
+  };
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (isTextEditingTarget(event.target) || isTextEditingTarget(document.activeElement)) return;
+    const treeCtx = getActiveTreeContext();
+    if (treeCtx === undefined) return;
+
+    const sessionId = bridge.getSidebarRight()?.mounted?.getSnapshot?.();
+    const cwd = bridge.getSessionCwd(sessionId);
+    const mod = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+
+    if (!mod && !event.altKey && !event.shiftKey && event.key === 'F2') {
+      if (treeCtx.entry === undefined || isWorkspaceRootPath(treeCtx.entry.path, cwd)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      triggerEntryRename(bridge, sessionId, treeCtx.entry.path, treeCtx.entry.kind);
+      return;
+    }
+
+    if (!mod && !event.altKey && !event.shiftKey && event.key === 'Delete') {
+      if (treeCtx.entry === undefined || isWorkspaceRootPath(treeCtx.entry.path, cwd)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      triggerEntryDelete(bridge, sessionId, treeCtx.entry.path, treeCtx.entry.kind);
+      return;
+    }
+
+    if (mod && !event.altKey && !event.shiftKey && key === 'c') {
+      // 若用户选中了页面文本，不抢占文本复制
+      const selected = window.getSelection?.()?.toString() ?? '';
+      if (selected !== '') return;
+      if (treeCtx.entry === undefined || isWorkspaceRootPath(treeCtx.entry.path, cwd)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      triggerEntryCopy(bridge, sessionId, treeCtx.entry.path);
+      return;
+    }
+
+    if (mod && !event.altKey && !event.shiftKey && key === 'x') {
+      if (treeCtx.entry === undefined || isWorkspaceRootPath(treeCtx.entry.path, cwd)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      triggerEntryCut(bridge, sessionId, treeCtx.entry.path);
+    }
+  };
+
+  const onPaste = (event: ClipboardEvent): void => {
+    if (isTextEditingTarget(event.target) || isTextEditingTarget(document.activeElement)) return;
+    const treeCtx = getActiveTreeContext();
+    if (treeCtx === undefined) return;
+
+    const sessionId = bridge.getSidebarRight()?.mounted?.getSnapshot?.();
+    const cwd = bridge.getSessionCwd(sessionId);
+    const targetDir =
+      treeCtx.entry !== undefined
+        ? treeCtx.entry.kind === 'directory'
+          ? treeCtx.entry.path
+          : parentDirectoryOf(treeCtx.entry.path)
+        : (resolveTreeRootPath(treeCtx.container) ?? cwd);
+    if (targetDir === undefined || targetDir.trim() === '') return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const dt = event.clipboardData;
+    void (async () => {
+      const uploaded = await extractUploadFilesFromDataTransfer(dt);
+      await executePasteIntoDirectory(bridge, sessionId, targetDir, uploaded);
+    })();
+  };
+
+  document.addEventListener('focusin', onFocusIn, true);
+  document.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('keydown', onKeyDown, true);
+  document.addEventListener('paste', onPaste, true);
+
+  return () => {
+    document.removeEventListener('focusin', onFocusIn, true);
+    document.removeEventListener('pointerdown', onPointerDown, true);
+    document.removeEventListener('keydown', onKeyDown, true);
+    document.removeEventListener('paste', onPaste, true);
+    lastFocusedEntry = undefined;
+    lastTreeContainer = null;
+  };
+}

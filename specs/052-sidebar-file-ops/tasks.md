@@ -108,11 +108,11 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Independent Test**: 测试应用内复制粘贴（含同目录副本重命名）、剪切移动含草稿文件夹、系统剪贴板多文件/文件夹粘贴、远程浏览器 `paste` 事件降级、循环粘贴拦截，以及编辑态不误触快捷键。
 
-- [ ] T024 [P] [US5] 在 `src/client/sidebar-file-tools/file-clipboard.ts` 实现模块级文件剪贴板状态管理：记录应用内 `copy`/`cut` 路径与异步抓取的 `osSnapshot`，在执行粘贴时自动仲裁使用系统剪贴板、应用内剪贴板或浏览器上传降级，剪切成功后清空状态
-- [ ] T025 [US5] 在 `src/client/sidebar-file-tools/context-menu.ts` 注册「复制」、「剪切」（根目录隐藏）与「粘贴」（文件行自动落到父目录）菜单项，剪切粘贴成功后调用 `syncRenamedPath` 迁移关联 Tab 与草稿
-- [ ] T026 [US5] 在 `src/client/sidebar-file-tools/file-shortcuts.ts` 实现聚焦文件树（`[data-files-body]`）时的键盘快捷键控制器（`F2`、`Delete`、`Ctrl/Cmd+C`、`Ctrl/Cmd+X`、`Ctrl/Cmd+V`）与 `paste` 事件处理，严格忽略 `<input>`/`<textarea>`/`[contenteditable]`/`.cm-editor` 内按键
-- [ ] T027 [US5] 在 `src/client/sidebar-file-tools/index.tsx` 挂载 `installFileShortcuts` 并在停用/卸载时清空 `fileClipboard` 与全部监听
-- [ ] T028 [US5] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US5 测试（`osSnapshot` 来源仲裁、剪切后清空剪贴板与 Tab 迁移、文件行粘贴取父目录、快捷键焦点门禁与停用零残留）
+- [X] T024 [P] [US5] 在 `src/client/sidebar-file-tools/file-clipboard.ts` 实现模块级文件剪贴板状态管理：记录应用内 `copy`/`cut` 路径与异步抓取的 `osSnapshot`，在执行粘贴时自动仲裁使用系统剪贴板、应用内剪贴板或浏览器上传降级，剪切成功后清空状态
+- [X] T025 [US5] 在 `src/client/sidebar-file-tools/context-menu.tsx` 注册「复制」、「剪切」（根目录隐藏）与「粘贴」（文件行自动落到父目录）菜单项，剪切粘贴成功后调用 `syncRenamedPath` 迁移关联 Tab 与草稿
+- [X] T026 [US5] 在 `src/client/sidebar-file-tools/file-shortcuts.ts` 实现聚焦文件树（`[data-files-body]`）时的键盘快捷键控制器（`F2`、`Delete`、`Ctrl/Cmd+C`、`Ctrl/Cmd+X`、`Ctrl/Cmd+V`）与 `paste` 事件处理，严格忽略 `<input>`/`<textarea>`/`[contenteditable]`/`.cm-editor` 内按键
+- [X] T027 [US5] 在 `src/client/sidebar-file-tools/index.tsx` 挂载 `installFileShortcuts` 并在停用/卸载时清空 `fileClipboard` 与全部监听
+- [X] T028 [US5] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US5 测试（`osSnapshot` 来源仲裁、剪切后清空剪贴板与 Tab 迁移、文件行粘贴取父目录、快捷键焦点门禁与停用零残留）
 
 **Checkpoint**: 全部 5 项用户故事及快捷键闭环完整实现并通过测试。
 
