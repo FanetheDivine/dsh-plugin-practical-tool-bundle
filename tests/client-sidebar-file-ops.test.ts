@@ -11,6 +11,7 @@ import {
   isWorkspaceRootPath,
   parentDirectoryOf,
 } from '../src/client/sidebar-file-tools/context-menu.tsx';
+import { DIR_BROWSER_KIND } from '../src/client/sidebar-file-tools/dir-browser-tab.tsx';
 import {
   buildSessionFileAddress,
   remapPathPrefix,
@@ -21,6 +22,7 @@ import {
   computeRenameSelection,
   disposeInlineTreeInput,
 } from '../src/client/sidebar-file-tools/inline-tree-input.tsx';
+import { submitPathBarNavigation } from '../src/client/sidebar-file-tools/path-bar-edit.tsx';
 import { syncDeletedPath, syncRenamedPath } from '../src/client/sidebar-file-tools/tab-sync.ts';
 import type {
   SidebarRightLike,
@@ -199,5 +201,135 @@ describe('US2: 新建单级与多级文件及文件夹菜单入口', () => {
     expect(parentDirectoryOf('D:/work/proj/src/index.ts')).toBe('D:/work/proj/src');
 
     dispose();
+  });
+});
+
+describe('US3: 路径栏编辑与文件/外部目录跳转路由', () => {
+  it('路径解析为文件时从预览页原地替换 Tab，解析为外部目录时切换目录浏览 Tab，回到 cwd 时切回原生 files Tab', async () => {
+    const openResourceIn = vi.fn();
+    const openTabIn = vi.fn();
+    const notify = vi.fn();
+
+    const cwd = 'D:/work/proj';
+    const previewAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/a.ts');
+    const tabs: SidebarTabRecordLike[] = [
+      { id: 't-files', kind: 'files', contentId: 'files', title: 'Files', paneId: 'p1' },
+      { id: 't-preview', kind: 'text', contentId: previewAddr, title: 'a.ts', paneId: 'p2' },
+      {
+        id: 't-ext',
+        kind: DIR_BROWSER_KIND,
+        contentId: 'ext',
+        title: 'other',
+        paneId: 'p1',
+        params: { dir: 'C:/other-dir' },
+      },
+    ];
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => tabs,
+      openResourceIn,
+      openTabIn,
+    };
+    const bridge = {
+      getSessionCwd: () => cwd,
+      getSidebarRight: () => sidebarRight,
+      getContextMenus: () => ({ register: () => () => {}, notify }),
+      t: translate,
+    };
+
+    // 1. 预览页输入文件路径 -> 原地 replaceTab
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              absolutePath: 'C:/Windows/win.ini',
+              kind: 'file',
+              insideWorkspace: false,
+              workspaceRoot: cwd,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      ),
+    );
+    const res1 = await submitPathBarNavigation(
+      bridge,
+      's1',
+      'preview',
+      'D:/work/proj/src/a.ts',
+      '/c/Windows/win.ini',
+    );
+    expect(res1.ok).toBe(true);
+    expect(openResourceIn).toHaveBeenCalledWith(
+      's1',
+      buildSessionFileAddress('s1', cwd, 'C:/Windows/win.ini'),
+      { replaceTab: 't-preview', paneId: 'p2' },
+    );
+
+    // 2. 文件页输入工作区外目录 -> 切换到 DIR_BROWSER_KIND 并原地替换 files Tab
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              absolutePath: 'C:/other-dir',
+              kind: 'directory',
+              insideWorkspace: false,
+              workspaceRoot: cwd,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      ),
+    );
+    const res2 = await submitPathBarNavigation(bridge, 's1', 'files', cwd, '/c/other-dir');
+    expect(res2.ok).toBe(true);
+    expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
+      params: { dir: 'C:/other-dir' },
+      replaceTab: 't-files',
+      paneId: 'p1',
+    });
+
+    // 3. 外部目录浏览页输入原工作区根目录 -> 切回原生 files Tab
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              absolutePath: cwd,
+              kind: 'directory',
+              insideWorkspace: true,
+              workspaceRoot: cwd,
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      ),
+    );
+    const res3 = await submitPathBarNavigation(bridge, 's1', 'files', 'C:/other-dir', cwd);
+    expect(res3.ok).toBe(true);
+    expect(openTabIn).toHaveBeenLastCalledWith('s1', 'files', {
+      replaceTab: 't-ext',
+      paneId: 'p1',
+    });
+
+    // 4. 路径不存在 -> 返回失败并弹出错误提示
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ ok: false, error: 'not-found', message: 'ENOENT' }), {
+            status: 404,
+            headers: { 'content-type': 'application/json' },
+          }),
+      ),
+    );
+    const res4 = await submitPathBarNavigation(bridge, 's1', 'files', cwd, 'missing.txt');
+    expect(res4.ok).toBe(false);
+    expect(notify).toHaveBeenCalledWith(zh['sidebarFileTools.ops.error.notFound'], false);
   });
 });

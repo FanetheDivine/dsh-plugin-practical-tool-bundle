@@ -16,6 +16,11 @@ import {
   type FileOpsHostBridge,
   installFileOpsContextMenu,
 } from './context-menu.tsx';
+import {
+  createDirBrowserTabComponents,
+  DIR_BROWSER_KIND,
+  disposeDirBrowserStyle,
+} from './dir-browser-tab.tsx';
 import { sidebarDraftStore } from './draft-store.ts';
 import {
   CODE_BODY_ID,
@@ -33,6 +38,7 @@ import { installFontSizeController } from './font-size.ts';
 import { installHiddenFilesEnhancement } from './hidden-files.ts';
 import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
 import { disposeInlineTreeInput } from './inline-tree-input.tsx';
+import { installPathBarEdit } from './path-bar-edit.tsx';
 import {
   CONFLICT_DIFF_KIND,
   DocumentTabTitle,
@@ -307,8 +313,14 @@ export function installSidebarFileTools(ctx: Context): void {
   ctx.effect(
     () => () => {
       disposeInlineTreeInput();
+      disposeDirBrowserStyle();
     },
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools inline input cleanup',
+  );
+
+  ctx.effect(
+    () => installPathBarEdit(fileOpsBridge),
+    'dsh-plugin-practical-tool-bundle: sidebar-file-tools path bar edit',
   );
 
   // 挂载依赖宿主 sidebarRight / sidebarRightTabs 的统一保存冲突弹窗、关闭确认与独立 Diff Tab
@@ -346,6 +358,36 @@ export function installSidebarFileTools(ctx: Context): void {
           slots.register(
             { name: TAB_TITLE_SLOT, key: CONFLICT_DIFF_KIND, locale: NS },
             ConflictDiffTabTitle,
+          ),
+        ),
+      );
+
+      const { DirBrowserTabTitle, DirBrowserTabBody } = createDirBrowserTabComponents(
+        sidebarRight,
+        translate,
+      );
+      disposers.push(
+        sidebarRightTabs.register({
+          id: DIR_BROWSER_KIND,
+          kind: DIR_BROWSER_KIND,
+          multiple: true,
+          priority: 'extension',
+          title: () => translate('sidebarFileTools.ops.dirBrowser.title'),
+        }),
+      );
+      disposers.push(
+        slots.inject(TAB_BODY_SLOT, () =>
+          slots.register(
+            { name: TAB_BODY_SLOT, key: DIR_BROWSER_KIND, locale: NS },
+            DirBrowserTabBody,
+          ),
+        ),
+      );
+      disposers.push(
+        slots.inject(TAB_TITLE_SLOT, () =>
+          slots.register(
+            { name: TAB_TITLE_SLOT, key: DIR_BROWSER_KIND, locale: NS },
+            DirBrowserTabTitle,
           ),
         ),
       );

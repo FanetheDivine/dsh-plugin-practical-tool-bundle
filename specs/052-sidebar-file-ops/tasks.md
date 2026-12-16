@@ -79,10 +79,10 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Independent Test**: 在文件页与预览页点击顶部路径栏输入三类格式的文件与目录路径，验证文件打开、外部目录浏览、切回原工作区、不存在路径报错与 Escape 恢复。
 
-- [ ] T017 [P] [US3] 在 `src/client/sidebar-file-tools/dir-browser-tab.tsx` 实现轻量扩展 Tab（`dsh-sft-dir-browser`），顶栏复用 DSH `PathLabel`（带 `data-files-path` 与 `directory` 右键触发）、`Tooltip` 与 `IconRefreshOutlineRegular` 刷新按钮，主体通过 `renderFactorySlot('sidebar.files.tree', ...)` 复用 DSH 原生 `FileTree`，接入 `/ops/list` 与刷新事件通道
-- [ ] T018 [P] [US3] 在 `src/client/sidebar-file-tools/path-bar-edit.tsx` 实现 `[data-files-path]` 与 `[data-textpreview-path]` 点击切换为 DSH `Input` 的就地编辑控制器：Enter 调用 `/ops/resolve`，文件直接 `openResourceIn`（预览页原地替换，文件页打开新 Tab），目录等于 `cwd` 切回原生 `files` Tab，其余有效目录切换/打开 `dsh-sft-dir-browser` Tab；Escape/失焦立即恢复原 `PathLabel`
-- [ ] T019 [US3] 在 `src/client/sidebar-file-tools/index.tsx` 注册 `dsh-sft-dir-browser` 扩展 Tab（`sidebarRightTabs` + `sidebar.right.pane.tab` + `sidebar.right.tab.title`）与 `installPathBarEdit` 控制器
-- [ ] T020 [US3] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US3 测试（点击 `[data-files-path]`/`[data-textpreview-path]` 进入编辑、Escape 恢复、文件/外部目录/回切 `cwd` 路由分支与错误提示）
+- [X] T017 [P] [US3] 在 `src/client/sidebar-file-tools/dir-browser-tab.tsx` 实现轻量扩展 Tab（`dsh-sft-dir-browser`），顶栏复用 DSH `PathLabel`（带 `data-files-path` 与 `directory` 右键触发）、`Tooltip` 与 `IconRefreshOutlineRegular` 刷新按钮，主体通过 `renderFactorySlot('sidebar.files.tree', ...)` 复用 DSH 原生 `FileTree`，接入 `/ops/list` 与刷新事件通道
+- [X] T018 [P] [US3] 在 `src/client/sidebar-file-tools/path-bar-edit.tsx` 实现 `[data-files-path]` 与 `[data-textpreview-path]` 点击切换为 DSH `Input` 的就地编辑控制器：Enter 调用 `/ops/resolve`，文件直接 `openResourceIn`（预览页原地替换，文件页打开新 Tab），目录等于 `cwd` 切回原生 `files` Tab，其余有效目录切换/打开 `dsh-sft-dir-browser` Tab；Escape/失焦立即恢复原 `PathLabel`
+- [X] T019 [US3] 在 `src/client/sidebar-file-tools/index.tsx` 注册 `dsh-sft-dir-browser` 扩展 Tab（`sidebarRightTabs` + `sidebar.right.pane.tab` + `sidebar.right.tab.title`）与 `installPathBarEdit` 控制器
+- [X] T020 [US3] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US3 测试（点击 `[data-files-path]`/`[data-textpreview-path]` 进入编辑、Escape 恢复、文件/外部目录/回切 `cwd` 路由分支与错误提示）
 
 **Checkpoint**: US3 路径栏编辑与任意目录原生树浏览独立可用并通过测试。
 

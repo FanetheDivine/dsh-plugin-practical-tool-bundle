@@ -446,17 +446,27 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
         key: CONFLICT_DIFF_KIND,
         locale: expect.any(String),
       },
+      {
+        name: TAB_BODY_SLOT,
+        key: 'dsh-sft-dir-browser',
+        locale: expect.any(String),
+      },
+      {
+        name: TAB_TITLE_SLOT,
+        key: 'dsh-sft-dir-browser',
+        locale: expect.any(String),
+      },
     ]);
     expect(registeredPreviews).toEqual([
       { id: EDITABLE_TEXT_RENDERER_ID, loading: 'renderer', priority: 'extension' },
       { id: EDITABLE_RICH_SOURCE_RENDERER_ID, loading: 'renderer', priority: 'builtin' },
     ]);
-    expect(registeredTabs).toEqual([CONFLICT_DIFF_KIND]);
+    expect(registeredTabs).toEqual([CONFLICT_DIFF_KIND, 'dsh-sft-dir-browser']);
 
     for (const dispose of effects) dispose();
-    expect(removed).toBe(8);
+    expect(removed).toBe(10);
     expect(removedPreviews).toBe(2);
-    expect(removedTabs).toBe(1);
+    expect(removedTabs).toBe(2);
   });
 });
 
