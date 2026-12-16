@@ -23,8 +23,8 @@
   1. 在 `editor-engine.ts` 中扩展补充高亮器（基于 `tagHighlighter`），为 `tags.tagName` 输出 `tok-tagName`，为 `tags.attributeName` 输出 `tok-attributeName`（同时保留既有的 `tags.function(...)` -> `tok-function`）。
   2. 在 `editable-document.tsx` 的 `EDITOR_STYLE_CSS` 中补充 `.tok-tagName`、`tok-attributeName`、`tok-propertyName`、`tok-labelName`、`tok-meta`、`tok-variableName2`、`tok-invalid` 到宿主现有 `--shiki-token-*` CSS 变量的映射。
 - **Rationale**:
-  - `@lezer/highlight` 内置的 `classHighlighter` 不包含 `tags.tagName` 与 `tags.attributeName`（`tags.name` 同样未映射），导致 `<template>`、`<div>`、`<script>`、`<style>` 等标签名及 `class`、`lang`、`scoped` 等常规属性名在仅使用 `classHighlighter` 时完全无高亮类名。
-  - 宿主 `@deepseek-ai/dsh-client-ui-theme` 在明暗主题下完整提供了 `--shiki-token-keyword`、`--shiki-token-parameter`、`--shiki-token-constant`、`--shiki-token-string`、`--shiki-token-function`、`--shiki-token-link`、`--shiki-token-punctuation`、`--shiki-token-comment` 等变量。将 `tok-tagName` 与 `tok-meta` 映射至 `--shiki-token-keyword`，`tok-attributeName` 映射至 `--shiki-token-parameter`，`tok-propertyName` 映射至 `--shiki-token-link`，`tok-labelName` 与 `tok-variableName2` 映射至 `--shiki-token-constant`，可使 `.vue` 三大区块与已有 HTML/CSS/TS/JS 代码在明暗主题下均获得清晰且不刺眼的语义着色。
+  - `@lezer/highlight` 内置的 `classHighlighter` 虽通过继承链将 `tags.tagName` / `tags.attributeName` 分别归入 `tok-typeName` / `tok-propertyName`，但缺少独立语义类使 HTML/Vue 属性名与标签名可独立着色，导致 `<template>` 属性名与 CSS/JS 属性混用同一类且部分常见标记（如 `tok-propertyName`、`tok-literal`、`tok-labelName`）在 `EDITOR_STYLE_CSS` 中无样式规则。
+  - 宿主 `@deepseek-ai/dsh-client-ui-theme` 在明暗主题下完整提供了 `--shiki-token-keyword`、`--shiki-token-parameter`、`--shiki-token-constant`、`--shiki-token-string`、`--shiki-token-function`、`--shiki-token-link`、`--shiki-token-punctuation`、`--shiki-token-comment` 等变量。将 `tok-meta` 映射至 `--shiki-token-keyword`，`tok-tagName`、`tok-literal`、`tok-labelName`、`tok-namespace` 与 `tok-variableName2` 映射至 `--shiki-token-constant`，`tok-attributeName` 映射至 `--shiki-token-parameter`，`tok-propertyName` 与 `tok-url` 映射至 `--shiki-token-link`，可使 `.vue` 三大区块与已有 HTML/CSS/TS/JS 代码在明暗主题下均获得清晰且层次分明的语义着色。
 - **Alternatives considered**: 不改 `tagHighlighter` 与 CSS 映射。被否决，实测会导致 Vue `<template>` 中标签名与 HTML 属性仍显示为默认正文色，违背完整高亮要求。
 
 ## 4. 构建与打包影响评估

@@ -27,7 +27,7 @@
 
 | Lezer Tag | 输出 CSS 类名 | 映射宿主 CSS 变量 | 典型命中元素 |
 | --- | --- | --- | --- |
-| `tags.tagName` | `tok-tagName` | `--shiki-token-keyword` | `<template>`、`<div>`、`<script>`、`<style>`、组件标签名 |
+| `tags.tagName` | `tok-tagName` | `--shiki-token-constant` | `<template>`、`<div>`、`<script>`、`<style>`、组件标签名 |
 | `tags.attributeName` | `tok-attributeName` | `--shiki-token-parameter` | `class`、`lang`、`scoped`、`ref` 等属性名 |
 | `tags.propertyName` | `tok-propertyName`（已有 `classHighlighter`） | `--shiki-token-link` | CSS 属性（`color`、`display`）与 JS 对象成员 |
 | `tags.labelName` / `tags.special(tags.variableName)` | `tok-labelName` / `tok-variableName2` | `--shiki-token-constant` | CSS `#id` 选择器与特殊标识符 |
