@@ -14,12 +14,12 @@
 
 ## Phase 2: 前端组件美化与界面精简
 
-- [ ] T007 更新 `src/client/locales.ts`：新增 `worktreeConfig.*`，更新「文件能力增强」「官方插件配置」双语文案，删除恢复默认与重复标题说明词条
-- [ ] T008 更新 `src/client/status.ts` 移除独立的 `compactionConfig` 前端挂载块
-- [ ] T009 [P] 重构 `src/client/compaction-config.tsx` 为使用 DSH 原生 `Input`、`Button` 的压缩配置区块并移除「恢复默认」
-- [ ] T010 [P] 新增 `src/client/worktree-config.tsx` 实现使用 DSH 原生 `Input`、`Button`、`Tag` 的 Worktree 目录配置区块
-- [ ] T011 重构 `src/client/official-features.tsx` 整合「上下文压缩配置 → Worktree 配置 → 关闭的插件配置」三区块，并使用 DSH 原生 `Switch`、`Tag`、`Button` 美化样式
-- [ ] T012 [P] 精简并美化 `src/client/sidebar-file-tools/config-panel.tsx` 与 `src/client/sidebar-file-tools/font-size.ts`：移除重复标题说明、字号加减号与「恢复默认」，改用 DSH 原生 `Input`、`Button`
+- [x] T007 更新 `src/client/locales.ts`：新增 `worktreeConfig.*`，更新「文件能力增强」「官方插件配置」双语文案，删除恢复默认与重复标题说明词条
+- [x] T008 更新 `src/client/status.ts` 移除独立的 `compactionConfig` 前端挂载块
+- [x] T009 [P] 重构 `src/client/compaction-config.tsx` 为使用 DSH 原生 `Input`、`Button` 的压缩配置区块并移除「恢复默认」
+- [x] T010 [P] 新增 `src/client/worktree-config.tsx` 实现使用 DSH 原生 `Input`、`Button`、`Tag` 的 Worktree 目录配置区块
+- [x] T011 重构 `src/client/official-features.tsx` 整合「上下文压缩配置 → Worktree 配置 → 关闭的插件配置」三区块，并使用 DSH 原生 `Switch`、`Tag`、`Button` 美化样式
+- [x] T012 [P] 精简并美化 `src/client/sidebar-file-tools/config-panel.tsx` 与 `src/client/sidebar-file-tools/font-size.ts`：移除重复标题说明、字号加减号与「恢复默认」，改用 DSH 原生 `Input`、`Button`
 
 ## Phase 3: 测试同步、文档更新与质量门禁
 

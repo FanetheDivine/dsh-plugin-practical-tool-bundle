@@ -1,5 +1,5 @@
 /**
- * 前端字典与命名空间：清理会话、重启按钮与官方功能开关的全部文案。
+ * 前端字典与命名空间：清理会话、重启按钮、官方插件配置与文件能力增强的全部文案。
  * 导出 NS、zh、en；中文字典是键集事实源。
  */
 
@@ -52,9 +52,9 @@ export const zh = {
   'restart.desktopSlowTitle': '应用尚未重新打开',
   'restart.desktopSlowText': '已等待 {seconds} 秒，请从开始菜单打开 DeepSeek Harness。',
   'restart.desktopStale': '重启按钮将在下次启动后生效，请先手动重启应用。',
-  'officialFeatures.title': '官方功能开关',
+  'officialFeatures.title': '关闭的插件配置',
   'officialFeatures.hint': '直接修改当前 profile 配置并持久生效。',
-  'officialFeatures.summary': '逐项开关六项官方宿主功能',
+  'officialFeatures.summary': '统一配置上下文压缩阈值、Worktree 目录与官方宿主功能开关',
   'officialFeatures.loading': '正在读取…',
   'officialFeatures.loadFailed': '读取功能状态失败',
   'officialFeatures.busy': '正在保存配置…',
@@ -91,10 +91,8 @@ export const zh = {
   'officialFeatures.limit.mcpResources': '不影响普通 MCP 工具调用。',
   'officialFeatures.change.workspaceDependencies': '隐藏桌面端内置运行环境路径工具。',
   'officialFeatures.limit.workspaceDependencies': '仅在桌面端内置环境可用时生效。',
-  'compactionConfig.title': '配置压缩参数',
-  'compactionConfig.summary': '调整上下文压缩的触发阈值与保留比例，默认 0.4 / 0.05',
-  'compactionConfig.hint':
-    '修改当前 profile 中本包 compaction-config 行的压缩阈值参数，保存后持久化并热重载生效。',
+  'compactionConfig.title': '上下文压缩配置',
+  'compactionConfig.hint': '调整上下文压缩的触发阈值与尾部保留比例，保存后持久化并热重载生效。',
   'compactionConfig.thresholdLabel': '触发阈值比例 thresholdRatio',
   'compactionConfig.thresholdHint':
     '上下文达到模型窗口该比例时触发自动压缩，范围大于 0 且不超过 1，默认 0.4。',
@@ -103,18 +101,39 @@ export const zh = {
     '压缩时逐字保留的近期对话比例，须大于 0 且小于 thresholdRatio，默认 0.05。',
   'compactionConfig.save': '保存',
   'compactionConfig.saving': '保存中…',
-  'compactionConfig.reset': '恢复默认',
   'compactionConfig.saved': '已保存并生效。',
   'compactionConfig.loading': '正在读取…',
   'compactionConfig.loadFailed': '读取压缩参数失败',
   'compactionConfig.retry': '重试',
   'compactionConfig.readOnly': '当前运行环境不支持写入 profile，仅可查看当前参数。',
-  'compactionConfig.unavailable': '当前压缩配置行未运行，暂时无法修改。',
+  'compactionConfig.unavailable': '当前配置行未运行，暂时无法修改。',
   'compactionConfig.error.invalid':
     '参数无效：thresholdRatio 与 retainRatio 须大于 0 且不超过 1，且 retainRatio 小于 thresholdRatio。',
   'compactionConfig.error.unavailable': '保存失败：当前环境不支持修改该配置。',
   'compactionConfig.error.apply': '保存失败：DSH 没有接受这次配置更改。',
   'compactionConfig.error.unknown': '保存失败，请稍后重试。',
+  'worktreeConfig.title': 'Worktree 配置',
+  'worktreeConfig.hint':
+    '配置 @deepseek-ai/dsh-experimental-worktree 创建分支工作树的相对目录，默认值为 worktrees。',
+  'worktreeConfig.directoryLabel': '工作树目录 directory',
+  'worktreeConfig.directoryHint':
+    '仓库内相对路径，使用正斜杠分隔且不可含 ..、反斜杠或冒号，默认 worktrees。',
+  'worktreeConfig.placeholder': 'worktrees',
+  'worktreeConfig.hostInactiveTag': '未检测到运行中的 Worktree 行',
+  'worktreeConfig.hostInactiveHint':
+    '当前未检测到运行中的 @deepseek-ai/dsh-experimental-worktree 行，保存的配置会在启用后自动应用。',
+  'worktreeConfig.save': '保存',
+  'worktreeConfig.saving': '保存中…',
+  'worktreeConfig.saved': '已保存并生效。',
+  'worktreeConfig.loading': '正在读取…',
+  'worktreeConfig.loadFailed': '读取 Worktree 配置失败',
+  'worktreeConfig.retry': '重试',
+  'worktreeConfig.readOnly': '当前运行环境不支持写入 profile，仅可查看当前配置。',
+  'worktreeConfig.unavailable': '当前配置行未运行，暂时无法修改。',
+  'worktreeConfig.error.invalid': '目录无效：请输入合法的仓库相对路径，例如 worktrees。',
+  'worktreeConfig.error.unavailable': '保存失败：当前环境不支持修改该配置。',
+  'worktreeConfig.error.apply': '保存失败：DSH 没有接受这次配置更改。',
+  'worktreeConfig.error.unknown': '保存失败，请稍后重试。',
   'sidebarFileTools.editor.save': '保存',
   'sidebarFileTools.editor.saving': '保存中…',
   'sidebarFileTools.editor.saved': '已保存',
@@ -162,17 +181,12 @@ export const zh = {
   'sidebarFileTools.search.close': '关闭',
   'sidebarFileTools.search.replace': '替换',
   'sidebarFileTools.search.replaceAll': '全部替换',
-  'sidebarFileTools.config.title': '右侧文件栏增强',
   'sidebarFileTools.config.summary': '设置右侧文本预览与编辑正文字号，默认跟随宿主',
-  'sidebarFileTools.config.hint':
-    '修改当前 profile 中右侧文件栏增强的文本正文字号，仅作用于右侧文本预览与编辑正文，不影响文件树。',
   'sidebarFileTools.config.fontSizeLabel': '正文字号 px',
-  'sidebarFileTools.config.fontSizeHint':
-    '输入 10 至 28 的整数，留空或点击恢复默认可跟随宿主默认字号。',
+  'sidebarFileTools.config.fontSizeHint': '输入 10 至 28 的整数，留空跟随宿主默认字号。',
   'sidebarFileTools.config.placeholder': '宿主默认',
   'sidebarFileTools.config.save': '保存',
   'sidebarFileTools.config.saving': '保存中…',
-  'sidebarFileTools.config.reset': '恢复默认',
   'sidebarFileTools.config.saved': '已保存并生效。',
   'sidebarFileTools.config.loading': '正在读取…',
   'sidebarFileTools.config.loadFailed': '读取字号配置失败',
@@ -236,10 +250,11 @@ export const en: Record<PracticalToolKey, string> = {
   'restart.desktopSlowTitle': "The app hasn't reopened yet",
   'restart.desktopSlowText': 'Waited {seconds}s. Open DeepSeek Harness from the Start menu.',
   'restart.desktopStale': 'Restart works after the next launch. Reopen the app manually once.',
-  'officialFeatures.title': 'Official feature switches',
+  'officialFeatures.title': 'Disabled host plugins',
   'officialFeatures.hint':
     'Updates the active profile config directly and persists across reloads.',
-  'officialFeatures.summary': 'Turn six built-in host features on or off',
+  'officialFeatures.summary':
+    'Configure context compaction ratios, Worktree directory, and built-in host feature switches',
   'officialFeatures.loading': 'Loading…',
   'officialFeatures.loadFailed': "Couldn't load feature status",
   'officialFeatures.busy': 'Saving config…',
@@ -277,11 +292,9 @@ export const en: Record<PracticalToolKey, string> = {
   'officialFeatures.change.workspaceDependencies':
     'Hides the bundled runtime paths tool on Desktop.',
   'officialFeatures.limit.workspaceDependencies': 'Only active on Desktop with a bundled runtime.',
-  'compactionConfig.title': 'Compaction settings',
-  'compactionConfig.summary':
-    'Tune context compaction threshold and retention ratios, defaults 0.4 / 0.05',
+  'compactionConfig.title': 'Context compaction',
   'compactionConfig.hint':
-    'Edits thresholdRatio and retainRatio for the compaction-config row in the active profile and reloads it live.',
+    'Tune automatic compaction trigger and tail retention ratios; saves to the active profile and reloads live.',
   'compactionConfig.thresholdLabel': 'Trigger threshold ratio: thresholdRatio',
   'compactionConfig.thresholdHint':
     'Window fraction that triggers automatic compaction. Must be above 0 and at most 1; default is 0.4.',
@@ -290,20 +303,44 @@ export const en: Record<PracticalToolKey, string> = {
     'Fraction of recent conversation kept verbatim. Must be above 0 and less than thresholdRatio; default is 0.05.',
   'compactionConfig.save': 'Save',
   'compactionConfig.saving': 'Saving…',
-  'compactionConfig.reset': 'Reset defaults',
   'compactionConfig.saved': 'Saved and applied.',
   'compactionConfig.loading': 'Loading…',
   'compactionConfig.loadFailed': "Couldn't load compaction settings",
   'compactionConfig.retry': 'Retry',
   'compactionConfig.readOnly':
     'This host does not expose profile config editing; values are read-only.',
-  'compactionConfig.unavailable': 'The compaction-config row is not running right now.',
+  'compactionConfig.unavailable': 'The configuration row is not running right now.',
   'compactionConfig.error.invalid':
     'Invalid values: thresholdRatio and retainRatio must be above 0, at most 1, with retainRatio < thresholdRatio.',
   'compactionConfig.error.unavailable':
     'Save failed: this environment cannot modify the configuration.',
   'compactionConfig.error.apply': "Save failed: DSH didn't accept the configuration change.",
   'compactionConfig.error.unknown': 'Save failed. Try again later.',
+  'worktreeConfig.title': 'Worktree settings',
+  'worktreeConfig.hint':
+    'Set the relative checkout directory for @deepseek-ai/dsh-experimental-worktree. Default is worktrees.',
+  'worktreeConfig.directoryLabel': 'Worktree directory',
+  'worktreeConfig.directoryHint':
+    'Repository-relative path using forward slashes without .., backslashes, or colons. Default is worktrees.',
+  'worktreeConfig.placeholder': 'worktrees',
+  'worktreeConfig.hostInactiveTag': 'Worktree row inactive',
+  'worktreeConfig.hostInactiveHint':
+    'No active @deepseek-ai/dsh-experimental-worktree row detected. Saved value applies once enabled.',
+  'worktreeConfig.save': 'Save',
+  'worktreeConfig.saving': 'Saving…',
+  'worktreeConfig.saved': 'Saved and applied.',
+  'worktreeConfig.loading': 'Loading…',
+  'worktreeConfig.loadFailed': "Couldn't load Worktree settings",
+  'worktreeConfig.retry': 'Retry',
+  'worktreeConfig.readOnly':
+    'This host does not expose profile config editing; values are read-only.',
+  'worktreeConfig.unavailable': 'The configuration row is not running right now.',
+  'worktreeConfig.error.invalid':
+    'Invalid path: enter a repository-relative directory such as worktrees.',
+  'worktreeConfig.error.unavailable':
+    'Save failed: this environment cannot modify the configuration.',
+  'worktreeConfig.error.apply': "Save failed: DSH didn't accept the configuration change.",
+  'worktreeConfig.error.unknown': 'Save failed. Try again later.',
   'sidebarFileTools.editor.save': 'Save',
   'sidebarFileTools.editor.saving': 'Saving…',
   'sidebarFileTools.editor.saved': 'Saved',
@@ -352,18 +389,14 @@ export const en: Record<PracticalToolKey, string> = {
   'sidebarFileTools.search.close': 'close',
   'sidebarFileTools.search.replace': 'replace',
   'sidebarFileTools.search.replaceAll': 'replace all',
-  'sidebarFileTools.config.title': 'Sidebar file tools',
   'sidebarFileTools.config.summary':
     'Adjust text preview and editor font size in the right sidebar',
-  'sidebarFileTools.config.hint':
-    'Set the body font size for right sidebar text previews and editor views without changing the file tree.',
   'sidebarFileTools.config.fontSizeLabel': 'Text font size px',
   'sidebarFileTools.config.fontSizeHint':
     'Enter an integer from 10 to 28, or leave blank to use the host default.',
   'sidebarFileTools.config.placeholder': 'Host default',
   'sidebarFileTools.config.save': 'Save',
   'sidebarFileTools.config.saving': 'Saving…',
-  'sidebarFileTools.config.reset': 'Reset defaults',
   'sidebarFileTools.config.saved': 'Saved and applied.',
   'sidebarFileTools.config.loading': 'Loading…',
   'sidebarFileTools.config.loadFailed': "Couldn't load font size settings",
