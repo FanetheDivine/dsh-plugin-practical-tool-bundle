@@ -35,9 +35,9 @@ description: "Task list for 右侧文件树悬停 @ 添加到对话 (050-sidebar
 
 **Independent Test**: 在模拟 DOM 中悬停文件与文件夹行并点击按钮，校验按钮注入、点击插入、禁用态、宿主服务调用、右键监听未改动与卸载清理
 
-- [ ] T004 [US1] 在 `src/client/sidebar-file-tools/hover-mention.ts` 实现样式注入、行扫描、按钮注入、文档事件委托、悬停可用态同步、`MutationObserver` 与卸载清理
-- [ ] T005 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 通过 `ctx.effect` 装配 `installHoverMentionEnhancement`
-- [ ] T006 [US1] [US2] 扩展 `tests/client-sidebar-hover-mention.test.ts`，覆盖行悬停仅显示、点击不触发打开或折叠、点击插入与禁用态、原生右键行为未改动、搜索/重渲染后补齐及卸载无残留
+- [x] T004 [US1] 在 `src/client/sidebar-file-tools/hover-mention.ts` 实现样式注入、行扫描、按钮注入、文档事件委托、悬停可用态同步、`MutationObserver` 与卸载清理
+- [x] T005 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 通过 `ctx.effect` 装配 `installHoverMentionEnhancement`
+- [x] T006 [US1] [US2] 扩展 `tests/client-sidebar-hover-mention.test.ts`，覆盖行悬停仅显示、点击不触发打开或折叠、点击插入与禁用态、原生右键行为未改动、搜索/重渲染后补齐及卸载无残留
 
 **Checkpoint**: 前端行为与单测通过并提交 Phase 2 commit
 

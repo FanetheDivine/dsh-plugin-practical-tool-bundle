@@ -200,12 +200,320 @@ export function notifyMentionFailure(
       // 输入框提示不可用时继续尝试宿主菜单提示
     }
   }
-  const menus = host.get('contextMenus') as
-    | { notify?: (text: string, success?: boolean) => void }
-    | undefined;
   try {
+    const menus = host.get('contextMenus') as
+      | { notify?: (text: string, success?: boolean) => void }
+      | undefined;
     menus?.notify?.(message, false);
   } catch {
     // 提示服务不可用时静默忽略
   }
+}
+
+/** 悬停 @ 控制器使用的本地化文案键。 */
+export type HoverMentionTextKey =
+  | 'sidebarFileTools.mention.button'
+  | 'sidebarFileTools.mention.addToChat'
+  | 'sidebarFileTools.mention.unavailable'
+  | 'sidebarFileTools.mention.failed';
+
+/** 行末 @ 按钮的 DOM 标记属性。 */
+export const MENTION_BUTTON_ATTR = 'data-dsh-sft-mention';
+
+/** 注入悬停按钮样式的 `<style>` 元素 id。 */
+export const MENTION_STYLE_ID = 'dsh-sft-mention-style';
+
+/** 行末 @ 按钮类名。 */
+export const MENTION_BUTTON_CLASS = 'dsh-sft-mention';
+
+/** 行末 @ 按钮样式：常驻布局宽度，仅在行悬停时显示。 */
+export const MENTION_STYLE_CSS = [
+  `.${MENTION_BUTTON_CLASS} {`,
+  '  display: inline-flex;',
+  '  flex: none;',
+  '  align-items: center;',
+  '  justify-content: center;',
+  '  box-sizing: border-box;',
+  '  height: 20px;',
+  '  margin: 0 10px 0 2px;',
+  '  padding: 0 8px;',
+  '  border: 1px solid var(--dsw-alias-border-l1);',
+  '  border-radius: 999px;',
+  '  background: var(--dsw-alias-bg-layer-2);',
+  '  color: var(--dsw-alias-label-tertiary);',
+  '  font: var(--dsw-font-xxxs-strong-11);',
+  '  line-height: 1;',
+  '  white-space: nowrap;',
+  '  cursor: pointer;',
+  '  visibility: hidden;',
+  '  opacity: 0;',
+  '  pointer-events: none;',
+  '  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;',
+  '}',
+  `li[data-files-entry="file"] > div:hover > .${MENTION_BUTTON_CLASS},`,
+  `li[data-files-entry="directory"] > div:hover > .${MENTION_BUTTON_CLASS} {`,
+  '  visibility: visible;',
+  '  opacity: 1;',
+  '  pointer-events: auto;',
+  '}',
+  `.${MENTION_BUTTON_CLASS}:hover:not(:disabled) {`,
+  '  background: var(--dsw-alias-interactive-bg-hover);',
+  '  color: var(--dsw-alias-label-primary);',
+  '}',
+  `li[data-files-entry="file"] > div:hover > .${MENTION_BUTTON_CLASS}:disabled,`,
+  `li[data-files-entry="directory"] > div:hover > .${MENTION_BUTTON_CLASS}:disabled {`,
+  '  cursor: default;',
+  '  opacity: 0.45;',
+  '}',
+  '@media (prefers-reduced-motion: reduce) {',
+  `  .${MENTION_BUTTON_CLASS} { transition: none; }`,
+  '}',
+].join('\n');
+
+/** 最小元素接口，便于单测注入轻量 DOM 桩。 */
+export interface ElementLike {
+  readonly tagName?: string;
+  readonly children?: ArrayLike<ElementLike>;
+  readonly firstElementChild?: ElementLike | null;
+  readonly parentElement?: ElementLike | null;
+  textContent?: string | null;
+  disabled?: boolean;
+  type?: string;
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  hasAttribute(name: string): boolean;
+  appendChild?(child: ElementLike): ElementLike;
+  remove?(): void;
+  closest?(selector: string): ElementLike | null;
+  querySelectorAll?(selector: string): ArrayLike<ElementLike>;
+}
+
+/** 最小文档接口，便于单测注入轻量 DOM 桩。 */
+export interface DocumentLike {
+  readonly head?: { appendChild(node: unknown): unknown } | null;
+  readonly body?: unknown;
+  readonly documentElement?: unknown;
+  getElementById(id: string): ElementLike | null;
+  createElement(tag: string): ElementLike;
+  querySelectorAll(selector: string): ArrayLike<ElementLike>;
+  addEventListener(type: string, listener: (event: unknown) => void): void;
+  removeEventListener(type: string, listener: (event: unknown) => void): void;
+}
+
+/** 最小 MutationObserver 接口。 */
+export interface ObserverLike {
+  observe(target: unknown, options: Record<string, unknown>): void;
+  disconnect(): void;
+}
+
+/** 挂载悬停 @ 控制器的可选参数。 */
+export interface InstallHoverMentionOptions {
+  readonly host: HostServicesLike;
+  readonly translate: (key: HoverMentionTextKey) => string;
+  readonly document?: DocumentLike;
+  readonly MutationObserver?: new (callback: () => void) => ObserverLike;
+}
+
+/** 判断对象是否具备元素查询能力。 */
+function isElementLike(value: unknown): value is ElementLike {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as ElementLike).getAttribute === 'function' &&
+    typeof (value as ElementLike).closest === 'function'
+  );
+}
+
+/** 取得行容器，即条目的首个直接 div 子节点。 */
+function findRowContainer(entry: ElementLike): ElementLike | null {
+  const first = entry.firstElementChild ?? null;
+  if (first !== null && (first.tagName ?? '').toUpperCase() === 'DIV') return first;
+  const children = entry.children;
+  if (children === undefined) return null;
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index];
+    if (child !== undefined && (child.tagName ?? '').toUpperCase() === 'DIV') return child;
+  }
+  return null;
+}
+
+/** 查找行容器内由本插件注入的 @ 按钮。 */
+function findOwnButton(row: ElementLike): ElementLike | null {
+  const children = row.children;
+  if (children === undefined) return null;
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index];
+    if (child?.hasAttribute(MENTION_BUTTON_ATTR) === true) return child;
+  }
+  return null;
+}
+
+/** 仅在属性值变化时写入，减少 DOM 变更。 */
+function setAttributeIfChanged(element: ElementLike, name: string, value: string): void {
+  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+}
+
+/**
+ * 安装右侧文件树悬停 @ 按钮。
+ * 注入样式并监听文件树变化；仅在鼠标悬停行时通过 CSS 显示按钮。
+ * @returns 移除样式、按钮、监听与观察器的清理函数。
+ */
+export function installHoverMentionEnhancement(options: InstallHoverMentionOptions): () => void {
+  const doc =
+    options.document ??
+    (typeof document !== 'undefined' ? (document as unknown as DocumentLike) : undefined);
+  if (doc === undefined) return () => undefined;
+
+  const { host, translate } = options;
+
+  let style = doc.getElementById(MENTION_STYLE_ID);
+  if (style === null) {
+    style = doc.createElement('style');
+    style.setAttribute('id', MENTION_STYLE_ID);
+    doc.head?.appendChild(style);
+  }
+  style.textContent = MENTION_STYLE_CSS;
+
+  let disposed = false;
+
+  /** 按当前条目与宿主输入框状态刷新按钮文案、提示与禁用态。 */
+  const refreshButton = (
+    button: ElementLike,
+    entry: ElementLike,
+    kind: MentionEntryKind,
+    path: string,
+  ): void => {
+    const sessionId = resolveSidebarSessionId(entry as unknown as Element, host);
+    const available = sessionId !== undefined && canInsertMention(host, sessionId, path, kind);
+    const text = translate('sidebarFileTools.mention.button');
+    if ((button.textContent ?? '') !== text) button.textContent = text;
+    const label = available
+      ? translate('sidebarFileTools.mention.addToChat')
+      : translate('sidebarFileTools.mention.unavailable');
+    setAttributeIfChanged(button, 'title', label);
+    setAttributeIfChanged(button, 'aria-label', label);
+    if (button.disabled !== !available) button.disabled = !available;
+  };
+
+  /** 为单个文件树条目补齐并刷新按钮。 */
+  const ensureButton = (entry: ElementLike): void => {
+    const kind = parseEntryKind(entry.getAttribute('data-files-entry'));
+    const path = entry.getAttribute('data-files-path') ?? '';
+    if (kind === undefined || path === '') return;
+    const row = findRowContainer(entry);
+    if (row === null) return;
+    let button = findOwnButton(row);
+    if (button === null) {
+      const created = doc.createElement('button');
+      created.setAttribute('type', 'button');
+      created.setAttribute('class', MENTION_BUTTON_CLASS);
+      created.setAttribute(MENTION_BUTTON_ATTR, 'true');
+      row.appendChild?.(created);
+      button = created;
+    }
+    refreshButton(button, entry, kind, path);
+  };
+
+  /** 扫描全部文件树行并补齐按钮，同时清理失效按钮。 */
+  const scan = (root: Pick<DocumentLike, 'querySelectorAll'> = doc): void => {
+    if (disposed) return;
+    const entries = root.querySelectorAll('li[data-files-entry][data-files-path]');
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index];
+      if (entry !== undefined) ensureButton(entry);
+    }
+    const buttons = root.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
+    for (let index = 0; index < buttons.length; index += 1) {
+      const button = buttons[index];
+      if (button === undefined) continue;
+      const entry = button.closest?.('li[data-files-entry]') ?? null;
+      if (
+        entry === null ||
+        parseEntryKind(entry.getAttribute('data-files-entry')) === undefined ||
+        (entry.getAttribute('data-files-path') ?? '') === ''
+      ) {
+        button.remove?.();
+      }
+    }
+  };
+
+  /** 鼠标进入行时同步按钮可用态与文案。 */
+  const onMouseOver = (event: unknown): void => {
+    if (disposed || typeof event !== 'object' || event === null) return;
+    const target = (event as { target?: unknown }).target;
+    if (!isElementLike(target)) return;
+    const entry = target.closest?.('li[data-files-entry][data-files-path]') ?? null;
+    if (entry !== null) ensureButton(entry);
+  };
+
+  /** 点击 @ 按钮时复用宿主原生引用写入。 */
+  const onClick = (event: unknown): void => {
+    if (disposed || typeof event !== 'object' || event === null) return;
+    const target = (event as { target?: unknown }).target;
+    if (!isElementLike(target)) return;
+    const button = target.closest?.(`[${MENTION_BUTTON_ATTR}]`) ?? null;
+    if (button === null) return;
+    const preventDefault = (event as { preventDefault?: () => void }).preventDefault;
+    const stopPropagation = (event as { stopPropagation?: () => void }).stopPropagation;
+    preventDefault?.call(event);
+    stopPropagation?.call(event);
+    if (button.disabled === true) return;
+
+    const entry = button.closest?.('li[data-files-entry][data-files-path]') ?? null;
+    if (entry === null) return;
+    const kind = parseEntryKind(entry.getAttribute('data-files-entry'));
+    const path = entry.getAttribute('data-files-path') ?? '';
+    if (kind === undefined || path === '') return;
+    const sessionId = resolveSidebarSessionId(entry as unknown as Element, host);
+    if (sessionId === undefined) {
+      notifyMentionFailure(host, undefined, translate('sidebarFileTools.mention.failed'));
+      refreshButton(button, entry, kind, path);
+      return;
+    }
+    const result = insertMention(host, sessionId, path, kind);
+    if (result.ok) return;
+    notifyMentionFailure(host, result.input, translate('sidebarFileTools.mention.failed'));
+    refreshButton(button, entry, kind, path);
+  };
+
+  scan();
+  doc.addEventListener('mouseover', onMouseOver);
+  doc.addEventListener('click', onClick);
+
+  const ObserverCtor =
+    options.MutationObserver ??
+    (typeof MutationObserver !== 'undefined'
+      ? (MutationObserver as unknown as new (
+          callback: () => void,
+        ) => ObserverLike)
+      : undefined);
+  const observer =
+    ObserverCtor === undefined
+      ? undefined
+      : new ObserverCtor(() => {
+          scan();
+        });
+  if (observer !== undefined) {
+    observer.observe(doc.body ?? doc.documentElement ?? doc, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-files-entry', 'data-files-path'],
+    });
+  }
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    observer?.disconnect();
+    doc.removeEventListener('mouseover', onMouseOver);
+    doc.removeEventListener('click', onClick);
+    const buttons = doc.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
+    for (let index = 0; index < buttons.length; index += 1) {
+      buttons[index]?.remove?.();
+    }
+    style?.remove?.();
+    const existingStyle = doc.getElementById(MENTION_STYLE_ID);
+    if (existingStyle !== null && existingStyle !== style) existingStyle.remove?.();
+  };
 }
