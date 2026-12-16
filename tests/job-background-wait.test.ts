@@ -13,12 +13,18 @@ import {
   name,
   PTC_SDK_SECTION,
 } from '../src/job-background-wait/index.ts';
-import { HOST_SECTION_NAME, JOB_WAIT_RULE } from '../src/job-background-wait/rule.ts';
+import {
+  HOST_SECTION_NAME,
+  JOB_OUTPUT_DESCRIPTION,
+  JOB_OUTPUT_TOOL_NAME,
+  JOB_WAIT_RULE,
+  REMOVED_JOB_OUTPUT_PARAMETERS,
+} from '../src/job-background-wait/rule.ts';
 import type { Context } from '../src/types.ts';
 import { makeCtx } from './helpers.ts';
 
-/** 宿主自带的后台任务提示原文首句，断言替换后不再出现。 */
-const HOST_WORDING = 'Track every background job id you start';
+/** 宿主自带的后台任务提示独有短语，断言替换后不再出现。 */
+const HOST_WORDING = 'set wait: true only when you are genuinely blocked on it';
 
 /** 一次装配的段落样板：工具说明在前，后台任务段居中，产品段在后。 */
 function makeAssembly(): PromptPresentationLike {
@@ -26,7 +32,7 @@ function makeAssembly(): PromptPresentationLike {
     { name: 'tool:bash', text: 'Run commands.' },
     {
       name: HOST_SECTION_NAME,
-      text: `${HOST_WORDING}. You are notified in-session when a job finishes.`,
+      text: `Track every background job id you start. Before giving a final answer, collect every still-relevant job with job_output (${HOST_WORDING}).`,
     },
     { name: 'product:shortcuts', text: 'Use the sidebar.' },
   ];
@@ -86,6 +92,21 @@ describe('job-background-wait', () => {
   it('插件名与依赖固定', () => {
     expect(name).toBe('job-background-wait');
     expect(inject).toEqual(['systemPrompt']);
+  });
+
+  it('规则文案与 job_output 常量与定稿一致', () => {
+    expect(JOB_OUTPUT_TOOL_NAME).toBe('job_output');
+    expect(REMOVED_JOB_OUTPUT_PARAMETERS).toEqual(['wait', 'timeout_ms']);
+    expect(JOB_OUTPUT_DESCRIPTION).toBe(
+      'Read a background job: latest output since the previous read for stream jobs, or the result of a finished job.',
+    );
+    expect(JOB_WAIT_RULE).toBe(`## Background jobs
+
+- When the next step depends on a slow command, start it in the background and end the turn.
+- When you need to resume after a delay, run \`sleep\` in the background and end the turn.
+- Track every background job id you start. You are notified in-session when a job finishes — do not poll, sleep in the foreground, or fetch its result early.
+- Keep working on independent steps, and do not duplicate a running job's work.
+- Before giving a final answer, collect every still-relevant job with \`job_output\` once notified, and \`job_kill\` jobs that stopped mattering.`);
   });
 
   it('注册一段瀑布监听', () => {
