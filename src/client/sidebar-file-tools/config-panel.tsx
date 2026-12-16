@@ -39,6 +39,124 @@ export function mapConfigErrorKey(code: string | undefined): PracticalToolKey {
   }
 }
 
+/** 纯展示组件属性。 */
+export interface SidebarFileToolsConfigViewProps {
+  readonly t: TranslateNS<typeof NS>;
+  readonly state: PanelState;
+  readonly available: boolean;
+  readonly writable: boolean;
+  readonly draft: string;
+  readonly busy: boolean;
+  readonly saved: boolean;
+  readonly error: PracticalToolKey | null;
+  onDraftChange(value: string): void;
+  onSave(): void;
+  onRetry(): void;
+}
+
+/** 纯展示：字号输入框、保存按钮与状态反馈，不含重复标题、步进加减号与恢复默认。 */
+export function SidebarFileToolsConfigView({
+  t,
+  state,
+  available,
+  writable,
+  draft,
+  busy,
+  saved,
+  error,
+  onDraftChange,
+  onSave,
+  onRetry,
+}: SidebarFileToolsConfigViewProps) {
+  const canEdit = available && writable && !busy;
+  const parsedDraft = parseFontSizeDraft(draft);
+
+  return (
+    <div style={styles.root} data-sft-config-panel="true">
+      {state === 'loading' ? (
+        <p style={styles.statusMuted}>{t('sidebarFileTools.config.loading')}</p>
+      ) : null}
+
+      {state === 'error' ? (
+        <div style={styles.errorRow} role="alert">
+          <span>{t(error ?? 'sidebarFileTools.config.loadFailed')}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<IconRefreshOutlineRegular size={13} />}
+            onClick={onRetry}
+          >
+            {t('sidebarFileTools.config.retry')}
+          </Button>
+        </div>
+      ) : null}
+
+      {state === 'ready' ? (
+        <div style={styles.card}>
+          {!available ? (
+            <p style={styles.notice} role="status">
+              {t('sidebarFileTools.config.unavailable')}
+            </p>
+          ) : !writable ? (
+            <p style={styles.notice} role="status">
+              {t('sidebarFileTools.config.readOnly')}
+            </p>
+          ) : null}
+
+          <div style={styles.field}>
+            <label htmlFor="dsh-sft-font-size" style={styles.label}>
+              {t('sidebarFileTools.config.fontSizeLabel')}
+            </label>
+            <div style={styles.inputBox}>
+              <Input
+                id="dsh-sft-font-size"
+                type="number"
+                min={MIN_FONT_SIZE}
+                max={MAX_FONT_SIZE}
+                step={1}
+                placeholder={t('sidebarFileTools.config.placeholder')}
+                value={draft}
+                disabled={!canEdit}
+                aria-invalid={parsedDraft === undefined && available && writable}
+                data-sft-font-input="true"
+                onChange={(event) => onDraftChange(event.currentTarget.value)}
+              />
+            </div>
+            <p style={styles.fieldHint}>{t('sidebarFileTools.config.fontSizeHint')}</p>
+          </div>
+
+          <div style={styles.footer}>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={!canEdit || parsedDraft === undefined}
+              data-sft-font-save="true"
+              onClick={onSave}
+            >
+              {busy ? t('sidebarFileTools.config.saving') : t('sidebarFileTools.config.save')}
+            </Button>
+            {saved ? (
+              <span style={styles.saved} role="status" data-sft-font-saved="true">
+                {t('sidebarFileTools.config.saved')}
+              </span>
+            ) : null}
+          </div>
+
+          {parsedDraft === undefined && available && writable ? (
+            <p style={styles.errorText} role="alert" data-sft-font-error="true">
+              {t('sidebarFileTools.config.error.invalid')}
+            </p>
+          ) : error === null ? null : (
+            <div style={styles.errorRow} role="alert" data-sft-font-error="true">
+              <span>{t(error)}</span>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** 字号配置表单主体，支持单测注入桩 API。 */
 export function SidebarFileToolsConfigBody({
   t,
@@ -119,96 +237,24 @@ export function SidebarFileToolsConfigBody({
     }
   }, [api, applyPayload, draft]);
 
-  const canEdit = available && writable && !busy;
-  const parsedDraft = parseFontSizeDraft(draft);
-
   return (
-    <div style={styles.root} data-sft-config-panel="true">
-      {state === 'loading' ? (
-        <p style={styles.statusMuted}>{t('sidebarFileTools.config.loading')}</p>
-      ) : null}
-
-      {state === 'error' ? (
-        <div style={styles.errorRow} role="alert">
-          <span>{t(error ?? 'sidebarFileTools.config.loadFailed')}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<IconRefreshOutlineRegular size={13} />}
-            onClick={() => void load()}
-          >
-            {t('sidebarFileTools.config.retry')}
-          </Button>
-        </div>
-      ) : null}
-
-      {state === 'ready' ? (
-        <div style={styles.card}>
-          {!available ? (
-            <p style={styles.notice} role="status">
-              {t('sidebarFileTools.config.unavailable')}
-            </p>
-          ) : !writable ? (
-            <p style={styles.notice} role="status">
-              {t('sidebarFileTools.config.readOnly')}
-            </p>
-          ) : null}
-
-          <div style={styles.field}>
-            <label htmlFor="dsh-sft-font-size" style={styles.label}>
-              {t('sidebarFileTools.config.fontSizeLabel')}
-            </label>
-            <div style={styles.inputBox}>
-              <Input
-                id="dsh-sft-font-size"
-                type="number"
-                min={MIN_FONT_SIZE}
-                max={MAX_FONT_SIZE}
-                step={1}
-                placeholder={t('sidebarFileTools.config.placeholder')}
-                value={draft}
-                disabled={!canEdit}
-                aria-invalid={parsedDraft === undefined && available && writable}
-                data-sft-font-input="true"
-                onChange={(event) => {
-                  setDraft(event.currentTarget.value);
-                  setSaved(false);
-                  setError(null);
-                }}
-              />
-            </div>
-            <p style={styles.fieldHint}>{t('sidebarFileTools.config.fontSizeHint')}</p>
-          </div>
-
-          <div style={styles.footer}>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!canEdit || parsedDraft === undefined}
-              data-sft-font-save="true"
-              onClick={() => void handleSave()}
-            >
-              {busy ? t('sidebarFileTools.config.saving') : t('sidebarFileTools.config.save')}
-            </Button>
-            {saved ? (
-              <span style={styles.saved} role="status" data-sft-font-saved="true">
-                {t('sidebarFileTools.config.saved')}
-              </span>
-            ) : null}
-          </div>
-
-          {parsedDraft === undefined && available && writable ? (
-            <p style={styles.errorText} role="alert" data-sft-font-error="true">
-              {t('sidebarFileTools.config.error.invalid')}
-            </p>
-          ) : error === null ? null : (
-            <div style={styles.errorRow} role="alert" data-sft-font-error="true">
-              <span>{t(error)}</span>
-            </div>
-          )}
-        </div>
-      ) : null}
-    </div>
+    <SidebarFileToolsConfigView
+      t={t}
+      state={state}
+      available={available}
+      writable={writable}
+      draft={draft}
+      busy={busy}
+      saved={saved}
+      error={error}
+      onDraftChange={(value) => {
+        setDraft(value);
+        setSaved(false);
+        setError(null);
+      }}
+      onSave={() => void handleSave()}
+      onRetry={() => void load()}
+    />
   );
 }
 

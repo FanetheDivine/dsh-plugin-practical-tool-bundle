@@ -1,4 +1,4 @@
-// 压缩参数配置服务与路由测试：校验、读取、通过 configEditor 写入与恢复默认、错误码与卸载。
+// 压缩参数配置服务与路由测试：校验、读取、通过 configEditor 写入 official-features.config.compaction、错误码与卸载。
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -12,9 +12,10 @@ import {
   DEFAULT_THRESHOLD_RATIO,
   isValidRatio,
   parseCompactionThresholds,
+  readThresholdsFromConfig,
   registerCompactionConfigRoutes,
 } from '../src/compaction-config.ts';
-import { COMPACTION_CONFIG_PATH } from '../src/rows.ts';
+import { COMPACTION_CONFIG_PATH, ROW_IDS } from '../src/rows.ts';
 
 /** 造一个记录注册路由的假 connection。 */
 function makeConnection() {
@@ -52,16 +53,18 @@ function harness(
 ) {
   let storedConfig: Record<string, unknown> = {
     ...(options.initialConfig ?? {
-      thresholdRatio: DEFAULT_THRESHOLD_RATIO,
-      retainRatio: DEFAULT_RETAIN_RATIO,
+      compaction: {
+        thresholdRatio: DEFAULT_THRESHOLD_RATIO,
+        retainRatio: DEFAULT_RETAIN_RATIO,
+      },
     }),
   };
 
   const loaderEntry: CompactionLoaderEntryLike = {
-    id: 'include:compaction-config',
+    id: `include:${ROW_IDS.officialFeatures}`,
     disabled: options.disabled ?? false,
     options: {
-      id: 'compaction-config',
+      id: ROW_IDS.officialFeatures,
       get config() {
         return storedConfig;
       },
@@ -70,9 +73,9 @@ function harness(
   };
 
   const editorEntry: ConfigEditorEntryLike = {
-    id: 'include:compaction-config',
+    id: `include:${ROW_IDS.officialFeatures}`,
     options: {
-      id: 'compaction-config',
+      id: ROW_IDS.officialFeatures,
       get config() {
         return storedConfig;
       },
@@ -84,7 +87,7 @@ function harness(
     entries: () => (options.missingEditorEntry ? [] : [editorEntry]),
     async edit(_entry, change) {
       if (options.editError !== undefined) throw options.editError;
-      const next = change({ ...storedConfig }, { ...DEFAULT_COMPACTION_CONFIG });
+      const next = change({ ...storedConfig }, { compaction: { ...DEFAULT_COMPACTION_CONFIG } });
       editCalls.push(next);
       storedConfig = next;
     },
@@ -95,6 +98,7 @@ function harness(
       entries: () => (options.missingLoaderEntry ? [] : [loaderEntry]),
     }),
     configEditor: () => (options.withEditor === false ? undefined : editor),
+    initialConfig: storedConfig,
   });
 
   const { connection, routes, unregistered } = makeConnection();
@@ -134,16 +138,27 @@ describe('compaction-config 校验', () => {
     expect(isValidRatio('0.4')).toBe(false);
   });
 
-  it('校验阈值对并支持 reset 恢复默认', () => {
+  it('校验阈值对并从嵌套或扁平配置中提取阈值', () => {
     expect(parseCompactionThresholds({ thresholdRatio: 0.6, retainRatio: 0.1 })).toEqual({
       thresholdRatio: 0.6,
       retainRatio: 0.1,
     });
-    expect(parseCompactionThresholds({ reset: true })).toEqual(DEFAULT_COMPACTION_CONFIG);
     expect(parseCompactionThresholds({ thresholdRatio: 0.4, retainRatio: 0.4 })).toBeUndefined();
     expect(parseCompactionThresholds({ thresholdRatio: 0.2, retainRatio: 0.3 })).toBeUndefined();
     expect(parseCompactionThresholds({ thresholdRatio: 0, retainRatio: 0.05 })).toBeUndefined();
     expect(parseCompactionThresholds(null)).toBeUndefined();
+
+    expect(
+      readThresholdsFromConfig({ compaction: { thresholdRatio: 0.5, retainRatio: 0.08 } }),
+    ).toEqual({
+      thresholdRatio: 0.5,
+      retainRatio: 0.08,
+    });
+    expect(readThresholdsFromConfig({ thresholdRatio: 0.6, retainRatio: 0.1 })).toEqual({
+      thresholdRatio: 0.6,
+      retainRatio: 0.1,
+    });
+    expect(readThresholdsFromConfig(undefined)).toEqual(DEFAULT_COMPACTION_CONFIG);
   });
 });
 
@@ -164,9 +179,12 @@ describe('compaction-config 路由与持久化', () => {
     });
   });
 
-  it('POST 通过 configEditor 写入新值并保留既有无关字段', async () => {
+  it('POST 通过 configEditor 写入新值并保留 worktree 等其他配置字段', async () => {
     const { post, editCalls, getStoredConfig } = harness({
-      initialConfig: { thresholdRatio: 0.4, retainRatio: 0.05, auto: true },
+      initialConfig: {
+        compaction: { thresholdRatio: 0.4, retainRatio: 0.05 },
+        worktree: { directory: 'worktrees' },
+      },
     });
 
     const response = await post({ thresholdRatio: 0.55, retainRatio: 0.1 });
@@ -177,18 +195,16 @@ describe('compaction-config 路由与持久化', () => {
     };
     expect(body.ok).toBe(true);
     expect(body.config).toEqual({ thresholdRatio: 0.55, retainRatio: 0.1 });
-    expect(editCalls).toEqual([{ thresholdRatio: 0.55, retainRatio: 0.1, auto: true }]);
-    expect(getStoredConfig()).toEqual({ thresholdRatio: 0.55, retainRatio: 0.1, auto: true });
-  });
-
-  it('POST reset 恢复为默认值 0.4 / 0.05', async () => {
-    const { post, getStoredConfig } = harness({
-      initialConfig: { thresholdRatio: 0.7, retainRatio: 0.2 },
+    expect(editCalls).toEqual([
+      {
+        compaction: { thresholdRatio: 0.55, retainRatio: 0.1 },
+        worktree: { directory: 'worktrees' },
+      },
+    ]);
+    expect(getStoredConfig()).toEqual({
+      compaction: { thresholdRatio: 0.55, retainRatio: 0.1 },
+      worktree: { directory: 'worktrees' },
     });
-
-    const response = await post({ reset: true });
-    expect(response.status).toBe(200);
-    expect(getStoredConfig()).toEqual({ thresholdRatio: 0.4, retainRatio: 0.05 });
   });
 
   it('非法参数返回 400 invalid-request 且不调用 configEditor', async () => {

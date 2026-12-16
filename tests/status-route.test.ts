@@ -1,7 +1,7 @@
 // 状态路由测试：注册路径、方法、请求体模式与响应形状。
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/index.ts';
-import { COMPACTION_CONFIG_PATH, STATUS_PATH } from '../src/rows.ts';
+import { STATUS_PATH } from '../src/rows.ts';
 
 /** 一条注册记录。 */
 interface Registration {
@@ -54,7 +54,7 @@ function makeWebCtx(
 }
 
 describe('状态路由', () => {
-  it('注册 GET /status 并回答六行状态', async () => {
+  it('注册 GET /status 并回答各功能行状态', async () => {
     const { ctx, registrations } = makeWebCtx({
       loaderEntries: [
         { id: 'session-sweeper', disabled: false, fiber: { state: 2 } },
@@ -63,11 +63,10 @@ describe('状态路由', () => {
       ],
     });
     apply(ctx as never);
-    expect(registrations).toHaveLength(2);
+    expect(registrations).toHaveLength(1);
     const registration = registrations.find((item) => item.path === STATUS_PATH);
     expect(registration?.path).toBe(STATUS_PATH);
     expect(registration?.methods).toEqual(['GET']);
-    expect(registrations.some((item) => item.path === COMPACTION_CONFIG_PATH)).toBe(true);
 
     const response = await registration?.fetch();
     expect(response?.status).toBe(200);
@@ -81,7 +80,6 @@ describe('状态路由', () => {
       restart: false,
       mobile: false,
       officialFeatures: false,
-      compactionConfig: false,
       slimToolSchema: false,
       sidebarFileTools: false,
     });
@@ -100,7 +98,6 @@ describe('状态路由', () => {
       restart: null,
       mobile: null,
       officialFeatures: null,
-      compactionConfig: null,
       slimToolSchema: null,
       sidebarFileTools: null,
     });

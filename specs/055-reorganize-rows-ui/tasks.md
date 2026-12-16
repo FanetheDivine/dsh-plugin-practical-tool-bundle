@@ -23,8 +23,8 @@
 
 ## Phase 3: 测试同步、文档更新与质量门禁
 
-- [ ] T013 更新 `tests/support/primitives.ts` 补齐 `Button`、`Input`、`Switch`、`Tag` 测试桩
-- [ ] T014 [P] 新增 `tests/worktree-config.test.ts` 与 `tests/client-worktree-config.test.ts`
-- [ ] T015 [P] 更新 `tests/metadata.test.ts`、`tests/row-status.test.ts`、`tests/status-route.test.ts`、`tests/client-status.test.ts`、`tests/compaction-config.test.ts`、`tests/client-compaction-config.test.ts`、`tests/official-features-route.test.ts`、`tests/client-official-features.test.ts`、`tests/client-sidebar-file-tools.test.ts`、`tests/sidebar-file-tools-host.test.ts`
-- [ ] T016 [P] 同步更新 `README.md`、`docs/how-it-works.md`、`docs/development.md`、`docs/i18n.md`、`AGENTS.md`
-- [ ] T017 运行 `pnpm format && pnpm check && pnpm build` 验证全部测试、静态检查与产物打包测试通过
+- [x] T013 更新 `tests/support/primitives.ts` 补齐 `Button`、`Input`、`Switch`、`Tag` 测试桩
+- [x] T014 [P] 新增 `tests/worktree-config.test.ts` 与 `tests/client-worktree-config.test.ts`
+- [x] T015 [P] 更新 `tests/metadata.test.ts`、`tests/row-status.test.ts`、`tests/status-route.test.ts`、`tests/client-status.test.ts`、`tests/compaction-config.test.ts`、`tests/client-compaction-config.test.ts`、`tests/official-features-route.test.ts`、`tests/client-official-features.test.ts`、`tests/client-sidebar-file-tools.test.ts`、`tests/sidebar-file-tools-host.test.ts`
+- [x] T016 [P] 同步更新 `README.md`、`docs/how-it-works.md`、`docs/development.md`、`docs/i18n.md`、`AGENTS.md`
+- [x] T017 运行 `pnpm format && pnpm check && pnpm build` 验证全部测试、静态检查与产物打包测试通过

@@ -1,4 +1,4 @@
-// 行状态测试：读 loader 条目判断七个功能行是否可用，覆盖禁用、fiber 状态与 loader 缺失。
+// 行状态测试：读 loader 条目判断各功能行是否可用，覆盖禁用、fiber 状态与 loader 缺失。
 import { describe, expect, it } from 'vitest';
 
 import { type LoaderEntryLike, readRowStatus } from '../src/row-status.ts';
@@ -28,7 +28,6 @@ describe('readRowStatus', () => {
         entry('restart-button', { state: 2 }),
         entry('mobile-touch-ui', { state: 2 }),
         entry('official-features', { state: 2 }),
-        entry('compaction-config', { state: 2 }),
         entry('slim-tool-schema', { state: 2 }),
         entry('sidebar-file-tools', { state: 2 }),
       ]),
@@ -40,7 +39,6 @@ describe('readRowStatus', () => {
       restart: true,
       mobile: true,
       officialFeatures: true,
-      compactionConfig: true,
       slimToolSchema: true,
       sidebarFileTools: true,
     });
@@ -53,14 +51,12 @@ describe('readRowStatus', () => {
         entry('restart-button', { state: 1 }),
         entry('mobile-touch-ui'),
         entry('official-features', { state: 0 }),
-        entry('compaction-config', { disabled: true, state: 2 }),
         entry('slim-tool-schema', { disabled: true, state: 2 }),
         entry('sidebar-file-tools', { disabled: true, state: 2 }),
         // claude-skills 与 reasoning-reset 不在条目的树上
       ]),
     );
     expect(status.officialFeatures).toBe(false);
-    expect(status.compactionConfig).toBe(false);
     expect(status.slimToolSchema).toBe(false);
     expect(status.sidebarFileTools).toBe(false);
     expect(status.sweeper).toBe(false);
@@ -70,7 +66,7 @@ describe('readRowStatus', () => {
     expect(status.reasoningReset).toBe(false);
   });
 
-  it('loader 缺失时七项都是 null', () => {
+  it('loader 缺失时各项都是 null', () => {
     expect(readRowStatus(undefined)).toEqual({
       sweeper: null,
       reasoningReset: null,
@@ -78,7 +74,6 @@ describe('readRowStatus', () => {
       restart: null,
       mobile: null,
       officialFeatures: null,
-      compactionConfig: null,
       slimToolSchema: null,
       sidebarFileTools: null,
     });
