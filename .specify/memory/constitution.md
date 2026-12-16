@@ -1,13 +1,3 @@
-<!--
-Sync Impact Report
-- Version change: 2.2.0 → 2.3.0
-- Modified principles: I. 宿主依赖版本，扩展覆盖 cordis-plugin-include/group、cosmokit、schemastery 等传递 peer 依赖，要求通过 pnpm peers check 校验且全部近期发布的直接与传递 @deepseek-ai/* 依赖列入 minimumReleaseAgeExclude
-- Added sections: 无
-- Removed sections: 无
-- 修订理由：DSH 0.3.0-rc.1 升级期间，pnpm minimumReleaseAge 会将传递 peer 依赖回退到旧版本并引发 peer 冲突
-- Follow-up TODOs: 无
--->
-
 # dsh-plugin-practical-tool-bundle Constitution
 
 ## Core Principles
@@ -16,11 +6,12 @@ Sync Impact Report
 
 全部 `@deepseek-ai/*` 依赖及其传递 peer 依赖 MUST 以同版本 `@deepseek-ai/dsh` 为准：
 
-- `package.json` 中的 `@deepseek-ai/dsh-*` 依赖 MUST 锁定为同一个确切版本，版本号与对齐的 `@deepseek-ai/dsh` 相同。
+- `package.json` 的 `devDependencies`、`dependencies` 与 `optionalDependencies` 中的 `@deepseek-ai/dsh-*` 依赖 MUST 锁定为同一个确切版本，版本号与对齐的 `@deepseek-ai/dsh` 相同。
+- `package.json` 的 `peerDependencies` 中的 `@deepseek-ai/dsh-*` 依赖 MUST 使用 `>=<锁定版本>` 的兼容范围，下界与上述锁定版本一致，使 DSH 插件管理器接受同系列更新版本。
 - cordis 子包与其他 `@deepseek-ai/*` 依赖（含 `cordis-plugin-include`、`cordis-plugin-group`、`cosmokit`、`schemastery` 等传递 peer 依赖）MUST 与目标版本 `@deepseek-ai/dsh` 及其子包所声明的版本保持一致，升级后 MUST 通过 `pnpm peers check` 验证无未满足的 peer 依赖。
-- 全部受 pnpm `minimumReleaseAge` 约束的直接与传递 `@deepseek-ai/*` 依赖 MUST 以 `<包名>@<版本>` 列入 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`，且其中全部 `@deepseek-ai/dsh-*` 条目保持同一锁定版本并清理旧版本残留。
+- 全部受 pnpm `minimumReleaseAge` 约束的直接与传递 `@deepseek-ai/*` 依赖 MUST 以 `<包名>@<版本>` 列入 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`，且其中全部 `@deepseek-ai/dsh-*` 条目保持同一锁定版本并清理旧版本残留；`peerDependencies` 的兼容范围不列入该清单。
 
-理由：插件与宿主共享同一份实例，直接依赖或传递 peer 依赖版本错位会产生第二份实例、接口不匹配或锁文件 peer 冲突；`dsh-*` 及新版 `cordis`/`cosmokit`/`schemastery` 发布初期受 `minimumReleaseAge` 限制，未列入 `minimumReleaseAgeExclude` 时 `pnpm install` 会失败或退回旧版 peer 依赖。
+理由：插件与宿主共享同一份实例，开发与构建依赖锁定同一版本可避免第二份实例、接口不匹配与锁文件 peer 冲突；`peerDependencies` 使用下界范围让更新版本宿主通过兼容性检查，实际 API 兼容性由实机验证与[已知风险](../docs/known-risks.md#宿主版本)约束；`dsh-*` 及新版 `cordis`/`cosmokit`/`schemastery` 发布初期受 `minimumReleaseAge` 限制，未列入 `minimumReleaseAgeExclude` 时 `pnpm install` 会失败或退回旧版 peer 依赖。
 
 ### II. 测试同步（不可协商）
 
@@ -120,4 +111,4 @@ Sync Impact Report
   - PATCH：措辞澄清。
 - `/speckit-plan` 的 Constitution Check 与 `/speckit-analyze` MUST 逐条核对本宪章。
 
-**Version**: 2.3.0 | **Ratified**: 2026-11-17 | **Last Amended**: 2026-12-12
+**Version**: 2.4.0 | **Ratified**: 2026-11-17 | **Last Amended**: 2026-12-16

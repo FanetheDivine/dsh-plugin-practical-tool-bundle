@@ -118,7 +118,7 @@
 | `tests/package-pack.test.ts` | 包内容：入口、assets、图标与 locale（产物测试） |
 | `tests/pack-report.test.ts` | `npm pack --json` 的两种报告形状 |
 | `tests/metadata.test.ts` | 元数据的结构、键集与清单声明 |
-| `tests/dependency-versions.test.ts` | `dsh-*` 依赖版本一致并列入 `minimumReleaseAgeExclude` |
+| `tests/dependency-versions.test.ts` | `dsh-*` 开发依赖精确版本一致、`peerDependencies` 下界与锁定版本一致并列入 `minimumReleaseAgeExclude` |
 | `tests/dist-freshness.test.ts` | 产物新鲜度判定 |
 | `tests/worktree-extension.test.ts` | worktree 扩展的创建、复用与清理 |
 | `tests/sync-main.test.ts` | 主工作区同步与 `--prepare` 整理 |

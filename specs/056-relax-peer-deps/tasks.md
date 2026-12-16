@@ -39,10 +39,10 @@ description: "Task list for relaxing host peerDependencies range and documenting
 
 **Independent Test**: 审阅 `docs/known-risks.md`、`docs/development.md`、`.specify/memory/constitution.md` 与 `CHANGELOG.md`，确认内容与 `package.json` 当前声明一致。
 
-- [ ] T004 [P] [US3] 更新 `docs/known-risks.md` 的「宿主版本」节：记录 peer `>=0.3.0-rc.2` 下界、开发依赖对齐 `0.3.0-rc.2`、宿主接受更新版本后 API 不匹配的可能表现与升级后实机验证要求，并保留 Node.js 运行时要求说明
-- [ ] T005 [P] [US3] 更新 `docs/development.md` 测试文件地图中 `tests/dependency-versions.test.ts` 的职责说明，并在 `CHANGELOG.md` 增加本次变更条目
-- [ ] T006 [US3] 按 `speckit-constitution` 流程修订 `.specify/memory/constitution.md` 到 `2.4.0`：原则 I 区分 `devDependencies` 精确锁定与 `peerDependencies` `>=<锁定版本>` 下界范围，保留 cordis、传递 peer 与 `minimumReleaseAgeExclude` 规则，更新 Sync Impact Report 与日期并在提交前移除临时报告
-- [ ] T007 [US3] 运行 `pnpm format && pnpm check` 验证文档与测试变更，并在阶段检查点提交本阶段 commit
+- [X] T004 [P] [US3] 更新 `docs/known-risks.md` 的「宿主版本」节：记录 peer `>=0.3.0-rc.2` 下界、开发依赖对齐 `0.3.0-rc.2`、宿主接受更新版本后 API 不匹配的可能表现与升级后实机验证要求，并保留 Node.js 运行时要求说明
+- [X] T005 [P] [US3] 更新 `docs/development.md` 测试文件地图中 `tests/dependency-versions.test.ts` 的职责说明，并在 `CHANGELOG.md` 增加本次变更条目
+- [X] T006 [US3] 按 `speckit-constitution` 流程修订 `.specify/memory/constitution.md` 到 `2.4.0`：原则 I 区分 `devDependencies` 精确锁定与 `peerDependencies` `>=<锁定版本>` 下界范围，保留 cordis、传递 peer 与 `minimumReleaseAgeExclude` 规则，更新 Sync Impact Report 与日期并在提交前移除临时报告
+- [X] T007 [US3] 运行 `pnpm format && pnpm check` 验证文档与测试变更，并在阶段检查点提交本阶段 commit
 
 **Checkpoint**: 文档、宪章与变更记录完成，单测与 lint 全部通过。
 
