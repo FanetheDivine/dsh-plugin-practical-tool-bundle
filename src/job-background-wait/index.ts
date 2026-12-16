@@ -1,9 +1,39 @@
 /**
- * 后台任务等待行：在提示词装配瀑布上把宿主的 `tool:jobs` 段替换为统一等待规则。
- * 按装配上下文的 `toolStep.declarations` 与 PTC SDK 绑定判定可见工具，不区分预设；停用随 fiber 释放监听。
+ * 后台任务等待行：在提示词装配瀑布上把宿主的 `tool:jobs` 段替换为统一等待规则，
+ * 并在可见 `job_output` 的原生与 PTC 会话作用域内移除 `wait`/`timeout_ms` 参数与改写描述。
+ * 停用时随 fiber 同步释放提示词监听与全部作用域影子。
  */
 import type { Context } from '../types.ts';
 import { HOST_SECTION_NAME, JOB_TOOL_NAMES, JOB_WAIT_RULE } from './rule.ts';
+import {
+  installJobOutputShadows,
+  type JobAgentLike,
+  type JobAgentRegistryLike,
+  type JobShadowHostContext,
+  type JobToolDefinitionLike,
+  type JobToolsServiceLike,
+  resolveJobOutput,
+  slimJobOutputDefinition,
+  stripWaitArgs,
+  stripWaitParameters,
+  syncAgentJobOutput,
+} from './shadow.ts';
+
+export {
+  installJobOutputShadows,
+  resolveJobOutput,
+  slimJobOutputDefinition,
+  stripWaitArgs,
+  stripWaitParameters,
+  syncAgentJobOutput,
+};
+export type {
+  JobAgentLike,
+  JobAgentRegistryLike,
+  JobShadowHostContext,
+  JobToolDefinitionLike,
+  JobToolsServiceLike,
+};
 
 /** PTC 根在提示词中声明程序绑定的段名。 */
 export const PTC_SDK_SECTION = 'tools:sdk';
@@ -22,8 +52,8 @@ export function declaresSdkTool(text: string, toolName: string): boolean {
 /** 插件名，与 cordis.patch.yml 的行 id 一致。 */
 export const name = 'job-background-wait';
 
-/** 依赖提示词服务；本行只注册瀑布监听，不调用其方法。 */
-export const inject = ['systemPrompt'];
+/** 依赖提示词服务、工具注册表与 live Agent 注册表。 */
+export const inject = ['systemPrompt', 'tools', 'agents'];
 
 /** 装配结果中的一段。 */
 export interface AssembledSectionLike {
@@ -73,8 +103,9 @@ export type AssembleListener = (
 ) => Promise<PromptPresentationLike>;
 
 /** 本行用到的宿主上下文。 */
-interface HostContext {
+interface HostContext extends JobShadowHostContext {
   on(event: 'system-prompt/assemble', listener: AssembleListener): () => void;
+  on(event: string, listener: (...args: never[]) => unknown): () => void;
 }
 
 /**
@@ -121,7 +152,7 @@ export function replaceJobRule(
 }
 
 /**
- * 插件启用时注册瀑布监听，卸载时随 fiber 释放。
+ * 插件启用时注册提示词瀑布监听与 `job_output` 影子同步，卸载时随 fiber 释放。
  * @param ctx - 宿主上下文。
  */
 export function apply(ctx: Context): void {
@@ -134,4 +165,5 @@ export function apply(ctx: Context): void {
       }),
     'job-background-wait: prompt',
   );
+  ctx.effect(() => installJobOutputShadows(host), 'job-background-wait: job_output shadow');
 }
