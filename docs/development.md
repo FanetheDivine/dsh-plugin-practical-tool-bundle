@@ -111,6 +111,7 @@
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
 | `tests/client-mobile.test.ts` | 本地 link 与远程 fetch 注入 |
 | `tests/client-status.test.ts` | 状态轮询与界面装卸 |
+| `tests/client-sidebar-hover-mention.test.ts` | 右侧文件树悬停 @ 按钮、提及拼写、宿主引用写入、禁用态与卸载清理 |
 | `tests/client-bundle.test.ts` | `dist/client.js` 的注册契约（产物测试） |
 | `tests/package-pack.test.ts` | 包内容：入口、assets、图标与 locale（产物测试） |
 | `tests/pack-report.test.ts` | `npm pack --json` 的两种报告形状 |

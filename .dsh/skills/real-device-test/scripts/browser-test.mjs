@@ -93,6 +93,68 @@ function alphaOf(color) {
   return slash ? Number(slash[1]) / (slash[2] === '%' ? 100 : 1) : 1;
 }
 
+/** 创建会话并打开右侧文件页，返回时文件树已渲染。 */
+async function openFilesPanel(page) {
+  if ((await page.locator('[data-sidebar-right-session]').count()) === 0) {
+    const trigger = page.getByRole('button', { name: '选择工作区' });
+    if ((await trigger.count()) > 0) {
+      await trigger.click();
+      await page.getByRole('menuitem').filter({ hasNotText: '添加工作区' }).first().click();
+      await page.waitForTimeout(1200);
+    }
+  }
+  const expand = page.locator('[data-sidebar-right-expand]');
+  if ((await expand.count()) > 0 && (await expand.first().isVisible())) {
+    await expand.first().click();
+    await page.waitForTimeout(500);
+  }
+  const guideFiles = page.locator('[data-sidebar-right-guide-entry="files"]');
+  if ((await guideFiles.count()) > 0) {
+    await guideFiles.first().click();
+    await page.waitForTimeout(1000);
+  }
+  await page
+    .locator('li[data-files-entry][data-files-path]')
+    .first()
+    .waitFor({ state: 'attached', timeout: 15000 });
+}
+
+/** 点击输入框右侧空白处聚焦，避免点到引用芯片触发打开文件。 */
+async function clickComposer(page) {
+  const composer = page.locator('[data-composer-input]');
+  const box = await composer.boundingBox();
+  if (box === null) throw new Error('输入框不可见');
+  await page.mouse.click(box.x + box.width - 12, box.y + box.height / 2);
+}
+
+/** 清空输入框草稿。 */
+async function clearComposer(page) {
+  await clickComposer(page);
+  await page.keyboard.press('Control+A');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(250);
+}
+
+/** 读取输入框草稿正文与引用芯片标签。 */
+async function composerSnapshot(page) {
+  return page.locator('[data-composer-input]').evaluate((el) => ({
+    text: el.innerText,
+    chips: [...el.querySelectorAll('[data-composer-chip="reference"]')].map(
+      (chip) => chip.textContent?.trim() ?? '',
+    ),
+  }));
+}
+
+/** 读取右侧当前选中标签标题。 */
+async function activeRightTab(page) {
+  return (
+    await page
+      .locator('[data-sidebar-right-panel] [role="tab"][aria-selected="true"]')
+      .first()
+      .innerText()
+  ).trim();
+}
+
 // 截图与用例都会读取这两个按钮；文案来自插件中文字典
 const sweepButton = page.locator('button[aria-label="清理会话"]');
 const restartButton = page.locator('button[aria-label="重启 DSH"]');
@@ -110,7 +172,7 @@ try {
   const dismissed = await dismissWelcome(page);
   console.log('GUI 已加载', JSON.stringify({ welcome: dismissed }));
 
-  await check('A3 状态路由报告八行可用', async () => {
+  await check('A3 状态路由报告九行可用', async () => {
     const answer = await api('/api/dsh-practical-tools/status');
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
@@ -124,6 +186,7 @@ try {
       'officialFeatures',
       'compactionConfig',
       'slimToolSchema',
+      'sidebarFileTools',
     ];
     for (const key of KEYS) assert.equal(typeof rows[key], 'boolean', `rows.${key} 应为布尔值`);
     assert.deepEqual(
@@ -218,6 +281,231 @@ try {
     await page.screenshot({ path: join(shots, 'c3-mobile.png'), fullPage: true });
     await page.setViewportSize({ width: 1280, height: 1000 });
     return { flag: mobile.html, drawer: 328, touch: 44 };
+  });
+
+  await check('C5 悬停文件出现 @ 按钮并插入引用', async () => {
+    await openFilesPanel(page);
+    const fileRow = page
+      .locator('li[data-files-entry="file"][data-files-path$="README.md"]')
+      .first();
+    await fileRow.waitFor({ state: 'attached' });
+    const button = fileRow.locator('[data-dsh-sft-mention]');
+    assert.equal(await button.count(), 1, '文件行没有悬停 @ 按钮');
+    const rowDiv = fileRow.locator(':scope > div');
+    const main = rowDiv.locator(':scope > button').first();
+    const readStyle = () =>
+      button.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return {
+          text: el.textContent?.trim() ?? '',
+          visibility: style.visibility,
+          opacity: style.opacity,
+          pointerEvents: style.pointerEvents,
+          color: style.color,
+          backgroundColor: style.backgroundColor,
+          boxShadow: style.boxShadow,
+          textShadow: style.textShadow,
+          title: el.getAttribute('title'),
+        };
+      });
+    const idle = await readStyle();
+    assert.equal(idle.visibility, 'hidden', `未悬停时按钮可见：${JSON.stringify(idle)}`);
+    assert.equal(idle.opacity, '0', `未悬停时按钮不透明：${JSON.stringify(idle)}`);
+    assert.equal(idle.pointerEvents, 'none', `未悬停时按钮可点击：${JSON.stringify(idle)}`);
+    const beforeBox = await main.boundingBox();
+    await rowDiv.hover();
+    await page.waitForTimeout(250);
+    const hovered = await readStyle();
+    assert.equal(hovered.text, '@', `按钮文案不是 @：${JSON.stringify(hovered.text)}`);
+    assert.equal(hovered.visibility, 'visible', `悬停后按钮未显示：${JSON.stringify(hovered)}`);
+    assert(Number(hovered.opacity) >= 0.95, `悬停后按钮未完全显示：${JSON.stringify(hovered)}`);
+    assert.equal(hovered.pointerEvents, 'auto', `悬停后按钮不可点击：${JSON.stringify(hovered)}`);
+    const afterBox = await main.boundingBox();
+    assert(
+      beforeBox && afterBox && Math.abs(beforeBox.x - afterBox.x) < 0.5,
+      '悬停显示按钮改变了文件行名称布局',
+    );
+    await button.hover();
+    await page.waitForTimeout(200);
+    const buttonHover = await readStyle();
+    assert.equal(buttonHover.boxShadow, 'none', `按钮悬停出现阴影：${buttonHover.boxShadow}`);
+    assert.equal(buttonHover.textShadow, 'none', `按钮悬停出现文字阴影：${buttonHover.textShadow}`);
+    assert.equal(alphaOf(buttonHover.backgroundColor), 0, '按钮悬停出现背景色块');
+    assert.notEqual(buttonHover.color, hovered.color, '按钮悬停颜色未变化');
+
+    await clearComposer(page);
+    await clickComposer(page);
+    await page.keyboard.type('keep me please');
+    await page.keyboard.press('Control+A');
+    await rowDiv.hover();
+    await button.click();
+    await page.waitForTimeout(450);
+    let snapshot = await composerSnapshot(page);
+    assert(snapshot.text.includes('keep me please'), `点击 @ 替换了选区：${snapshot.text}`);
+    assert.equal(snapshot.chips.length, 1, `首次点击引用数量为 ${snapshot.chips.length}`);
+    assert.equal(snapshot.chips[0], 'README.md', `文件引用标签为 ${snapshot.chips[0]}`);
+    await rowDiv.hover();
+    await button.click();
+    await page.waitForTimeout(300);
+    snapshot = await composerSnapshot(page);
+    assert(snapshot.text.includes('keep me please'), `连续点击替换了选区：${snapshot.text}`);
+    assert.equal(snapshot.chips.length, 2, `连续点击引用数量为 ${snapshot.chips.length}`);
+    assert.deepEqual(snapshot.chips, ['README.md', 'README.md'], '连续点击未按顺序追加引用');
+    const focused = await page.evaluate(
+      () => document.activeElement?.hasAttribute('data-composer-input') === true,
+    );
+    assert.equal(focused, true, '点击 @ 后输入框未重新聚焦');
+    assert.equal(await activeRightTab(page), '文件', '点击 @ 打开了文件或切换了标签');
+    await page.screenshot({ path: join(shots, 'c5-hover-file.png'), fullPage: true });
+    return {
+      idle: idle.visibility,
+      hovered: hovered.visibility,
+      label: hovered.text,
+      color: [hovered.color, buttonHover.color],
+      chips: snapshot.chips,
+    };
+  });
+
+  await check('C6 文件夹 @ 引用不改变展开状态', async () => {
+    await clearComposer(page);
+    const cleared = await composerSnapshot(page);
+    assert.equal(cleared.chips.length, 0, '清空后草稿仍有引用芯片');
+    const folderRow = page
+      .locator('li[data-files-entry="directory"][data-files-path$="src"]')
+      .first();
+    await folderRow.waitFor({ state: 'attached' });
+    const trigger = folderRow.locator(':scope > div > button').first();
+    const beforeCount = await page.locator('li[data-files-entry][data-files-path]').count();
+    const beforeExpanded = await trigger.getAttribute('aria-expanded');
+    await folderRow.locator(':scope > div').hover();
+    await folderRow.locator('[data-dsh-sft-mention]').click();
+    await page.waitForTimeout(450);
+    const snapshot = await composerSnapshot(page);
+    assert.equal(snapshot.chips.length, 1, `文件夹点击引用数量为 ${snapshot.chips.length}`);
+    assert.equal(snapshot.chips[0], 'src/', `文件夹引用标签为 ${snapshot.chips[0]}`);
+    assert.equal(
+      await page.locator('li[data-files-entry][data-files-path]').count(),
+      beforeCount,
+      '点击文件夹 @ 改变了文件树展开状态',
+    );
+    assert.equal(
+      await trigger.getAttribute('aria-expanded'),
+      beforeExpanded,
+      '点击文件夹 @ 改变了 aria-expanded',
+    );
+    await trigger.click();
+    await page.waitForTimeout(500);
+    const expandedAfter = await trigger.getAttribute('aria-expanded');
+    assert.notEqual(expandedAfter, beforeExpanded, '文件夹主按钮无法展开');
+    await trigger.click();
+    await page.waitForTimeout(400);
+    assert.equal(
+      await trigger.getAttribute('aria-expanded'),
+      beforeExpanded,
+      '文件夹主按钮无法收起',
+    );
+    await page.screenshot({ path: join(shots, 'c6-hover-folder.png'), fullPage: true });
+    return { chip: snapshot.chips[0], beforeExpanded, expandedAfter };
+  });
+
+  await check('C7 原生右键添加到对话保留光标与选区', async () => {
+    await clearComposer(page);
+    await clickComposer(page);
+    await page.keyboard.type('keep me please');
+    await page.keyboard.press('Control+A');
+    const fileRow = page
+      .locator('li[data-files-entry="file"][data-files-path$="README.md"]')
+      .first();
+    await fileRow.locator(':scope > div > button').first().click({ button: 'right' });
+    await page.waitForTimeout(450);
+    const menu = page.locator('[role="menu"]').last();
+    await menu.waitFor({ state: 'visible' });
+    const labels = (await menu.getByRole('menuitem').allInnerTexts()).map((text) => text.trim());
+    assert(
+      labels.includes('在侧边栏打开') && labels.includes('复制文件路径'),
+      `右键菜单缺少原生项：${JSON.stringify(labels)}`,
+    );
+    assert.equal(
+      labels.filter((label) => label === '添加到对话').length,
+      1,
+      `右键菜单「添加到对话」重复或缺失：${JSON.stringify(labels)}`,
+    );
+    await menu.getByRole('menuitem', { name: '添加到对话', exact: true }).click();
+    await page.waitForTimeout(450);
+    const snapshot = await composerSnapshot(page);
+    assert(snapshot.text.includes('keep me please'), `原生右键替换了选区：${snapshot.text}`);
+    assert.equal(snapshot.chips.length, 1, `原生右键引用数量为 ${snapshot.chips.length}`);
+    assert.equal(snapshot.chips[0], 'README.md', `原生右键引用标签为 ${snapshot.chips[0]}`);
+    const focused = await page.evaluate(
+      () => document.activeElement?.hasAttribute('data-composer-input') === true,
+    );
+    assert.equal(focused, true, '原生右键添加后输入框未聚焦');
+    assert.equal(await activeRightTab(page), '文件', '原生右键添加后打开了文件');
+    await page.screenshot({ path: join(shots, 'c7-native-menu.png'), fullPage: true });
+    return { items: labels.length, chips: snapshot.chips };
+  });
+
+  await check('C8 搜索树与预览旁文件树支持悬停 @', async () => {
+    await clearComposer(page);
+    const searchToggle = page.locator('[data-files-search-toggle]');
+    await searchToggle.click();
+    const searchInput = page.locator('[data-files-search]');
+    await searchInput.waitFor({ state: 'visible' });
+    await searchInput.fill('README');
+    await page.waitForTimeout(900);
+    const resultRow = page
+      .locator('li[data-files-entry="file"][data-files-path$="README.md"]')
+      .first();
+    await resultRow.waitFor({ state: 'attached' });
+    const resultButton = resultRow.locator('[data-dsh-sft-mention]');
+    assert.equal(await resultButton.count(), 1, '搜索结果行没有悬停 @ 按钮');
+    await resultRow.locator(':scope > div').hover();
+    await page.waitForTimeout(250);
+    assert.equal(
+      await resultButton.evaluate((el) => getComputedStyle(el).visibility),
+      'visible',
+      '搜索结果行悬停未显示 @ 按钮',
+    );
+    await resultButton.click();
+    await page.waitForTimeout(450);
+    let snapshot = await composerSnapshot(page);
+    assert.equal(snapshot.chips.length, 1, `搜索树点击引用数量为 ${snapshot.chips.length}`);
+    assert.equal(snapshot.chips[0], 'README.md', `搜索树引用标签为 ${snapshot.chips[0]}`);
+
+    await searchInput.fill('');
+    await searchToggle.click();
+    await page.waitForTimeout(700);
+    await page
+      .locator('li[data-files-entry="file"][data-files-path$="README.md"] > div > button')
+      .first()
+      .click();
+    await page.waitForTimeout(1000);
+    const navToggle = page.locator('[data-files-navigator-toggle]');
+    await navToggle.click();
+    await page.waitForTimeout(700);
+    const navigator = page.locator('[data-files-navigator]');
+    await navigator.waitFor({ state: 'visible' });
+    const navRow = navigator
+      .locator('li[data-files-entry="file"][data-files-path$="README.md"]')
+      .first();
+    await navRow.waitFor({ state: 'attached' });
+    const navButton = navRow.locator('[data-dsh-sft-mention]');
+    assert.equal(await navButton.count(), 1, '预览旁文件树没有悬停 @ 按钮');
+    await navRow.locator(':scope > div').hover();
+    await page.waitForTimeout(250);
+    assert.equal(
+      await navButton.evaluate((el) => getComputedStyle(el).visibility),
+      'visible',
+      '预览旁文件树悬停未显示 @ 按钮',
+    );
+    await navButton.click();
+    await page.waitForTimeout(450);
+    snapshot = await composerSnapshot(page);
+    assert.equal(snapshot.chips.length, 2, `预览旁文件树引用数量为 ${snapshot.chips.length}`);
+    assert.deepEqual(snapshot.chips, ['README.md', 'README.md'], '预览旁文件树引用顺序不符');
+    assert.equal(await activeRightTab(page), 'README.md', '点击预览旁 @ 改变了当前标签');
+    await page.screenshot({ path: join(shots, 'c8-search-preview.png'), fullPage: true });
+    return { chips: snapshot.chips, tab: await activeRightTab(page) };
   });
 
   await check('C4 控制台无 error', async () => {

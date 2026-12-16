@@ -67,6 +67,7 @@ const ROWS = [
   { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
   { key: 'compactionConfig', id: 'compaction-config', name: '@deepseek-ai/dsh-compaction-basic' },
   { key: 'slimToolSchema', id: 'slim-tool-schema', name: `${PLUGIN}/slim-tool-schema` },
+  { key: 'sidebarFileTools', id: 'sidebar-file-tools', name: `${PLUGIN}/sidebar-file-tools` },
 ];
 
 /** 已删除的行：loader 中不得出现。 */
@@ -91,7 +92,7 @@ try {
     return entries.find((e) => e.id === id) ?? entries.find((e) => e.id.endsWith(`:${id}`));
   };
 
-  await check('A1 根行与八行在 loader 中启用', async () => {
+  await check('A1 根行与九行在 loader 中启用', async () => {
     const active = {};
     for (const row of ROWS) {
       const entry = findEntry(row.id);

@@ -66,6 +66,8 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 文本直接编辑通过 `sidebar.right.tab.document` 槽位以 `priority: -2` 覆盖宿主的 `code` 与 `text` 两个正文键，并借助 `[data-document-viewer-menu]` 与 `[role="menu"]` 收敛为二态；宿主调整正文键名或更高优先级时需同步核对。
 - 单文件编辑上限固定为 `4 MiB`，二进制文件与非普通文件拒绝编辑；外部同时修改同一文件时返回 `409` 冲突由用户选择重新加载或覆盖保存。
 - 字号持久化依赖宿主 `configEditor.edit()` 写入当前 profile；无 `configEditor` 的只读运行环境仅支持查看当前配置。
+- 悬停 @ 按钮依赖宿主文件树 `data-files-entry`、`data-files-path`、行容器 `li > div` 结构、`[data-sidebar-right-session]` 会话标记，以及客户端 `sessions.binding`、`conversation.input.for`、`canInsertReferences`、`addReferences`、`focus` 接口；宿主调整这些属性或接口时需同步适配，行节点由宿主重渲染移除后依赖 `MutationObserver` 补齐。
+- 悬停 @ 按钮仅在支持鼠标悬停时显示，不处理键盘聚焦与触屏常显；引用芯片的提及拼写与宿主 `formatFileMention` 保持一致，文件夹带闭合引号与结尾斜杠。
 
 ## 共享宿主实例
 

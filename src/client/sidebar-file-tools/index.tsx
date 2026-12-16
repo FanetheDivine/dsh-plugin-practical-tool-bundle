@@ -26,6 +26,7 @@ import {
 } from './editable-document.tsx';
 import { installFontSizeController } from './font-size.ts';
 import { installHiddenFilesEnhancement } from './hidden-files.ts';
+import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
 import {
   CONFLICT_DIFF_KIND,
   DocumentTabTitle,
@@ -138,6 +139,15 @@ export function installSidebarFileTools(ctx: Context): void {
         getKnownCwds: () => collectKnownCwds(ctx),
       }),
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools hidden files',
+  );
+
+  ctx.effect(
+    () =>
+      installHoverMentionEnhancement({
+        host: ctx as unknown as HostServicesLike,
+        translate,
+      }),
+    'dsh-plugin-practical-tool-bundle: sidebar-file-tools hover mention',
   );
 
   ctx.effect(
