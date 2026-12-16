@@ -53,8 +53,8 @@
 
 **Purpose**: 同步 `CHANGELOG.md` 变更记录，执行格式化、代码质量门禁与打包产物验证
 
-- [ ] T007 更新 `CHANGELOG.md`，补充右侧文件栏 `.vue` 代码语法高亮修复记录
-- [ ] T008 运行 `pnpm format && pnpm check && pnpm build` 完成格式化、类型检查、lint、源码测试与 `dist` 产物测试，并核对 `specs/053-sidebar-vue-highlight/quickstart.md` 全部自动化检查项
+- [X] T007 更新 `CHANGELOG.md`，补充右侧文件栏 `.vue` 代码语法高亮修复记录
+- [X] T008 运行 `pnpm format && pnpm check && pnpm build` 完成格式化、类型检查、lint、源码测试与 `dist` 产物测试，并核对 `specs/053-sidebar-vue-highlight/quickstart.md` 全部自动化检查项
 
 ---
 
