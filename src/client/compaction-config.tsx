@@ -1,18 +1,14 @@
 /**
- * 「配置压缩参数」面板：为本包 `compaction-config` 行（`@deepseek-ai/dsh-compaction-basic`）
- * 提供 `thresholdRatio`（默认 0.4）与 `retainRatio`（默认 0.05）的图形化查看、校验、保存与恢复默认。
+ * 「上下文压缩配置」区块：嵌入「官方插件配置」面板首部，使用 DSH 原生 `Input` 与 `Button` 组件
+ * 提供 `thresholdRatio`（默认 0.4）与 `retainRatio`（默认 0.05）的查看、校验与持久化保存。
  */
-import type { Context } from '@deepseek-ai/cordis';
-// Type-only：拉取 plugins.row.config 槽位声明与其 owner props。
-import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client';
-// Type-only：拉取 ctx.slots 服务。
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
+import { Button, IconRefreshOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
 import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { COMPACTION_CONFIG_PATH, PLUGIN_NAME, ROW_IDS } from '../rows.ts';
-import { NS, type PracticalToolKey } from './locales.ts';
+import { COMPACTION_CONFIG_PATH } from '../rows.ts';
+import type { NS, PracticalToolKey } from './locales.ts';
 
 /** 默认触发阈值比例。 */
 export const DEFAULT_THRESHOLD_RATIO = 0.4;
@@ -44,7 +40,6 @@ export interface CompactionPayload {
 export interface CompactionConfigApi {
   read(): Promise<CompactionPayload>;
   save(values: CompactionValues): Promise<CompactionPayload>;
-  reset(): Promise<CompactionPayload>;
 }
 
 /** 路由错误码到文案键的映射。 */
@@ -117,18 +112,7 @@ export const defaultCompactionConfigApi: CompactionConfigApi = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(values),
     }),
-  reset: () =>
-    request(COMPACTION_API, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ reset: true }),
-    }),
 };
-
-/** 面板属性。 */
-export interface CompactionConfigPanelProps extends PluginConfigViewProps {
-  readonly t: TranslateNS<typeof NS>;
-}
 
 /** 面板显示状态。 */
 export type CompactionPanelState = 'loading' | 'failed' | 'ready';
@@ -147,11 +131,10 @@ export interface CompactionConfigViewProps {
   onThresholdChange(value: string): void;
   onRetainChange(value: string): void;
   onSave(): void;
-  onReset(): void;
   onRetry(): void;
 }
 
-/** 纯展示：「配置压缩参数」标题、说明、阈值输入框、保存与恢复默认按钮及状态提示。 */
+/** 纯展示：「上下文压缩配置」分节标题、阈值输入框、保存按钮与状态反馈。 */
 export function CompactionConfigView({
   t,
   state,
@@ -165,124 +148,140 @@ export function CompactionConfigView({
   onThresholdChange,
   onRetainChange,
   onSave,
-  onReset,
   onRetry,
 }: CompactionConfigViewProps) {
   const inputsDisabled = busy || !available || !writable;
   const parsed = parseDraftThresholds(thresholdDraft, retainDraft);
   return (
-    <div style={styles.panel} data-compaction-config-panel>
-      <div style={styles.heading}>{t('compactionConfig.title')}</div>
-      <div style={styles.hint}>{t('compactionConfig.hint')}</div>
-      {state === 'loading' ? <div style={styles.hint}>{t('compactionConfig.loading')}</div> : null}
+    <section style={styles.section} data-compaction-config-panel="true">
+      <div style={styles.sectionHead}>
+        <h4 style={styles.sectionTitle}>{t('compactionConfig.title')}</h4>
+        <p style={styles.sectionHint}>{t('compactionConfig.hint')}</p>
+      </div>
+
+      {state === 'loading' ? (
+        <p style={styles.statusMuted}>{t('compactionConfig.loading')}</p>
+      ) : null}
+
       {state === 'failed' ? (
-        <div style={styles.error}>
+        <div style={styles.errorRow} role="alert">
           <span>{t('compactionConfig.loadFailed')}</span>
-          <button type="button" style={styles.secondaryButton} onClick={onRetry}>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<IconRefreshOutlineRegular size={13} />}
+            onClick={onRetry}
+          >
             {t('compactionConfig.retry')}
-          </button>
+          </Button>
         </div>
       ) : null}
+
       {state === 'ready' ? (
-        <>
+        <div style={styles.card}>
           {!available ? (
-            <div style={styles.notice}>{t('compactionConfig.unavailable')}</div>
+            <p style={styles.notice} role="status">
+              {t('compactionConfig.unavailable')}
+            </p>
           ) : !writable ? (
-            <div style={styles.notice}>{t('compactionConfig.readOnly')}</div>
+            <p style={styles.notice} role="status">
+              {t('compactionConfig.readOnly')}
+            </p>
           ) : null}
-          <div style={styles.field}>
-            <label htmlFor="dsh-compaction-threshold-ratio" style={styles.label}>
-              {t('compactionConfig.thresholdLabel')}
-            </label>
-            <input
-              id="dsh-compaction-threshold-ratio"
-              name="thresholdRatio"
-              type="number"
-              step="0.01"
-              min="0.01"
-              max="1"
-              value={thresholdDraft}
-              disabled={inputsDisabled}
-              onChange={(event) => onThresholdChange(event.currentTarget.value)}
-              style={styles.input}
-            />
-            <span style={styles.detail}>{t('compactionConfig.thresholdHint')}</span>
+
+          <div style={styles.fieldRow}>
+            <div style={styles.field}>
+              <label htmlFor="dsh-compaction-threshold-ratio" style={styles.label}>
+                {t('compactionConfig.thresholdLabel')}
+              </label>
+              <div style={styles.inputBox}>
+                <Input
+                  id="dsh-compaction-threshold-ratio"
+                  name="thresholdRatio"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max="1"
+                  value={thresholdDraft}
+                  disabled={inputsDisabled}
+                  aria-invalid={parsed === null && available && writable}
+                  onChange={(event) => onThresholdChange(event.currentTarget.value)}
+                />
+              </div>
+              <p style={styles.fieldHint}>{t('compactionConfig.thresholdHint')}</p>
+            </div>
+
+            <div style={styles.field}>
+              <label htmlFor="dsh-compaction-retain-ratio" style={styles.label}>
+                {t('compactionConfig.retainLabel')}
+              </label>
+              <div style={styles.inputBox}>
+                <Input
+                  id="dsh-compaction-retain-ratio"
+                  name="retainRatio"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max="0.99"
+                  value={retainDraft}
+                  disabled={inputsDisabled}
+                  aria-invalid={parsed === null && available && writable}
+                  onChange={(event) => onRetainChange(event.currentTarget.value)}
+                />
+              </div>
+              <p style={styles.fieldHint}>{t('compactionConfig.retainHint')}</p>
+            </div>
           </div>
-          <div style={styles.field}>
-            <label htmlFor="dsh-compaction-retain-ratio" style={styles.label}>
-              {t('compactionConfig.retainLabel')}
-            </label>
-            <input
-              id="dsh-compaction-retain-ratio"
-              name="retainRatio"
-              type="number"
-              step="0.01"
-              min="0.01"
-              max="0.99"
-              value={retainDraft}
-              disabled={inputsDisabled}
-              onChange={(event) => onRetainChange(event.currentTarget.value)}
-              style={styles.input}
-            />
-            <span style={styles.detail}>{t('compactionConfig.retainHint')}</span>
-          </div>
-          <div style={styles.actions}>
-            <button
-              type="button"
-              data-compaction-save
+
+          <div style={styles.footer}>
+            <Button
+              variant="primary"
+              size="sm"
+              data-compaction-save="true"
               disabled={inputsDisabled || parsed === null}
               onClick={onSave}
-              style={{
-                ...styles.primaryButton,
-                ...(inputsDisabled || parsed === null ? styles.buttonDisabled : {}),
-              }}
             >
               {busy ? t('compactionConfig.saving') : t('compactionConfig.save')}
-            </button>
-            <button
-              type="button"
-              data-compaction-reset
-              disabled={inputsDisabled}
-              onClick={onReset}
-              style={{
-                ...styles.secondaryButton,
-                ...(inputsDisabled ? styles.buttonDisabled : {}),
-              }}
-            >
-              {t('compactionConfig.reset')}
-            </button>
+            </Button>
+            {saved ? (
+              <span style={styles.saved} role="status" data-compaction-saved="true">
+                {t('compactionConfig.saved')}
+              </span>
+            ) : null}
           </div>
+
           {parsed === null && available && writable ? (
-            <div style={styles.error} role="alert">
+            <p style={styles.errorText} role="alert">
               {t('compactionConfig.error.invalid')}
-            </div>
+            </p>
           ) : null}
-          {saved ? (
-            <div style={styles.saved} role="status" data-compaction-saved>
-              {t('compactionConfig.saved')}
-            </div>
-          ) : null}
+
           {error === null ? null : (
-            <div style={styles.error} role="alert">
+            <div style={styles.errorRow} role="alert">
               <span>{t(error)}</span>
-              <button type="button" style={styles.secondaryButton} onClick={onRetry}>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<IconRefreshOutlineRegular size={13} />}
+                onClick={onRetry}
+              >
                 {t('compactionConfig.retry')}
-              </button>
+              </Button>
             </div>
           )}
-        </>
+        </div>
       ) : null}
-    </div>
+    </section>
   );
 }
 
-/** 面板主体：加载当前配置并提交保存/恢复默认。 */
-export function CompactionConfigBody({
+/** 区块主体：加载当前压缩配置并提交保存。 */
+export function CompactionConfigSection({
   t,
   api = defaultCompactionConfigApi,
 }: {
-  t: TranslateNS<typeof NS>;
-  api?: CompactionConfigApi;
+  readonly t: TranslateNS<typeof NS>;
+  readonly api?: CompactionConfigApi;
 }) {
   const [state, setState] = useState<CompactionPanelState>('loading');
   const [available, setAvailable] = useState(true);
@@ -351,25 +350,6 @@ export function CompactionConfigBody({
     }
   }, [api, applyPayload, retainDraft, thresholdDraft]);
 
-  const onReset = useCallback(async () => {
-    setBusy(true);
-    setError(null);
-    setSaved(false);
-    try {
-      const payload = await api.reset();
-      if (!live.current) return;
-      applyPayload(payload);
-      setSaved(true);
-    } catch (failure) {
-      if (!live.current) return;
-      setError(
-        compactionErrorKey(failure instanceof CompactionConfigError ? failure.code : undefined),
-      );
-    } finally {
-      if (live.current) setBusy(false);
-    }
-  }, [api, applyPayload]);
-
   return (
     <CompactionConfigView
       t={t}
@@ -392,134 +372,110 @@ export function CompactionConfigBody({
         setError(null);
       }}
       onSave={() => void onSave()}
-      onReset={() => void onReset()}
       onRetry={() => void refresh()}
     />
   );
 }
 
-/** 槽位组件：summary 返回一句话简介，page 渲染完整配置面板。 */
-export function CompactionConfigPanel({
-  t,
-  view,
-  api = defaultCompactionConfigApi,
-}: CompactionConfigPanelProps & { readonly api?: CompactionConfigApi }) {
-  if (view === 'summary') return <span>{t('compactionConfig.summary')}</span>;
-  return <CompactionConfigBody t={t} api={api} />;
-}
-
-/** 面板样式。 */
+/** 对齐 DSH 插件详情页风格的区块样式。 */
 const styles = {
-  panel: {
+  section: {
     display: 'flex',
     flexDirection: 'column',
     gap: 12,
-    padding: '4px 0 8px',
+  } as CSSProperties,
+  sectionHead: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  } as CSSProperties,
+  sectionTitle: {
+    margin: 0,
+    fontSize: 14,
+    fontWeight: 500,
+    lineHeight: '20px',
     color: 'var(--dsw-alias-label-primary)',
-    fontSize: 13,
   } as CSSProperties,
-  heading: {
-    fontSize: 15,
-    fontWeight: 600,
-    lineHeight: 1.4,
+  sectionHint: {
+    margin: 0,
+    fontSize: 12,
+    lineHeight: '18px',
+    color: 'var(--dsw-alias-label-tertiary)',
   } as CSSProperties,
-  hint: {
-    color: 'var(--dsw-alias-label-secondary)',
-    lineHeight: 1.6,
+  statusMuted: {
+    margin: 0,
+    fontSize: 12,
+    lineHeight: '18px',
+    color: 'var(--dsw-alias-label-tertiary)',
+  } as CSSProperties,
+  card: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 14,
+    padding: '14px 16px',
+    borderRadius: 'var(--dsw-radius-lg, 12px)',
+    border: '0.5px solid var(--dsw-alias-border-l2)',
+    background: 'var(--dsw-alias-bg-layer-2, transparent)',
   } as CSSProperties,
   notice: {
-    padding: '6px 10px',
-    borderRadius: 8,
-    border: '1px solid var(--dsw-alias-border-l1)',
-    background: 'var(--dsw-alias-bg-layer-2, transparent)',
+    margin: 0,
+    padding: '8px 10px',
+    borderRadius: 'var(--dsw-radius-md, 8px)',
+    background: 'var(--dsw-alias-bg-module-platform, transparent)',
     fontSize: 12,
-    lineHeight: 1.5,
+    lineHeight: '18px',
+    color: 'var(--dsw-alias-label-secondary)',
+  } as CSSProperties,
+  fieldRow: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+    gap: 16,
   } as CSSProperties,
   field: {
     display: 'flex',
     flexDirection: 'column',
-    gap: 4,
-    paddingTop: 8,
-    borderTop: '1px solid var(--dsw-alias-border-l1)',
+    gap: 6,
+    minWidth: 0,
   } as CSSProperties,
   label: {
+    fontSize: 13,
     fontWeight: 500,
-    lineHeight: 1.5,
-  } as CSSProperties,
-  input: {
-    width: 180,
-    padding: '6px 10px',
-    borderRadius: 8,
-    border: '1px solid var(--dsw-alias-border-l1)',
-    background: 'var(--dsw-alias-bg-layer-1, transparent)',
+    lineHeight: '20px',
     color: 'var(--dsw-alias-label-primary)',
-    font: 'inherit',
   } as CSSProperties,
-  detail: {
-    color: 'var(--dsw-alias-label-secondary)',
+  inputBox: {
+    display: 'flex',
+    maxWidth: 220,
+  } as CSSProperties,
+  fieldHint: {
+    margin: 0,
     fontSize: 12,
-    lineHeight: 1.5,
+    lineHeight: '18px',
+    color: 'var(--dsw-alias-label-tertiary)',
   } as CSSProperties,
-  actions: {
+  footer: {
     display: 'flex',
     alignItems: 'center',
-    gap: 8,
-    paddingTop: 4,
-  } as CSSProperties,
-  primaryButton: {
-    border: 'none',
-    borderRadius: 8,
-    padding: '6px 14px',
-    background: 'var(--dsw-alias-brand-primary, #4c6ef5)',
-    color: '#ffffff',
-    font: 'inherit',
-    fontWeight: 500,
-    cursor: 'pointer',
-  } as CSSProperties,
-  secondaryButton: {
-    border: '1px solid var(--dsw-alias-border-l1)',
-    borderRadius: 8,
-    padding: '5px 12px',
-    background: 'transparent',
-    color: 'var(--dsw-alias-label-primary)',
-    font: 'inherit',
-    cursor: 'pointer',
-  } as CSSProperties,
-  buttonDisabled: {
-    opacity: 0.45,
-    cursor: 'not-allowed',
+    gap: 10,
+    paddingTop: 2,
   } as CSSProperties,
   saved: {
-    color: 'var(--dsw-alias-state-success-primary, #2b8a3e)',
     fontSize: 12,
-    lineHeight: 1.5,
+    lineHeight: '18px',
+    color: 'var(--dsw-alias-state-success-primary)',
   } as CSSProperties,
-  error: {
+  errorRow: {
     display: 'flex',
     alignItems: 'center',
-    gap: 8,
-    color: 'var(--dsw-alias-state-error-primary, #c92a2a)',
+    gap: 10,
     fontSize: 12,
-    lineHeight: 1.5,
+    lineHeight: '18px',
+    color: 'var(--dsw-alias-state-error-primary)',
+  } as CSSProperties,
+  errorText: {
+    margin: 0,
+    fontSize: 12,
+    lineHeight: '18px',
+    color: 'var(--dsw-alias-state-error-primary)',
   } as CSSProperties,
 };
-
-/** 槽位键：本包 `compaction-config` 行的配置页。 */
-export const COMPACTION_ROW_CONFIG_KEY = `${PLUGIN_NAME}#${ROW_IDS.compactionConfig}`;
-
-/**
- * 把「配置压缩参数」面板注册到 Plugins 页的行配置槽位。
- * @param ctx - 前端上下文。
- */
-export function installCompactionConfig(ctx: Context): void {
-  ctx.effect(
-    () =>
-      ctx.slots.inject('plugins.row.config', () =>
-        ctx.slots.register(
-          { name: 'plugins.row.config', key: COMPACTION_ROW_CONFIG_KEY, locale: NS },
-          CompactionConfigPanel,
-        ),
-      ),
-    'compaction-config: row config',
-  );
-}

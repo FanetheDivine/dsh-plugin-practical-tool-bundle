@@ -1,7 +1,15 @@
 /**
- * 官方功能开关行：提供状态与切换路由，直接通过宿主 `pluginManager` 修改当前 profile 的 `cordis.patch.yml`。
- * 仅管理直接引入 DSH 宿主层的六项安全功能，停用本行或卸载本包后保留已写入 profile 的禁用配置。
+ * 官方插件配置行：整合上下文压缩配置、Worktree 目录配置与官方宿主行开关三条服务路由，
+ * 并在启用时按当前压缩参数挂载宿主 `@deepseek-ai/dsh-compaction-basic` 及自动应用 Worktree 默认目录 `worktrees`。
  */
+import {
+  type CompactionLoaderLike,
+  createCompactionConfigService,
+  loadHostCompactionPlugin,
+  readConfigEditor,
+  readThresholdsFromConfig,
+  registerCompactionConfigRoutes,
+} from '../compaction-config.ts';
 import { OFFICIAL_FEATURES_PATH } from '../rows.ts';
 import type { Context } from '../types.ts';
 import { isRecord, jsonResponse } from '../utils.ts';
@@ -10,6 +18,7 @@ import { findEntry, type LoaderLike, readLoader } from './loader.ts';
 import { clearProfileDisableOverride, readProfileDisabledIds } from './patch.ts';
 import { createSerialQueue } from './queue.ts';
 import { type FeaturesSnapshot, readFeaturesSnapshot } from './state.ts';
+import { createWorktreeConfigService, registerWorktreeConfigRoutes } from './worktree-config.ts';
 
 /** 插件名，也是 profile 中该行的 id。 */
 export const name = 'official-features';
@@ -258,28 +267,91 @@ async function readJson(request: Request): Promise<unknown> {
 /** 带 `connection` 的宿主上下文。 */
 type WebContext = Context & { readonly connection: ConnectionLike };
 
+/** 支持动态挂载子插件的最小上下文结构。 */
+interface PluginMountableContext {
+  plugin(plugin: unknown, config?: unknown): { dispose(): unknown };
+}
+
 /** 读取可选宿主服务。 */
 function optionalService<T>(ctx: Context, key: string): T | undefined {
   return ctx.get(key as never) as T | undefined;
 }
 
+/** 按当前压缩参数异步挂载宿主 `@deepseek-ai/dsh-compaction-basic` 子插件，行卸载时自动释放。 */
+function mountCompactionSubplugin(ctx: Context, rawConfig: unknown): () => void {
+  const mountable = ctx as unknown as Partial<PluginMountableContext>;
+  if (typeof mountable.plugin !== 'function') return () => undefined;
+
+  let disposed = false;
+  let fiber: { dispose(): unknown } | undefined;
+  const thresholds = readThresholdsFromConfig(rawConfig);
+
+  void loadHostCompactionPlugin()
+    .then((plugin) => {
+      if (disposed || plugin === undefined) return;
+      try {
+        fiber = mountable.plugin?.(plugin, {
+          thresholdRatio: thresholds.thresholdRatio,
+          retainRatio: thresholds.retainRatio,
+        });
+      } catch {
+        // 宿主已挂载同名或隔离压缩服务时跳过，不阻塞配置面板路由。
+      }
+    })
+    .catch(() => undefined);
+
+  return () => {
+    disposed = true;
+    void fiber?.dispose();
+  };
+}
+
 /**
- * 插件启用时注册状态与切换路由；停用时仅释放路由，不回滚已写入 profile 的禁用配置。
+ * 插件启用时注册官方功能开关、压缩参数与 Worktree 目录三条配置路由，
+ * 并挂载宿主压缩子插件及为未显式配置的 Worktree 行写入默认目录 `worktrees`。
  * @param ctx - 宿主上下文。
+ * @param config - 当前行在 profile 中的初始配置。
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: Context, config?: unknown): void {
+  const readCompactionLoader = (target: Context): CompactionLoaderLike | undefined =>
+    readLoader(target) as CompactionLoaderLike | undefined;
+
+  const worktreeService = createWorktreeConfigService({
+    loader: () => readCompactionLoader(ctx),
+    configEditor: () => readConfigEditor(ctx),
+    initialConfig: config,
+  });
+
+  ctx.effect(() => mountCompactionSubplugin(ctx, config), 'official-features: compaction engine');
+
+  // 若宿主已挂载未配置自定义目录的 worktree 行，自动将默认值设为 worktrees。
+  void worktreeService.ensureDefaultApplied().catch(() => undefined);
+
   ctx.inject(['connection'], (injected) => {
     const webCtx = injected as WebContext;
     const scoped = injected as Context;
-    const service = createFeatureService({
+    const featureService = createFeatureService({
       loader: () => readLoader(scoped),
       pluginManager: () => optionalService<PluginManagerLike>(scoped, 'pluginManager'),
       profileContext: () => optionalService<ProfileContextLike>(scoped, 'profileContext'),
       hmr: () => optionalService<HmrLike>(scoped, 'hmr'),
     });
+    const compactionService = createCompactionConfigService({
+      loader: () => readCompactionLoader(scoped),
+      configEditor: () => readConfigEditor(scoped),
+      initialConfig: config,
+    });
     scoped.effect(
-      () => registerOfficialFeatureRoutes(webCtx.connection, service),
+      () => registerOfficialFeatureRoutes(webCtx.connection, featureService),
       'official-features: routes',
+    );
+    scoped.effect(
+      () => registerCompactionConfigRoutes(webCtx.connection, compactionService),
+      'official-features: compaction config route',
+    );
+    scoped.effect(
+      () => registerWorktreeConfigRoutes(webCtx.connection, worktreeService),
+      'official-features: worktree config route',
     );
   });
 }
