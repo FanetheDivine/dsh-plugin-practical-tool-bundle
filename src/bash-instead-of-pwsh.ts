@@ -52,3 +52,9 @@ export type {
   ProbeOptions,
 } from './bash-instead-of-pwsh/probe.ts';
 export { GIT_BASH_ENV_KEY, probeGitBash } from './bash-instead-of-pwsh/probe.ts';
+export {
+  BASH_PROMPT_SECTION,
+  type PromptPresentationLike,
+  type PromptSectionLike,
+  suppressBashExitGuidance,
+} from './bash-instead-of-pwsh/prompt.ts';

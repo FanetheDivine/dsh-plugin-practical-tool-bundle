@@ -40,7 +40,7 @@
 
 ## pwsh 替换为 bash 行
 
-`bash-instead-of-pwsh` 是独立的宿主功能行，默认启用，依赖 `agents`，可选读取 `sandboxPolicy` 与 `config.bashPath`。
+`bash-instead-of-pwsh` 是独立的宿主功能行，默认启用，依赖 `agents` 与 `systemPrompt`，可选读取 `sandboxPolicy` 与 `config.bashPath`。
 
 - 仅在 Windows 上工作，其他平台直接返回。
 - 启用时按顺序探测用户本机 Git Bash：`config.bashPath` → `DSH_GIT_BASH_PATH` → Windows 注册表 `GitForWindows` → `PATH` 中 `git.exe` 推导 → 常见安装目录。优先选择 `bin\bash.exe`，排除 WSL 与 rubash shim，并用 `--version` 验证为真实 MSYS2 GNU Bash；不可用时输出 warning 并保留 `pwsh`。
@@ -48,6 +48,7 @@
 - 对符合条件的会话在 `agent.ctx` 作用域内挂载隔离的 `shell` 领域：基于运行时解析的宿主 `@deepseek-ai/dsh-bash-local`（`LocalBashExecutor`）构造 `GitBashExecutor`（以 `[bashPath, '-c', command]` 委托 `executeArgv`，`sandboxMode = undefined`），配合宿主 `@deepseek-ai/dsh-tool-bash`。
 - 挂载后原地装饰该会话的 `bash` 定义：顶层描述改写为 Windows Git Bash（MSYS2）说明，写明无法通过独立 argv 传参、MSYS 自动路径转换及 Windows/POSIX 路径解析注意事项；前景非零退出码、信号终止、超时与非中止基础设施报错附带一句英文 Git Bash 排查提示，插入在末尾 `[exit code: N]` / `[killed by signal: X]` 标记之前以兼容宿主 `parseExitStatus`。
 - 用 `tools.restrict({ deny: ['pwsh'] })` 隐藏继承自预设的 `pwsh`；会话自身已注册的私有同名工具不受影响。
+- 在 `system-prompt/assemble` 瀑布上按 `context.agent` 匹配生效替换状态：命中时把 `tool:bash` 段文本置空，撤回与宿主 `tool:pwsh` 段重复的退出码说明；`tool:pwsh` 段与其他内容保持原样。会话切回受限模式、销毁或停用本行后不再处理。
 - 生效与同步时点：`agent/created` 串行 await 完成初始替换；启用时清扫已有会话；`tools/change` 补挂与补装饰；监听全局 `session/event` 的 `sandbox/mode` 事件实时挂载或释放。
 - 任一步失败只记录 warning，`pwsh` 保持可用，不阻断会话创建。
 - 停用本行或会话释放时解除隐藏并卸载子插件，`pwsh` 立即恢复。
@@ -68,7 +69,7 @@
 `job-background-wait` 是独立的宿主功能行，依赖 `systemPrompt`。
 
 - 在 `system-prompt/assemble` 瀑布上注册监听：`next()` 之后把 `tool:jobs` 段的文本换成等待规则，段名、位置与段数不变。
-- 注入条件是装配上下文带 `toolSet`，且 `toolSet.view(scope)` 命中 `job_output`、`job_list`、`job_kill` 之一。
+- 注入条件是装配上下文的 `toolStep.declarations` 命中 `job_output`、`job_list`、`job_kill` 之一；PTC 根只声明 `run_code` 时，按装配结果 `tools:sdk` 段里的顶层工具声明识别 job 绑定；缺少 `toolStep` 的旁路装配保持原文。
 - 监听注册在宿主层；`dsh-scope` 放行未打标签的监听者，因此每个会话的装配都会经过本行，预设 id 不参与判定。
 - 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本行的修改随之丢弃。
 - 停用本行时 `ctx.effect` 释放监听，装配立即回到宿主原文。

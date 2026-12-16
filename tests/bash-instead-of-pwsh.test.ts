@@ -25,6 +25,11 @@ import {
   type SandboxPolicyLike,
 } from '../src/bash-instead-of-pwsh/index.ts';
 import type { GitBashProbe } from '../src/bash-instead-of-pwsh/probe.ts';
+import {
+  BASH_PROMPT_SECTION,
+  type PromptPresentationLike,
+  suppressBashExitGuidance,
+} from '../src/bash-instead-of-pwsh/prompt.ts';
 
 /** 就绪探针。 */
 const READY: GitBashProbe = {
@@ -214,6 +219,47 @@ const TOOL_BASH = {
     return (ctx as { tools: { register(name: string): () => void } }).tools.register('bash');
   },
 };
+
+/** 宿主 `tool:bash` 段原文。 */
+const BASH_SECTION_TEXT =
+  'Check the [exit code: N] marker on every bash result; investigate failures before moving on.';
+
+/** 宿主 `tool:pwsh` 段原文。 */
+const PWSH_SECTION_TEXT =
+  'Non-zero exits are reported as `[exit code: N]` markers; investigate failures before moving on. On Windows a killed process settles as `[exit code: 1]` without a signal marker; treat a bare exit 1 after an interruption as a termination, not a command failure.';
+
+/** 构造含退出码两段的装配结果。 */
+function makePromptAssembly(): PromptPresentationLike {
+  return {
+    sections: [
+      { name: 'persona', text: 'identity' },
+      { name: BASH_PROMPT_SECTION, text: BASH_SECTION_TEXT, interpolate: false },
+      { name: 'tool:pwsh', text: PWSH_SECTION_TEXT },
+      { name: 'product', text: 'product' },
+    ],
+    contexts: [{ name: 'cwd', text: 'x' }],
+    variables: { model: 'mock' },
+  };
+}
+
+/** 直接调用测试宿主上注册的装配瀑布监听。 */
+async function runAssemble(
+  host: { listeners: Map<string, Array<(...args: never[]) => unknown>> },
+  assembly: PromptPresentationLike,
+  agent?: AgentLike,
+): Promise<PromptPresentationLike> {
+  const listeners = [...(host.listeners.get('system-prompt/assemble') ?? [])];
+  const dispatch = async (index: number): Promise<PromptPresentationLike> => {
+    if (index >= listeners.length) return assembly;
+    const listener = listeners[index] as unknown as (
+      value: PromptPresentationLike,
+      context: { readonly agent?: AgentLike },
+      next: () => Promise<PromptPresentationLike>,
+    ) => Promise<PromptPresentationLike>;
+    return listener(assembly, agent === undefined ? {} : { agent }, () => dispatch(index + 1));
+  };
+  return dispatch(0);
+}
 
 /** 收集告警的依赖。 */
 function deps(options: {
@@ -470,6 +516,120 @@ describe('applySwap', () => {
     expect(alice.fibers.every((f) => f.disposed)).toBe(true);
     expect(host.logger.messages.length).toBe(1);
     expect(host.logger.messages[0]).toContain('keeping pwsh');
+  });
+});
+
+describe('系统提示词退出码段去重', () => {
+  it('置空 tool:bash 段并保留 tool:pwsh、上下文与变量', () => {
+    const assembly = makePromptAssembly();
+    const result = suppressBashExitGuidance(assembly);
+    expect(result).not.toBe(assembly);
+    expect(result.sections.find((section) => section.name === BASH_PROMPT_SECTION)).toMatchObject({
+      text: '',
+      interpolate: false,
+    });
+    expect(result.sections.find((section) => section.name === 'tool:pwsh')?.text).toBe(
+      PWSH_SECTION_TEXT,
+    );
+    expect(result.contexts).toBe(assembly.contexts);
+    expect(result.variables).toBe(assembly.variables);
+    expect(assembly.sections[1].text).toBe(BASH_SECTION_TEXT);
+  });
+
+  it('没有 tool:bash 段时原样返回', () => {
+    const assembly: PromptPresentationLike = {
+      sections: [{ name: 'tool:pwsh', text: PWSH_SECTION_TEXT }],
+    };
+    expect(suppressBashExitGuidance(assembly)).toBe(assembly);
+  });
+
+  it('替换生效的会话装配时置空 tool:bash 段，tool:pwsh 保持原文', async () => {
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    const host = makeHost([alice.agent]);
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    expect(host.listeners.get('system-prompt/assemble')).toHaveLength(1);
+    const assembly = makePromptAssembly();
+    const result = await runAssemble(host, assembly, alice.agent);
+    expect(result.sections.find((section) => section.name === BASH_PROMPT_SECTION)?.text).toBe('');
+    expect(result.sections.find((section) => section.name === 'tool:pwsh')?.text).toBe(
+      PWSH_SECTION_TEXT,
+    );
+  });
+
+  it('装配上下文缺少 agent 时保持两段原文', async () => {
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    const host = makeHost([alice.agent]);
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    const assembly = makePromptAssembly();
+    expect(await runAssemble(host, assembly)).toBe(assembly);
+  });
+
+  it('重复置空保持幂等', () => {
+    const once = suppressBashExitGuidance(makePromptAssembly());
+    expect(suppressBashExitGuidance(once)).toEqual(once);
+  });
+
+  it('未替换的会话装配时保持两段原文', async () => {
+    const modes = new Map<object, string>();
+    const policy = makeSandboxPolicy('workspace-write', modes);
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    modes.set(alice.session, 'workspace-write');
+    const host = makeHost([alice.agent], { sandboxPolicy: policy });
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    const assembly = makePromptAssembly();
+    const result = await runAssemble(host, assembly, alice.agent);
+    expect(result).toBe(assembly);
+    expect(result.sections.find((section) => section.name === BASH_PROMPT_SECTION)?.text).toBe(
+      BASH_SECTION_TEXT,
+    );
+  });
+
+  it('会话切回受限模式与会话销毁后恢复原文', async () => {
+    const modes = new Map<object, string>();
+    const policy = makeSandboxPolicy('danger-full-access', modes);
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    modes.set(alice.session, 'danger-full-access');
+    const host = makeHost([alice.agent], { sandboxPolicy: policy });
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    const assembly = makePromptAssembly();
+    expect((await runAssemble(host, assembly, alice.agent)).sections[1].text).toBe('');
+    modes.set(alice.session, 'workspace-write');
+    await host.emit('session/event', alice.session, { type: 'sandbox/mode' });
+    expect((await runAssemble(host, assembly, alice.agent)).sections[1].text).toBe(
+      BASH_SECTION_TEXT,
+    );
+    modes.set(alice.session, 'danger-full-access');
+    await host.emit('session/event', alice.session, { type: 'sandbox/mode' });
+    expect((await runAssemble(host, assembly, alice.agent)).sections[1].text).toBe('');
+    await host.emit('agent/disposed', { agent: alice.agent });
+    expect((await runAssemble(host, assembly, alice.agent)).sections[1].text).toBe(
+      BASH_SECTION_TEXT,
+    );
+  });
+
+  it('停用本行后释放 waterfalls 监听', async () => {
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    const host = makeHost([alice.agent]);
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    host.unload();
+    expect(host.listeners.get('system-prompt/assemble')).toEqual([]);
+    const assembly = makePromptAssembly();
+    expect(await runAssemble(host, assembly, alice.agent)).toBe(assembly);
   });
 });
 

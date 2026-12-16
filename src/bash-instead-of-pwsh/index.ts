@@ -17,12 +17,13 @@ import {
 import { type BashToolDefinitionLike, decorateBashTool } from './description.ts';
 import { loadShellPlugins, type PluginLike, type ShellPlugins } from './host-plugins.ts';
 import { type GitBashProbe, probeGitBash } from './probe.ts';
+import { type PromptPresentationLike, suppressBashExitGuidance } from './prompt.ts';
 
 /** 插件名，与 cordis.patch.yml 中的行 id 一致。 */
 export const name = 'bash-instead-of-pwsh';
 
-/** 依赖 live Agent 注册表；`sandboxPolicy` 按可选服务在运行时读取。 */
-export const inject = ['agents'];
+/** 依赖 live Agent 注册表与系统提示词服务；`sandboxPolicy` 按可选服务在运行时读取。 */
+export const inject = ['agents', 'systemPrompt'];
 
 /** 替换行的可选插件配置。 */
 export interface BashInsteadOfPwshConfig {
@@ -347,6 +348,16 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       { global: true },
     );
 
+    const offAssemble = onEvent('system-prompt/assemble', (async (
+      _assembly: PromptPresentationLike,
+      context: { readonly agent?: AgentLike } | undefined,
+      next: () => Promise<PromptPresentationLike>,
+    ) => {
+      const result = await next();
+      if (context?.agent === undefined || !session.states.has(context.agent)) return result;
+      return suppressBashExitGuidance(result);
+    }) as (...args: never[]) => unknown);
+
     enqueue(syncAll);
 
     return () => {
@@ -354,6 +365,7 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       offDisposed();
       offTools();
       offSessionEvent();
+      offAssemble();
       for (const state of [...session.states.values()]) releaseState(state);
       session.states.clear();
     };
