@@ -183,6 +183,10 @@ export const zh = {
   'sidebarFileTools.config.error.unavailable': '保存失败：当前环境不支持修改该配置。',
   'sidebarFileTools.config.error.apply': '保存失败：DSH 没有接受这次配置更改。',
   'sidebarFileTools.config.error.unknown': '保存失败，请稍后重试。',
+  'sidebarFileTools.mention.button': '@文件',
+  'sidebarFileTools.mention.addToChat': '添加到对话',
+  'sidebarFileTools.mention.unavailable': '当前无法添加到对话',
+  'sidebarFileTools.mention.failed': '无法添加，请返回对话后重试',
 } as const;
 
 /** 英文字典，键集与中文一致。 */
@@ -373,6 +377,10 @@ export const en: Record<PracticalToolKey, string> = {
     'Save failed: this environment cannot modify the configuration.',
   'sidebarFileTools.config.error.apply': "Save failed: DSH didn't accept the configuration change.",
   'sidebarFileTools.config.error.unknown': 'Save failed. Try again later.',
+  'sidebarFileTools.mention.button': '@file',
+  'sidebarFileTools.mention.addToChat': 'Add to chat',
+  'sidebarFileTools.mention.unavailable': 'Can’t add to chat right now',
+  'sidebarFileTools.mention.failed': 'Couldn’t add. Return to the chat and try again.',
 };
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
