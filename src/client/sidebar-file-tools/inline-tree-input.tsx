@@ -108,6 +108,14 @@ export interface InlineRenameOptions {
   readonly onSubmit: (newName: string) => Promise<InlineSubmitResult>;
 }
 
+/** 行内新建文件或文件夹参数。 */
+export interface InlineCreateOptions {
+  readonly parentPath: string;
+  readonly kind: 'file' | 'directory';
+  readonly t: (key: PracticalToolKey) => string;
+  readonly onSubmit: (relativePath: string) => Promise<InlineSubmitResult>;
+}
+
 /** 复用 DSH `Input` 的行内编辑表单组件。 */
 function InlineInputRow({
   mode,
@@ -399,4 +407,152 @@ export function startInlineRename(options: InlineRenameOptions): () => void {
     />,
   );
   return cleanup;
+}
+
+/** 在当前可见文件树中定位指定目录对应的子列表 `<ul>`。 */
+function findTargetListForDirectory(parentPath: string): HTMLUListElement | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const dirRow = findTreeRowElement(parentPath);
+  if (dirRow !== undefined) {
+    const childList = dirRow.querySelector<HTMLUListElement>(':scope > ul');
+    if (childList !== null) return childList;
+    return undefined;
+  }
+  // 根目录或当前浏览根：定位包含匹配 `[data-files-path]` 的页面内的顶层 `<ul>`
+  const wanted = pathCompareKey(parentPath);
+  const pathLabels = document.querySelectorAll<HTMLElement>('[data-files-path]');
+  for (const label of pathLabels) {
+    const labelPath = label.getAttribute('title') ?? label.textContent?.trim() ?? '';
+    if (labelPath !== '' && pathCompareKey(labelPath) === wanted) {
+      const page = label.closest('[data-files-page]') ?? label.closest('[data-dsh-sft-dir-page]');
+      const rootList = page?.querySelector<HTMLUListElement>('[data-files-body] ul, ul');
+      if (rootList !== null && rootList !== undefined) return rootList;
+    }
+  }
+  const fallbackList = document.querySelector<HTMLUListElement>('[data-files-body] ul');
+  return fallbackList ?? undefined;
+}
+
+/**
+ * 在右侧文件树目标目录顶部就地插入新建文件或文件夹输入框（支持单级与 `/xx/xx` 多级路径）。
+ * 若目标目录当前折叠，先触发展开再挂载；若不在当前 DOM 中则自动回退原生 Modal。
+ * @param options - 基准目录、新建类型、翻译与提交回调。
+ * @returns 手动取消函数。
+ */
+export function startInlineCreate(options: InlineCreateOptions): () => void {
+  activeSessionCleanup?.();
+  ensureInlineStyle();
+
+  const mode = options.kind === 'directory' ? 'create-dir' : 'create-file';
+  const title = options.t(
+    options.kind === 'directory'
+      ? 'sidebarFileTools.ops.menu.newFolder'
+      : 'sidebarFileTools.ops.menu.newFile',
+  );
+  const placeholder = options.t(
+    options.kind === 'directory'
+      ? 'sidebarFileTools.ops.input.newFolderPlaceholder'
+      : 'sidebarFileTools.ops.input.newFilePlaceholder',
+  );
+
+  let cancelled = false;
+  let innerCleanup: (() => void) | undefined;
+  const cancelAll = (): void => {
+    cancelled = true;
+    innerCleanup?.();
+    innerCleanup = undefined;
+    if (activeSessionCleanup === cancelAll) activeSessionCleanup = undefined;
+  };
+  activeSessionCleanup = cancelAll;
+
+  const mountIntoList = (listEl: HTMLUListElement): void => {
+    if (cancelled) return;
+    const item = document.createElement('li');
+    item.setAttribute('data-dsh-sft-inline-host', mode);
+    item.style.listStyle = 'none';
+    listEl.insertBefore(item, listEl.firstChild);
+    const root: Root = createRoot(item);
+    let cleaned = false;
+    innerCleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      root.unmount();
+      item.remove();
+    };
+    root.render(
+      <InlineInputRow
+        mode={mode}
+        initialValue=""
+        entryKind={options.kind}
+        label={title}
+        placeholder={placeholder}
+        onSubmit={options.onSubmit}
+        onCancel={cancelAll}
+      />,
+    );
+  };
+
+  const mountFallbackModal = (): void => {
+    if (cancelled) return;
+    const modalHost = document.createElement('div');
+    modalHost.setAttribute('data-dsh-sft-inline-modal', mode);
+    document.body.appendChild(modalHost);
+    const root: Root = createRoot(modalHost);
+    let cleaned = false;
+    innerCleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      root.unmount();
+      modalHost.remove();
+    };
+    root.render(
+      <FallbackPromptModal
+        title={title}
+        initialValue=""
+        entryKind={options.kind}
+        mode={mode}
+        placeholder={placeholder}
+        t={options.t}
+        onSubmit={options.onSubmit}
+        onCancel={cancelAll}
+      />,
+    );
+  };
+
+  const dirRow = findTreeRowElement(options.parentPath);
+  if (dirRow !== undefined) {
+    const toggleBtn = dirRow.querySelector<HTMLButtonElement>(
+      ':scope > div > button[aria-expanded]',
+    );
+    const isCollapsed = toggleBtn?.getAttribute('aria-expanded') === 'false';
+    if (isCollapsed && toggleBtn !== null) {
+      toggleBtn.click();
+      // 等待展开后的子列表 `<ul>` 挂载，超时后回退原生 Modal
+      let attempts = 0;
+      const poll = (): void => {
+        if (cancelled) return;
+        const expandedList = dirRow.querySelector<HTMLUListElement>(':scope > ul');
+        if (expandedList !== null) {
+          mountIntoList(expandedList);
+          return;
+        }
+        attempts += 1;
+        if (attempts < 10) {
+          setTimeout(poll, 35);
+        } else {
+          mountFallbackModal();
+        }
+      };
+      setTimeout(poll, 35);
+      return cancelAll;
+    }
+  }
+
+  const targetList = findTargetListForDirectory(options.parentPath);
+  if (targetList !== undefined) {
+    mountIntoList(targetList);
+  } else {
+    mountFallbackModal();
+  }
+  return cancelAll;
 }

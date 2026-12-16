@@ -12,8 +12,13 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import { NS, type PracticalToolKey } from '../locales.ts';
 import { basenameOfPath, normalizePosixPath, pathCompareKey } from './draft-store.ts';
-import { apiRenameEntry, formatOpsError, notifyFileTreeChanged } from './file-ops-api.ts';
-import { startInlineRename } from './inline-tree-input.tsx';
+import {
+  apiCreateEntry,
+  apiRenameEntry,
+  formatOpsError,
+  notifyFileTreeChanged,
+} from './file-ops-api.ts';
+import { startInlineCreate, startInlineRename } from './inline-tree-input.tsx';
 import { syncRenamedPath } from './tab-sync.ts';
 import type { SidebarRightLike } from './tab-title-and-close.tsx';
 
@@ -87,6 +92,38 @@ export function parentDirectoryOf(targetPath: string): string {
   if (slash <= 0) return norm.startsWith('/') ? '/' : norm;
   const parent = norm.slice(0, slash);
   return /^[A-Za-z]:$/.test(parent) ? `${parent}/` : parent;
+}
+
+/** 触发单级或多级新建文件/文件夹，完成后刷新树且不自动打开或切换焦点。 */
+export function triggerEntryCreate(
+  bridge: FileOpsHostBridge,
+  sessionId: string | undefined,
+  parentPath: string,
+  kind: 'file' | 'directory',
+): void {
+  startInlineCreate({
+    parentPath,
+    kind,
+    t: bridge.t,
+    onSubmit: async (relativePath) => {
+      const res = await apiCreateEntry(sessionId, parentPath, relativePath, kind);
+      if (!res.ok) {
+        const msg = formatOpsError(res.error, bridge.t);
+        bridge.getContextMenus()?.notify?.(msg, false);
+        return { ok: false, errorMessage: msg };
+      }
+      notifyFileTreeChanged([parentPath, ...res.createdAncestors]);
+      bridge
+        .getContextMenus()
+        ?.notify?.(
+          bridge
+            .t('sidebarFileTools.ops.notice.created')
+            .replace('{name}', basenameOfPath(res.createdPath)),
+          true,
+        );
+      return { ok: true };
+    },
+  });
 }
 
 /** 执行行内重命名并在成功后刷新文件树与迁移关联 Tab/草稿。 */
@@ -177,7 +214,26 @@ export function installFileOpsContextMenu(
   ): readonly ContextMenuActionLike[] => {
     const cwd = bridge.getSessionCwd(target.sessionId);
     const isRoot = entryKind === 'directory' && isWorkspaceRootPath(target.path, cwd);
-    const actions: ContextMenuActionLike[] = [];
+    const targetDir = entryKind === 'directory' ? target.path : parentDirectoryOf(target.path);
+    const actions: ContextMenuActionLike[] = [
+      {
+        id: 'new-file',
+        label: bridge.t('sidebarFileTools.ops.menu.newFile'),
+        icon: { key: OPS_ICON_KEYS.newFile },
+        separatorBefore: true,
+        run: () => {
+          triggerEntryCreate(bridge, target.sessionId, targetDir, 'file');
+        },
+      },
+      {
+        id: 'new-folder',
+        label: bridge.t('sidebarFileTools.ops.menu.newFolder'),
+        icon: { key: OPS_ICON_KEYS.newFolder },
+        run: () => {
+          triggerEntryCreate(bridge, target.sessionId, targetDir, 'directory');
+        },
+      },
+    ];
 
     if (!isRoot) {
       actions.push({

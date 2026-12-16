@@ -157,3 +157,47 @@ describe('US1: 重命名菜单、草稿迁移与 Tab 同步', () => {
     expect(close).toHaveBeenCalledWith('t-dirty');
   });
 });
+
+describe('US2: 新建单级与多级文件及文件夹菜单入口', () => {
+  it('根目录、子目录与文件行均提供新建文件与新建文件夹，且文件行作用于父目录', () => {
+    const contributions: Array<{
+      id: string;
+      target: 'file' | 'directory';
+      resolve: (
+        target: { sessionId: string; path: string },
+        signal: AbortSignal,
+      ) => readonly ContextMenuActionLike[];
+    }> = [];
+    const contextMenus: ContextMenusLike = {
+      register(c) {
+        contributions.push(c);
+        return () => {};
+      },
+      notify: vi.fn(),
+    };
+
+    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
+      getSessionCwd: () => 'D:/work/proj',
+      getSidebarRight: () => undefined,
+      getContextMenus: () => contextMenus,
+      t: translate,
+    });
+
+    const dirContrib = contributions.find((c) => c.target === 'directory');
+    const fileContrib = contributions.find((c) => c.target === 'file');
+    const ac = new AbortController();
+
+    const rootActions =
+      dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal) ?? [];
+    expect(rootActions.map((a) => a.id)).toContain('new-file');
+    expect(rootActions.map((a) => a.id)).toContain('new-folder');
+
+    const fileActions =
+      fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/index.ts' }, ac.signal) ?? [];
+    expect(fileActions.map((a) => a.id)).toContain('new-file');
+    expect(fileActions.map((a) => a.id)).toContain('new-folder');
+    expect(parentDirectoryOf('D:/work/proj/src/index.ts')).toBe('D:/work/proj/src');
+
+    dispose();
+  });
+});

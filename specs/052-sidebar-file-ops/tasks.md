@@ -65,9 +65,9 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Independent Test**: 在根目录、子目录与文件行右键新建单级与 `/a/b/c.ts` 多级文件/文件夹，验证自动展开父目录、补齐中间目录、不自动打开文件及冲突/非法名报错。
 
-- [ ] T014 [US2] 在 `src/client/sidebar-file-tools/inline-tree-input.tsx` 扩展行内新建模式（复用 `Input`、`FileTypeIcon` 与 `IconFolderCloseRegular`，目标目录未展开时自动展开并在子列表顶部插入临时输入行，提交调用 `/ops/create` 后刷新树且不自动打开文件）
-- [ ] T015 [US2] 在 `src/client/sidebar-file-tools/context-menu.ts` 为 `directory` 与 `file` 目标注册「新建文件」与「新建文件夹」菜单项（文件行自动取父目录，根目录路径栏同样可用）
-- [ ] T016 [US2] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US2 测试（文件行取父目录、`/xx/xx` 多级新建提交参数、新建完成后不调用 `openResourceIn`）
+- [X] T014 [US2] 在 `src/client/sidebar-file-tools/inline-tree-input.tsx` 扩展行内新建模式（复用 `Input`、`FileTypeIcon` 与 `IconFolderCloseRegular`，目标目录未展开时自动展开并在子列表顶部插入临时输入行，提交调用 `/ops/create` 后刷新树且不自动打开文件）
+- [X] T015 [US2] 在 `src/client/sidebar-file-tools/context-menu.tsx` 为 `directory` 与 `file` 目标注册「新建文件」与「新建文件夹」菜单项（文件行自动取父目录，根目录路径栏同样可用）
+- [X] T016 [US2] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US2 测试（文件行取父目录、`/xx/xx` 多级新建提交参数、新建完成后不调用 `openResourceIn`）
 
 **Checkpoint**: US2 单级与多级新建闭环独立可用并通过测试。
 
