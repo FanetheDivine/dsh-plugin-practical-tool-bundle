@@ -33,6 +33,20 @@ export const SIDEBAR_FILE_TOOLS_CONFIG_PATH = `${API_BASE}/sidebar-file-tools/co
 /** 右侧文件栏增强文件读写路由：读取全量文本或手动保存。 */
 export const SIDEBAR_FILE_TOOLS_FILE_PATH = `${API_BASE}/sidebar-file-tools/file`;
 
+/** 右侧文件栏增强文件操作路由前缀。 */
+export const SIDEBAR_FILE_TOOLS_OPS_PREFIX = `${API_BASE}/sidebar-file-tools/ops`;
+
+/** 右侧文件栏增强文件操作子路由。 */
+export const SIDEBAR_FILE_TOOLS_OPS_PATHS = {
+  rename: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/rename`,
+  create: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/create`,
+  delete: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/delete`,
+  resolve: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/resolve`,
+  list: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/list`,
+  clipboard: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/clipboard`,
+  paste: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/paste`,
+} as const;
+
 /** profile 中各行的 id，与 cordis.patch.yml 一致。 */
 export const ROW_IDS = {
   root: PLUGIN_NAME,
