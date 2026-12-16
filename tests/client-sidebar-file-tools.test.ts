@@ -3,12 +3,15 @@ import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import type { Context } from '@deepseek-ai/cordis';
 import { highlightTree } from '@lezer/highlight';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { zh } from '../src/client/locales.ts';
 import {
   mapConfigErrorKey,
   SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
-  stepFontSizeDraft,
+  SidebarFileToolsConfigView,
 } from '../src/client/sidebar-file-tools/config-panel.tsx';
 import { CONFLICT_TABS_CSS } from '../src/client/sidebar-file-tools/conflict-tabs.tsx';
 import {
@@ -469,7 +472,7 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
 });
 
 describe('sidebar-file-tools 配置页正文字号控制', () => {
-  it('校验字号草稿输入与步进边界', () => {
+  it('校验字号草稿输入并验证精简后的配置面板不含重复标题说明、加减号与恢复默认', () => {
     expect(parseFontSizeDraft('')).toBeNull();
     expect(parseFontSizeDraft('  ')).toBeNull();
     expect(parseFontSizeDraft('10')).toBe(10);
@@ -478,14 +481,42 @@ describe('sidebar-file-tools 配置页正文字号控制', () => {
     expect(parseFontSizeDraft('29')).toBeUndefined();
     expect(parseFontSizeDraft('14.5')).toBeUndefined();
 
-    expect(stepFontSizeDraft('', 1)).toBe('15');
-    expect(stepFontSizeDraft('10', -1)).toBe('10');
-    expect(stepFontSizeDraft('28', 1)).toBe('28');
-
     expect(mapConfigErrorKey('invalid-request')).toBe('sidebarFileTools.config.error.invalid');
     expect(mapConfigErrorKey('unavailable')).toBe('sidebarFileTools.config.error.unavailable');
     expect(mapConfigErrorKey('apply-failed')).toBe('sidebarFileTools.config.error.apply');
     expect(mapConfigErrorKey(undefined)).toBe('sidebarFileTools.config.error.unknown');
+
+    expect('sidebarFileTools.config.title' in zh).toBe(false);
+    expect('sidebarFileTools.config.hint' in zh).toBe(false);
+    expect('sidebarFileTools.config.reset' in zh).toBe(false);
+
+    const t = ((key: string) => (zh as Record<string, string>)[key] ?? key) as Parameters<
+      typeof SidebarFileToolsConfigView
+    >[0]['t'];
+    const html = renderToStaticMarkup(
+      createElement(SidebarFileToolsConfigView, {
+        t,
+        state: 'ready',
+        available: true,
+        writable: true,
+        draft: '16',
+        busy: false,
+        saved: false,
+        error: null,
+        onDraftChange: () => undefined,
+        onSave: () => undefined,
+        onRetry: () => undefined,
+      }),
+    );
+    expect(html).toContain('value="16"');
+    expect(html).toContain('data-dsh-primitive="input"');
+    expect(html).toContain('data-dsh-primitive="button"');
+    expect(html).not.toContain('右侧文件栏增强');
+    expect(html).not.toContain('修改当前 profile 中右侧文件栏增强');
+    expect(html).not.toContain('恢复默认');
+    expect(html).not.toContain('data-sft-font-dec');
+    expect(html).not.toContain('data-sft-font-inc');
+    expect(html).not.toContain('data-sft-font-reset');
   });
 
   it('生成的字号样式严格限定在右侧文档正文区域，并在恢复默认或卸载时彻底移除', async () => {
@@ -525,7 +556,6 @@ describe('sidebar-file-tools 配置页正文字号控制', () => {
     const dispose = installFontSizeController({
       read: async () => ({ ok: true, config: { fontSize: 20 } }),
       save: async (fontSize) => ({ ok: true, config: { fontSize } }),
-      reset: async () => ({ ok: true, config: { fontSize: null } }),
     });
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(styleEl).not.toBeNull();

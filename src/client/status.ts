@@ -1,10 +1,9 @@
 /**
- * 行开关：轮询根行的状态路由，按结果装卸四个界面块。
+ * 行开关：轮询根行的状态路由，按结果装卸五个界面块。
  * 导出 startRowWatch；返回的函数在插件卸载时清掉定时器与已挂载的块。
  */
 import type { Context, Fiber } from '@deepseek-ai/cordis';
 
-import { installCompactionConfig } from './compaction-config.tsx';
 import { installMobile } from './mobile.ts';
 import { installOfficialFeatures } from './official-features.tsx';
 import { installRestart } from './restart.tsx';
@@ -25,14 +24,8 @@ interface StatusPayload {
   readonly rows?: Partial<Record<ChunkKey, Availability>>;
 }
 
-/** 六个界面块的键，与状态路由一致。 */
-type ChunkKey =
-  | 'sweeper'
-  | 'restart'
-  | 'mobile'
-  | 'officialFeatures'
-  | 'compactionConfig'
-  | 'sidebarFileTools';
+/** 五个界面块的键，与状态路由一致。 */
+type ChunkKey = 'sweeper' | 'restart' | 'mobile' | 'officialFeatures' | 'sidebarFileTools';
 
 /** 一个界面块：挂载时把它的槽位注册交给子插件。 */
 interface Chunk {
@@ -46,7 +39,6 @@ const CHUNKS: readonly Chunk[] = [
   { key: 'restart', install: installRestart },
   { key: 'mobile', install: installMobile },
   { key: 'officialFeatures', install: installOfficialFeatures },
-  { key: 'compactionConfig', install: installCompactionConfig },
   { key: 'sidebarFileTools', install: installSidebarFileTools },
 ];
 

@@ -6,21 +6,21 @@
 
 | 入口 | 行 id | 作用 |
 | --- | --- | --- |
-| `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由、压缩参数配置路由，并拥有浏览器半部 |
+| `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由，并拥有浏览器半部 |
+| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 文件能力增强配置路由与任意文本文件全量读写路由 |
+| `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、Worktree 目录配置、官方宿主功能开关 |
+| `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
 | `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
 | `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源 |
 | `dist/restart.mjs` | `restart-button` | 重启路由 |
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
-| `dist/official-features.mjs` | `official-features` | 官方宿主功能状态路由与 profile 写入 |
-| `@deepseek-ai/dsh-compaction-basic` | `compaction-config` | 官方上下文压缩引擎，默认 `thresholdRatio: 0.4`、`retainRatio: 0.05` |
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
 | `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
 | `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
-| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 右侧文件栏增强配置路由与任意文本文件全量读写路由 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
-| `dist/client.js` | 随根行 | 浏览器半部：六块界面与状态轮询 |
+| `dist/client.js` | 随根行 | 浏览器半部：五块界面与状态轮询 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -88,10 +88,12 @@
 | `GET /mobile.css` | `mobile-touch-ui` | 手机样式表 |
 | `GET /official-features` | `official-features` | 六项官方宿主功能的状态、受管行明细与 `disabledRows` 汇总 |
 | `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
-| `GET /compaction-config` | 根行 | 读取 `compaction-config` 行当前阈值与默认值 |
-| `POST /compaction-config` | 根行 | 通过宿主 `configEditor` 更新并热重载 `compaction-config` 行参数 |
+| `GET /compaction-config` | `official-features` | 读取上下文压缩当前阈值与默认值 |
+| `POST /compaction-config` | `official-features` | 通过宿主 `configEditor` 更新并热重载 `official-features` 行的压缩参数 |
+| `GET /worktree-config` | `official-features` | 读取 `@deepseek-ai/dsh-experimental-worktree` 的 `directory` 当前值、宿主运行状态与默认值 `worktrees` |
+| `POST /worktree-config` | `official-features` | 校验相对路径并通过宿主 `configEditor` 同步更新宿主 `worktree` 行与本行配置 |
 | `GET /sidebar-file-tools/config` | `sidebar-file-tools` | 读取右侧文本正文字号配置与可写状态 |
-| `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化或恢复默认字号 |
+| `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化字号 |
 | `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
 | `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
 
@@ -108,9 +110,13 @@
 - 前端每 3 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
 - 每个界面块是一个子插件：启用时 `ctx.plugin()` 挂载，停用时 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
 
-## 官方功能管理
+## 官方插件配置
 
-本行采用声明式宿主行配置表（`src/official-features/catalog.ts`），只管理直接引入 DSH 宿主层的安全行，不改写预设声明。
+本行在 `plugins.row.config` 面板内按顺序展示上下文压缩配置、Worktree 配置与关闭的插件配置三个区块，均采用 `@deepseek-ai/dsh-client-ui-primitives` 原生控件。
+
+- 上下文压缩：启用时按本行 `config.compaction`（默认 `thresholdRatio: 0.4`、`retainRatio: 0.05`）动态挂载宿主 `@deepseek-ai/dsh-compaction-basic`，保存后经 `configEditor.edit` 持久化并热重载。
+- Worktree 目录：默认配置为 `worktrees`；启用时若宿主存在运行中且未显式配置目录的 `@deepseek-ai/dsh-experimental-worktree` 行，自动写入 `worktrees`；面板保存时同步更新宿主 `worktree` 行与本行配置。
+- 官方宿主行开关：采用声明式宿主行配置表（`src/official-features/catalog.ts`），只管理直接引入 DSH 宿主层的安全行，不改写预设声明。
 
 ### 受管宿主行
 
@@ -175,7 +181,7 @@
 - 远程配对页面用带凭据的 `fetch` 取文本并注入 `<style>`：远程通道不改写 `<link href>`，直接引用会 401。
 - `<html data-dsh-mobile-css>` 记录 `link` / `style` / `failed`，便于在手机上排查。
 
-### 右侧文件栏增强
+### 文件能力增强
 
 - 隐藏项与透明度：首次进入工作区时为宿主 `showHidden` 偏好写入默认开启，并记住单工作区手动关闭；为名称以 `.` 开头的隐藏文件夹打上透明度标记，悬停或选中恢复清晰。
 - 正文编辑与草稿持久：向宿主 `ctx.documentPreviews` 注册 `loading: 'renderer'` 正文渲染器（并保留兜底槽位覆盖），彻底避免磁盘变更与保存触发宿主 `loading` 或卸载重挂；草稿状态集中在模块级 `SidebarDraftStore` 中持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点；未保存态点击顶栏「Markdown / HTML / SVG / CSV」按钮可直接原地实时渲染临时草稿（Markdown 复用宿主 `MarkdownText`），切回编辑态完整保留光标与撤销栈。

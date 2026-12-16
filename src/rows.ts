@@ -21,16 +21,19 @@ export const RESTART_ACTION_PATH = `${API_BASE}/restart`;
 /** 手机样式表路由。 */
 export const MOBILE_CSS_PATH = `${API_BASE}/mobile.css`;
 
-/** 官方功能管理路由：读取六项功能状态，或切换其中一个。 */
+/** 官方功能管理路由：读取受管官方宿主行状态，或切换其中一个。 */
 export const OFFICIAL_FEATURES_PATH = `${API_BASE}/official-features`;
 
-/** 压缩参数配置路由：读取或更新 `compaction-config` 行的阈值参数。 */
+/** 压缩参数配置路由：读取或更新上下文压缩阈值参数。 */
 export const COMPACTION_CONFIG_PATH = `${API_BASE}/compaction-config`;
 
-/** 右侧文件栏增强配置路由：读取或更新正文字号配置。 */
+/** Worktree 目录配置路由：读取或更新 `@deepseek-ai/dsh-experimental-worktree` 的 `directory`。 */
+export const WORKTREE_CONFIG_PATH = `${API_BASE}/worktree-config`;
+
+/** 文件能力增强配置路由：读取或更新正文字号配置。 */
 export const SIDEBAR_FILE_TOOLS_CONFIG_PATH = `${API_BASE}/sidebar-file-tools/config`;
 
-/** 右侧文件栏增强文件读写路由：读取全量文本或手动保存。 */
+/** 文件能力增强文件读写路由：读取全量文本或手动保存。 */
 export const SIDEBAR_FILE_TOOLS_FILE_PATH = `${API_BASE}/sidebar-file-tools/file`;
 
 /** profile 中各行的 id，与 cordis.patch.yml 一致。 */
@@ -42,7 +45,6 @@ export const ROW_IDS = {
   restart: 'restart-button',
   mobile: 'mobile-touch-ui',
   officialFeatures: 'official-features',
-  compactionConfig: 'compaction-config',
   slimToolSchema: 'slim-tool-schema',
   sidebarFileTools: 'sidebar-file-tools',
 } as const;
@@ -55,7 +57,6 @@ export type RowName =
   | 'restart'
   | 'mobile'
   | 'officialFeatures'
-  | 'compactionConfig'
   | 'slimToolSchema'
   | 'sidebarFileTools';
 
@@ -67,7 +68,6 @@ export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
   restart: ROW_IDS.restart,
   mobile: ROW_IDS.mobile,
   officialFeatures: ROW_IDS.officialFeatures,
-  compactionConfig: ROW_IDS.compactionConfig,
   slimToolSchema: ROW_IDS.slimToolSchema,
   sidebarFileTools: ROW_IDS.sidebarFileTools,
 };

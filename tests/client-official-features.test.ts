@@ -203,8 +203,9 @@ describe('FeaturesView 与 OfficialFeaturesPanel 渲染', () => {
     onRetry: () => {},
   };
 
-  it('渲染六项功能、每项变更内容/局限说明、宿主行徽章与已禁用行汇总', () => {
+  it('渲染六项功能、每项变更内容/局限说明、DSH 原生 Switch/Tag 与已禁用行汇总', () => {
     const html = renderToStaticMarkup(createElement(FeaturesView, baseProps));
+    expect(html).toContain(zh['officialFeatures.title']);
     expect(html).toContain(zh['officialFeatures.disabledHeading']);
     expect(html).toContain('ui-plan');
     expect(html).toContain('harness-dev-context');
@@ -216,6 +217,9 @@ describe('FeaturesView 与 OfficialFeaturesPanel 渲染', () => {
     expect(html).toContain('MCP 资源工具');
     expect(html).toContain('内置运行环境路径');
     expect(html).toContain('环境未启用');
+    expect(html).toContain('data-dsh-primitive="switch"');
+    expect(html).toContain('data-dsh-primitive="tag"');
+    expect(html).not.toContain('恢复默认');
   });
 
   it('无已禁用行时显示空提示；只读或需重启时显示对应横幅', () => {
@@ -240,6 +244,42 @@ describe('FeaturesView 与 OfficialFeaturesPanel 渲染', () => {
       } as OfficialFeaturesPanelProps),
     );
     expect(html).toContain(zh['officialFeatures.summary']);
+  });
+
+  it('page 视图严格按「上下文压缩配置 → Worktree 配置 → 关闭的插件配置」顺序渲染且无恢复默认', () => {
+    const html = renderToStaticMarkup(
+      createElement(OfficialFeaturesPanel, {
+        t,
+        view: 'page',
+        api: makeApi().api,
+        compactionApi: {
+          read: async () => ({
+            ok: true,
+            available: true,
+            writable: true,
+            config: { thresholdRatio: 0.4, retainRatio: 0.05 },
+          }),
+          save: async () => ({ ok: true }),
+        },
+        worktreeApi: {
+          read: async () => ({
+            ok: true,
+            available: true,
+            hostRowActive: true,
+            writable: true,
+            config: { directory: 'worktrees' },
+          }),
+          save: async () => ({ ok: true }),
+        },
+      } as OfficialFeaturesPanelProps),
+    );
+    const compactionIdx = html.indexOf('data-compaction-config-panel="true"');
+    const worktreeIdx = html.indexOf('data-worktree-config-panel="true"');
+    const featuresIdx = html.indexOf('data-official-features-panel="true"');
+    expect(compactionIdx).toBeGreaterThan(-1);
+    expect(worktreeIdx).toBeGreaterThan(compactionIdx);
+    expect(featuresIdx).toBeGreaterThan(worktreeIdx);
+    expect(html).not.toContain('恢复默认');
   });
 
   it('detail 视图挂载 FeaturesBody 并保持默认导出可用', () => {

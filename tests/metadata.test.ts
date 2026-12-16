@@ -118,17 +118,33 @@ function readRowLocale(
 }
 
 describe('功能行元数据资源', () => {
-  it('子路径与 cordis.patch.yml 的行一一对应', () => {
+  it('子路径与 cordis.patch.yml 的行一一对应且顺序符合约定', () => {
     const patch = readFileSync(path.join(ROOT, 'cordis.patch.yml'), 'utf8');
     const rows = (
       parse(patch.replace(/!!js /g, '')) as Array<{ insert?: Array<Record<string, unknown>> }>
     ).flatMap((entry) => entry.insert ?? []);
+    expect(rows.map((row) => row['id'])).toEqual([
+      'dsh-plugin-practical-tool-bundle',
+      'sidebar-file-tools',
+      'official-features',
+      'preset-lite',
+      'session-sweeper',
+      'reasoning-reset',
+      'claude-skills',
+      'restart-button',
+      'mobile-touch-ui',
+      'slim-tool-schema',
+      'job-background-wait',
+      'bash-instead-of-pwsh',
+    ]);
     const prefix = 'dsh-plugin-practical-tool-bundle/';
     const names = rows
       .map((row) => row['name'])
       .filter((name): name is string => typeof name === 'string' && name.startsWith(prefix))
       .map((name) => name.slice(prefix.length));
     expect(names.sort()).toEqual([...ROW_SUBPATHS].sort());
+    expect(readRowLocale('sidebar-file-tools', 'zh').meta['title']).toBe('文件能力增强');
+    expect(readRowLocale('official-features', 'zh').meta['title']).toBe('官方插件配置');
   });
 
   it.each(ROW_SUBPATHS)('%s 的每种基线语言含单行标题与非空描述', (subpath) => {
