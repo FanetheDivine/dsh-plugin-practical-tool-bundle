@@ -94,9 +94,9 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Independent Test**: 触发删除弹出原生警告模态框，验证取消无变更、确认后删除磁盘条目、软链接保留目标、根目录禁用删除及关联脏 Tab 关闭确认。
 
-- [ ] T021 [P] [US4] 在 `src/client/sidebar-file-tools/delete-confirm.tsx` 实现复用 `@deepseek-ai/dsh-client-ui-primitives` `Modal`（`tone="warning"`）与 `Button` 的永久删除危险确认弹窗控制器，支持取消、确认加载态与失败回显
-- [ ] T022 [US4] 在 `src/client/sidebar-file-tools/context-menu.ts` 与 `src/client/sidebar-file-tools/index.tsx` 接入「删除」菜单项（`danger: true`，根目录隐藏）及删除后 `syncDeletedPath` + 树刷新
-- [ ] T023 [US4] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US4 测试（确认框取消不发请求、确认后调用 `/ops/delete` 并关闭干净 Tab、脏 Tab 触发关闭保护、根目录不展示删除）
+- [X] T021 [P] [US4] 在 `src/client/sidebar-file-tools/delete-confirm.tsx` 实现复用 `@deepseek-ai/dsh-client-ui-primitives` `Modal`（`tone="warning"`）与 `Button` 的永久删除危险确认弹窗控制器，支持取消、确认加载态与失败回显
+- [X] T022 [US4] 在 `src/client/sidebar-file-tools/context-menu.tsx` 与 `src/client/sidebar-file-tools/index.tsx` 接入「删除」菜单项（`danger: true`，根目录隐藏）及删除后 `syncDeletedPath` + 树刷新
+- [X] T023 [US4] 在 `tests/client-sidebar-file-ops.test.ts` 补充 US4 测试（确认框取消不发请求、确认后调用 `/ops/delete` 并关闭干净 Tab、脏 Tab 触发关闭保护、根目录不展示删除）
 
 **Checkpoint**: US4 危险确认删除与草稿保护独立可用并通过测试。
 

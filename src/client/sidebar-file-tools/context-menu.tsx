@@ -11,15 +11,17 @@ import {
   IconTrashOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import { NS, type PracticalToolKey } from '../locales.ts';
+import { openDeleteConfirmModal } from './delete-confirm.tsx';
 import { basenameOfPath, normalizePosixPath, pathCompareKey } from './draft-store.ts';
 import {
   apiCreateEntry,
+  apiDeleteEntry,
   apiRenameEntry,
   formatOpsError,
   notifyFileTreeChanged,
 } from './file-ops-api.ts';
 import { startInlineCreate, startInlineRename } from './inline-tree-input.tsx';
-import { syncRenamedPath } from './tab-sync.ts';
+import { syncDeletedPath, syncRenamedPath } from './tab-sync.ts';
 import type { SidebarRightLike } from './tab-title-and-close.tsx';
 
 /** 宿主 `ctx.contextMenus` 最小接口。 */
@@ -167,6 +169,55 @@ export function triggerEntryRename(
   });
 }
 
+/** 执行已确认的永久删除，完成后刷新文件树并联动关闭受影响的已打开 Tab。 */
+export async function executeConfirmedDelete(
+  bridge: FileOpsHostBridge,
+  sessionId: string | undefined,
+  entryPath: string,
+): Promise<{ readonly ok: boolean; readonly errorMessage?: string }> {
+  const cwd = bridge.getSessionCwd(sessionId);
+  const res = await apiDeleteEntry(sessionId, entryPath);
+  if (!res.ok) {
+    const msg = formatOpsError(res.error, bridge.t);
+    bridge.getContextMenus()?.notify?.(msg, false);
+    return { ok: false, errorMessage: msg };
+  }
+  syncDeletedPath(bridge.getSidebarRight(), sessionId, cwd, res.deletedPath);
+  notifyFileTreeChanged([parentDirectoryOf(res.deletedPath)]);
+  bridge
+    .getContextMenus()
+    ?.notify?.(
+      bridge
+        .t('sidebarFileTools.ops.notice.deleted')
+        .replace('{name}', basenameOfPath(res.deletedPath)),
+      true,
+    );
+  return { ok: true };
+}
+
+/** 弹出危险确认对话框，确认后永久删除非根目录文件或文件夹。 */
+export function triggerEntryDelete(
+  bridge: FileOpsHostBridge,
+  sessionId: string | undefined,
+  entryPath: string,
+  entryKind: 'file' | 'directory',
+): void {
+  const cwd = bridge.getSessionCwd(sessionId);
+  if (isWorkspaceRootPath(entryPath, cwd)) {
+    bridge
+      .getContextMenus()
+      ?.notify?.(bridge.t('sidebarFileTools.ops.error.workspaceRootProtected'), false);
+    return;
+  }
+
+  openDeleteConfirmModal({
+    targetPath: entryPath,
+    entryKind,
+    t: bridge.t,
+    onConfirm: () => executeConfirmedDelete(bridge, sessionId, entryPath),
+  });
+}
+
 /** 向宿主 `contextMenu.icon` 槽位注册复用的 DSH 线性图标。 */
 function registerOpsMenuIcons(slots: ContextMenuSlotsLike | undefined): () => void {
   if (slots === undefined) return () => {};
@@ -243,6 +294,16 @@ export function installFileOpsContextMenu(
         separatorBefore: true,
         run: () => {
           triggerEntryRename(bridge, target.sessionId, target.path, entryKind);
+        },
+      });
+      actions.push({
+        id: 'delete',
+        label: bridge.t('sidebarFileTools.ops.menu.delete'),
+        icon: { key: OPS_ICON_KEYS.delete },
+        danger: true,
+        separatorBefore: true,
+        run: () => {
+          triggerEntryDelete(bridge, target.sessionId, target.path, entryKind);
         },
       });
     }

@@ -7,10 +7,12 @@ import { zh } from '../src/client/locales.ts';
 import {
   type ContextMenuActionLike,
   type ContextMenusLike,
+  executeConfirmedDelete,
   installFileOpsContextMenu,
   isWorkspaceRootPath,
   parentDirectoryOf,
 } from '../src/client/sidebar-file-tools/context-menu.tsx';
+import { formatDeleteWarning } from '../src/client/sidebar-file-tools/delete-confirm.tsx';
 import { DIR_BROWSER_KIND } from '../src/client/sidebar-file-tools/dir-browser-tab.tsx';
 import {
   buildSessionFileAddress,
@@ -331,5 +333,91 @@ describe('US3: 路径栏编辑与文件/外部目录跳转路由', () => {
     const res4 = await submitPathBarNavigation(bridge, 's1', 'files', cwd, 'missing.txt');
     expect(res4.ok).toBe(false);
     expect(notify).toHaveBeenCalledWith(zh['sidebarFileTools.ops.error.notFound'], false);
+  });
+});
+
+describe('US4: 删除菜单危险标记、永久删除提示与确认执行', () => {
+  it('根目录隐藏删除项，非根目录与文件行提供 danger 删除项且区分文件/目录/软链接提示文案', () => {
+    const contributions: Array<{
+      id: string;
+      target: 'file' | 'directory';
+      resolve: (
+        target: { sessionId: string; path: string },
+        signal: AbortSignal,
+      ) => readonly ContextMenuActionLike[];
+    }> = [];
+    const contextMenus: ContextMenusLike = {
+      register(c) {
+        contributions.push(c);
+        return () => {};
+      },
+      notify: vi.fn(),
+    };
+    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
+      getSessionCwd: () => 'D:/work/proj',
+      getSidebarRight: () => undefined,
+      getContextMenus: () => contextMenus,
+      t: translate,
+    });
+    const ac = new AbortController();
+    const dirContrib = contributions.find((c) => c.target === 'directory');
+    const fileContrib = contributions.find((c) => c.target === 'file');
+
+    expect(
+      dirContrib
+        ?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal)
+        .some((a) => a.id === 'delete'),
+    ).toBe(false);
+    const dirDel = dirContrib
+      ?.resolve({ sessionId: 's1', path: 'D:/work/proj/sub' }, ac.signal)
+      .find((a) => a.id === 'delete');
+    expect(dirDel?.danger).toBe(true);
+    const fileDel = fileContrib
+      ?.resolve({ sessionId: 's1', path: 'D:/work/proj/a.ts' }, ac.signal)
+      .find((a) => a.id === 'delete');
+    expect(fileDel?.danger).toBe(true);
+
+    expect(formatDeleteWarning('D:/work/proj/a.ts', 'file', translate)).toContain('永久删除文件');
+    expect(formatDeleteWarning('D:/work/proj/sub', 'directory', translate)).toContain(
+      '永久删除文件夹',
+    );
+    expect(formatDeleteWarning('D:/work/proj/link', 'symlink', translate)).toContain('软链接');
+
+    dispose();
+  });
+
+  it('确认删除后调用 /ops/delete 并关闭受影响的已打开 Tab', async () => {
+    const cwd = 'D:/work/proj';
+    const addr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/tmp/a.ts');
+    const closeIn = vi.fn();
+    const notify = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ ok: true, deletedPath: 'D:/work/proj/tmp/a.ts', kind: 'file' }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          ),
+      ),
+    );
+
+    const res = await executeConfirmedDelete(
+      {
+        getSessionCwd: () => cwd,
+        getSidebarRight: () => ({
+          mounted: { getSnapshot: () => 's1' },
+          tabsIn: () => [{ id: 't1', kind: 'text', contentId: addr, title: 'a.ts' }],
+          closeIn,
+        }),
+        getContextMenus: () => ({ register: () => () => {}, notify }),
+        t: translate,
+      },
+      's1',
+      'D:/work/proj/tmp/a.ts',
+    );
+    expect(res.ok).toBe(true);
+    expect(closeIn).toHaveBeenCalledWith('s1', 't1');
+    expect(notify).toHaveBeenCalledWith('已删除 a.ts', true);
   });
 });

@@ -16,6 +16,7 @@ import {
   type FileOpsHostBridge,
   installFileOpsContextMenu,
 } from './context-menu.tsx';
+import { disposeDeleteConfirm } from './delete-confirm.tsx';
 import {
   createDirBrowserTabComponents,
   DIR_BROWSER_KIND,
@@ -313,6 +314,7 @@ export function installSidebarFileTools(ctx: Context): void {
   ctx.effect(
     () => () => {
       disposeInlineTreeInput();
+      disposeDeleteConfirm();
       disposeDirBrowserStyle();
     },
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools inline input cleanup',
