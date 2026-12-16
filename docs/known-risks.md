@@ -3,7 +3,10 @@
 ## 宿主版本
 
 - `@deepseek-ai/dsh-*` 处于 rc 阶段，接口可能在版本间变化。
-- 插件依赖的 `dsh-*` 版本应与运行它的 DSH 版本一致；`@deepseek-ai/dsh` `0.3.0-rc.2` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`。
+- 插件在 `peerDependencies` 中把 5 个 `@deepseek-ai/dsh-*` 声明为 `>=0.3.0-rc.2`；DSH 插件管理器按 `includePrerelease` 的 semver 范围检查，会接受 `0.3.0-rc.2` 及更新版本。`devDependencies` 锁定 `0.3.0-rc.2` 用于构建与测试。
+- 版本范围只决定宿主是否接受插件，不保证宿主 API 兼容。升级 DSH 后可能因接口或行为变化出现插件装载失败、状态路由报错、界面不显示或功能异常；各功能行依赖的宿主接口见下文对应小节。
+- `@deepseek-ai/dsh` `0.3.0-rc.2` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`；更新 DSH 后按对应版本检查 Node.js 要求。
+- 升级 DSH 后按[实机验证](./development.md#实机验证)在目标版本宿主上验证装载与核心功能。
 - 实机测试按 `RDT_DSH_VERSION`、`package.json` 的 `@deepseek-ai/dsh-agent` 或全局 `dsh --version` 选择宿主，版本不一致时安装到 `~/.dsh-local/dsh-<版本>`，全局安装保持不变。
 
 ## 安装 rc 依赖
