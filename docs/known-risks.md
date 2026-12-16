@@ -69,6 +69,9 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 字号持久化依赖宿主 `configEditor.edit()` 写入当前 profile；无 `configEditor` 的只读运行环境仅支持查看当前配置。
 - 悬停 @ 按钮依赖宿主文件树 `data-files-entry`、`data-files-path`、行容器 `li > div` 结构、`[data-sidebar-right-session]` 会话标记，以及客户端 `sessions.binding`、`conversation.input.for`、`canInsertReferences`、`addReferences`、`focus` 接口；宿主调整这些属性或接口时需同步适配，行节点由宿主重渲染移除后依赖 `MutationObserver` 补齐。
 - 悬停 @ 按钮仅在支持鼠标悬停时显示，不处理键盘聚焦与触屏常显；引用芯片的提及拼写与宿主 `formatFileMention` 保持一致，文件夹带闭合引号与结尾斜杠。
+- 文件树右键操作、行内编辑、上方路径栏编辑与目录浏览依赖宿主 `ctx.contextMenus`、`sidebar.files.tree` 工厂、`[data-files-path]`、`[data-textpreview-path]`、`[data-files-body]` 与 `[data-files-reload]` 约定；宿主调整这些扩展点或属性时需同步核对。
+- `/ops/*` 路由允许读写与浏览宿主进程可读写的任意路径，仅受操作系统权限约束并严格保护会话工作区根目录不被重命名或删除。
+- 本机系统剪贴板读取通过零依赖系统命令实现（Windows 使用 `powershell.exe`，macOS 使用 `osascript`，Linux 使用 `wl-paste`/`xclip`），依赖宿主与客户端位于同一本机；纯远程浏览器访问降级读取浏览器 `paste` 事件中的文件且单批上传上限为 `32 MiB`。
 
 ## 共享宿主实例
 

@@ -122,10 +122,10 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Purpose**: 同步归属文档与行元数据、通过全部静态/单测/打包质量门禁，并在真实 DSH 宿主上端到端实测全部 5 项能力并保留现场供人工验收。
 
-- [ ] T029 [P] 更新 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json` 以及 `README.md` 中的「右侧文件栏增强」用户可见能力说明
-- [ ] T030 [P] 更新 `docs/how-it-works.md`（补充 `/ops/*` 七条路由与前端复用 DSH 原生菜单/文件树机制）与 `docs/known-risks.md`（补充任意目录浏览权限边界与系统剪贴板读取限制）
-- [ ] T031 执行 `pnpm format && pnpm check && pnpm build`，确认格式、TypeScript、Biome、`test:code` 与 `test:dist` 全部 0 错误通过
-- [ ] T032 核验全部跟踪文件无本机绝对路径（宪章原则 V）且全部单测覆盖真实行为
+- [X] T029 [P] 更新 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json` 以及 `README.md` 中的「右侧文件栏增强」用户可见能力说明
+- [X] T030 [P] 更新 `docs/how-it-works.md`（补充 `/ops/*` 七条路由与前端复用 DSH 原生菜单/文件树机制）与 `docs/known-risks.md`（补充任意目录浏览权限边界与系统剪贴板读取限制）
+- [X] T031 执行 `pnpm format && pnpm check && pnpm build`，确认格式、TypeScript、Biome、`test:code` 与 `test:dist` 全部 0 错误通过
+- [X] T032 核验全部跟踪文件无本机绝对路径（宪章原则 V）且全部单测覆盖真实行为
 - [ ] T033 使用 `real-device-test` 流程搭建真实 DSH 宿主实机环境并运行端到端验证（重命名与草稿迁移、单级与 `/xx/xx` 多级新建、三类格式路径栏编辑与外部目录浏览、危险确认删除、复制/剪切/粘贴与中英文切换、控制台 0 error）
 - [ ] T034 保留已运行的实机 DSH GUI 实例与测试工作区现场，向用户报告访问 URL、验证结果与人工测试入口
 

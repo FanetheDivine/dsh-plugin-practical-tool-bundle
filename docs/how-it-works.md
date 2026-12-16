@@ -94,6 +94,13 @@
 | `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化或恢复默认字号 |
 | `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
 | `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
+| `POST /sidebar-file-tools/ops/rename` | `sidebar-file-tools` | 同目录重命名文件、文件夹或软链接，含工作区根保护与大小写重命名 |
+| `POST /sidebar-file-tools/ops/create` | `sidebar-file-tools` | 单级与 `/xx/xx` 多级路径原子新建文件或文件夹并补齐中间目录 |
+| `POST /sidebar-file-tools/ops/delete` | `sidebar-file-tools` | 永久删除文件、非空文件夹或软链接本身，保护工作区根目录 |
+| `POST /sidebar-file-tools/ops/resolve` | `sidebar-file-tools` | 解析相对路径、绝对路径与 Windows `/c/xx` 路径并识别文件或目录 |
+| `GET /sidebar-file-tools/ops/list` | `sidebar-file-tools` | 列出任意宿主可读目录（含工作区外目录）的直接子条目 |
+| `GET /sidebar-file-tools/ops/clipboard` | `sidebar-file-tools` | 读取宿主本机系统剪贴板中的文件与文件夹路径列表 |
+| `POST /sidebar-file-tools/ops/paste` | `sidebar-file-tools` | 复制或移动文件与嵌套文件夹，自动生成不重名副本并拦截循环粘贴 |
 
 路由注册用 `ctx.inject(['connection'], ...)` 加 `ctx.effect`，行被停用时注册随 fiber 释放。启动器与代次判断另需 `webServer`。
 
@@ -181,7 +188,8 @@
 - 正文编辑与草稿持久：向宿主 `ctx.documentPreviews` 注册 `loading: 'renderer'` 正文渲染器（并保留兜底槽位覆盖），彻底避免磁盘变更与保存触发宿主 `loading` 或卸载重挂；草稿状态集中在模块级 `SidebarDraftStore` 中持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点；未保存态点击顶栏「Markdown / HTML / SVG / CSV」按钮可直接原地实时渲染临时草稿（Markdown 复用宿主 `MarkdownText`），切回编辑态完整保留光标与撤销栈。
 - 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一原地切换为「取消 / 覆盖 / 打开 Diff」确认框（复用同一模态遮罩容器无闪烁）。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧在红色差异块之外通过独立操作列（字号继承正文）提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销，且原编辑 Tab 内容变化时 Diff 左侧草稿实时联动更新。
 - 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
-- 悬停引用：`hover-mention.ts` 通过 `MutationObserver` 为文件树文件与文件夹行追加行末按钮，由 CSS 仅在鼠标悬停行时显示；点击时读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变；原生右键菜单不注册也不修改。
+- 悬停引用：`hover-mention.ts` 通过 `MutationObserver` 为文件树文件与文件夹行追加行末按钮，由 CSS 仅在鼠标悬停行时显示；点击时读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变。
+- 文件树操作与路径栏跳转：通过宿主 `ctx.contextMenus.register` 为 `file` 与 `directory` 目标注册新建文件、新建文件夹、复制、剪切、粘贴、重命名与删除，直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Input`、`Modal`、`Button`、`PathLabel` 与线性图标。上方 `[data-files-path]` 与 `[data-textpreview-path]` 支持点击编辑跳转；目标为非默认工作区的有效目录时，通过 `dsh-sft-dir-browser` 扩展 Tab 复用宿主 `sidebar.files.tree` 工厂呈现目录树。重命名与剪切移动同步迁移 `SidebarDraftStore` 并通过 `replaceTab` 原地替换关联 Tab；删除联动关闭关联 Tab 并沿用未保存关闭确认保护。聚焦文件树且非文本输入态时支持 `F2`、`Delete` 与 `Ctrl/Cmd+C/X/V`。
 
 ## 依赖复用
 
