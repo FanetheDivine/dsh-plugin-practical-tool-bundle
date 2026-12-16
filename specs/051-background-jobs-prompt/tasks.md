@@ -58,13 +58,13 @@ description: "Task list for 简洁模式系统提示词缺陷修复"
 
 ### Tests for User Story 2
 
-- [ ] T005 [P] [US2] 扩展 `tests/bash-instead-of-pwsh.test.ts`，新增 `tool:bash` 与 `tool:pwsh` 段落样板，覆盖生效会话置空、非替换会话原样、模式切换与卸载恢复
-- [ ] T006 [P] [US2] 新增 `src/bash-instead-of-pwsh/prompt.ts`：提供纯函数把 `tool:bash` 段文本置空，保留其余字段、段落、`contexts` 与 `variables`
+- [x] T005 [P] [US2] 扩展 `tests/bash-instead-of-pwsh.test.ts`，新增 `tool:bash` 与 `tool:pwsh` 段落样板，覆盖生效会话置空、非替换会话原样、模式切换与卸载恢复
+- [x] T006 [P] [US2] 新增 `src/bash-instead-of-pwsh/prompt.ts`：提供纯函数把 `tool:bash` 段文本置空，保留其余字段、段落、`contexts` 与 `variables`
 
 ### Implementation for User Story 2
 
-- [ ] T007 [US2] 修改 `src/bash-instead-of-pwsh/index.ts`：`inject` 增加 `systemPrompt`，在 `host.effect` 中注册并释放 `system-prompt/assemble` 瀑布监听，按 `context.agent` 与生效替换状态表决定是否置空
-- [ ] T008 [US2] 运行 `pnpm test:code --reporter=verbose tests/bash-instead-of-pwsh.test.ts` 并确认通过
+- [x] T007 [US2] 修改 `src/bash-instead-of-pwsh/index.ts`：`inject` 增加 `systemPrompt`，在 `host.effect` 中注册并释放 `system-prompt/assemble` 瀑布监听，按 `context.agent` 与生效替换状态表决定是否置空
+- [x] T008 [US2] 运行 `pnpm test:code --reporter=verbose tests/bash-instead-of-pwsh.test.ts` 并确认通过
 
 **Checkpoint**: Windows 替换生效会话只保留 `tool:pwsh` 的退出码说明
 
