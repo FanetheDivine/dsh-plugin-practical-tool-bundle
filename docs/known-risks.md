@@ -58,8 +58,9 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 
 - 按段名 `tool:jobs` 定位宿主提示；宿主升级改段名时替换失效，会话继续显示官方原文。
 - 判定依赖装配上下文的 `toolStep.declarations` 与 PTC 会话的 `tools:sdk` 段顶层工具声明；宿主旁路装配（如会话标题生成）不带 `toolStep`，本行保持原文。宿主调整 PTC 绑定声明格式或 `tools:sdk` 段名时需同步核对。
-- 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行不生效。
-- 规则是静态英文文本；宿主改动 job 工具名或 `run_in_background` 参数时需同步更新。
+- `job_output` 影子依赖宿主 `tools.registered()`（与 `tools.get()`）、`agent.ctx.tools.register()`、`agent/created`、`agent/disposed`、`tools/change` 以及 `wait`/`timeout_ms` 参数名；宿主调整这些接口或参数结构时需同步核对。
+- 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行提示词替换不生效。
+- 规则与 `job_output` 描述是静态英文文本；宿主改动 job 工具名或后台任务机制时需同步更新。
 
 ## 右侧文件栏增强
 
