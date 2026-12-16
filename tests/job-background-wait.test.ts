@@ -113,10 +113,11 @@ describe('job-background-wait', () => {
     const host = makeHost();
     apply(host.ctx);
     const assembly = makeAssembly();
-    for (const scope of ['standard', 'ptc', 'lite', 'custom-executor-preset']) {
+    for (const scope of ['standard', 'ptc', 'lite', 'custom-executor-preset', 'task-session']) {
       const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_list'], scope));
       const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
       expect(replaced?.text).toBe(JOB_WAIT_RULE);
+      expect(result.sections.some((section) => section.text.includes(HOST_WORDING))).toBe(false);
     }
   });
 });
