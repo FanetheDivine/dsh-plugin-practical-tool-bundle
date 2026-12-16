@@ -273,13 +273,15 @@ export const EDITOR_STYLE_CSS = [
   '.dsh-sft-cm-host .cm-editor.cm-focused { outline: none; }',
   '.dsh-sft-action:focus-visible, .dsh-sft-cm-host .cm-editor:has(.cm-content:focus-visible), .dsh-sft-cm-host .cm-search :is(input, button):focus-visible { outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -1px; }',
   '@media (hover: hover) { .dsh-sft-action:hover:not(:disabled), .dsh-sft-notice-btn:hover:not(:disabled), .dsh-sft-cm-host .cm-panel.cm-search button:hover { background: var(--dsw-alias-interactive-bg-hover); } }',
-  '.dsh-sft-cm-host .tok-keyword { color: var(--shiki-token-keyword); }',
+  '.dsh-sft-cm-host .tok-keyword, .dsh-sft-cm-host .tok-meta { color: var(--shiki-token-keyword); }',
   '.dsh-sft-cm-host .tok-comment { color: var(--shiki-token-comment); }',
   '.dsh-sft-cm-host .tok-string, .dsh-sft-cm-host .tok-string2 { color: var(--shiki-token-string); }',
-  '.dsh-sft-cm-host .tok-number, .dsh-sft-cm-host .tok-bool, .dsh-sft-cm-host .tok-atom, .dsh-sft-cm-host .tok-typeName, .dsh-sft-cm-host .tok-className { color: var(--shiki-token-constant); }',
+  '.dsh-sft-cm-host .tok-number, .dsh-sft-cm-host .tok-bool, .dsh-sft-cm-host .tok-atom, .dsh-sft-cm-host .tok-literal, .dsh-sft-cm-host .tok-typeName, .dsh-sft-cm-host .tok-tagName, .dsh-sft-cm-host .tok-className, .dsh-sft-cm-host .tok-labelName, .dsh-sft-cm-host .tok-namespace, .dsh-sft-cm-host .tok-variableName2 { color: var(--shiki-token-constant); }',
   '.dsh-sft-cm-host .tok-punctuation, .dsh-sft-cm-host .tok-operator { color: var(--shiki-token-punctuation); }',
-  '.dsh-sft-cm-host .tok-link { color: var(--shiki-token-link); }',
-  '.dsh-sft-cm-host .tok-function { color: var(--shiki-token-function); }',
+  '.dsh-sft-cm-host .tok-link, .dsh-sft-cm-host .tok-url, .dsh-sft-cm-host .tok-propertyName { color: var(--shiki-token-link); }',
+  '.dsh-sft-cm-host .tok-function, .dsh-sft-cm-host .tok-macroName { color: var(--shiki-token-function); }',
+  '.dsh-sft-cm-host .tok-attributeName { color: var(--shiki-token-parameter); }',
+  '.dsh-sft-cm-host .tok-invalid { color: var(--dsw-alias-state-error-primary, var(--shiki-token-keyword)); }',
 ].join('\n');
 
 /** 判断路径是否属于具备专属富预览态的文本文件。 */

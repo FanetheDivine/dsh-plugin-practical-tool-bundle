@@ -1,5 +1,8 @@
 // 「右侧文件栏增强」前端单元测试：覆盖隐藏项默认开启、手动关闭记忆、隐藏文件夹透明度标记与卸载。
+import { ensureSyntaxTree } from '@codemirror/language';
+import { EditorState } from '@codemirror/state';
 import type { Context } from '@deepseek-ai/cordis';
+import { highlightTree } from '@lezer/highlight';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -35,7 +38,10 @@ import {
   SHADOW_PRIORITY,
   syncViewerMenus,
 } from '../src/client/sidebar-file-tools/editable-document.tsx';
-import { resolveEditorLanguage } from '../src/client/sidebar-file-tools/editor-engine.ts';
+import {
+  EDITOR_HIGHLIGHTERS,
+  resolveEditorLanguage,
+} from '../src/client/sidebar-file-tools/editor-engine.ts';
 import {
   applyFontSizeStyle,
   buildFontSizeCss,
@@ -279,6 +285,8 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(resolveEditorLanguage('src/index.ts').label).toBe('typescript');
     expect(resolveEditorLanguage('config.yml').label).toBe('yaml');
     expect(resolveEditorLanguage('README.md').label).toBe('markdown');
+    expect(resolveEditorLanguage('src/App.vue').label).toBe('vue');
+    expect(resolveEditorLanguage('src/APP.VUE').label).toBe('vue');
     expect(resolveEditorLanguage('.env').label).toBe('text');
 
     expect(errorKeyForCode('not-found')).toBe('sidebarFileTools.editor.error.notFound');
@@ -843,5 +851,152 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     liveStore.updateDraftText(liveAddr, 'draft-2-live-updated');
     expect(liveStore.getDiff(liveDiff.diffId)?.draftText).toBe('draft-2-live-updated');
     liveStore.dispose();
+  });
+
+  it('为 .vue 单文件组件的 template、script 与 style 区块生成完整高亮标记与主题 CSS', () => {
+    const collectTokens = (filePath: string, doc: string) => {
+      const lang = resolveEditorLanguage(filePath);
+      expect(lang.label).toBe('vue');
+      const state = EditorState.create({ doc, extensions: [lang.extension] });
+      const tree = ensureSyntaxTree(state, doc.length, 5000);
+      expect(tree).not.toBeNull();
+      const tokens: Array<{ readonly text: string; readonly classes: string }> = [];
+      highlightTree(tree!, [...EDITOR_HIGHLIGHTERS], (from, to, classes) => {
+        tokens.push({ text: doc.slice(from, to), classes });
+      });
+      return tokens;
+    };
+
+    const sfc = [
+      '<template>',
+      '  <div class="card" v-if="visible" :title="msg">',
+      '    <button @click="handleClick()">{{ count + 1 }}</button>',
+      '  </div>',
+      '</template>',
+      '',
+      '<script setup lang="ts">',
+      'interface Props { title: string }',
+      'const count = ref<number>(0);',
+      'function handleClick() {',
+      '  return count;',
+      '}',
+      '</script>',
+      '',
+      '<style scoped lang="scss">',
+      '.card {',
+      '  color: #ffffff;',
+      '  padding: 12px;',
+      '}',
+      '</style>',
+    ].join('\n');
+
+    const tokens = collectTokens('src/components/CounterCard.vue', sfc);
+    const hasToken = (text: string, className: string): boolean =>
+      tokens.some((tok) => tok.text === text && tok.classes.split(' ').includes(className));
+
+    // <template> 区块：标签名、属性名、Vue 指令、字符串与插值表达式
+    expect(hasToken('template', 'tok-tagName')).toBe(true);
+    expect(hasToken('div', 'tok-tagName')).toBe(true);
+    expect(hasToken('class', 'tok-attributeName')).toBe(true);
+    expect(hasToken('"card"', 'tok-string')).toBe(true);
+    expect(hasToken('v-if', 'tok-keyword')).toBe(true);
+    expect(hasToken('handleClick', 'tok-function')).toBe(true);
+    expect(hasToken('1', 'tok-number')).toBe(true);
+
+    // <script setup lang="ts"> 区块：TS 类型与关键字、函数调用
+    expect(hasToken('lang', 'tok-attributeName')).toBe(true);
+    expect(hasToken('interface', 'tok-keyword')).toBe(true);
+    expect(hasToken('Props', 'tok-typeName')).toBe(true);
+    expect(hasToken('const', 'tok-keyword')).toBe(true);
+    expect(hasToken('number', 'tok-typeName')).toBe(true);
+    expect(hasToken('handleClick', 'tok-function')).toBe(true);
+    expect(hasToken('0', 'tok-number')).toBe(true);
+
+    // <style scoped lang="scss"> 区块：类名、CSS 属性、颜色与数值单位
+    expect(hasToken('scoped', 'tok-attributeName')).toBe(true);
+    expect(hasToken('card', 'tok-className')).toBe(true);
+    expect(hasToken('color', 'tok-propertyName')).toBe(true);
+    expect(hasToken('#ffffff', 'tok-literal')).toBe(true);
+    expect(hasToken('12', 'tok-number')).toBe(true);
+
+    // 边界情况：空文件、单区块与 JSX/TSX 均不报错且保持高亮
+    expect(collectTokens('Empty.VUE', '')).toEqual([]);
+    const scriptOnly = collectTokens(
+      'ScriptOnly.vue',
+      '<script setup lang="tsx">\nconst el = <span />;\n</script>',
+    );
+    expect(
+      scriptOnly.some((tok) => tok.text === 'const' && tok.classes.includes('tok-keyword')),
+    ).toBe(true);
+    expect(
+      scriptOnly.some((tok) => tok.text === 'span' && tok.classes.includes('tok-tagName')),
+    ).toBe(true);
+
+    // 主题样式表包含补充 tok-* 到宿主 --shiki-token-* 变量的映射
+    expect(EDITOR_STYLE_CSS).toContain('.tok-tagName');
+    expect(EDITOR_STYLE_CSS).toContain('.tok-attributeName');
+    expect(EDITOR_STYLE_CSS).toContain('.tok-propertyName');
+    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-parameter');
+  });
+
+  it('在 .vue 冲突 Diff 左右两栏与整行替换后均保持完整 Vue 语法高亮', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/src/views/HomeView.vue';
+    const diskV1 = '<template>\n  <div class="old">{{ title }}</div>\n</template>\n';
+    const draftText =
+      '<template>\n  <section class="new" v-if="ready">{{ title }}</section>\n</template>\n';
+    const diskV2 = '<template>\n  <div class="remote">{{ subtitle }}</div>\n</template>\n';
+    let currentDisk = diskV1;
+    let currentVer = 'v1';
+
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, text: currentDisk, version: currentVer }),
+    }));
+
+    store.ensureDraft(addr, diskV1);
+    await store.verifyDiskNow(addr);
+    store.updateDraftText(addr, draftText);
+
+    currentDisk = diskV2;
+    currentVer = 'v2';
+    await store.verifyDiskNow(addr);
+    const diffRec = store.prepareDiffForAddress(addr)!;
+
+    expect(diffRec.basename).toBe('HomeView.vue');
+    const lang = resolveEditorLanguage(diffRec.path);
+    expect(lang.label).toBe('vue');
+
+    const collectClasses = (doc: string): Set<string> => {
+      const state = EditorState.create({ doc, extensions: [lang.extension] });
+      const tree = ensureSyntaxTree(state, doc.length, 5000)!;
+      const seen = new Set<string>();
+      highlightTree(tree, [...EDITOR_HIGHLIGHTERS], (_from, _to, classes) => {
+        for (const cls of classes.split(' ')) {
+          if (cls) seen.add(cls);
+        }
+      });
+      return seen;
+    };
+
+    const leftClasses = collectClasses(diffRec.draftText);
+    const rightClasses = collectClasses(diffRec.diffRightText);
+    expect(leftClasses.has('tok-tagName')).toBe(true);
+    expect(leftClasses.has('tok-attributeName')).toBe(true);
+    expect(leftClasses.has('tok-keyword')).toBe(true);
+    expect(rightClasses.has('tok-tagName')).toBe(true);
+    expect(rightClasses.has('tok-attributeName')).toBe(true);
+
+    // 执行向左到右整行替换后，右侧更新文本仍可解析完整 Vue 语法高亮且差异收敛
+    const diff = computeLineDiff(diffRec.draftText, diffRec.diffRightText);
+    expect(diff.hasDiff).toBe(true);
+    expect(diff.leftChanged.has(2)).toBe(true);
+    const mergedRight = applyLeftLineToRight(diffRec.draftText, diffRec.diffRightText, 2);
+    expect(mergedRight).toBe(diffRec.draftText);
+    expect(collectClasses(mergedRight).has('tok-keyword')).toBe(true);
+    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-removed');
+    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-added');
+    store.dispose();
   });
 });
