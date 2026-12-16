@@ -34,6 +34,23 @@ export type PasteSourceDecision =
 
 let currentClipboard: FileClipboardEntry | undefined;
 let clipboardSeq = 0;
+let pendingSnapshotPromise: Promise<void> | undefined;
+let windowBlurredSinceCopy = false;
+let blurListenerBound = false;
+
+/** 窗口失焦时标记可能切换到了系统文件管理器，下次粘贴需比对系统剪贴板。 */
+function handleWindowBlur(): void {
+  if (currentClipboard !== undefined) {
+    windowBlurredSinceCopy = true;
+  }
+}
+
+/** 绑定窗口失焦监听器（浏览器环境下仅注册一次）。 */
+function ensureWindowBlurListener(): void {
+  if (blurListenerBound || typeof window === 'undefined') return;
+  window.addEventListener('blur', handleWindowBlur);
+  blurListenerBound = true;
+}
 
 /** 比较两组路径列表是否完全一致（忽略分隔符与 Windows 盘符大小写差异）。 */
 function samePathList(a: readonly string[], b: readonly string[]): boolean {
@@ -53,6 +70,12 @@ export function getFileClipboard(): FileClipboardEntry | undefined {
 export function clearFileClipboard(): void {
   clipboardSeq += 1;
   currentClipboard = undefined;
+  pendingSnapshotPromise = undefined;
+  windowBlurredSinceCopy = false;
+  if (blurListenerBound && typeof window !== 'undefined') {
+    window.removeEventListener('blur', handleWindowBlur);
+    blurListenerBound = false;
+  }
 }
 
 /**
@@ -70,7 +93,9 @@ export function setFileClipboard(
 ): void {
   const normalized = paths.map(normalizePosixPath).filter((p) => p !== '');
   if (normalized.length === 0) return;
+  ensureWindowBlurListener();
   const seq = ++clipboardSeq;
+  windowBlurredSinceCopy = false;
   currentClipboard = {
     mode,
     sessionId,
@@ -79,13 +104,18 @@ export function setFileClipboard(
     updatedAt: Date.now(),
   };
 
-  void readOsClipboard().then((res) => {
-    if (clipboardSeq !== seq || currentClipboard === undefined) return;
-    currentClipboard = {
-      ...currentClipboard,
-      osSnapshot: res.paths.map(normalizePosixPath),
-    };
-  });
+  pendingSnapshotPromise = readOsClipboard()
+    .then((res) => {
+      if (clipboardSeq !== seq || currentClipboard === undefined) return;
+      currentClipboard = {
+        ...currentClipboard,
+        osSnapshot: res.paths.map(normalizePosixPath),
+      };
+    })
+    .catch(() => {})
+    .finally(() => {
+      if (clipboardSeq === seq) pendingSnapshotPromise = undefined;
+    });
 }
 
 /**
@@ -236,8 +266,25 @@ export async function executePasteIntoDirectory(
   targetDir: string,
   uploadedFiles?: readonly OpsUploadFileItem[],
 ): Promise<boolean> {
-  const osClip = await apiReadOsClipboard();
-  const decision = decidePasteSource(currentClipboard, osClip.paths, uploadedFiles);
+  // 若用户在应用内复制/剪切后从未切出过窗口，直接命中应用内剪贴板，免除系统剪贴板子进程开销
+  let decision: PasteSourceDecision;
+  if (
+    currentClipboard !== undefined &&
+    currentClipboard.paths.length > 0 &&
+    !windowBlurredSinceCopy
+  ) {
+    decision = {
+      kind: 'in-app',
+      mode: currentClipboard.mode,
+      paths: currentClipboard.paths,
+    };
+  } else {
+    if (pendingSnapshotPromise !== undefined) {
+      await pendingSnapshotPromise;
+    }
+    const osClip = await apiReadOsClipboard();
+    decision = decidePasteSource(currentClipboard, osClip.paths, uploadedFiles);
+  }
 
   if (decision.kind === 'empty') {
     bridge
