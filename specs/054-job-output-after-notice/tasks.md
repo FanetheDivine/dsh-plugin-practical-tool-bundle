@@ -50,10 +50,10 @@ description: "Task list for optimizing background job wait prompt and slimming j
 
 **Purpose**: 同步归属文档、行元数据、CHANGELOG、构建产物与质量门禁，并完成实机端到端验证。
 
-- [ ] T006 [P] 更新 `README.md`、`rows/job-background-wait/locale/zh.json`、`rows/job-background-wait/locale/en.json` 与 `cordis.patch.yml` 注释，同步描述 `job-background-wait` 精简 `job_output` 等待参数与统一等待提示词的能力
-- [ ] T007 [P] 更新 `docs/how-it-works.md` 与 `docs/known-risks.md` 的「后台任务等待规范」小节，补充 `job_output` 作用域影子机制（原生与 PTC 覆盖、参数剥离、停用恢复）及对应宿主契约风险
-- [ ] T008 [P] 更新 `CHANGELOG.md` 的 `Unreleased` 节，记录本次变更条目
-- [ ] T009 在工作树根目录执行 `pnpm format && pnpm check` 验证构建、类型、lint、全部单测与打包测试通过，提交本阶段 commit
+- [X] T006 [P] 更新 `README.md`、`rows/job-background-wait/locale/zh.json`、`rows/job-background-wait/locale/en.json` 与 `cordis.patch.yml` 注释，同步描述 `job-background-wait` 精简 `job_output` 等待参数与统一等待提示词的能力
+- [X] T007 [P] 更新 `docs/how-it-works.md` 与 `docs/known-risks.md` 的「后台任务等待规范」小节，补充 `job_output` 作用域影子机制（原生与 PTC 覆盖、参数剥离、停用恢复）及对应宿主契约风险
+- [X] T008 [P] 更新 `CHANGELOG.md` 的 `Unreleased` 节，记录本次变更条目
+- [X] T009 在工作树根目录执行 `pnpm format && pnpm check` 验证构建、类型、lint、全部单测与打包测试通过，提交本阶段 commit
 - [ ] T010 执行真实 DSH 宿主端到端实机验证（简洁模式、标准模式、PTC 模式及停用回退），记录实机报告至 `specs/054-job-output-after-notice/real-device-report.md` 并保留运行中的实机测试环境与访问入口供用户人工验收
 
 ---

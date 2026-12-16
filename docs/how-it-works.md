@@ -66,13 +66,15 @@
 
 ## 后台任务等待规范行
 
-`job-background-wait` 是独立的宿主功能行，依赖 `systemPrompt`。
+`job-background-wait` 是独立的宿主功能行，依赖 `systemPrompt`、`tools` 与 `agents`。
 
 - 在 `system-prompt/assemble` 瀑布上注册监听：`next()` 之后把 `tool:jobs` 段的文本换成等待规则，段名、位置与段数不变。
 - 注入条件是装配上下文的 `toolStep.declarations` 命中 `job_output`、`job_list`、`job_kill` 之一；PTC 根只声明 `run_code` 时，按装配结果 `tools:sdk` 段里的顶层工具声明识别 job 绑定；缺少 `toolStep` 的旁路装配保持原文。
+- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与 `tools/change`，通过 `host.tools.registered('job_output', agent)`（缺失时回退 `tools.get`）读取底层 `job_output` 定义，在 `agent.ctx.tools.register()` 注册覆盖影子，同时生效于原生工具表与 PTC `tools:sdk` 绑定。
+- 影子定义移除 `parameters` 中的 `wait` 与 `timeout_ms`、替换顶层 `description`，并在 `execute` 与 `presentCall` 调用前剥离越界传入的 `wait`/`timeout_ms`；其余 `output`、`finalizeContent` 等宿主成员原样保留。
 - 监听注册在宿主层；`dsh-scope` 放行未打标签的监听者，因此每个会话的装配都会经过本行，预设 id 不参与判定。
-- 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本行的修改随之丢弃。
-- 停用本行时 `ctx.effect` 释放监听，装配立即回到宿主原文。
+- 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本行的提示词修改随之丢弃。
+- 停用本行时 `ctx.effect` 同步释放提示词监听与全部作用域影子，系统提示词与 `job_output` 工具定义立即恢复宿主原样。
 - 本行不进状态路由，也没有前端界面。
 
 ## 行与路由

@@ -19,6 +19,13 @@ import {
   syncAgentJobOutput,
 } from './shadow.ts';
 
+export type {
+  JobAgentLike,
+  JobAgentRegistryLike,
+  JobShadowHostContext,
+  JobToolDefinitionLike,
+  JobToolsServiceLike,
+};
 export {
   installJobOutputShadows,
   resolveJobOutput,
@@ -26,13 +33,6 @@ export {
   stripWaitArgs,
   stripWaitParameters,
   syncAgentJobOutput,
-};
-export type {
-  JobAgentLike,
-  JobAgentRegistryLike,
-  JobShadowHostContext,
-  JobToolDefinitionLike,
-  JobToolsServiceLike,
 };
 
 /** PTC 根在提示词中声明程序绑定的段名。 */
