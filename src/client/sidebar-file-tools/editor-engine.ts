@@ -3,13 +3,19 @@
  * 手动保存快捷键，并保持宿主「代码」视图一致的文件内查找面板。
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { css } from '@codemirror/lang-css';
+import { css, cssLanguage } from '@codemirror/lang-css';
 import { html } from '@codemirror/lang-html';
-import { javascript } from '@codemirror/lang-javascript';
+import {
+  javascript,
+  jsxLanguage,
+  tsxLanguage,
+  typescriptLanguage,
+} from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 import { python } from '@codemirror/lang-python';
 import { sql } from '@codemirror/lang-sql';
+import { vue } from '@codemirror/lang-vue';
 import { xml } from '@codemirror/lang-xml';
 import { yaml } from '@codemirror/lang-yaml';
 import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language';
@@ -43,11 +49,19 @@ import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight';
 /** 内部外部同步事务标记，避免程序重置文档被识别为用户编辑。 */
 const externalSync = Annotation.define<boolean>();
 
-/** 与宿主共享代码配色一致的函数名高亮补充规则。 */
-const functionHighlighter = tagHighlighter([
+/** 补充 classHighlighter 未映射的函数名、标签名与属性名高亮规则。 */
+const syntaxTokenHighlighter = tagHighlighter([
   {
     tag: [tags.function(tags.variableName), tags.function(tags.propertyName)],
     class: 'tok-function',
+  },
+  {
+    tag: tags.tagName,
+    class: 'tok-tagName',
+  },
+  {
+    tag: tags.attributeName,
+    class: 'tok-attributeName',
   },
 ]);
 
@@ -237,6 +251,43 @@ const lineMark = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
+/** 构造支持 Vue 单文件组件及常见 `<script>` / `<style>` 预处理器语言属性的扩展。 */
+function createVueLanguageSupport(): Extension {
+  return vue({
+    base: html({
+      nestedLanguages: [
+        {
+          tag: 'script',
+          attrs: (attrs) => attrs.lang === 'ts' || attrs.lang === 'mts',
+          parser: typescriptLanguage.parser,
+        },
+        {
+          tag: 'script',
+          attrs: (attrs) => attrs.lang === 'tsx',
+          parser: tsxLanguage.parser,
+        },
+        {
+          tag: 'script',
+          attrs: (attrs) => attrs.lang === 'jsx',
+          parser: jsxLanguage.parser,
+        },
+        {
+          tag: 'style',
+          attrs: (attrs) =>
+            attrs.lang === 'scss' ||
+            attrs.lang === 'sass' ||
+            attrs.lang === 'less' ||
+            attrs.lang === 'postcss',
+          parser: cssLanguage.parser,
+        },
+      ],
+    }),
+  });
+}
+
+/** 导出供语法树测试使用的补充高亮器列表。 */
+export const EDITOR_HIGHLIGHTERS = [classHighlighter, syntaxTokenHighlighter] as const;
+
 /** 根据路径后缀返回语言名称与对应 CodeMirror 扩展。 */
 export function resolveEditorLanguage(filePath: string): {
   readonly label: string;
@@ -274,6 +325,8 @@ export function resolveEditorLanguage(filePath: string): {
     case 'htm':
     case 'xhtml':
       return { label: 'html', extension: html() };
+    case 'vue':
+      return { label: 'vue', extension: createVueLanguageSupport() };
     case 'css':
     case 'scss':
     case 'less':
@@ -348,7 +401,7 @@ export class EditableCodeEditor {
           lineMark,
           diffMark,
           syntaxHighlighting(classHighlighter),
-          syntaxHighlighting(functionHighlighter),
+          syntaxHighlighting(syntaxTokenHighlighter),
           search({ top: true }),
           keymap.of([
             {

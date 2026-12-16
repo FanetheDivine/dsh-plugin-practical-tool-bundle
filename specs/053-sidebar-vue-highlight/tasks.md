@@ -28,9 +28,9 @@
 
 **Independent Test**: 运行 `pnpm check`，确认 `.vue`/`.VUE` 语言解析、Vue SFC 语法树标记（含 `tok-tagName`、`tok-attributeName`、`tok-keyword`、`tok-function`、`tok-string`、`tok-propertyName` 等）、`EDITOR_STYLE_CSS` 主题变量映射以及 `EditableCodeEditor` 实例挂载测试全部通过
 
-- [ ] T002 [US1] 更新 `src/client/sidebar-file-tools/editor-engine.ts`：引入 `vue`、`html`（补充 `<script lang="tsx|jsx">` 与 `<style lang="scss|sass|less|postcss">` 嵌套语言解析）、`tsxLanguage`/`jsxLanguage`/`cssLanguage`，在 `resolveEditorLanguage` 中添加 `case 'vue':` 返回 `{ label: 'vue', extension: createVueLanguageSupport() }`，并在 `syntaxTokenHighlighter`（由原 `functionHighlighter` 扩展）中补充 `tags.tagName -> tok-tagName` 与 `tags.attributeName -> tok-attributeName`
-- [ ] T003 [US1] 更新 `src/client/sidebar-file-tools/editable-document.tsx`：在 `EDITOR_STYLE_CSS` 中补充 `.tok-tagName`、`.tok-attributeName`、`.tok-propertyName`、`.tok-labelName`、`.tok-meta`、`.tok-variableName2`、`.tok-invalid` 到宿主 `--shiki-token-*` 变量的配色规则
-- [ ] T004 [US1] 更新 `tests/client-sidebar-file-tools.test.ts`：新增 `.vue`/`.VUE` 语言解析断言、Vue SFC（`<template>` 指令与插值、`<script setup lang="ts">`、`<style scoped lang="scss">`）语法树 `tok-*` 类名输出验证，以及 `EDITOR_STYLE_CSS` 新增 `--shiki-token-*` 样式规则断言
+- [X] T002 [US1] 更新 `src/client/sidebar-file-tools/editor-engine.ts`：引入 `vue`、`html`（补充 `<script lang="tsx|jsx">` 与 `<style lang="scss|sass|less|postcss">` 嵌套语言解析）、`tsxLanguage`/`jsxLanguage`/`cssLanguage`，在 `resolveEditorLanguage` 中添加 `case 'vue':` 返回 `{ label: 'vue', extension: createVueLanguageSupport() }`，并在 `syntaxTokenHighlighter`（由原 `functionHighlighter` 扩展）中补充 `tags.tagName -> tok-tagName` 与 `tags.attributeName -> tok-attributeName`
+- [X] T003 [US1] 更新 `src/client/sidebar-file-tools/editable-document.tsx`：在 `EDITOR_STYLE_CSS` 中补充 `.tok-tagName`、`.tok-attributeName`、`.tok-propertyName`、`.tok-labelName`、`.tok-meta`、`.tok-variableName2`、`.tok-invalid` 到宿主 `--shiki-token-*` 变量的配色规则
+- [X] T004 [US1] 更新 `tests/client-sidebar-file-tools.test.ts`：新增 `.vue`/`.VUE` 语言解析断言、Vue SFC（`<template>` 指令与插值、`<script setup lang="ts">`、`<style scoped lang="scss">`）语法树 `tok-*` 类名输出验证，以及 `EDITOR_STYLE_CSS` 新增 `--shiki-token-*` 样式规则断言
 
 **Checkpoint**: User Story 1 独立可用并通过测试
 
