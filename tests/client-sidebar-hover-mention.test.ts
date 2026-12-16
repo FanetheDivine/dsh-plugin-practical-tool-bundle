@@ -441,13 +441,13 @@ function makeMentionScene() {
   let locale = 'zh';
   const translations: Record<string, Record<string, string>> = {
     zh: {
-      'sidebarFileTools.mention.button': '@文件',
+      'sidebarFileTools.mention.button': '@',
       'sidebarFileTools.mention.addToChat': '添加到对话',
       'sidebarFileTools.mention.unavailable': '当前无法添加到对话',
       'sidebarFileTools.mention.failed': '无法添加，请返回对话后重试',
     },
     en: {
-      'sidebarFileTools.mention.button': '@file',
+      'sidebarFileTools.mention.button': '@',
       'sidebarFileTools.mention.addToChat': 'Add to chat',
       'sidebarFileTools.mention.unavailable': 'Can’t add to chat right now',
       'sidebarFileTools.mention.failed': 'Couldn’t add. Return to the chat and try again.',
@@ -490,6 +490,10 @@ describe('hover-mention 行末按钮与宿主生命周期', () => {
     const style = scene.doc.getElementById(MENTION_STYLE_ID);
     expect(style?.textContent).toBe(MENTION_STYLE_CSS);
     expect(MENTION_STYLE_CSS).toContain('visibility: hidden;');
+    expect(MENTION_STYLE_CSS).toContain('background: transparent;');
+    expect(MENTION_STYLE_CSS).toContain('box-shadow: none;');
+    expect(MENTION_STYLE_CSS).toContain('color: var(--dsw-alias-label-primary);');
+    expect(MENTION_STYLE_CSS).not.toContain('interactive-bg-hover');
     expect(MENTION_STYLE_CSS).toContain(
       'li[data-files-entry="file"] > div:hover > .dsh-sft-mention',
     );
@@ -509,7 +513,7 @@ describe('hover-mention 行末按钮与宿主生命周期', () => {
     if (fileButton === undefined) throw new Error('missing file mention button');
     expect(fileButton.tagName).toBe('BUTTON');
     expect(fileButton.getAttribute('type')).toBe('button');
-    expect(fileButton.textContent).toBe('@文件');
+    expect(fileButton.textContent).toBe('@');
     expect(fileButton.getAttribute('title')).toBe('添加到对话');
     expect(fileButton.getAttribute('aria-label')).toBe('添加到对话');
     expect(fileButton.disabled).toBe(false);
@@ -553,7 +557,7 @@ describe('hover-mention 行末按钮与宿主生命周期', () => {
     scene.setLocale('en');
     scene.fire('mouseover', { target: file.main });
     expect(button.disabled).toBe(false);
-    expect(button.textContent).toBe('@file');
+    expect(button.textContent).toBe('@');
     expect(button.getAttribute('title')).toBe('Add to chat');
     scene.fire('click', event);
     expect(scene.input.calls.references).toEqual([

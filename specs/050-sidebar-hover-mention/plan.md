@@ -19,7 +19,7 @@
 - [P-003] 会话归属：优先读取行所属 `[data-sidebar-right-session]` 的会话 id，缺失时回退 `ctx.sidebarRight.mounted`；点击时按该会话解析输入框。
 - [P-004] 引用结果：完全复用宿主原生「添加到对话」写入路径，通过 `ctx.sessions.binding(sessionId)`、`ctx.conversation.input.for(binding.ctx)`、`canInsertReferences()`、`addReferences()` 与 `focus()` 插入宿主引用芯片；不调用或修改宿主右键菜单。
 - [P-005] 引用拼写：在客户端内实现与宿主 `formatFileMention` 一致的 `@` 提及规则，文件与文件夹均使用绝对路径，文件夹补结尾 `/`，含空白时使用闭合引号；含引号或控制字符时拒绝写入并提示。
-- [P-006] 按钮呈现：采用 Better Sidebar 行末胶囊按钮，中文 `@文件`、英文 `@file`，提示与无按钮文案来自前端字典；按钮常驻 DOM 保留宽度，仅通过行悬停 CSS 显示，不处理键盘与触屏常显。
+- [P-006] 按钮呈现：采用 Better Sidebar 行末 `@` 文本按钮，中英文共用 `@` 文案，提示与无按钮文案来自前端字典；按钮常驻 DOM 保留宽度，仅通过行悬停 CSS 显示，按钮悬停仅改变文字颜色，不处理键盘与触屏常显。
 - [P-007] 不可用态：悬停进入行与点击时调用 `canInsertReferences()` 并同步按钮禁用态与提示；宿主拒绝插入时保持草稿不变并通过输入框提示反馈。
 
 ## Review Record

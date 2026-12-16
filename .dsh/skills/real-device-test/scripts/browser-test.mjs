@@ -297,9 +297,14 @@ try {
       button.evaluate((el) => {
         const style = getComputedStyle(el);
         return {
+          text: el.textContent?.trim() ?? '',
           visibility: style.visibility,
           opacity: style.opacity,
           pointerEvents: style.pointerEvents,
+          color: style.color,
+          backgroundColor: style.backgroundColor,
+          boxShadow: style.boxShadow,
+          textShadow: style.textShadow,
           title: el.getAttribute('title'),
         };
       });
@@ -311,6 +316,7 @@ try {
     await rowDiv.hover();
     await page.waitForTimeout(250);
     const hovered = await readStyle();
+    assert.equal(hovered.text, '@', `按钮文案不是 @：${JSON.stringify(hovered.text)}`);
     assert.equal(hovered.visibility, 'visible', `悬停后按钮未显示：${JSON.stringify(hovered)}`);
     assert(Number(hovered.opacity) >= 0.95, `悬停后按钮未完全显示：${JSON.stringify(hovered)}`);
     assert.equal(hovered.pointerEvents, 'auto', `悬停后按钮不可点击：${JSON.stringify(hovered)}`);
@@ -319,6 +325,13 @@ try {
       beforeBox && afterBox && Math.abs(beforeBox.x - afterBox.x) < 0.5,
       '悬停显示按钮改变了文件行名称布局',
     );
+    await button.hover();
+    await page.waitForTimeout(200);
+    const buttonHover = await readStyle();
+    assert.equal(buttonHover.boxShadow, 'none', `按钮悬停出现阴影：${buttonHover.boxShadow}`);
+    assert.equal(buttonHover.textShadow, 'none', `按钮悬停出现文字阴影：${buttonHover.textShadow}`);
+    assert.equal(alphaOf(buttonHover.backgroundColor), 0, '按钮悬停出现背景色块');
+    assert.notEqual(buttonHover.color, hovered.color, '按钮悬停颜色未变化');
 
     await clearComposer(page);
     await clickComposer(page);
@@ -344,7 +357,13 @@ try {
     assert.equal(focused, true, '点击 @ 后输入框未重新聚焦');
     assert.equal(await activeRightTab(page), '文件', '点击 @ 打开了文件或切换了标签');
     await page.screenshot({ path: join(shots, 'c5-hover-file.png'), fullPage: true });
-    return { idle: idle.visibility, hovered: hovered.visibility, chips: snapshot.chips };
+    return {
+      idle: idle.visibility,
+      hovered: hovered.visibility,
+      label: hovered.text,
+      color: [hovered.color, buttonHover.color],
+      chips: snapshot.chips,
+    };
   });
 
   await check('C6 文件夹 @ 引用不改变展开状态', async () => {
