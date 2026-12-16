@@ -174,6 +174,15 @@ describe('job-background-wait 单一说法', () => {
     );
   });
 
+  it('toolStep 声明为空数组时保持宿主原文', async () => {
+    const host = makeHost();
+    apply(host.ctx);
+    const assembly = makeAssembly();
+    const result = await runWaterfall(host.listeners, assembly, withToolStep([]));
+    expect(result).toBe(assembly);
+    expect(result.sections[1].text).toContain(HOST_WORDING);
+  });
+
   it('没有宿主段时不新增段落', async () => {
     const host = makeHost();
     apply(host.ctx);

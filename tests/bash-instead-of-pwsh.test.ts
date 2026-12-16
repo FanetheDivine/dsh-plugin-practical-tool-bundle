@@ -559,6 +559,22 @@ describe('系统提示词退出码段去重', () => {
     );
   });
 
+  it('装配上下文缺少 agent 时保持两段原文', async () => {
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    const host = makeHost([alice.agent]);
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    const assembly = makePromptAssembly();
+    expect(await runAssemble(host, assembly)).toBe(assembly);
+  });
+
+  it('重复置空保持幂等', () => {
+    const once = suppressBashExitGuidance(makePromptAssembly());
+    expect(suppressBashExitGuidance(once)).toEqual(once);
+  });
+
   it('未替换的会话装配时保持两段原文', async () => {
     const modes = new Map<object, string>();
     const policy = makeSandboxPolicy('workspace-write', modes);

@@ -76,8 +76,8 @@ description: "Task list for 简洁模式系统提示词缺陷修复"
 
 **Independent Test**: `tests/job-background-wait.test.ts` 中多预设作用域均得到同一规则，不可见 job 工具会话保持原文。
 
-- [ ] T009 [US3] 在 `tests/job-background-wait.test.ts` 补充多预设与不可见工具场景断言，确认标准、`ptc`、`lite`、自建与任务类会话一致
-- [ ] T010 [US3] 运行 `pnpm test:code --reporter=verbose tests/job-background-wait.test.ts` 并确认通过
+- [x] T009 [US3] 在 `tests/job-background-wait.test.ts` 补充多预设与不可见工具场景断言，确认标准、`ptc`、`lite`、自建与任务类会话一致
+- [x] T010 [US3] 运行 `pnpm test:code --reporter=verbose tests/job-background-wait.test.ts` 并确认通过
 
 **Checkpoint**: 规则注入与预设 id 无关
 
@@ -89,8 +89,8 @@ description: "Task list for 简洁模式系统提示词缺陷修复"
 
 **Independent Test**: 两个测试文件覆盖停用释放、重新启用、`tool:jobs` 缺失不新增段落、非替换会话与工具集不变。
 
-- [ ] T011 [P] [US4] 在 `tests/job-background-wait.test.ts` 与 `tests/bash-instead-of-pwsh.test.ts` 复核并补充停用回退、重新启用、缺失段落不新增、旁路装配与副作用边界断言
-- [ ] T012 [US4] 运行 `pnpm test:code --reporter=verbose tests/job-background-wait.test.ts tests/bash-instead-of-pwsh.test.ts` 并确认通过
+- [x] T011 [P] [US4] 在 `tests/job-background-wait.test.ts` 与 `tests/bash-instead-of-pwsh.test.ts` 复核并补充停用回退、重新启用、缺失段落不新增、旁路装配与副作用边界断言
+- [x] T012 [US4] 运行 `pnpm test:code --reporter=verbose tests/job-background-wait.test.ts tests/bash-instead-of-pwsh.test.ts` 并确认通过
 
 **Checkpoint**: 两行启停与特殊预设边界完整
 
