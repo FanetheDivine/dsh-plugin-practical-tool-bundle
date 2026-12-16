@@ -52,9 +52,9 @@ description: "Task list for relaxing host peerDependencies range and documenting
 
 **Purpose**: 完成构建门禁与真实宿主验证，记录报告并提交。
 
-- [ ] T008 执行 `pnpm format && pnpm check && pnpm build` 完成全部质量门禁
-- [ ] T009 按 `quickstart.md` 使用 `RDT_DSH_VERSION=0.3.0-rc.3` 搭建隔离 profile，确认 `dsh plugin add` 无兼容性报错且 `run-test.mjs` 装载用例通过，并运行浏览器路由回归
-- [ ] T010 写入 `specs/056-relax-peer-deps/real-device-report.md` 记录宿主版本、验证命令、结果与残留风险，清理测试 profile 并提交最终阶段 commit
+- [X] T008 执行 `pnpm format && pnpm check && pnpm build` 完成全部质量门禁
+- [X] T009 按 `quickstart.md` 使用 `RDT_DSH_VERSION=0.3.0-rc.3` 搭建隔离 profile，确认 `dsh plugin add` 无兼容性报错且 `run-test.mjs` 装载用例通过，并运行浏览器路由回归
+- [X] T010 写入 `specs/056-relax-peer-deps/real-device-report.md` 记录宿主版本、验证命令、结果与残留风险，清理测试 profile 并提交最终阶段 commit
 
 ---
 
