@@ -938,4 +938,65 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(EDITOR_STYLE_CSS).toContain('.tok-propertyName');
     expect(EDITOR_STYLE_CSS).toContain('--shiki-token-parameter');
   });
+
+  it('在 .vue 冲突 Diff 左右两栏与整行替换后均保持完整 Vue 语法高亮', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/src/views/HomeView.vue';
+    const diskV1 = '<template>\n  <div class="old">{{ title }}</div>\n</template>\n';
+    const draftText =
+      '<template>\n  <section class="new" v-if="ready">{{ title }}</section>\n</template>\n';
+    const diskV2 = '<template>\n  <div class="remote">{{ subtitle }}</div>\n</template>\n';
+    let currentDisk = diskV1;
+    let currentVer = 'v1';
+
+    vi.stubGlobal('fetch', async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, text: currentDisk, version: currentVer }),
+    }));
+
+    store.ensureDraft(addr, diskV1);
+    await store.verifyDiskNow(addr);
+    store.updateDraftText(addr, draftText);
+
+    currentDisk = diskV2;
+    currentVer = 'v2';
+    await store.verifyDiskNow(addr);
+    const diffRec = store.prepareDiffForAddress(addr)!;
+
+    expect(diffRec.basename).toBe('HomeView.vue');
+    const lang = resolveEditorLanguage(diffRec.path);
+    expect(lang.label).toBe('vue');
+
+    const collectClasses = (doc: string): Set<string> => {
+      const state = EditorState.create({ doc, extensions: [lang.extension] });
+      const tree = ensureSyntaxTree(state, doc.length, 5000)!;
+      const seen = new Set<string>();
+      highlightTree(tree, [...EDITOR_HIGHLIGHTERS], (_from, _to, classes) => {
+        for (const cls of classes.split(' ')) {
+          if (cls) seen.add(cls);
+        }
+      });
+      return seen;
+    };
+
+    const leftClasses = collectClasses(diffRec.draftText);
+    const rightClasses = collectClasses(diffRec.diffRightText);
+    expect(leftClasses.has('tok-tagName')).toBe(true);
+    expect(leftClasses.has('tok-attributeName')).toBe(true);
+    expect(leftClasses.has('tok-keyword')).toBe(true);
+    expect(rightClasses.has('tok-tagName')).toBe(true);
+    expect(rightClasses.has('tok-attributeName')).toBe(true);
+
+    // 执行向左到右整行替换后，右侧更新文本仍可解析完整 Vue 语法高亮且差异收敛
+    const diff = computeLineDiff(diffRec.draftText, diffRec.diffRightText);
+    expect(diff.hasDiff).toBe(true);
+    expect(diff.leftChanged.has(2)).toBe(true);
+    const mergedRight = applyLeftLineToRight(diffRec.draftText, diffRec.diffRightText, 2);
+    expect(mergedRight).toBe(diffRec.draftText);
+    expect(collectClasses(mergedRight).has('tok-keyword')).toBe(true);
+    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-removed');
+    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-added');
+    store.dispose();
+  });
 });

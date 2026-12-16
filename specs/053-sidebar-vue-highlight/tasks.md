@@ -42,8 +42,8 @@
 
 **Independent Test**: 运行 `pnpm test:code -- tests/client-sidebar-file-tools.test.ts`，验证 Diff 左右面板场景下 `.vue` 路径构造的 `EditableCodeEditor` 同时应用 `vue` 语言扩展与差异行高亮装饰
 
-- [ ] T005 [US2] 复核 `src/client/sidebar-file-tools/conflict-tabs.tsx` 中 `resolveEditorLanguage` 与 `EditableCodeEditor` 实例化路径对 `.vue` 的兼容性（仅在必要时调整）
-- [ ] T006 [US2] 在 `tests/client-sidebar-file-tools.test.ts` 中新增冲突 Diff 视图模拟测试：验证左右两栏 `EditableCodeEditor` 加载 `.vue` 文本后输出 `.tok-tagName` / `.tok-keyword` 等高亮标记，且与差异行装饰（`dsh-sft-diff-removed` / `dsh-sft-diff-added`）兼容
+- [X] T005 [US2] 复核 `src/client/sidebar-file-tools/conflict-tabs.tsx` 中 `resolveEditorLanguage` 与 `EditableCodeEditor` 实例化路径对 `.vue` 的兼容性（仅在必要时调整）
+- [X] T006 [US2] 在 `tests/client-sidebar-file-tools.test.ts` 中新增冲突 Diff 视图模拟测试：验证左右两栏 `EditableCodeEditor` 加载 `.vue` 文本后输出 `.tok-tagName` / `.tok-keyword` 等高亮标记，且与差异行装饰（`dsh-sft-diff-removed` / `dsh-sft-diff-added`）兼容
 
 **Checkpoint**: User Story 1 与 User Story 2 均独立可用并通过测试
 
