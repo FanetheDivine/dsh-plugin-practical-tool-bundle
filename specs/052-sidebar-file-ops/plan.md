@@ -17,7 +17,7 @@
 - [Exploration] `@deepseek-ai/dsh-client-ui-primitives`（已在 `tsdown.config.ts` 的 `PLATFORM_MODULES` 中外部化）原生提供 `Modal`、`Button`、`Input`、`PathLabel`、`Tooltip`、`FileTypeIcon` 及全套线性图标，可直接复用而无需自建基础组件。
 - [Exploration] 宿主 `dsh-api-workspace-files` 的 `stat`/`read` 支持工作区外文件，`list`/`changes` 限制在会话 `cwd` 内；`dsh-client-ui-sidebar-files` 暴露全局工厂 `sidebar.files.tree` 供任意槽位复用原生文件树。
 - [Exploration] 宿主 `dsh-client-ui-context-menu` 为 `file` 与 `directory` 目标开放 `ctx.contextMenus.register`、`contextMenu.icon` 与 `ctx.contextMenus.notify`，原生右键菜单与 Toast 均可直接接入。
-- [P-001] Q: 路径栏切换到工作区外或子目录时的视图承载方案？ -> A: 注册轻量扩展 Tab（复用 DSH 原生 `PathLabel` 顶栏与 `renderFactorySlot('sidebar.files.tree', ...)` 原生文件树），从文件页跳转时原地 `replaceTab` 切换，切回会话 `cwd` 时自动恢复原生 `files` Tab。
+- [P-001] Q: 路径栏切换到工作区外或子目录时的视图承载方案？ -> A: 注册轻量扩展 Tab（复用 DSH 原生 `PathLabel` 顶栏与 `renderFactorySlot('sidebar.files.tree', ...)` 原生文件树），从「文件」Tab 或目录浏览 Tab 跳转到其他有效目录时打开新的目录浏览 Tab（保留原「文件」Tab），目标等于会话 `cwd` 时聚焦或打开原生 `files` Tab。（2026-12-17 按 I-009 修订）
 - [P-002] Q: 本机系统剪贴板文件/文件夹读取实现方式？ -> A: 宿主侧通过零第三方依赖的系统内置命令（Windows `powershell.exe`、`darwin` `osascript`、`linux` `wl-paste`/`xclip`）读取本机剪贴板，远程浏览器降级读取 `paste` 事件文件，并通过 `osSnapshot` 快照比对自动选择最近一次操作。
 
 ## Review Record
