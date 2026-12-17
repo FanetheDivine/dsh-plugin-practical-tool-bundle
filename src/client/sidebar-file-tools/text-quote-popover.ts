@@ -21,9 +21,9 @@ import {
   type SessionInputLike,
 } from './hover-mention.ts';
 import {
-  formatQuotePath,
   formatTextQuote,
-  formatTextQuoteLabel,
+  formatTextQuoteChipLabel,
+  resolveAbsoluteQuotePath,
   resolveMarkdownSourceRange,
   TEXT_QUOTE_SOURCE_NAME,
   type TextQuotePayload,
@@ -147,7 +147,7 @@ export function computePopoverPosition(
 /** 将文本引用载荷封装为宿主原生引用芯片插入对象。 */
 export function buildTextQuoteReference(payload: TextQuotePayload): MentionReference | undefined {
   if (payload.path.trim() === '' || payload.text.length === 0) return undefined;
-  const label = formatTextQuoteLabel(payload.path, payload);
+  const label = formatTextQuoteChipLabel(payload.path, payload);
   const serialized = formatTextQuote(payload);
   return {
     source: TEXT_QUOTE_SOURCE_NAME as 'reference',
@@ -399,10 +399,10 @@ export function installTextQuotePopover(options: {
     if (parsed === undefined) return undefined;
     const sessionId = parsed.sessionId ?? resolveSidebarSessionId(previewEl, options.host);
     const cwd = resolveSessionCwd(options.host, sessionId);
-    const displayPath = formatQuotePath(parsed.path, cwd);
-    if (displayPath.trim() === '' || text.length === 0) return undefined;
+    const absolutePath = resolveAbsoluteQuotePath(parsed.path, cwd);
+    if (absolutePath.trim() === '' || text.length === 0) return undefined;
     return {
-      path: displayPath,
+      path: absolutePath,
       startLine: range.startLine,
       startCol: range.startCol,
       endLine: range.endLine,

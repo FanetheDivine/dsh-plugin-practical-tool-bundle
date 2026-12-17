@@ -17,10 +17,12 @@ import {
   findNextTextQuote,
   formatQuotePath,
   formatTextQuote,
+  formatTextQuoteChipLabel,
   formatTextQuoteLabel,
   lineColToClampedOffset,
   offsetToLineCol,
   parseTextQuote,
+  resolveAbsoluteQuotePath,
   resolveMarkdownSourceRange,
   TEXT_QUOTE_SOURCE_NAME,
   TEXT_QUOTE_USER_TEXT_ID,
@@ -139,6 +141,19 @@ describe('text-quote-format 行列换算、序列化与解析', () => {
     expect(formatQuotePath('/other/file.txt', '/repo')).toBe('/other/file.txt');
   });
 
+  it('按宿主 @ 规则把相对路径解析为完整绝对路径，已有绝对路径保持绝对形式', () => {
+    expect(resolveAbsoluteQuotePath('src/app.ts', '/repo')).toBe('/repo/src/app.ts');
+    expect(resolveAbsoluteQuotePath('./README.md', '/repo/')).toBe('/repo/README.md');
+    expect(resolveAbsoluteQuotePath('src/a.ts', 'C:\\Work\\Proj')).toBe(
+      'C:\\Work\\Proj\\src\\a.ts',
+    );
+    expect(resolveAbsoluteQuotePath('C:/Work/Proj/README.md', 'C:\\Work\\Proj')).toBe(
+      'C:\\Work\\Proj\\README.md',
+    );
+    expect(resolveAbsoluteQuotePath('/outside/a.txt', '/repo')).toBe('/outside/a.txt');
+    expect(resolveAbsoluteQuotePath('README.md', undefined)).toBe('README.md');
+  });
+
   it('精确互转 1-based 行列坐标并严格钳制越界范围', () => {
     const doc = 'alpha\r\nbeta gamma\r\nend';
     expect(offsetToLineCol(doc, 0)).toEqual({ line: 1, col: 1 });
@@ -189,8 +204,10 @@ describe('text-quote-format 行列换算、序列化与解析', () => {
     const parsed = parseTextQuote(serialized);
     expect(parsed).toEqual({
       ...payload,
-      label: formatTextQuoteLabel(payload.path, payload),
+      label: formatTextQuoteChipLabel(payload.path, payload),
     });
+    expect(parsed?.label).toBe('spec 1.md 3:2-5:11');
+    expect(formatTextQuoteLabel(payload.path, payload)).toBe('docs/my notes/spec 1.md 3:2-5:11');
   });
 
   it('从混合对话文本中增量扫描多个文本引用并与 @file 共存', () => {
@@ -308,7 +325,7 @@ describe('text-quote-popover 定位、插入与未保存抑制', () => {
     const { input, calls } = makeInput();
     const { host } = makeHost({ input });
     const payload = {
-      path: 'README.md',
+      path: 'C:\\Work\\Proj\\docs\\README.md',
       startLine: 9,
       startCol: 1,
       endLine: 9,
@@ -319,7 +336,8 @@ describe('text-quote-popover 定位、插入与未保存抑制', () => {
     expect(ref?.source).toBe(TEXT_QUOTE_SOURCE_NAME);
     expect(ref?.appearance).toBe('file');
     expect(ref?.label).toBe('README.md 9:1-9:7');
-    expect(ref?.ref).toBe('[README.md 9:1-9:7](默认显示隐藏)');
+    expect(ref?.ref).toBe('[C:\\Work\\Proj\\docs\\README.md 9:1-9:7](默认显示隐藏)');
+    expect(ref?.clipboardText).toBe('[C:\\Work\\Proj\\docs\\README.md 9:1-9:7](默认显示隐藏)');
 
     const res = insertTextQuote(host, 'sess-1', payload);
     expect(res.ok).toBe(true);
@@ -540,7 +558,7 @@ describe('text-quote-jump 与 text-quote-integration 宿主集成', () => {
     expect(rule.order).toBeLessThan(30);
 
     const sample = formatTextQuote({
-      path: 'src/a.ts',
+      path: 'C:\\Work\\Proj\\src\\a.ts',
       startLine: 2,
       startCol: 1,
       endLine: 2,
@@ -549,19 +567,20 @@ describe('text-quote-jump 与 text-quote-integration 宿主集成', () => {
     });
     const matched = rule.match(`请看 ${sample}`, 0);
     expect(matched?.id).toBe(TEXT_QUOTE_USER_TEXT_ID);
-    expect(matched?.data.label).toBe('src/a.ts 2:1-2:6');
+    expect(matched?.data.path).toBe('C:\\Work\\Proj\\src\\a.ts');
+    expect(matched?.data.label).toBe('a.ts 2:1-2:6');
 
-    expect(
-      formatQuoteTooltip({
-        path: 'a.ts',
-        startLine: 1,
-        startCol: 1,
-        endLine: 1,
-        endCol: 4,
-        label: 'a.ts 1:1-1:4',
-        text: 'x'.repeat(300),
-      }),
-    ).toContain('…');
+    const tooltip = formatQuoteTooltip({
+      path: 'C:\\Work\\Proj\\a.ts',
+      startLine: 1,
+      startCol: 1,
+      endLine: 1,
+      endCol: 4,
+      label: 'a.ts 1:1-1:4',
+      text: 'x'.repeat(300),
+    });
+    expect(tooltip).toContain('C:\\Work\\Proj\\a.ts 1:1-1:4');
+    expect(tooltip).toContain('…');
 
     const offRule = vi.fn();
     const offSlot = vi.fn();

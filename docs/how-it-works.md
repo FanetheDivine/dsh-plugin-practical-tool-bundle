@@ -190,7 +190,7 @@
 - 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一原地切换为「取消 / 覆盖 / 打开 Diff」确认框（复用同一模态遮罩容器无闪烁）。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧在红色差异块之外通过独立操作列（字号继承正文）提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销，且原编辑 Tab 内容变化时 Diff 左侧草稿实时联动更新。
 - 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
 - 悬停引用：`hover-mention.ts` 通过 `MutationObserver` 为文件树文件与文件夹行追加行末按钮，由 CSS 仅在鼠标悬停行时显示；点击时读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变；原生右键菜单不注册也不修改。
-- 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成 1-based 行列引用 `[<路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
+- 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成带绝对路径与 1-based 行列的引用 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片（标签展示 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`，与宿主 `@` 芯片保持一致）；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 复用已有 Tab 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
 
 ## 依赖复用
 

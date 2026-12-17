@@ -85,10 +85,10 @@ description: "Task list for 058-quote-file-text: 引用右侧文件文本并点�
 
 **Purpose**: 响应用户验收调整 [I-001]：将序列化 `<路径>` 改为完整绝对路径（与宿主 `@` 保持一致），芯片展示标签使用 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`，悬停提示展示完整绝对路径、行列范围与选中正文。
 
-- [ ] T016 [I-001] 更新 `src/client/sidebar-file-tools/text-quote-format.ts`：新增 `resolveAbsoluteQuotePath`（对齐宿主 `resolveWorkspacePath` 拼接绝对路径）与 `formatTextQuoteChipLabel`（`<basename> <startLine>:<startCol>-<endLine>:<endCol>`），更新 `parseTextQuote` 与 `findNextTextQuote` 返回短芯片 `label` 同时保留完整 `path`
-- [ ] T017 [I-001] 更新 `src/client/sidebar-file-tools/text-quote-popover.ts` 与 `src/client/sidebar-file-tools/text-quote-integration.tsx`：浮窗引用改为写入绝对路径与短芯片标签，已发送消息芯片悬停提示展示完整绝对路径、行列与节选正文
-- [ ] T018 [I-001] 同步更新 `docs/how-it-works.md` 与 `tests/client-sidebar-text-quote.test.ts` 覆盖绝对路径序列化（Windows/POSIX）与短芯片标签，并运行 `pnpm format && pnpm check && pnpm build`
-- [ ] T019 [I-001] 在保留运行中的 DSH `0.3.0-rc.2` 实机现场上经 HMR 热重载后重新执行完整 8 步 E2E 实机测试（验证发送消息体携带绝对路径、芯片展示 `<文件名> <行:列-行:列>`、连续点击跳转不重复开 Tab）并保持现场运行
+- [X] T016 [I-001] 更新 `src/client/sidebar-file-tools/text-quote-format.ts`：新增 `resolveAbsoluteQuotePath`（对齐宿主 `resolveWorkspacePath` 拼接绝对路径）与 `formatTextQuoteChipLabel`（`<basename> <startLine>:<startCol>-<endLine>:<endCol>`），更新 `parseTextQuote` 与 `findNextTextQuote` 返回短芯片 `label` 同时保留完整 `path`
+- [X] T017 [I-001] 更新 `src/client/sidebar-file-tools/text-quote-popover.ts` 与 `src/client/sidebar-file-tools/text-quote-integration.tsx`：浮窗引用改为写入绝对路径与短芯片标签，已发送消息芯片悬停提示展示完整绝对路径、行列与节选正文
+- [X] T018 [I-001] 同步更新 `docs/how-it-works.md` 与 `tests/client-sidebar-text-quote.test.ts` 覆盖绝对路径序列化（Windows/POSIX）与短芯片标签，并运行 `pnpm format && pnpm check && pnpm build`
+- [X] T019 [I-001] 在保留运行中的 DSH `0.3.0-rc.2` 实机现场上经 HMR 热重载后重新执行完整 8 步 E2E 实机测试（验证发送消息体携带绝对路径、芯片展示 `<文件名> <行:列-行:列>`、连续点击跳转不重复开 Tab）并保持现场运行
 
 ---
 

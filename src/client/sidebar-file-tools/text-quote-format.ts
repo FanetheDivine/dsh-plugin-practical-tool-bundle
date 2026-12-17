@@ -60,7 +60,7 @@ export function isAbsolutePath(filePath: string): boolean {
   );
 }
 
-/** 规范化引用展示与序列化路径：工作区内优先转为 `/` 分隔相对路径，工作区外保留规范绝对路径。 */
+/** 规范化工作区内相对路径（用于跨 Tab 同一文件对比）；工作区外保留绝对路径。 */
 export function formatQuotePath(filePath: string, cwd?: string): string {
   const normalized = filePath.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
   if (!isAbsolutePath(normalized)) return normalized;
@@ -74,6 +74,41 @@ export function formatQuotePath(filePath: string, cwd?: string): string {
     return normalized.slice(root.length + 1);
   }
   return normalized;
+}
+
+/** 对齐宿主 `resolveWorkspacePath`：把工作区相对路径解析为完整绝对路径，与 DSH 原生 `@` 保持一致。 */
+export function resolveAbsoluteQuotePath(filePath: string, cwd?: string): string {
+  const trimmed = filePath.trim();
+  if (trimmed === '') return '';
+  if (isAbsolutePath(trimmed)) {
+    const windowsCwd =
+      cwd !== undefined &&
+      (/^[A-Za-z]:[/\\]/.test(cwd) || cwd.startsWith('\\\\')) &&
+      cwd.includes('\\');
+    if (windowsCwd && /^[A-Za-z]:\//.test(trimmed)) {
+      return trimmed.replace(/\//g, '\\');
+    }
+    return trimmed;
+  }
+  if (cwd === undefined || cwd.trim() === '') {
+    return trimmed.replace(/^(?:\.?[/\\])+/, '');
+  }
+  const windowsStyle =
+    (/^[A-Za-z]:[/\\]/.test(cwd) || cwd.startsWith('\\\\')) && cwd.includes('\\');
+  const separator = windowsStyle ? '\\' : '/';
+  const base = cwd.replace(/[/\\]+$/, '');
+  const relative = trimmed.replace(/^(?:\.?[/\\])+/, '');
+  const normalizedRelative = windowsStyle
+    ? relative.replace(/\//g, '\\')
+    : relative.replace(/\\/g, '/');
+  return `${base}${separator}${normalizedRelative}`;
+}
+
+/** 提取路径末段文件名，兼容 `/` 与 `\` 分隔符。 */
+function quoteBasename(filePath: string): string {
+  const trimmed = filePath.replace(/[/\\]+$/, '');
+  const slash = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  return trimmed.slice(slash + 1);
 }
 
 /** 计算 LF 文本内偏移量对应的 1-based 行号与列号。 */
@@ -115,9 +150,15 @@ export function clampLineColRangeToOffsets(
   return start <= end ? { from: start, to: end } : { from: end, to: start };
 }
 
-/** 构造芯片展示标签：`<path> <startLine>:<startCol>-<endLine>:<endCol>`。 */
+/** 构造完整引用头：`<path> <startLine>:<startCol>-<endLine>:<endCol>`（用于序列化与悬停提示）。 */
 export function formatTextQuoteLabel(path: string, range: LineColRange): string {
   return `${path} ${range.startLine}:${range.startCol}-${range.endLine}:${range.endCol}`;
+}
+
+/** 构造芯片展示标签：`<文件名> <startLine>:<startCol>-<endLine>:<endCol>`（与 DSH `@` 芯片一致）。 */
+export function formatTextQuoteChipLabel(path: string, range: LineColRange): string {
+  const name = quoteBasename(path) || path;
+  return `${name} ${range.startLine}:${range.startCol}-${range.endLine}:${range.endCol}`;
 }
 
 /** 转义引用正文中的反斜杠与右圆括号，确保 `[header](body)` 可无损解析。 */
@@ -183,7 +224,7 @@ function parseQuoteHeader(
     startCol,
     endLine,
     endCol,
-    label: header,
+    label: formatTextQuoteChipLabel(path, { startLine, startCol, endLine, endCol }),
   };
 }
 

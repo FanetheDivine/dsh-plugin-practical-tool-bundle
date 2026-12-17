@@ -11,6 +11,7 @@ import { type HostServicesLike, notifyMentionFailure } from './hover-mention.ts'
 import type { SidebarRightLike } from './tab-title-and-close.tsx';
 import {
   findNextTextQuote,
+  formatTextQuoteLabel,
   type LineColRange,
   parseTextQuote,
   TEXT_QUOTE_SOURCE_NAME,
@@ -105,13 +106,13 @@ export const TEXT_QUOTE_USER_TEXT_ORDER = 20;
 /** 悬停提示展示选中正文时的最大预览字符数。 */
 const TOOLTIP_TEXT_MAX_CHARS = 240;
 
-/** 构造芯片悬停提示文本（路径行列 + 节选正文）。 */
+/** 构造芯片悬停提示文本（完整绝对路径行列 + 节选正文）。 */
 export function formatQuoteTooltip(data: TextQuoteNodeData): string {
   const snippet =
     data.text.length > TOOLTIP_TEXT_MAX_CHARS
       ? `${data.text.slice(0, TOOLTIP_TEXT_MAX_CHARS)}…`
       : data.text;
-  return `${data.label}\n${snippet}`;
+  return `${formatTextQuoteLabel(data.path, data)}\n${snippet}`;
 }
 
 /** 创建文本引用的 `UserTextRule` 匹配器，供已发送用户消息解析芯片。 */
