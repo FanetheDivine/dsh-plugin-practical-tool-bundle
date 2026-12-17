@@ -62,9 +62,9 @@ description: "Task list for 058-quote-file-text: 引用右侧文件文本并点�
 
 **Independent Test**: 核对 `README.md`、`rows/sidebar-file-tools/locale/{zh,en}.json`、`docs/how-it-works.md` 与 `docs/known-risks.md` 表述一致且符合宪章原则 III 与 V。
 
-- [ ] T009 [P] [US3] 将 `README.md` 的「文件能力增强」一节改写为无序列表并列入「引用文本」与点击跳转能力
-- [ ] T010 [P] [US3] 同步更新 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json` 的功能行描述
-- [ ] T011 [P] [US3] 同步更新 `docs/how-it-works.md` 与 `docs/known-risks.md`，补充右侧文件文本引用与点击跳转的工作机制与已知边界风险
+- [X] T009 [P] [US3] 将 `README.md` 的「文件能力增强」一节改写为无序列表并列入「引用文本」与点击跳转能力
+- [X] T010 [P] [US3] 同步更新 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json` 的功能行描述
+- [X] T011 [P] [US3] 同步更新 `docs/how-it-works.md` 与 `docs/known-risks.md`，补充右侧文件文本引用与点击跳转的工作机制与已知边界风险
 
 **Checkpoint**: 用户文档、元数据与技术文档同步完毕。
 
