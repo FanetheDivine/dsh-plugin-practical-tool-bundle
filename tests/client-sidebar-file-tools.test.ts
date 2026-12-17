@@ -284,13 +284,13 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(parseFileResourceAddress('https://example.com/file.txt')).toBeUndefined();
   });
 
-  it('识别常见代码与文本语言并映射服务端错误码', () => {
-    expect(resolveEditorLanguage('src/index.ts').label).toBe('typescript');
-    expect(resolveEditorLanguage('config.yml').label).toBe('yaml');
-    expect(resolveEditorLanguage('README.md').label).toBe('markdown');
-    expect(resolveEditorLanguage('src/App.vue').label).toBe('vue');
-    expect(resolveEditorLanguage('src/APP.VUE').label).toBe('vue');
-    expect(resolveEditorLanguage('.env').label).toBe('text');
+  it('识别常见代码与文本语言并映射服务端错误码', async () => {
+    expect((await resolveEditorLanguage('src/index.ts')).label).toBe('typescript');
+    expect((await resolveEditorLanguage('config.yml')).label).toBe('yaml');
+    expect((await resolveEditorLanguage('README.md')).label).toBe('markdown');
+    expect((await resolveEditorLanguage('src/App.vue')).label).toBe('vue');
+    expect((await resolveEditorLanguage('src/APP.VUE')).label).toBe('vue');
+    expect((await resolveEditorLanguage('.env')).label).toBe('text');
 
     expect(errorKeyForCode('not-found')).toBe('sidebarFileTools.editor.error.notFound');
     expect(errorKeyForCode('permission-denied')).toBe(
@@ -893,9 +893,9 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     liveStore.dispose();
   });
 
-  it('为 .vue 单文件组件的 template、script 与 style 区块生成完整高亮标记与主题 CSS', () => {
-    const collectTokens = (filePath: string, doc: string) => {
-      const lang = resolveEditorLanguage(filePath);
+  it('为 .vue 单文件组件的 template、script 与 style 区块生成完整高亮标记与主题 CSS', async () => {
+    const collectTokens = async (filePath: string, doc: string) => {
+      const lang = await resolveEditorLanguage(filePath);
       expect(lang.label).toBe('vue');
       const state = EditorState.create({ doc, extensions: [lang.extension] });
       const tree = ensureSyntaxTree(state, doc.length, 5000);
@@ -930,7 +930,7 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
       '</style>',
     ].join('\n');
 
-    const tokens = collectTokens('src/components/CounterCard.vue', sfc);
+    const tokens = await collectTokens('src/components/CounterCard.vue', sfc);
     const hasToken = (text: string, className: string): boolean =>
       tokens.some((tok) => tok.text === text && tok.classes.split(' ').includes(className));
 
@@ -960,8 +960,8 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(hasToken('12', 'tok-number')).toBe(true);
 
     // 边界情况：空文件、单区块与 JSX/TSX 均不报错且保持高亮
-    expect(collectTokens('Empty.VUE', '')).toEqual([]);
-    const scriptOnly = collectTokens(
+    expect(await collectTokens('Empty.VUE', '')).toEqual([]);
+    const scriptOnly = await collectTokens(
       'ScriptOnly.vue',
       '<script setup lang="tsx">\nconst el = <span />;\n</script>',
     );
@@ -1005,7 +1005,7 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     const diffRec = store.prepareDiffForAddress(addr)!;
 
     expect(diffRec.basename).toBe('HomeView.vue');
-    const lang = resolveEditorLanguage(diffRec.path);
+    const lang = await resolveEditorLanguage(diffRec.path);
     expect(lang.label).toBe('vue');
 
     const collectClasses = (doc: string): Set<string> => {
@@ -1038,5 +1038,34 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-removed');
     expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-added');
     store.dispose();
+  });
+
+  it('编辑器与 Diff 分包按需入口导出完整符号，未打开文件时不触发加载且支持并发去重', async () => {
+    const chunkLoader = await import('../src/client/chunk-loader.ts');
+    const langMeta = await import('../src/client/sidebar-file-tools/language-meta.ts');
+    chunkLoader.clearChunkLoaderCacheForTests();
+
+    expect(langMeta.resolveLanguageLabel('src/app.tsx')).toBe('tsx');
+    expect(langMeta.resolveLanguageLabel('notes.txt')).toBe('txt');
+    expect(langMeta.resolveEditorLanguageMeta('Home.vue').languageKey).toBe('vue');
+    expect(langMeta.resolveEditorLanguageMeta('README').languageKey).toBeUndefined();
+
+    const loadSpy = vi.spyOn(chunkLoader, 'loadClientChunk');
+    const [first, second] = await Promise.all([
+      chunkLoader.loadClientChunk(
+        'client.editor.js',
+        () => import('../src/client/sidebar-file-tools/editor-entry.ts'),
+      ),
+      chunkLoader.loadClientChunk(
+        'client.editor.js',
+        () => import('../src/client/sidebar-file-tools/editor-entry.ts'),
+      ),
+    ]);
+    expect(first).toBe(second);
+    expect(typeof first.EditableCodeEditor).toBe('function');
+    expect(typeof first.computeLineDiff).toBe('function');
+    expect(typeof first.applyLeftLineToRight).toBe('function');
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+    chunkLoader.clearChunkLoaderCacheForTests();
   });
 });

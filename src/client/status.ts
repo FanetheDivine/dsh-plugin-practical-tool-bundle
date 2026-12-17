@@ -1,14 +1,9 @@
 /**
- * 行开关：轮询根行的状态路由，按结果装卸五个界面块。
- * 导出 startRowWatch；返回的函数在插件卸载时清掉定时器与已挂载的块。
+ * 行开关：轮询根行的状态路由，按结果按需加载并装卸五个界面块。
+ * 导出 startRowWatch；返回的函数在插件卸载时清掉定时器、取消加载中请求与已挂载的块。
  */
 import type { Context, Fiber } from '@deepseek-ai/cordis';
-
-import { installMobile } from './mobile.ts';
-import { installOfficialFeatures } from './official-features.tsx';
-import { installRestart } from './restart.tsx';
-import { installSidebarFileTools } from './sidebar-file-tools/index.tsx';
-import { installSweeper } from './sweeper.tsx';
+import { type ClientChunkFile, loadClientChunk } from './chunk-loader.ts';
 
 /** 状态路由，相对页面基路径。 */
 const STATUS_API = 'api/dsh-practical-tools/status';
@@ -27,19 +22,78 @@ interface StatusPayload {
 /** 五个界面块的键，与状态路由一致。 */
 type ChunkKey = 'sweeper' | 'restart' | 'mobile' | 'officialFeatures' | 'sidebarFileTools';
 
-/** 一个界面块：挂载时把它的槽位注册交给子插件。 */
+/** 单个界面块挂载器。 */
+type ChunkInstaller = (ctx: Context) => void;
+
+/** 一个界面块：启用时按需加载分包并注册对应子插件。 */
 interface Chunk {
   readonly key: ChunkKey;
-  install(ctx: Context): void;
+  readonly file: ClientChunkFile;
+  load(): Promise<ChunkInstaller>;
 }
 
-/** 界面块清单。 */
+/** 进行中的按需加载取消令牌。 */
+interface PendingMount {
+  cancelled: boolean;
+}
+
+/** 界面块清单：每个块均为按需分包，禁用时不请求也不挂载。 */
 const CHUNKS: readonly Chunk[] = [
-  { key: 'sweeper', install: installSweeper },
-  { key: 'restart', install: installRestart },
-  { key: 'mobile', install: installMobile },
-  { key: 'officialFeatures', install: installOfficialFeatures },
-  { key: 'sidebarFileTools', install: installSidebarFileTools },
+  {
+    key: 'sweeper',
+    file: 'client.sweeper.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installSweeper: ChunkInstaller }>(
+          'client.sweeper.js',
+          process.env.VITEST ? () => import('./sweeper.tsx') : undefined,
+        )
+      ).installSweeper,
+  },
+  {
+    key: 'restart',
+    file: 'client.restart.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installRestart: ChunkInstaller }>(
+          'client.restart.js',
+          process.env.VITEST ? () => import('./restart.tsx') : undefined,
+        )
+      ).installRestart,
+  },
+  {
+    key: 'mobile',
+    file: 'client.mobile.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installMobile: ChunkInstaller }>(
+          'client.mobile.js',
+          process.env.VITEST ? () => import('./mobile.ts') : undefined,
+        )
+      ).installMobile,
+  },
+  {
+    key: 'officialFeatures',
+    file: 'client.official-features.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installOfficialFeatures: ChunkInstaller }>(
+          'client.official-features.js',
+          process.env.VITEST ? () => import('./official-features.tsx') : undefined,
+        )
+      ).installOfficialFeatures,
+  },
+  {
+    key: 'sidebarFileTools',
+    file: 'client.sidebar-file-tools.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installSidebarFileTools: ChunkInstaller }>(
+          'client.sidebar-file-tools.js',
+          process.env.VITEST ? () => import('./sidebar-file-tools/index.tsx') : undefined,
+        )
+      ).installSidebarFileTools,
+  },
 ];
 
 /** 同源读取状态路由；任何失败都返回 undefined，表示本轮无法判断。 */
@@ -66,19 +120,21 @@ async function fetchStatus(signal: AbortSignal): Promise<StatusPayload | undefin
  */
 export function startRowWatch(ctx: Context): () => void {
   const mounted = new Map<ChunkKey, Fiber>();
+  const mounting = new Map<ChunkKey, PendingMount>();
   const controller = new AbortController();
+  let disposed = false;
   let running = false;
   let again = false;
 
-  /** 挂载一个块；失败时不留半成品。 */
-  const mount = (chunk: Chunk): void => {
-    if (mounted.has(chunk.key)) return;
+  /** 创建子插件并挂载已就绪的块；失败时不留半成品。 */
+  const attachChunk = (chunk: Chunk, install: ChunkInstaller): void => {
+    if (disposed || mounted.has(chunk.key)) return;
     let fiber: Fiber | undefined;
     try {
       fiber = ctx.plugin({
         name: `dsh-plugin-practical-tool-bundle/${chunk.key}`,
         apply: (scope) => {
-          chunk.install(scope);
+          install(scope);
         },
       });
       mounted.set(chunk.key, fiber);
@@ -89,8 +145,33 @@ export function startRowWatch(ctx: Context): () => void {
     }
   };
 
-  /** 卸载一个块，连同它在槽位与 effect 里的注册。 */
+  /** 按需拉取并挂载一个块；若返回前已被停用或释放则跳过挂载。 */
+  const mount = (chunk: Chunk): void => {
+    if (disposed || mounted.has(chunk.key) || mounting.has(chunk.key)) return;
+    const token: PendingMount = { cancelled: false };
+    mounting.set(chunk.key, token);
+    void chunk.load().then(
+      (install) => {
+        if (mounting.get(chunk.key) === token) mounting.delete(chunk.key);
+        if (disposed || token.cancelled) return;
+        attachChunk(chunk, install);
+      },
+      (error: unknown) => {
+        if (mounting.get(chunk.key) === token) mounting.delete(chunk.key);
+        if (!disposed && !token.cancelled) {
+          console.error(`[dsh-plugin-practical-tool-bundle] ${chunk.key} failed to load`, error);
+        }
+      },
+    );
+  };
+
+  /** 卸载或取消一个块，连同它在槽位与 effect 里的注册。 */
   const unmount = (chunk: Chunk): void => {
+    const pending = mounting.get(chunk.key);
+    if (pending !== undefined) {
+      pending.cancelled = true;
+      mounting.delete(chunk.key);
+    }
     const fiber = mounted.get(chunk.key);
     if (fiber === undefined) return;
     mounted.delete(chunk.key);
@@ -99,6 +180,7 @@ export function startRowWatch(ctx: Context): () => void {
 
   /** 用一轮状态回答对齐已挂载的块。 */
   const reconcile = (payload: StatusPayload): void => {
+    if (disposed) return;
     const rows = payload.rows ?? {};
     for (const chunk of CHUNKS) {
       const state: Availability = rows[chunk.key] ?? null;
@@ -110,6 +192,7 @@ export function startRowWatch(ctx: Context): () => void {
 
   /** 一轮探测；上一轮未结束时只记一次重跑，避免请求堆积。 */
   const check = async (): Promise<void> => {
+    if (disposed) return;
     if (running) {
       again = true;
       return;
@@ -120,7 +203,7 @@ export function startRowWatch(ctx: Context): () => void {
       if (payload !== undefined) reconcile(payload);
     } finally {
       running = false;
-      if (again) {
+      if (again && !disposed) {
         again = false;
         void check();
       }
@@ -140,10 +223,13 @@ export function startRowWatch(ctx: Context): () => void {
   void check();
 
   return () => {
+    disposed = true;
     controller.abort();
     clearInterval(timer);
     document.removeEventListener('visibilitychange', eager);
     window.removeEventListener('focus', eager);
+    for (const pending of mounting.values()) pending.cancelled = true;
+    mounting.clear();
     for (const fiber of mounted.values()) void fiber.dispose();
     mounted.clear();
   };

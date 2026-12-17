@@ -21,6 +21,8 @@ const CLIENT_ID = 'dsh-plugin-practical-tool-bundle';
 /** 一条产物注册。 */
 interface ClientRegistration {
   id: string;
+  chunk?: string;
+  deps?: readonly string[];
   factory: (require: (id: string) => unknown) => Record<string, unknown>;
 }
 
@@ -136,5 +138,104 @@ describe('前端产物（dist/client.js）', () => {
     );
     expect(dictionary?.dicts.zh['action.label']).toBe('清理会话');
     expect(ctx._injectGroups).toContainEqual(['slots', 'locale', 'workspaces']);
+  });
+
+  it('首屏入口精简且不含 CodeMirror 或重型面板代码', () => {
+    assertFreshDist();
+    const code = readFileSync(CLIENT_FILE, 'utf8');
+    expect(Buffer.byteLength(code, 'utf8')).toBeLessThan(100 * 1024);
+    expect(code).not.toContain('EditableCodeEditor');
+    expect(code).not.toContain('OfficialFeaturesPanel');
+    expect(code).not.toContain('SidebarFileToolsConfigPanel');
+    expect(code).not.toContain('@codemirror/');
+  });
+
+  it('全部 21 个按需分包按宿主契约注册 chunk 名与共享 deps', () => {
+    assertFreshDist();
+    const expectedDeps: Readonly<Record<string, readonly string[] | undefined>> = {
+      'client.sweeper.js': undefined,
+      'client.restart.js': undefined,
+      'client.mobile.js': undefined,
+      'client.official-features.js': undefined,
+      'client.official-config.js': undefined,
+      'client.sft-shared.js': undefined,
+      'client.sft-config.js': ['./client.sft-shared.js'],
+      'client.sft-dir-browser.js': ['./client.sft-shared.js'],
+      'client.sft-draft-preview.js': ['./client.sft-shared.js'],
+      'client.sidebar-file-tools.js': ['./client.sft-shared.js'],
+      'client.cm-core.js': undefined,
+      'client.editor.js': ['./client.cm-core.js', './client.sft-shared.js'],
+      'client.lang-css.js': ['./client.cm-core.js'],
+      'client.lang-javascript.js': ['./client.cm-core.js'],
+      'client.lang-html.js': [
+        './client.cm-core.js',
+        './client.lang-css.js',
+        './client.lang-javascript.js',
+      ],
+      'client.lang-json.js': ['./client.cm-core.js'],
+      'client.lang-markdown.js': ['./client.cm-core.js', './client.lang-html.js'],
+      'client.lang-python.js': ['./client.cm-core.js'],
+      'client.lang-sql.js': ['./client.cm-core.js'],
+      'client.lang-vue.js': [
+        './client.cm-core.js',
+        './client.lang-css.js',
+        './client.lang-javascript.js',
+        './client.lang-html.js',
+      ],
+      'client.lang-xml.js': ['./client.cm-core.js'],
+      'client.lang-yaml.js': ['./client.cm-core.js'],
+    };
+
+    for (const [chunkFile, deps] of Object.entries(expectedDeps)) {
+      const code = readFileSync(path.join(ROOT, 'dist', chunkFile), 'utf8');
+      const registrations: ClientRegistration[] = [];
+      vm.runInNewContext(code, stubGlobals(registrations));
+      expect(registrations).toHaveLength(1);
+      expect(registrations[0]?.id).toBe(CLIENT_ID);
+      expect(registrations[0]?.chunk).toBe(chunkFile);
+      expect(registrations[0]?.deps).toEqual(deps);
+    }
+
+    // 轻量文件栏与编辑器核心均不再内联任何 @codemirror/lang-* 包或编辑器类
+    const sftCode = readFileSync(path.join(ROOT, 'dist', 'client.sidebar-file-tools.js'), 'utf8');
+    expect(sftCode).not.toContain('class EditableCodeEditor');
+    expect(sftCode).not.toContain('@codemirror/');
+    const editorCode = readFileSync(path.join(ROOT, 'dist', 'client.editor.js'), 'utf8');
+    expect(editorCode).not.toContain('typescriptLanguage');
+    expect(editorCode).not.toContain('vueLanguage');
+  });
+
+  it('dist/client.sft-shared.js 完整导出全部共享模块声明的运行时符号', () => {
+    assertFreshDist();
+    const sharedCode = readFileSync(path.join(ROOT, 'dist', 'client.sft-shared.js'), 'utf8');
+    const regs: ClientRegistration[] = [];
+    vm.runInNewContext(sharedCode, stubGlobals(regs));
+    const exported = regs[0]?.factory((id) => {
+      const stub = PLATFORM_STUBS[id];
+      if (stub !== undefined) return stub;
+      throw new Error(`client.sft-shared.js 请求了平台种子之外的模块：${id}`);
+    });
+    expect(exported).toBeDefined();
+    for (const symbol of [
+      'resolveAbsoluteQuotePath',
+      'resolveMarkdownSourceRange',
+      'formatTextQuote',
+      'formatTextQuoteChipLabel',
+      'findNextTextQuote',
+      'parseTextQuote',
+      'extractUploadFilesFromDataTransfer',
+      'executePasteIntoDirectory',
+      'triggerEntryCopy',
+      'sidebarDraftStore',
+      'textQuoteJumpStore',
+      'requestUnifiedSave',
+      'installCloseGuard',
+      'syncRenamedPath',
+      'syncDeletedPath',
+      'resolveEditorLanguageMeta',
+      'resolveLanguageLabel',
+    ]) {
+      expect(exported?.[symbol], `dist/client.sft-shared.js 缺少导出 ${symbol}`).toBeDefined();
+    }
   });
 });

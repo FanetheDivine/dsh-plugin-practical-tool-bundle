@@ -571,4 +571,113 @@ describe('Phase 10–11 回归：实机验收修复（I-003..I-013）', () => {
     expect(dirBrowserCacheKey('s1', 'C:\\Demo\\Ext')).toBe(dirBrowserCacheKey('s1', 'c:/Demo/Ext'));
     expect(getCachedExpandedDirs('s1', 'C:/Demo/Ext')).toEqual([]);
   });
+
+  it('未打开或未点击文件夹时，可见文件栏焦点直接 Ctrl+V 粘贴到工作区根路径（I-002）', async () => {
+    const { installFileShortcuts } = await import(
+      '../src/client/sidebar-file-tools/file-shortcuts.ts'
+    );
+    const { setFileClipboard } = await import('../src/client/sidebar-file-tools/file-clipboard.ts');
+
+    const listeners = new Map<string, Array<(e: unknown) => void>>();
+    const makeEl = (attrs: Record<string, string>, children: unknown[] = []) => {
+      const el = {
+        tagName: 'DIV',
+        attributes: attrs,
+        getAttribute: (k: string) => attrs[k] ?? null,
+        closest: (sel: string): unknown => {
+          if (sel.includes('[data-sidebar-right-panel]') && 'data-sidebar-right-panel' in attrs) {
+            return el;
+          }
+          if (sel.includes('[data-files-page]') && 'data-files-page' in attrs) return el;
+          return null;
+        },
+        querySelector: (sel: string) =>
+          sel === '[data-files-body]' ? (children[0] ?? null) : null,
+        querySelectorAll: (sel: string) => (sel.includes('[data-files-body]') ? children : []),
+        getClientRects: () => [{ width: 100, height: 100 }],
+      };
+      return el;
+    };
+
+    const filesBody = makeEl({ 'data-files-body': 'true' });
+    const tabBtn = {
+      tagName: 'BUTTON',
+      isContentEditable: false,
+      getAttribute: () => null,
+      closest: (sel: string) => (sel === '[data-sidebar-right-panel]' ? sidebarPanel : null),
+    };
+    const sidebarPanel = makeEl({ 'data-sidebar-right-panel': 'true' }, [filesBody]);
+
+    class FakeElement {}
+    Object.setPrototypeOf(tabBtn, FakeElement.prototype);
+    Object.setPrototypeOf(filesBody, FakeElement.prototype);
+    Object.setPrototypeOf(sidebarPanel, FakeElement.prototype);
+
+    vi.stubGlobal('Element', FakeElement);
+    vi.stubGlobal('HTMLElement', FakeElement);
+    vi.stubGlobal('document', {
+      activeElement: tabBtn,
+      body: {},
+      documentElement: {},
+      contains: () => true,
+      getElementById: () => null,
+      querySelectorAll: (sel: string) => (sel.includes('[data-files-body]') ? [filesBody] : []),
+      addEventListener: (type: string, fn: (e: unknown) => void) => {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      removeEventListener: () => undefined,
+    });
+
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/ops/clipboard')) {
+        return { ok: true, status: 200, json: async () => ({ ok: true, paths: [] }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          items: [{ path: '/repo/a.txt', kind: 'file', renamed: false }],
+          body: init?.body,
+        }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    setFileClipboard('s1', ['/tmp/a.txt'], async () => ({ paths: [] }));
+    const dispose = installFileShortcuts({
+      getSessionCwd: () => '/repo',
+      getSidebarRight: () => ({ mounted: { getSnapshot: () => 's1' } }),
+      getContextMenus: () => ({ register: () => () => undefined, notify: vi.fn() }),
+      t: translate,
+    });
+
+    try {
+      let prevented = false;
+      for (const fn of listeners.get('paste') ?? []) {
+        fn({
+          target: tabBtn,
+          clipboardData: null,
+          preventDefault: () => {
+            prevented = true;
+          },
+          stopPropagation: () => undefined,
+        });
+      }
+      await vi.waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          expect.stringContaining('/ops/paste'),
+          expect.objectContaining({ method: 'POST' }),
+        );
+      });
+      expect(prevented).toBe(true);
+      const pasteCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/ops/paste'));
+      expect(JSON.parse(String(pasteCall?.[1]?.body))).toMatchObject({ targetDir: '/repo' });
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+    }
+  });
 });

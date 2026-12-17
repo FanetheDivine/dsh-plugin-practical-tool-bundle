@@ -6,7 +6,6 @@ import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-ma
 import { Button, IconRefreshOutlineRegular, Input } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
-import { PLUGIN_NAME, ROW_IDS } from '../../rows.ts';
 import type { NS, PracticalToolKey } from '../locales.ts';
 import {
   applyFontSizeStyle,
@@ -19,8 +18,9 @@ import {
   type SidebarFileToolsConfigPayload,
 } from './font-size.ts';
 
-/** 槽位键：本包 `sidebar-file-tools` 行的配置页。 */
-export const SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY = `${PLUGIN_NAME}#${ROW_IDS.sidebarFileTools}`;
+import { SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY } from './sft-styles.ts';
+
+export { SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY };
 
 /** 配置面板加载状态。 */
 type PanelState = 'loading' | 'ready' | 'error';
