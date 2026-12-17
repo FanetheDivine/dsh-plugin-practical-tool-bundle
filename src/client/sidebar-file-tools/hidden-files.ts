@@ -228,17 +228,18 @@ export function resolveHostSearchPreferencesBridge(
             return false;
           }
         },
-        getShowHidden:
-          typeof readPref === 'function'
-            ? (cwd) => {
+        ...(typeof readPref === 'function'
+          ? {
+              getShowHidden: (cwd: string) => {
                 try {
                   const value = readPref(cwd)?.getSnapshot?.()?.showHidden;
                   return typeof value === 'boolean' ? value : undefined;
                 } catch {
                   return undefined;
                 }
-              }
-            : undefined,
+              },
+            }
+          : {}),
       };
     } catch {
       // 当前注册项不匹配或调用异常，继续检查下一项
@@ -374,9 +375,7 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
 
     // 仅在宿主桥接不可用时对已展开搜索栏中的可见眼睛按钮执行同步
     if (ensureBridge() !== undefined) return;
-    const buttons = scope.querySelectorAll(
-      'button[data-files-show-hidden][aria-pressed="false"]',
-    );
+    const buttons = scope.querySelectorAll('button[data-files-show-hidden][aria-pressed="false"]');
     for (const button of buttons) {
       if (clickedButtons.has(button)) continue;
       const cwd = resolveWorkspaceFromNode(button, getKnownCwds);
@@ -412,9 +411,7 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
   });
 
   const initialRightbar =
-    typeof document.querySelector === 'function'
-      ? document.querySelector(RIGHTBAR_SELECTOR)
-      : null;
+    typeof document.querySelector === 'function' ? document.querySelector(RIGHTBAR_SELECTOR) : null;
   const initialScope: ParentNode = initialRightbar ?? document;
   syncHiddenDirMarks(initialScope);
   syncLiveControls(initialScope);

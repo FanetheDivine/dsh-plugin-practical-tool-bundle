@@ -306,7 +306,8 @@ export async function discoverRoot(
     }
   }
   if (targets.length === 0) return { candidates: [], complete: true };
-  if (signal?.aborted === true) return { candidates: [], complete: false };
+  const isAborted = (): boolean => signal?.aborted === true;
+  if (isAborted()) return { candidates: [], complete: false };
 
   const ordered: Array<SkillCandidate | undefined> = new Array(targets.length);
   let complete = true;
@@ -314,7 +315,7 @@ export async function discoverRoot(
 
   const worker = async (): Promise<void> => {
     while (true) {
-      if (signal?.aborted === true) {
+      if (isAborted()) {
         complete = false;
         return;
       }
@@ -333,7 +334,7 @@ export async function discoverRoot(
         logger?.warn?.(`claude-skills: cannot read ${target.file}: ${errorMessage(error)}`);
         continue;
       }
-      if (signal?.aborted === true) {
+      if (isAborted()) {
         complete = false;
         return;
       }

@@ -65,14 +65,19 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行提示词替换不生效。
 - 规则与 `job_output` 描述是静态英文文本；宿主改动 job 工具名或后台任务机制时需同步更新。
 
+## 性能优化
+
+- 禁用右侧栏过渡动画依赖宿主三栏容器的 `[data-animating]` 与子轨道 `[data-rightbar-col]` 属性约定；宿主改名时样式规则失效并恢复默认过渡。
+
 ## 右侧文件栏增强
 
-- 隐藏项默认开启与半透明隐藏文件夹依赖宿主 `localStorage['dsh.sidebar-files.workspace-search.v1']`、`data-files-entry="directory"`、`data-files-path` 与 `[data-files-show-hidden]` 约定；宿主调整这些键名或属性时需同步适配。
-- 文本直接编辑通过 `sidebar.right.tab.document` 槽位以 `priority: -2` 覆盖宿主的 `code` 与 `text` 两个正文键，并借助 `[data-document-viewer-menu]` 与 `[role="menu"]` 收敛为二态；宿主调整正文键名或更高优先级时需同步核对。
+- 隐藏项默认开启优先通过 `ctx.slots.entries('sidebar.right.pane.tab')` 读取宿主 `ui-sidebar-files` 注册项并调用 `setSearchPreferences` 直接同步内存与本地存储；宿主调整内部注册项结构时自动降级为写入 `localStorage['dsh.sidebar-files.workspace-search.v1']` 并在搜索栏展开时同步可见开关。
+- 半透明隐藏文件夹依赖 `data-files-entry="directory"`、`data-files-path` 与 `[data-rightbar-col]` 容器约定；观察器收敛于 `[data-rightbar-col]` 内部，宿主调整容器属性时需同步核对。
+- 文本直接编辑通过 `sidebar.right.tab.document` 槽位以 `priority: -2` 覆盖宿主的 `code` 与 `text` 两个正文键，并借助 `[data-document-viewer-menu]` 与 `[role="menu"]` 收敛为二态；观察器分别收敛于 `[data-rightbar-col]` 与 `document.body` 直接子节点，宿主调整正文键名或更高优先级时需同步核对。
 - 单文件编辑上限固定为 `4 MiB`，二进制文件与非普通文件拒绝编辑；外部同时修改同一文件时返回 `409` 冲突由用户选择重新加载或覆盖保存。
 - 字号持久化依赖宿主 `configEditor.edit()` 写入当前 profile；无 `configEditor` 的只读运行环境仅支持查看当前配置。
-- 悬停 @ 按钮依赖宿主文件树 `data-files-entry`、`data-files-path`、行容器 `li > div` 首个主操作元素（`button` 或 `span`）承载图标与名称的结构、`[data-sidebar-right-session]` 会话标记、`--dsw-alias-state-success-primary` 主题令牌，以及客户端 `sessions.binding`、`conversation.input.for`、`canInsertReferences`、`addReferences`、`focus` 接口；按钮嵌在宿主主操作 `button` 内时依赖文档捕获阶段点击隔离，宿主调整这些属性、结构或接口时需同步适配，行节点由宿主重渲染移除后依赖 `MutationObserver` 补齐。
-- 悬停 @ 按钮仅在支持鼠标悬停时显示，不处理键盘聚焦与触屏常显；引用芯片的提及拼写与宿主 `formatFileMention` 保持一致，文件夹带闭合引号与结尾斜杠。
+- 悬停 `@` 引用通过纯 CSS 伪元素挂载于宿主文件树每行尾部空的 `.accessory` 容器（`li[data-files-entry][data-files-path] > div > div:last-child::after`），不向文件树注入按钮 DOM 也不注册 `MutationObserver`；点击时在文档捕获阶段拦截并校验宿主输入框能力，依赖宿主文件树 `data-files-entry`、`data-files-path`、`[data-sidebar-right-session]` 与 `--dsw-*` 主题令牌。
+- 悬停 `@` 伪元素仅在支持鼠标悬停时显示，无原生 tooltip 与悬停禁用态，点击时按输入框状态提示结果；引用芯片的提及拼写与宿主 `formatFileMention` 保持一致，文件夹带闭合引号与结尾斜杠。
 - 选中文本引用与点击跳转依赖宿主 `inputTriggers.registerSource`、`uiConversation.userText.register`、`conversation.user.text.node` 槽位、`sidebarRight.openResource` 及 `[data-document-markdown]` 结构；文件存在未保存修改时不弹出浮窗；Markdown 渲染态通过源码匹配反查 1-based 行列，在复杂嵌套语法或大段重复文本处可能存在定位偏差，点击跳转严格按原行列号定位并在越界时钳制到有效范围。
 - 文件树右键操作、行内编辑、上方路径栏编辑与目录浏览依赖宿主 `ctx.contextMenus`、`sidebar.files.tree` 工厂、`[data-files-path]`、`[data-textpreview-path]`、`[data-files-body]` 与 `[data-files-reload]` 约定；宿主调整这些扩展点或属性时需同步核对。
 - `/ops/*` 路由允许读写与浏览宿主进程可读写的任意路径，仅受操作系统权限约束并严格保护会话工作区根目录不被重命名或删除。

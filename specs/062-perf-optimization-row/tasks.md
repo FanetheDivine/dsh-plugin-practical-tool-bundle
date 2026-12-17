@@ -47,9 +47,9 @@
 
 **Independent Test**: 执行 `pnpm format && pnpm check` 与 `pnpm build` 全部通过，并在独立隔离的 DSH Web 实例上实机核验 6 项变更。
 
-- [ ] T012 [P] 同步更新 `README.md`、`AGENTS.md`、`docs/how-it-works.md`、`docs/development.md`、`docs/known-risks.md` 与 `CHANGELOG.md`
-- [ ] T013 运行 `pnpm format && pnpm check` 与 `pnpm build`，修复任何静态检查、类型检查、单测或打包测试问题
-- [ ] T014 按 `.dsh/skills/real-device-test` 启动独立隔离的 DSH Web 实例加载本 worktree 产物，端到端实机验证全部 6 项变更并保留该测试实例现场供用户查看
+- [X] T012 [P] 同步更新 `README.md`、`AGENTS.md`、`docs/how-it-works.md`、`docs/development.md`、`docs/known-risks.md` 与 `CHANGELOG.md`
+- [X] T013 运行 `pnpm format && pnpm check` 与 `pnpm build`，修复任何静态检查、类型检查、单测或打包测试问题
+- [X] T014 按 `.dsh/skills/real-device-test` 启动独立隔离的 DSH Web 实例加载本 worktree 产物，端到端实机验证全部 6 项变更并保留该测试实例现场供用户查看
 
 ## Dependencies & Execution Order
 

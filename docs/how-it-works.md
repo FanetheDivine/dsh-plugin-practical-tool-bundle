@@ -10,10 +10,11 @@
 | `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 文件能力增强配置路由与任意文本文件全量读写路由 |
 | `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、Worktree 目录配置、官方宿主功能开关 |
 | `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
+| `dist/perf-optimization.mjs` | `perf-optimization` | 性能优化：启用时通过前端分包禁用右侧栏宽度过渡动画 |
+| `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源（有界并发读取） |
+| `dist/restart.mjs` | `restart-button` | 重启路由 |
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
 | `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
-| `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源 |
-| `dist/restart.mjs` | `restart-button` | 重启路由 |
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
 | `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
@@ -21,7 +22,7 @@
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
-| `dist/client.*.js` | 随根行 | 21 个浏览器按需分包：五大功能、配置面板、文件栏工具、编辑内核与 10 种语言包 |
+| `dist/client.*.js` | 随根行 | 22 个浏览器按需分包：六大界面功能、配置面板、文件栏工具、编辑内核与 10 种语言包 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -116,9 +117,9 @@
 - `GET /status` 每次请求读取 `ctx.get('loader')`，用 `loader.entries()` 按行 id 找到条目，判断 `disabled` 与 fiber 是否处于 ACTIVE。
 - 运行时条目 id 带组路径前缀，bundle 行是 `include:<行 id>`；查找先按完整 id，再按最后一段匹配。
 - `FiberState` 在 cordis 中是 `const enum`，运行时没有值，代码按序号 2 比较。
-- loader 不可用时七项都回答 `null`；前端对 `null` 保持当前界面。
-- 前端每 3 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
-- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,mobile,official-features,sidebar-file-tools}.js`，停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
+- loader 不可用时全部状态字段回答 `null`；前端对 `null` 保持当前界面。
+- 前端每 10 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
+- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,mobile,perf-optimization,official-features,sidebar-file-tools}.js`，停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
 - 重型视图继续向下拆分：配置详情页按需拉取 `client.official-config.js` / `client.sft-config.js`，目录浏览与草稿富预览按需拉取 `client.sft-dir-browser.js` / `client.sft-draft-preview.js`，正文编辑器与 Diff 视图按需拉取 `client.editor.js` 与单例核心 `client.cm-core.js`；10 个 CodeMirror 语言包拆为独立 `client.lang-*.js` 分包，编辑器以纯文本先挂载立即可交互，再异步热注入语法高亮并在加载失败时保持纯文本可用。
 
 ## 官方插件配置

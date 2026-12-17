@@ -41,8 +41,8 @@
 
 | 构建组 | 入口 | 产物 |
 | --- | --- | --- |
-| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/official-features/index.ts`、`src/slim-tool-schema/index.ts`、`src/bash-instead-of-pwsh/index.ts`、`src/sidebar-file-tools/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
-| 浏览器入口与按需分包 | `src/client/index.ts` 与 `tsdown.config.ts` 的 `CLIENT_CHUNKS` | `dist/client.js`、`dist/client.*.js`（共 21 个分包） |
+| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/perf-optimization/index.ts`、`src/official-features/index.ts`、`src/slim-tool-schema/index.ts`、`src/bash-instead-of-pwsh/index.ts`、`src/sidebar-file-tools/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
+| 浏览器入口与按需分包 | `src/client/index.ts` 与 `tsdown.config.ts` 的 `CLIENT_CHUNKS` | `dist/client.js`、`dist/client.*.js`（共 22 个分包） |
 
 - 宿主构建用对象形式的 `entry`，产物名与 `package.json` 的 `exports` 子路径一一对应。
 - `neverBundle: true` 让宿主依赖保持 external；`alwaysBundle: ['yaml']` 只把 yaml 打进产物。
@@ -113,11 +113,12 @@
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
 | `tests/client-mobile.test.ts` | 本地 link 与远程 fetch 注入 |
-| `tests/client-status.test.ts` | 状态轮询与分包按需装卸、竞态取消 |
+| `tests/client-perf-optimization.test.ts` | 性能优化分包样式注入与停用清理 |
+| `tests/client-status.test.ts` | 10 秒状态轮询与分包按需装卸、竞态取消 |
 | `tests/client-chunk-loader.test.ts` | 客户端分包按需加载器并发去重、缓存与失败重试 |
 | `tests/client-language-loader.test.ts` | 10 种语言分包按需映射、纯文本先行热注入与降级 |
-| `tests/client-sidebar-hover-mention.test.ts` | 右侧文件树悬停 @ 按钮、提及拼写、宿主引用写入、变更过滤与批量能力缓存 |
-| `tests/client-bundle.test.ts` | `dist/client.js` 与 21 个 `dist/client.*.js` 分包的注册契约（产物测试） |
+| `tests/client-sidebar-hover-mention.test.ts` | 右侧文件树纯 CSS 伪元素 `@` 提及拼写、宿主引用写入与点击隔离 |
+| `tests/client-bundle.test.ts` | `dist/client.js` 与 22 个 `dist/client.*.js` 分包的注册契约（产物测试） |
 | `tests/package-pack.test.ts` | 包内容：入口、按需分包、assets、图标与 locale（产物测试） |
 | `tests/pack-report.test.ts` | `npm pack --json` 的两种报告形状 |
 | `tests/metadata.test.ts` | 元数据的结构、键集与清单声明 |
