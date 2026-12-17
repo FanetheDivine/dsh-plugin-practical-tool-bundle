@@ -64,9 +64,9 @@
 
 **Independent Test**: 在只读状态调用命令返回 false 且不派发事务；预览与 Diff 只读面板在真实宿主中按键无变化
 
-- [ ] T013 在 `tests/client-editor-comment.test.ts` 新增只读测试，验证 `EditorState.readOnly` 为 true 时命令返回 false、文档不变且不派发事务
-- [ ] T014 在 `src/client/sidebar-file-tools/comment-toggle.ts` 的 `toggleComment` 命令入口检查 `state.readOnly` 并提前返回 false
-- [ ] T015 运行 `pnpm test:code -- tests/client-editor-comment.test.ts` 验证 US3 通过
+- [X] T013 在 `tests/client-editor-comment.test.ts` 新增只读测试，验证 `EditorState.readOnly` 为 true 时命令返回 false、文档不变且不派发事务
+- [X] T014 在 `src/client/sidebar-file-tools/comment-toggle.ts` 的 `toggleComment` 命令入口检查 `state.readOnly` 并提前返回 false
+- [X] T015 运行 `pnpm test:code -- tests/client-editor-comment.test.ts` 验证 US3 通过
 
 ---
 

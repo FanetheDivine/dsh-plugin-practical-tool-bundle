@@ -462,6 +462,7 @@ export function planBlockComment(
  */
 export const toggleComment: Command = (target) => {
   const { state } = target;
+  if (state.readOnly) return false;
   const tokens = resolveCommentTokensAt(state, state.selection.main.head);
   if (tokens === undefined) return false;
   const plan =

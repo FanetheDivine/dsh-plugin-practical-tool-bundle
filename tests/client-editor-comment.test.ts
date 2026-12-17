@@ -346,3 +346,20 @@ describe('语言注释语法与块注释切换', () => {
     expect(changed.doc.toString()).toBe('foo\n<!-- <div>bar</div> -->');
   });
 });
+
+describe('只读保护', () => {
+  it('只读编辑器中的行注释与块注释快捷键不派发事务且内容不变', () => {
+    for (const [path, doc] of [
+      ['app.ts', 'const a = 1;'],
+      ['index.html', '<div>hi</div>'],
+    ] as const) {
+      const initial = makeState(doc, path, EditorSelection.cursor(0), [
+        EditorState.readOnly.of(true),
+      ]);
+      const result = runToggle(initial);
+      expect(result.handled, path).toBe(false);
+      expect(result.dispatches, path).toBe(0);
+      expect(result.state.doc.toString(), path).toBe(doc);
+    }
+  });
+});
