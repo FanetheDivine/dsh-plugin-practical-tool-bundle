@@ -19,6 +19,7 @@ import { DRAFT_PREVIEW_CSS, DraftRichPreview } from './draft-preview.tsx';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
 import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
 import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
+import { reportCodeEditorSelection } from './text-quote-popover.ts';
 
 export { parseFileResourceAddress } from './draft-store.ts';
 
@@ -715,6 +716,20 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       onSave: () => {
         void saveRef.current();
       },
+      onSelectionChange: (selection) => {
+        const shell = shellRef.current;
+        if (selection === null || shell === null || isDraftDirty(draftRef.current)) {
+          reportCodeEditorSelection(null);
+          return;
+        }
+        reportCodeEditorSelection({
+          address: props.resourceAddress,
+          shellEl: shell,
+          selection,
+          getAnchorRect: () => instance.getSelectionAnchorRect(),
+          clearSelection: () => instance.clearSelection(),
+        });
+      },
     });
     editorRef.current = instance;
 
@@ -722,6 +737,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     if (init.targetLine !== undefined) instance.revealLine(init.targetLine);
 
     return () => {
+      reportCodeEditorSelection(null);
       initOptsRef.current.scrollportRef?.(null);
       instance.destroy();
       editorRef.current = null;

@@ -29,6 +29,7 @@ import {
 import {
   Annotation,
   Compartment,
+  EditorSelection,
   EditorState,
   type Extension,
   StateEffect,
@@ -348,6 +349,25 @@ export function resolveEditorLanguage(filePath: string): {
   }
 }
 
+/** 编辑器非空选区快照（1-based 行列坐标与原文）。 */
+export interface CodeEditorSelection {
+  readonly startLine: number;
+  readonly startCol: number;
+  readonly endLine: number;
+  readonly endCol: number;
+  readonly text: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** 选区视口矩形边界。 */
+export interface ViewportRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 /** 创建可编辑代码引擎时的配置参数。 */
 export interface EditableCodeEditorOptions {
   readonly text: string;
@@ -357,6 +377,8 @@ export interface EditableCodeEditorOptions {
   readonly phrases: Record<string, string>;
   readonly onChange: (value: string) => void;
   readonly onSave: () => void;
+  /** 编辑器主选区变化时回调（折叠为空时传入 null）。 */
+  readonly onSelectionChange?: (selection: CodeEditorSelection | null) => void;
   /** 仅 Diff 左侧只读面板传入：在差异行旁渲染 VS Code 风格向右替换箭头（`→`）。 */
   readonly onApplyDiffLine?: (lineNumber: number) => void;
   readonly applyDiffLineLabel?: string;
@@ -422,9 +444,32 @@ export class EditableCodeEditor {
           this.locale.of(EditorState.phrases.of(options.phrases)),
           this.language.of(lang.extension),
           EditorView.updateListener.of((update) => {
-            if (!update.docChanged) return;
-            if (update.transactions.every((tr) => tr.annotation(externalSync) === true)) return;
-            options.onChange(update.state.doc.toString());
+            if (update.docChanged) {
+              if (!update.transactions.every((tr) => tr.annotation(externalSync) === true)) {
+                options.onChange(update.state.doc.toString());
+              }
+            }
+            if (
+              options.onSelectionChange !== undefined &&
+              (update.selectionSet || update.docChanged || update.focusChanged)
+            ) {
+              const range = update.state.selection.main;
+              if (range.empty) {
+                options.onSelectionChange(null);
+              } else {
+                const startLine = update.state.doc.lineAt(range.from);
+                const endLine = update.state.doc.lineAt(range.to);
+                options.onSelectionChange({
+                  startLine: startLine.number,
+                  startCol: range.from - startLine.from + 1,
+                  endLine: endLine.number,
+                  endCol: range.to - endLine.from + 1,
+                  text: update.state.doc.sliceString(range.from, range.to),
+                  from: range.from,
+                  to: range.to,
+                });
+              }
+            }
           }),
         ],
       }),
@@ -504,6 +549,68 @@ export class EditableCodeEditor {
     this.markTimer = setTimeout(() => {
       if (!this.destroyed) this.view.dispatch({ effects: markLine.of(-1) });
     }, MARK_FADE_MS);
+  }
+
+  /** 按 1-based 起止行列钳制到当前文档有效边界，居中滚动、选中范围并聚焦编辑器。 */
+  selectLineColRange(
+    startLine: number,
+    startCol: number,
+    endLine: number,
+    endCol: number,
+  ): { readonly from: number; readonly to: number } | undefined {
+    if (this.destroyed) return undefined;
+    const doc = this.view.state.doc;
+    const clampedStartLine = Math.max(1, Math.min(doc.lines, Math.trunc(startLine)));
+    const clampedEndLine = Math.max(1, Math.min(doc.lines, Math.trunc(endLine)));
+    const sLine = doc.line(clampedStartLine);
+    const eLine = doc.line(clampedEndLine);
+    const sCol = Math.max(1, Math.min(sLine.length + 1, Math.trunc(startCol)));
+    const eCol = Math.max(1, Math.min(eLine.length + 1, Math.trunc(endCol)));
+    const startOffset = sLine.from + (sCol - 1);
+    const endOffset = eLine.from + (eCol - 1);
+    const from = Math.min(startOffset, endOffset);
+    const to = Math.max(startOffset, endOffset);
+    const range = EditorSelection.range(from, to);
+    this.view.dispatch({
+      selection: range,
+      effects: EditorView.scrollIntoView(range, { y: 'center' }),
+    });
+    this.view.focus();
+    return { from, to };
+  }
+
+  /** 读取当前主选区首个可见片段的视口矩形，用于定位浮窗。 */
+  getSelectionAnchorRect(): ViewportRect | undefined {
+    if (this.destroyed) return undefined;
+    const range = this.view.state.selection.main;
+    if (range.empty) return undefined;
+    const startLine = this.view.state.doc.lineAt(range.from);
+    const lineEndPos = Math.min(range.to, startLine.to);
+    const startCoords = this.view.coordsAtPos(range.from);
+    const endCoords = this.view.coordsAtPos(lineEndPos);
+    if (startCoords !== null && endCoords !== null) {
+      const left = Math.min(startCoords.left, endCoords.left);
+      const right = Math.max(startCoords.right, endCoords.right, left + 1);
+      const top = Math.min(startCoords.top, endCoords.top);
+      const bottom = Math.max(startCoords.bottom, endCoords.bottom);
+      return { left, top, right, bottom };
+    }
+    if (startCoords !== null) {
+      return {
+        left: startCoords.left,
+        top: startCoords.top,
+        right: Math.max(startCoords.right, startCoords.left + 1),
+        bottom: startCoords.bottom,
+      };
+    }
+    return undefined;
+  }
+
+  /** 将当前非空选区折叠至光标末尾。 */
+  clearSelection(): void {
+    if (this.destroyed) return;
+    const head = this.view.state.selection.main.head;
+    this.view.dispatch({ selection: { anchor: head, head } });
   }
 
   /** 更新 Diff 视图中的差异行高亮集合。 */

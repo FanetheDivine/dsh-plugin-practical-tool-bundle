@@ -35,9 +35,9 @@ description: "Task list for 058-quote-file-text: 引用右侧文件文本并点�
 
 **Independent Test**: 打开已保存代码文件与 Markdown 文件分别选中文本，点击「引用文本」浮窗确认插入 `<路径> <行:列-行:列>` 引用芯片并聚焦输入框；修改文件产生未保存草稿后确认不再弹出浮窗。
 
-- [ ] T004 [US1] 在 `src/client/sidebar-file-tools/editor-engine.ts` 的 `EditableCodeEditor` 中新增选区变更回调与 1-based 钳制范围选中方法 `selectLineColRange(startLine, startCol, endLine, endCol)`（居中滚动并聚焦）
-- [ ] T005 [US1] 创建浮窗控制器 `src/client/sidebar-file-tools/text-quote-popover.ts`：实现 DSH 原生胶囊样式（`--dsw-alias-button-floating-fill` 等令牌）、代码态与 Markdown 渲染态选区监听与锚点定位、未保存草稿严格抑制（`isAddressDirty` + `data-dsh-sft-dirty`）、点击通过 `addReferences` 插入引用芯片与失败本地化提示
-- [ ] T006 [US1] 在 `src/client/sidebar-file-tools/editable-document.tsx` 与 `src/client/sidebar-file-tools/index.tsx` 中接入编辑器选区上报并挂载浮窗控制器，保证热卸载完全清理
+- [X] T004 [US1] 在 `src/client/sidebar-file-tools/editor-engine.ts` 的 `EditableCodeEditor` 中新增选区变更回调与 1-based 钳制范围选中方法 `selectLineColRange(startLine, startCol, endLine, endCol)`（居中滚动并聚焦）
+- [X] T005 [US1] 创建浮窗控制器 `src/client/sidebar-file-tools/text-quote-popover.ts`：实现 DSH 原生胶囊样式（`--dsw-alias-button-floating-fill` 等令牌）、代码态与 Markdown 渲染态选区监听与锚点定位、未保存草稿严格抑制（`isAddressDirty` + `data-dsh-sft-dirty`）、点击通过 `addReferences` 插入引用芯片与失败本地化提示
+- [X] T006 [US1] 在 `src/client/sidebar-file-tools/editable-document.tsx` 与 `src/client/sidebar-file-tools/index.tsx` 中接入编辑器选区上报并挂载浮窗控制器，保证热卸载完全清理
 
 **Checkpoint**: User Story 1 独立可用：右侧选区弹出浮窗并可向对话输入框插入原生文本引用芯片。
 
