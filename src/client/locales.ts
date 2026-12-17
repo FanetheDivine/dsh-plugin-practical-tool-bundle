@@ -201,6 +201,11 @@ export const zh = {
   'sidebarFileTools.mention.addToChat': '添加到对话',
   'sidebarFileTools.mention.unavailable': '当前无法添加到对话',
   'sidebarFileTools.mention.failed': '无法添加，请返回对话后重试',
+  'sidebarFileTools.quote.button': '引用文本',
+  'sidebarFileTools.quote.unavailable': '当前无法引用到对话',
+  'sidebarFileTools.quote.failed': '引用失败，请返回对话后重试',
+  'sidebarFileTools.quote.openFailed': '无法打开对应文件，文件可能已被移动或删除',
+  'sidebarFileTools.quote.markdownUnmatched': '未能在源码中定位所选文本，请切换至代码模式后重试',
 } as const;
 
 /** 英文字典，键集与中文一致。 */
@@ -414,6 +419,12 @@ export const en: Record<PracticalToolKey, string> = {
   'sidebarFileTools.mention.addToChat': 'Add to chat',
   'sidebarFileTools.mention.unavailable': 'Can’t add to chat right now',
   'sidebarFileTools.mention.failed': 'Couldn’t add. Return to the chat and try again.',
+  'sidebarFileTools.quote.button': 'Quote text',
+  'sidebarFileTools.quote.unavailable': 'Can’t quote to chat right now',
+  'sidebarFileTools.quote.failed': 'Couldn’t quote. Return to the chat and try again.',
+  'sidebarFileTools.quote.openFailed': "Couldn't open the file. It may have been moved or deleted.",
+  'sidebarFileTools.quote.markdownUnmatched':
+    "Couldn't map the selection to source lines. Switch to code mode and try again.",
 };
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

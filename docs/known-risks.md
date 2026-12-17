@@ -73,6 +73,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 字号持久化依赖宿主 `configEditor.edit()` 写入当前 profile；无 `configEditor` 的只读运行环境仅支持查看当前配置。
 - 悬停 @ 按钮依赖宿主文件树 `data-files-entry`、`data-files-path`、行容器 `li > div` 结构、`[data-sidebar-right-session]` 会话标记，以及客户端 `sessions.binding`、`conversation.input.for`、`canInsertReferences`、`addReferences`、`focus` 接口；宿主调整这些属性或接口时需同步适配，行节点由宿主重渲染移除后依赖 `MutationObserver` 补齐。
 - 悬停 @ 按钮仅在支持鼠标悬停时显示，不处理键盘聚焦与触屏常显；引用芯片的提及拼写与宿主 `formatFileMention` 保持一致，文件夹带闭合引号与结尾斜杠。
+- 选中文本引用与点击跳转依赖宿主 `inputTriggers.registerSource`、`uiConversation.userText.register`、`conversation.user.text.node` 槽位、`sidebarRight.openResource` 及 `[data-document-markdown]` 结构；文件存在未保存修改时不弹出浮窗；Markdown 渲染态通过源码匹配反查 1-based 行列，在复杂嵌套语法或大段重复文本处可能存在定位偏差，点击跳转严格按原行列号定位并在越界时钳制到有效范围。
 
 ## 共享宿主实例
 
