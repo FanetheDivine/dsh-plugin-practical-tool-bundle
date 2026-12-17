@@ -138,3 +138,11 @@ description: "插件前端按需加载与语言包分包任务清单"
 ### Implementation Strategy
 
 - **MVP**: 完成 Phase 1~3 即可交付首屏轻量化与五大功能块/配置面板按需加载；随后依次落地编辑器引擎按需加载（Phase 4）、10 个语言包按需热注入（Phase 5）与文件树 DOM 监听优化（Phase 6），最终通过全量门禁与 DSH `0.3.0-rc.2` 实机对比回归（Phase 7）。
+
+---
+
+## Phase 8: Convergence
+
+- [ ] T024 补全 `shared-entry.ts` 对 `SFT_SHARED_ALIASES` 全部模块的完整导出（消除 `resolveAbsoluteQuotePath`、`resolveMarkdownSourceRange`、`extractUploadFilesFromDataTransfer` 等缺失），并在 `tests/client-bundle.test.ts` 增加构建产物导出完整性校验 per FR-005 / SC-005 / I-001 / I-002 (partial)
+- [ ] T025 修复 `file-shortcuts.ts` 在未打开或未点击文件夹时直接按 `Ctrl+V` 粘贴到可见文件树根或当前会话工作区根路径 `cwd` 的回退逻辑，并补充单元测试 per FR-005 / SC-005 / I-002 (partial)
+- [ ] T026 运行 `pnpm format && pnpm check && pnpm build` 并在 DSH `0.3.0-rc.2` 实机复测选中正文「引用文本」浮窗与无选定目录直接 `Ctrl+V` 粘贴到工作区根路径，确认零控制台报错 per SC-005 / I-001 / I-002 (partial)
