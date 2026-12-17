@@ -131,6 +131,16 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
     );
   };
 
+  const isVisibleElement = (el: Element): boolean =>
+    el.getClientRects().length > 0 && el.closest('[hidden], [inert]') === null;
+
+  const findVisibleFilesBody = (scope: ParentNode): Element | undefined => {
+    for (const candidate of scope.querySelectorAll('[data-files-body]')) {
+      if (isVisibleElement(candidate)) return candidate;
+    }
+    return undefined;
+  };
+
   const getActiveTreeContext = ():
     | {
         readonly container: Element;
@@ -139,12 +149,13 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
     | undefined => {
     const active = document.activeElement;
     if (active instanceof Element) {
+      if (active.closest('[role="dialog"]') !== null) return undefined;
       const body = active.closest('[data-files-body]');
       if (body !== null) {
         const entry = resolveRowFromElement(active) ?? lastFocusedEntry;
         return entry === undefined ? { container: body } : { container: body, entry };
       }
-      const page = active.closest('[data-files-page]');
+      const page = active.closest('[data-files-page], [data-dsh-sft-dir-page]');
       if (page !== null) {
         const bodyInPage = page.querySelector('[data-files-body]');
         if (bodyInPage !== null) {
@@ -153,13 +164,27 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
             : { container: bodyInPage, entry: lastFocusedEntry };
         }
       }
+      const sidebarPanel = active.closest('[data-sidebar-right-panel]');
+      if (sidebarPanel !== null) {
+        const visibleBody = findVisibleFilesBody(sidebarPanel);
+        if (visibleBody !== undefined) {
+          return { container: visibleBody };
+        }
+      }
     }
-    if (lastTreeContainer !== null && document.contains(lastTreeContainer)) {
-      // 仅当焦点不在外部输入或弹窗内且最近点击过文件树时才放行，这里要求焦点确实停留在 body 或文件树内
-      if (active === document.body || active === null) {
+    if (active === document.body || active === document.documentElement || active === null) {
+      if (
+        lastTreeContainer !== null &&
+        document.contains(lastTreeContainer) &&
+        isVisibleElement(lastTreeContainer)
+      ) {
         return lastFocusedEntry === undefined
           ? { container: lastTreeContainer }
           : { container: lastTreeContainer, entry: lastFocusedEntry };
+      }
+      const visibleBody = findVisibleFilesBody(document);
+      if (visibleBody !== undefined) {
+        return { container: visibleBody };
       }
     }
     return undefined;

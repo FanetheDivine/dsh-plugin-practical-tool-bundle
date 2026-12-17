@@ -12,17 +12,52 @@ import {
   writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type ComponentType,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { loadClientChunk } from '../chunk-loader.ts';
 import type { NS } from '../locales.ts';
-import { CONFLICT_TABS_CSS } from './conflict-tabs.tsx';
-import { DRAFT_PREVIEW_CSS, DraftRichPreview } from './draft-preview.tsx';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
-import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
+import type { EditableCodeEditor } from './editor-engine.ts';
+import { resolveLanguageLabel } from './language-meta.ts';
+import { CONFLICT_TABS_CSS, DRAFT_PREVIEW_CSS } from './sft-styles.ts';
 import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
 import { EXIT_DRAFT_PREVIEW_EVENT, textQuoteJumpStore } from './text-quote-jump.ts';
 import { reportCodeEditorSelection } from './text-quote-popover.ts';
 
 export { parseFileResourceAddress } from './draft-store.ts';
+
+/** 按需加载未保存草稿富预览组件。 */
+function LazyDraftRichPreview(props: { readonly path: string; readonly text: string }) {
+  const [Preview, setPreview] = useState<ComponentType<{
+    readonly path: string;
+    readonly text: string;
+  }> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadClientChunk<{
+      readonly DraftRichPreview: ComponentType<{ readonly path: string; readonly text: string }>;
+    }>(
+      'client.sft-draft-preview.js',
+      process.env.VITEST ? () => import('./draft-preview.tsx') : undefined,
+    ).then((mod) => {
+      if (!cancelled) setPreview(() => mod.DraftRichPreview);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (Preview === null) return null;
+  return <Preview {...props} />;
+}
 
 /** 宿主 `sidebar.right.tab.document` 槽位传入的正文渲染属性最小接口（兼容 text 与 renderer 模式）。 */
 export interface DocumentBodySlotProps {
@@ -351,17 +386,26 @@ export function syncViewerMenus(root: ParentNode): void {
       if (trigger.getAttribute(RENDER_LABEL_ATTR) !== hostText) {
         trigger.setAttribute(RENDER_LABEL_ATTR, hostText);
       }
-      trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+      if (trigger.getAttribute(RENDER_PATH_ATTR) !== parsed.path) {
+        trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+      }
     } else if (prevPath !== parsed.path || !trigger.hasAttribute(RENDER_LABEL_ATTR)) {
-      trigger.setAttribute(RENDER_LABEL_ATTR, defaultRenderLabelForPath(parsed.path));
-      trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+      const nextLabel = defaultRenderLabelForPath(parsed.path);
+      if (trigger.getAttribute(RENDER_LABEL_ATTR) !== nextLabel) {
+        trigger.setAttribute(RENDER_LABEL_ATTR, nextLabel);
+      }
+      if (trigger.getAttribute(RENDER_PATH_ATTR) !== parsed.path) {
+        trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+      }
     }
 
     const activeFlag = isRendered ? 'true' : 'false';
     if (trigger.getAttribute(RENDER_ACTIVE_ATTR) !== activeFlag) {
       trigger.setAttribute(RENDER_ACTIVE_ATTR, activeFlag);
     }
-    trigger.setAttribute('aria-pressed', activeFlag);
+    if (trigger.getAttribute('aria-pressed') !== activeFlag) {
+      trigger.setAttribute('aria-pressed', activeFlag);
+    }
   }
 }
 
@@ -455,8 +499,56 @@ export function installViewerMenuCoordinator(): () => void {
   let observer: MutationObserver | undefined;
   if (typeof MutationObserver !== 'undefined' && document.body !== null) {
     let scheduled = false;
-    observer = new MutationObserver(() => {
-      if (scheduled) return;
+    const isViewerNode = (node: Node): boolean => {
+      if (!(node instanceof Element)) return false;
+      if (node.hasAttribute('data-dsh-sft-mention')) return false;
+      if (
+        node.matches('[data-textpreview-url], [data-dsh-sft-editor], [data-document-viewer-menu]')
+      ) {
+        return true;
+      }
+      if (node.closest('[data-textpreview-url]') !== null) return true;
+      return (
+        node.querySelector(
+          '[data-textpreview-url], [data-dsh-sft-editor], [data-document-viewer-menu]',
+        ) !== null
+      );
+    };
+
+    observer = new MutationObserver((records) => {
+      let relevant = false;
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          if (record.target instanceof Element && isViewerNode(record.target)) {
+            relevant = true;
+            break;
+          }
+          continue;
+        }
+        if (record.type !== 'childList') continue;
+        if (
+          record.target instanceof Element &&
+          record.target.closest('[data-textpreview-url]') !== null
+        ) {
+          relevant = true;
+          break;
+        }
+        for (const node of record.addedNodes) {
+          if (isViewerNode(node)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+        for (const node of record.removedNodes) {
+          if (isViewerNode(node)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+      }
+      if (!relevant || scheduled) return;
       scheduled = true;
       queueMicrotask(() => {
         scheduled = false;
@@ -546,6 +638,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
 
   const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
   const [previewDraft, setPreviewDraft] = useState(false);
+  const [editorReadyTick, setEditorReadyTick] = useState(0);
 
   const jumpRevision = useSyncExternalStore(
     textQuoteJumpStore.subscribe,
@@ -715,87 +808,115 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     targetLine,
   };
 
-  // 挂载与销毁 CodeMirror 6 实例：以存储中的草稿直接初始化，重挂零闪烁
+  // 挂载与销毁 CodeMirror 6 实例：按需加载 client.editor.js，以存储中的草稿直接初始化，重挂零闪烁
   useEffect(() => {
     const mount = mountRef.current;
     if (mount === null) return;
-    const init = initOptsRef.current;
-    const instance = new EditableCodeEditor(mount, {
-      text: draftRef.current.draftText,
-      path: parsed?.path ?? props.resourceAddress,
-      wrap: init.wrap,
-      readOnly: init.readOnly,
-      phrases: init.phrases,
-      onChange: (value) => {
-        sidebarDraftStore.updateDraftText(props.resourceAddress, value);
-      },
-      onSave: () => {
-        void saveRef.current();
-      },
-      onSelectionChange: (selection) => {
-        if (selectingJumpRef.current) {
-          reportCodeEditorSelection(null);
-          return;
-        }
-        if (selection === null) {
-          suppressedJumpRangeRef.current = null;
-          reportCodeEditorSelection(null);
-          return;
-        }
-        const suppressed = suppressedJumpRangeRef.current;
-        if (
-          suppressed !== null &&
-          selection.from === suppressed.from &&
-          selection.to === suppressed.to
-        ) {
-          reportCodeEditorSelection(null);
-          return;
-        }
-        suppressedJumpRangeRef.current = null;
-        const shell = shellRef.current;
-        if (shell === null || isDraftDirty(draftRef.current)) {
-          reportCodeEditorSelection(null);
-          return;
-        }
-        reportCodeEditorSelection({
-          address: props.resourceAddress,
-          shellEl: shell,
-          selection,
-          getAnchorRect: () => instance.getSelectionAnchorRect(),
-          clearSelection: () => instance.clearSelection(),
-        });
-      },
-    });
-    editorRef.current = instance;
+    let disposed = false;
+    let instance: EditableCodeEditor | null = null;
 
-    init.scrollportRef?.(instance.view.scrollDOM);
-    if (init.targetLine !== undefined) instance.revealLine(init.targetLine);
+    void loadClientChunk<{ readonly EditableCodeEditor: typeof EditableCodeEditor }>(
+      'client.editor.js',
+      process.env.VITEST ? () => import('./editor-entry.ts') : undefined,
+    ).then(
+      ({ EditableCodeEditor: EditorCtor }) => {
+        if (disposed) return;
+        const init = initOptsRef.current;
+        instance = new EditorCtor(mount, {
+          text: draftRef.current.draftText,
+          path: parsed?.path ?? props.resourceAddress,
+          wrap: init.wrap,
+          readOnly: init.readOnly,
+          phrases: init.phrases,
+          onChange: (value) => {
+            sidebarDraftStore.updateDraftText(props.resourceAddress, value);
+          },
+          onSave: () => {
+            void saveRef.current();
+          },
+          onSelectionChange: (selection) => {
+            if (selectingJumpRef.current) {
+              reportCodeEditorSelection(null);
+              return;
+            }
+            if (selection === null) {
+              suppressedJumpRangeRef.current = null;
+              reportCodeEditorSelection(null);
+              return;
+            }
+            const suppressed = suppressedJumpRangeRef.current;
+            if (
+              suppressed !== null &&
+              selection.from === suppressed.from &&
+              selection.to === suppressed.to
+            ) {
+              reportCodeEditorSelection(null);
+              return;
+            }
+            suppressedJumpRangeRef.current = null;
+            const shell = shellRef.current;
+            if (shell === null || isDraftDirty(draftRef.current)) {
+              reportCodeEditorSelection(null);
+              return;
+            }
+            const activeInstance = instance;
+            if (activeInstance === null) return;
+            reportCodeEditorSelection({
+              address: props.resourceAddress,
+              shellEl: shell,
+              selection,
+              getAnchorRect: () => activeInstance.getSelectionAnchorRect(),
+              clearSelection: () => activeInstance.clearSelection(),
+            });
+          },
+        });
+        editorRef.current = instance;
+
+        init.scrollportRef?.(instance.view.scrollDOM);
+        if (init.targetLine !== undefined) instance.revealLine(init.targetLine);
+        setEditorReadyTick((tick) => tick + 1);
+      },
+      (error: unknown) => {
+        if (!disposed) {
+          console.error(
+            '[dsh-plugin-practical-tool-bundle] client.editor.js failed to load',
+            error,
+          );
+        }
+      },
+    );
 
     return () => {
-      reportCodeEditorSelection(null);
-      initOptsRef.current.scrollportRef?.(null);
-      instance.destroy();
-      editorRef.current = null;
+      disposed = true;
+      if (instance !== null) {
+        reportCodeEditorSelection(null);
+        initOptsRef.current.scrollportRef?.(null);
+        instance.destroy();
+        editorRef.current = null;
+      }
     };
   }, [parsed?.path, props.resourceAddress]);
 
   // 仅当存储文本与编辑器不一致时静默同步（例如干净态外部同步或首次拉取完成）
   useEffect(() => {
+    void editorReadyTick;
     const editor = editorRef.current;
     if (editor === null) return;
     if (editor.getValue() !== draft.draftText) {
       editor.setDoc(draft.draftText);
     }
-  }, [draft.draftText]);
+  }, [draft.draftText, editorReadyTick]);
 
   // 响应聊天消息行号跳转参数
   useEffect(() => {
+    void editorReadyTick;
     if (targetLine !== undefined) editorRef.current?.revealLine(targetLine);
-  }, [targetLine]);
+  }, [targetLine, editorReadyTick]);
 
   // 响应文本引用点击跳转：等待正文就绪并退回代码态后，按 1-based 行列钳制选中目标范围
   useEffect(() => {
     void jumpRevision;
+    void editorReadyTick;
     const pending = textQuoteJumpStore.peekForAddress(props.resourceAddress);
     if (pending === undefined) return;
     if (previewDraft) {
@@ -830,6 +951,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     draft.draftText,
     draft.errorCode,
     draft.loaded,
+    editorReadyTick,
     jumpRevision,
     previewDraft,
     props.resourceAddress,
@@ -837,11 +959,12 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
 
   // 折行、只读与语言短语热更新
   useEffect(() => {
+    void editorReadyTick;
     editorRef.current?.configure({ wrap: props.wrap, readOnly, phrases });
-  }, [phrases, props.wrap, readOnly]);
+  }, [editorReadyTick, phrases, props.wrap, readOnly]);
 
   const langLabel = useMemo(
-    () => resolveEditorLanguage(parsed?.path ?? props.resourceAddress).label,
+    () => resolveLanguageLabel(parsed?.path ?? props.resourceAddress),
     [parsed?.path, props.resourceAddress],
   );
 
@@ -871,7 +994,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       data-dsh-sft-dirty={dirty ? 'true' : 'false'}
       data-dsh-sft-draft-preview={previewDraft ? 'true' : 'false'}
     >
-      {previewDraft ? <DraftRichPreview path={effectivePath} text={draft.draftText} /> : null}
+      {previewDraft ? <LazyDraftRichPreview path={effectivePath} text={draft.draftText} /> : null}
 
       <div
         className="dsh-sft-toolbar"

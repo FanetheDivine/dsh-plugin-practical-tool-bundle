@@ -7,6 +7,8 @@
 import { type MarkdownLabels, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives';
 import { useMemo } from 'react';
 
+export { DRAFT_PREVIEW_CSS } from './sft-styles.ts';
+
 const DEFAULT_MARKDOWN_LABELS: MarkdownLabels = {
   code: {
     copyLabel: 'Copy',
@@ -86,84 +88,6 @@ function extOf(filePath: string): string {
   const dot = base.lastIndexOf('.');
   return dot > 0 ? base.slice(dot + 1) : '';
 }
-
-/** 未保存草稿富预览容器样式。 */
-export const DRAFT_PREVIEW_CSS = `
-.dsh-sft-draft-preview-host {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  width: 100%;
-  height: 100%;
-  overflow: auto;
-  background: var(--dsw-alias-bg-base, transparent);
-}
-.dsh-sft-draft-md {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 20px 24px 32px;
-  color: var(--dsw-alias-label-primary, #1f2328);
-}
-.dsh-sft-draft-frontmatter {
-  margin: 0 0 16px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-subtle, rgba(128, 128, 128, 0.06));
-  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
-  font-family: var(--ds-font-family-code, monospace);
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-secondary, #61666b);
-  overflow-x: auto;
-  white-space: pre;
-}
-.dsh-sft-draft-iframe {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: #ffffff;
-}
-.dsh-sft-draft-svg {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100%;
-  padding: 24px;
-  box-sizing: border-box;
-}
-.dsh-sft-draft-svg img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-.dsh-sft-draft-table-wrap {
-  width: 100%;
-  height: 100%;
-  overflow: auto;
-  padding: 12px 16px 24px;
-  box-sizing: border-box;
-}
-.dsh-sft-draft-table {
-  border-collapse: collapse;
-  width: max-content;
-  min-width: 100%;
-  font-size: 12.5px;
-  color: var(--dsw-alias-label-primary, #1f2328);
-}
-.dsh-sft-draft-table th,
-.dsh-sft-draft-table td {
-  padding: 6px 10px;
-  border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.1));
-  text-align: left;
-  vertical-align: top;
-  white-space: pre-wrap;
-}
-.dsh-sft-draft-table thead th {
-  font-weight: 600;
-  background: var(--dsw-alias-bg-subtle, rgba(128, 128, 128, 0.06));
-}
-`;
 
 /** 实时渲染当前正在编辑的未保存临时草稿内容。 */
 export function DraftRichPreview({ path, text }: { readonly path: string; readonly text: string }) {

@@ -305,6 +305,15 @@ export interface DocumentLike {
   removeEventListener(type: string, listener: (event: unknown) => void): void;
 }
 
+/** 最小 MutationRecord 视图，兼容真实 DOM 与单测轻量桩。 */
+export interface MutationRecordLike {
+  readonly type: string;
+  readonly target: unknown;
+  readonly addedNodes?: ArrayLike<unknown>;
+  readonly removedNodes?: ArrayLike<unknown>;
+  readonly attributeName?: string | null;
+}
+
 /** 最小 MutationObserver 接口。 */
 export interface ObserverLike {
   observe(target: unknown, options: Record<string, unknown>): void;
@@ -316,7 +325,9 @@ export interface InstallHoverMentionOptions {
   readonly host: HostServicesLike;
   readonly translate: (key: HoverMentionTextKey) => string;
   readonly document?: DocumentLike;
-  readonly MutationObserver?: new (callback: () => void) => ObserverLike;
+  readonly MutationObserver?: new (
+    callback: (records?: readonly MutationRecordLike[]) => void,
+  ) => ObserverLike;
 }
 
 /** 判断对象是否具备元素查询能力。 */
@@ -381,27 +392,69 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
 
   let disposed = false;
 
+  /** 单批次扫描共享的翻译文案与会话插入能力缓存，避免逐行重复查询宿主服务。 */
+  interface BatchScanCache {
+    readonly buttonText: string;
+    readonly addToChatText: string;
+    readonly unavailableText: string;
+    readonly sessionCanInsert: Map<string, boolean>;
+  }
+
+  const createBatchCache = (): BatchScanCache => ({
+    buttonText: translate('sidebarFileTools.mention.button'),
+    addToChatText: translate('sidebarFileTools.mention.addToChat'),
+    unavailableText: translate('sidebarFileTools.mention.unavailable'),
+    sessionCanInsert: new Map(),
+  });
+
+  const isSessionMentionAvailable = (
+    cache: BatchScanCache,
+    sessionId: string,
+    path: string,
+    kind: MentionEntryKind,
+  ): boolean => {
+    if (buildMentionReference(path, kind) === undefined) return false;
+    const cached = cache.sessionCanInsert.get(sessionId);
+    if (cached !== undefined) return cached;
+    const input = resolveSessionInput(host, sessionId);
+    let allowed = false;
+    if (input !== undefined) {
+      try {
+        allowed = input.canInsertReferences();
+      } catch {
+        allowed = false;
+      }
+    }
+    cache.sessionCanInsert.set(sessionId, allowed);
+    return allowed;
+  };
+
   /** 按当前条目与宿主输入框状态刷新按钮文案、提示与禁用态。 */
   const refreshButton = (
     button: ElementLike,
     entry: ElementLike,
     kind: MentionEntryKind,
     path: string,
+    batchCache?: BatchScanCache,
   ): void => {
     const sessionId = resolveSidebarSessionId(entry as unknown as Element, host);
-    const available = sessionId !== undefined && canInsertMention(host, sessionId, path, kind);
-    const text = translate('sidebarFileTools.mention.button');
+    const available =
+      sessionId !== undefined &&
+      (batchCache !== undefined
+        ? isSessionMentionAvailable(batchCache, sessionId, path, kind)
+        : canInsertMention(host, sessionId, path, kind));
+    const text = batchCache?.buttonText ?? translate('sidebarFileTools.mention.button');
     if ((button.textContent ?? '') !== text) button.textContent = text;
     const label = available
-      ? translate('sidebarFileTools.mention.addToChat')
-      : translate('sidebarFileTools.mention.unavailable');
+      ? (batchCache?.addToChatText ?? translate('sidebarFileTools.mention.addToChat'))
+      : (batchCache?.unavailableText ?? translate('sidebarFileTools.mention.unavailable'));
     setAttributeIfChanged(button, 'title', label);
     setAttributeIfChanged(button, 'aria-label', label);
     if (button.disabled !== !available) button.disabled = !available;
   };
 
   /** 为单个文件树条目补齐并刷新按钮。 */
-  const ensureButton = (entry: ElementLike): void => {
+  const ensureButton = (entry: ElementLike, batchCache?: BatchScanCache): void => {
     const kind = parseEntryKind(entry.getAttribute('data-files-entry'));
     const path = entry.getAttribute('data-files-path') ?? '';
     if (kind === undefined || path === '') return;
@@ -416,16 +469,17 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
       row.appendChild?.(created);
       button = created;
     }
-    refreshButton(button, entry, kind, path);
+    refreshButton(button, entry, kind, path, batchCache);
   };
 
-  /** 扫描全部文件树行并补齐按钮，同时清理失效按钮。 */
+  /** 扫描指定子树内的全部文件树行并补齐按钮，同时清理失效按钮。 */
   const scan = (root: Pick<DocumentLike, 'querySelectorAll'> = doc): void => {
     if (disposed) return;
+    const batchCache = createBatchCache();
     const entries = root.querySelectorAll('li[data-files-entry][data-files-path]');
     for (let index = 0; index < entries.length; index += 1) {
       const entry = entries[index];
-      if (entry !== undefined) ensureButton(entry);
+      if (entry !== undefined) ensureButton(entry, batchCache);
     }
     const buttons = root.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
     for (let index = 0; index < buttons.length; index += 1) {
@@ -485,18 +539,122 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
   doc.addEventListener('mouseover', onMouseOver);
   doc.addEventListener('click', onClick);
 
+  const pendingEntries = new Set<ElementLike>();
+  let batchScheduled = false;
+
+  const flushPendingEntries = (): void => {
+    batchScheduled = false;
+    if (disposed || pendingEntries.size === 0) {
+      pendingEntries.clear();
+      return;
+    }
+    const batch = [...pendingEntries];
+    pendingEntries.clear();
+    const batchCache = createBatchCache();
+    for (const entry of batch) {
+      if (
+        parseEntryKind(entry.getAttribute('data-files-entry')) !== undefined &&
+        (entry.getAttribute('data-files-path') ?? '') !== ''
+      ) {
+        ensureButton(entry, batchCache);
+      } else {
+        const row = findRowContainer(entry);
+        const stray = row !== null ? findOwnButton(row) : null;
+        stray?.remove?.();
+      }
+    }
+  };
+
+  const enqueueEntry = (entry: ElementLike | null | undefined): void => {
+    if (entry !== null && entry !== undefined) pendingEntries.add(entry);
+  };
+
+  const collectFromNode = (node: unknown): void => {
+    if (!isElementLike(node)) return;
+    if (node.hasAttribute(MENTION_BUTTON_ATTR)) return;
+    if (
+      (node.tagName ?? '').toUpperCase() === 'LI' &&
+      node.hasAttribute('data-files-entry') &&
+      node.hasAttribute('data-files-path')
+    ) {
+      enqueueEntry(node);
+    } else {
+      const parentEntry = node.closest?.('li[data-files-entry][data-files-path]') ?? null;
+      if (parentEntry !== null) enqueueEntry(parentEntry);
+    }
+    const nested = node.querySelectorAll?.('li[data-files-entry][data-files-path]');
+    if (nested !== undefined) {
+      for (let i = 0; i < nested.length; i += 1) enqueueEntry(nested[i]);
+    }
+  };
+
+  const handleMutations = (records?: readonly MutationRecordLike[]): void => {
+    if (disposed) return;
+    // 测试桩无参数调用时保留同步全量扫描行为
+    if (records === undefined) {
+      scan(doc);
+      return;
+    }
+    let relevant = false;
+    for (const record of records) {
+      if (record.type === 'attributes') {
+        if (isElementLike(record.target) && !record.target.hasAttribute(MENTION_BUTTON_ATTR)) {
+          const entry =
+            (record.target.tagName ?? '').toUpperCase() === 'LI'
+              ? record.target
+              : (record.target.closest?.('li[data-files-entry]') ?? null);
+          if (entry !== null) {
+            enqueueEntry(entry);
+            relevant = true;
+          }
+        }
+        continue;
+      }
+      if (record.type !== 'childList') continue;
+      const added = record.addedNodes;
+      if (added !== undefined) {
+        for (let i = 0; i < added.length; i += 1) {
+          const node = added[i];
+          if (isElementLike(node) && !node.hasAttribute(MENTION_BUTTON_ATTR)) {
+            collectFromNode(node);
+            relevant = true;
+          }
+        }
+      }
+      const removed = record.removedNodes;
+      if (removed !== undefined) {
+        for (let i = 0; i < removed.length; i += 1) {
+          const node = removed[i];
+          if (isElementLike(node) && !node.hasAttribute(MENTION_BUTTON_ATTR)) {
+            if (isElementLike(record.target)) {
+              const parentEntry =
+                record.target.closest?.('li[data-files-entry][data-files-path]') ?? null;
+              if (parentEntry !== null) {
+                enqueueEntry(parentEntry);
+                relevant = true;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (!relevant || pendingEntries.size === 0 || batchScheduled) return;
+    batchScheduled = true;
+    queueMicrotask(flushPendingEntries);
+  };
+
   const ObserverCtor =
     options.MutationObserver ??
     (typeof MutationObserver !== 'undefined'
       ? (MutationObserver as unknown as new (
-          callback: () => void,
+          callback: (records?: readonly MutationRecordLike[]) => void,
         ) => ObserverLike)
       : undefined);
   const observer =
     ObserverCtor === undefined
       ? undefined
-      : new ObserverCtor(() => {
-          scan();
+      : new ObserverCtor((records) => {
+          handleMutations(records);
         });
   if (observer !== undefined) {
     observer.observe(doc.body ?? doc.documentElement ?? doc, {
@@ -510,6 +668,7 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
   return () => {
     if (disposed) return;
     disposed = true;
+    pendingEntries.clear();
     observer?.disconnect();
     doc.removeEventListener('mouseover', onMouseOver);
     doc.removeEventListener('click', onClick);

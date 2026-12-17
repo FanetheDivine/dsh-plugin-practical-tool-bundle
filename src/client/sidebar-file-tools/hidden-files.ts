@@ -154,18 +154,30 @@ export function seedWorkspaceShowHidden(
   return changed;
 }
 
+/** 为单个目录条目同步 `data-dsh-sft-hidden-dir` 标记。 */
+function syncHiddenDirMarkForEntry(node: Element): void {
+  const entryPath = node.getAttribute('data-files-path') ?? '';
+  if (isHiddenFolderPath(entryPath)) {
+    if (node.getAttribute(HIDDEN_DIR_ATTR) !== 'true') {
+      node.setAttribute(HIDDEN_DIR_ATTR, 'true');
+    }
+  } else if (node.hasAttribute(HIDDEN_DIR_ATTR)) {
+    node.removeAttribute(HIDDEN_DIR_ATTR);
+  }
+}
+
 /** 扫描容器内全部目录条目并同步 `data-dsh-sft-hidden-dir` 标记。 */
 export function syncHiddenDirMarks(root: ParentNode): void {
+  if (
+    typeof Element !== 'undefined' &&
+    root instanceof Element &&
+    root.matches('li[data-files-entry="directory"][data-files-path]')
+  ) {
+    syncHiddenDirMarkForEntry(root);
+  }
   const dirs = root.querySelectorAll('li[data-files-entry="directory"][data-files-path]');
   for (const node of dirs) {
-    const entryPath = node.getAttribute('data-files-path') ?? '';
-    if (isHiddenFolderPath(entryPath)) {
-      if (node.getAttribute(HIDDEN_DIR_ATTR) !== 'true') {
-        node.setAttribute(HIDDEN_DIR_ATTR, 'true');
-      }
-    } else if (node.hasAttribute(HIDDEN_DIR_ATTR)) {
-      node.removeAttribute(HIDDEN_DIR_ATTR);
-    }
+    syncHiddenDirMarkForEntry(node);
   }
 }
 
@@ -351,12 +363,68 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
   let observer: MutationObserver | undefined;
   if (typeof MutationObserver !== 'undefined' && document.body !== null) {
     let scheduled = false;
-    observer = new MutationObserver(() => {
-      if (scheduled) return;
+    let needsControlsSync = false;
+    const pendingMarkRoots = new Set<Element>();
+
+    const isRelevantElement = (el: Element): boolean => {
+      if (el.hasAttribute('data-dsh-sft-mention')) return false;
+      if (
+        el.matches(
+          '[data-files-page], li[data-files-entry="directory"][data-files-path], button[data-files-show-hidden], [data-files-path]',
+        )
+      ) {
+        return true;
+      }
+      return (
+        el.querySelector(
+          '[data-files-page], li[data-files-entry="directory"][data-files-path], button[data-files-show-hidden]',
+        ) !== null
+      );
+    };
+
+    observer = new MutationObserver((records) => {
+      let anyRelevant = false;
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          if (record.attributeName === HIDDEN_DIR_ATTR) continue;
+          const target = record.target;
+          if (!(target instanceof Element)) continue;
+          if (target.hasAttribute('data-dsh-sft-mention')) continue;
+          if (target.matches('li[data-files-entry="directory"][data-files-path]')) {
+            pendingMarkRoots.add(target);
+            anyRelevant = true;
+          } else if (
+            target.matches('button[data-files-show-hidden], [data-files-page] [data-files-path]')
+          ) {
+            needsControlsSync = true;
+            anyRelevant = true;
+          }
+          continue;
+        }
+        if (record.type !== 'childList') continue;
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element) || node.hasAttribute('data-dsh-sft-mention')) continue;
+          if (!isRelevantElement(node)) continue;
+          pendingMarkRoots.add(node);
+          needsControlsSync = true;
+          anyRelevant = true;
+        }
+      }
+      if (!anyRelevant || scheduled) return;
       scheduled = true;
       queueMicrotask(() => {
         scheduled = false;
-        syncAll();
+        if (pendingMarkRoots.size > 0) {
+          const roots = [...pendingMarkRoots];
+          pendingMarkRoots.clear();
+          for (const root of roots) {
+            if (root.isConnected) syncHiddenDirMarks(root);
+          }
+        }
+        if (needsControlsSync) {
+          needsControlsSync = false;
+          syncLiveControls();
+        }
       });
     });
     observer.observe(document.body, {

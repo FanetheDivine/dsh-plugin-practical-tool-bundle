@@ -15,6 +15,7 @@ import {
   MENTION_STYLE_CSS,
   MENTION_STYLE_ID,
   type MentionReference,
+  type MutationRecordLike,
   notifyMentionFailure,
   type ObserverLike,
   parseEntryKind,
@@ -391,7 +392,7 @@ function makeMutableInput() {
 /** 可手动触发回调的 MutationObserver 桩。 */
 function makeFakeObserver() {
   const instances: Array<{
-    callback: () => void;
+    callback: (records?: readonly MutationRecordLike[]) => void;
     observed: unknown;
     options: Record<string, unknown> | undefined;
     disconnected: boolean;
@@ -399,7 +400,7 @@ function makeFakeObserver() {
   class FakeObserver implements ObserverLike {
     private readonly record: (typeof instances)[number];
 
-    constructor(callback: () => void) {
+    constructor(callback: (records?: readonly MutationRecordLike[]) => void) {
       this.record = { callback, observed: undefined, options: undefined, disconnected: false };
       instances.push(this.record);
     }
@@ -642,5 +643,36 @@ describe('hover-mention 行末按钮与宿主生命周期', () => {
     expect(second.doc.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`)).toHaveLength(1);
     expect(second.doc.getElementById(MENTION_STYLE_ID)).not.toBeNull();
     second.dispose();
+  });
+
+  it('MutationRecord 过滤忽略自身按钮与无关变更，局部子树批量扫描且同会话仅探测一次能力', async () => {
+    const scene = makeMentionScene();
+    const docQuerySpy = vi.spyOn(scene.doc, 'querySelectorAll');
+    const canInsertSpy = vi.spyOn(scene.input.input, 'canInsertReferences');
+
+    // 1. 传入自身按钮与无关节点变更，不应触发全量 document.querySelectorAll
+    const ownBtn = scene.doc.createElement('button');
+    ownBtn.setAttribute(MENTION_BUTTON_ATTR, 'true');
+    const chatNode = scene.doc.createElement('div');
+    scene.observer.instances[0]?.callback([
+      { type: 'childList', target: scene.body, addedNodes: [ownBtn, chatNode], removedNodes: [] },
+    ]);
+    await Promise.resolve();
+    expect(docQuerySpy).not.toHaveBeenCalled();
+
+    // 2. 批量新增 6 个文件树条目（打包在同一微任务批次），仅局部处理且 canInsertReferences 只调用 1 次
+    const entries = Array.from(
+      { length: 6 },
+      (_, i) => scene.addEntry('file', `/repo/src/item-${i}.ts`).li,
+    );
+    scene.observer.instances[0]?.callback([
+      { type: 'childList', target: scene.session, addedNodes: entries, removedNodes: [] },
+    ]);
+    await Promise.resolve();
+
+    expect(docQuerySpy).not.toHaveBeenCalled();
+    expect(canInsertSpy).toHaveBeenCalledTimes(1);
+    expect(scene.doc.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`)).toHaveLength(6);
+    scene.dispose();
   });
 });

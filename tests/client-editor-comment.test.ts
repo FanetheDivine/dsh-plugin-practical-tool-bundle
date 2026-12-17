@@ -1,5 +1,6 @@
 // 编辑态注释切换单元测试：覆盖注释语法解析、行与块注释切换、多光标、只读与撤销。
 import { history, undo } from '@codemirror/commands';
+import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, type Extension } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import {
@@ -326,8 +327,8 @@ describe('语言注释语法与块注释切换', () => {
     expect(runToggle(wrapped).state.doc.toString()).toBe(multiLineDoc);
   });
 
-  it('JSX 区域使用语言扩展提供的 {/* */} 块注释', () => {
-    const lang = resolveEditorLanguage('App.tsx');
+  it('JSX 区域使用语言扩展提供的 {/* */} 块注释', async () => {
+    const lang = await resolveEditorLanguage('App.tsx');
     const state = EditorState.create({
       doc: '<div>hello</div>',
       extensions: [
@@ -337,6 +338,7 @@ describe('语言注释语法与块注释切换', () => {
       ],
     });
     const initial = state.update({ selection: EditorSelection.range(5, 10) }).state;
+    ensureSyntaxTree(initial, initial.doc.length, 5000);
     const wrapped = runToggle(initial).state;
     expect(wrapped.doc.toString()).toBe('<div>{/* hello */}</div>');
     expect(runToggle(wrapped).state.doc.toString()).toBe('<div>hello</div>');

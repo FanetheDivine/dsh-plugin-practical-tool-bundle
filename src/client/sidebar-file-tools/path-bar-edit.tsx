@@ -9,7 +9,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { PracticalToolKey } from '../locales.ts';
 import { type FileOpsHostBridge, isWorkspaceRootPath } from './context-menu.tsx';
-import { DIR_BROWSER_KIND } from './dir-browser-tab.tsx';
 import {
   buildSessionFileAddress,
   normalizePosixPath,
@@ -17,6 +16,7 @@ import {
   resolveAddressAbsolutePath,
 } from './draft-store.ts';
 import { apiResolvePath, formatOpsError } from './file-ops-api.ts';
+import { DIR_BROWSER_KIND } from './sft-styles.ts';
 import type { SidebarRightLike, SidebarTabRecordLike } from './tab-title-and-close.tsx';
 
 /** 路径栏交互增强样式表 ID。 */
