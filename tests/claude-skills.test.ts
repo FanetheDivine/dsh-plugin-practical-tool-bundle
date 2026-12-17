@@ -193,7 +193,13 @@ describe('技能扫描', () => {
     mkdirSync(path.join(skillsRoot, 'empty-dir'), { recursive: true });
     writeFile(path.join(skillsRoot, 'broken-skill', 'SKILL.md'), '---\nname: [oops\n---\nbody');
 
-    const found = await discoverRoot(skillsRoot, 'claude', PROJECT_CLAUDE_RANK, undefined, undefined);
+    const found = await discoverRoot(
+      skillsRoot,
+      'claude',
+      PROJECT_CLAUDE_RANK,
+      undefined,
+      undefined,
+    );
     expect(found.complete).toBe(true);
     expect(found.candidates.map((item) => item.name).sort()).toEqual(expected);
 

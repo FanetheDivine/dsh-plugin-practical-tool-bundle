@@ -312,8 +312,9 @@ export function installSidebarFileTools(ctx: Context): void {
       installHiddenFilesEnhancement({
         getKnownCwds: () => collectKnownCwds(ctx),
         subscribeCwds: (onChange) => subscribeKnownCwds(ctx, onChange),
-        slots: (ctx as unknown as { slots?: { entries?: (slotName: string) => readonly unknown[] } })
-          .slots,
+        slots: (
+          ctx as unknown as { slots?: { entries?: (slotName: string) => readonly unknown[] } }
+        ).slots,
       }),
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools hidden files',
   );

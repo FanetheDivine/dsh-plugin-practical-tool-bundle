@@ -152,13 +152,13 @@ describe('hover-mention 宿主会话与引用写入', () => {
 
   it('按会话输入框能力报告可插入状态', () => {
     const ready = makeInput({ canInsert: true });
-    expect(canInsertMention(makeHost({ input: ready.input }).host, 's1', '/repo/a.ts', 'file')).toBe(
-      true,
-    );
+    expect(
+      canInsertMention(makeHost({ input: ready.input }).host, 's1', '/repo/a.ts', 'file'),
+    ).toBe(true);
     const locked = makeInput({ canInsert: false });
-    expect(canInsertMention(makeHost({ input: locked.input }).host, 's1', '/repo/a.ts', 'file')).toBe(
-      false,
-    );
+    expect(
+      canInsertMention(makeHost({ input: locked.input }).host, 's1', '/repo/a.ts', 'file'),
+    ).toBe(false);
     expect(
       canInsertMention(makeHost({ input: ready.input }).host, 's1', '/repo/a"b.ts', 'file'),
     ).toBe(false);
