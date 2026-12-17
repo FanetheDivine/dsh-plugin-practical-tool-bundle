@@ -168,6 +168,16 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 ---
 
+## Phase 12: 路径栏纯开新 Tab 与错误路径还原（I-014）
+
+**Purpose**: 统一顶部路径输入框为打开新 Tab 入口，错误路径提示后立即退出编辑并还原原路径，有效路径一律新开 Tab 不替换当前 Tab。
+
+- [ ] T051 [I-014] 更新 `src/client/sidebar-file-tools/path-bar-edit.tsx`：提交无效路径弹出错误提示后立即关闭输入框还原原 `PathLabel`；提交有效文件（含预览页）与有效目录统一新开 Tab 不传 `replaceTab`
+- [ ] T052 [I-014] 更新 `tests/client-sidebar-file-ops.test.ts` 验证预览页与文件页路径跳转均不替换当前 Tab，并运行 `pnpm format && pnpm check && pnpm build`
+- [ ] T053 [I-014] 在运行中的真实 DSH 0.3.0-rc.2 GUI 上实机验证输入不存在路径后立即还原原路径、预览页跳转新开 Tab 且原 Tab 不受影响，将 `I-014` 标记为 `Resolved`
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1 → Phase 2**: Setup 路由常量与词典完成后进入 Foundational 宿主引擎与同步底座。
