@@ -21,9 +21,9 @@ description: "Task list for 058-quote-file-text: 引用右侧文件文本并点�
 
 **Purpose**: 建立引用格式化/解析/Markdown 源码反查纯逻辑、双语文案与跳转协调存储，为全部用户故事提供稳定基础。
 
-- [ ] T001 新增浮窗按钮（「引用文本」/「Quote text」）、插入失败与跳转错误双语文案键至 `src/client/locales.ts`
-- [ ] T002 [P] 创建纯逻辑模块 `src/client/sidebar-file-tools/text-quote-format.ts`：实现 1-based 行列与偏移互转及钳制（`offsetToLineCol`、`lineColToClampedOffset`）、工作区相对路径规范化（`formatQuotePath`）、转义与序列化/解析（`escapeQuoteBody`、`unescapeQuoteBody`、`formatTextQuote`、`parseTextQuote`、`findNextTextQuote`）及 Markdown 渲染文本反查源码起止行列（`resolveMarkdownSourceRange`）
-- [ ] T003 [P] 创建跳转协调模块 `src/client/sidebar-file-tools/text-quote-jump.ts`：实现与宿主一致的文件资源地址构造（`buildFileResourceAddress`）、待执行跳转存储（`textQuoteJumpStore`）与切代码模式调度（`ensureCodeModeForAddress`、`jumpToTextQuote`）
+- [X] T001 新增浮窗按钮（「引用文本」/「Quote text」）、插入失败与跳转错误双语文案键至 `src/client/locales.ts`
+- [X] T002 [P] 创建纯逻辑模块 `src/client/sidebar-file-tools/text-quote-format.ts`：实现 1-based 行列与偏移互转及钳制（`offsetToLineCol`、`lineColToClampedOffset`）、工作区相对路径规范化（`formatQuotePath`）、转义与序列化/解析（`escapeQuoteBody`、`unescapeQuoteBody`、`formatTextQuote`、`parseTextQuote`、`findNextTextQuote`）及 Markdown 渲染文本反查源码起止行列（`resolveMarkdownSourceRange`）
+- [X] T003 [P] 创建跳转协调模块 `src/client/sidebar-file-tools/text-quote-jump.ts`：实现与宿主一致的文件资源地址构造（`buildFileResourceAddress`）、待执行跳转存储（`textQuoteJumpStore`）与切代码模式调度（`ensureCodeModeForAddress`、`jumpToTextQuote`）
 
 **Checkpoint**: 全部纯逻辑、双语文案与跳转状态基础就绪。
 
