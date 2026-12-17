@@ -44,9 +44,9 @@
 
 **Goal**: 更新 `AGENTS.md` 主流程与提交规则、在 `docs/development.md` 链接原则 VI 并更新流程与文件地图、更新 `docs/known-risks.md` 宪章链接。
 
-- [ ] T009 [P] [US3] 更新 `AGENTS.md`：同步模板 `# 开发流程`（`speckit-worktree-create` 为步骤 1、新增 `## 关于 speckit-intake 的说明` 与 `## 提交规则`），将 `# 发布前检查` 的宪章链接更新为 `./.specify/constitution.md`
-- [ ] T010 [P] [US1] 更新 `docs/development.md`：在「构建」节增加原则 VI 链接，更新「测试」宪章链接与 `worktree-extension.test.ts` 说明，同步「Spec Kit 流程」、维护说明与「文件地图」
-- [ ] T011 [P] [US3] 更新 `docs/known-risks.md` 中的宪章链接为 `../.specify/constitution.md`
+- [X] T009 [P] [US3] 更新 `AGENTS.md`：同步模板 `# 开发流程`（`speckit-worktree-create` 为步骤 1、新增 `## 关于 speckit-intake 的说明` 与 `## 提交规则`），将 `# 发布前检查` 的宪章链接更新为 `./.specify/constitution.md`
+- [X] T010 [P] [US1] 更新 `docs/development.md`：在「构建」节增加原则 VI 链接，更新「测试」宪章链接与 `worktree-extension.test.ts` 说明，同步「Spec Kit 流程」、维护说明与「文件地图」
+- [X] T011 [P] [US3] 更新 `docs/known-risks.md` 中的宪章链接为 `../.specify/constitution.md`
 
 **Checkpoint**: 文档与宪章链接全部指向新路径且遵守单一归属；Phase 4 单独 commit。
 

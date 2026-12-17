@@ -15,7 +15,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 
 - 近期发布的直接与传递 `@deepseek-ai/*` 依赖均须以 `<包名>@<版本>` 列入 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`。
 - 升级后运行 `pnpm peers check` 确认无未满足的 peer 依赖；若锁文件已把传递 peer 固定在旧版本，需将其目标版本列入 `minimumReleaseAgeExclude` 并同步刷新锁文件解析。
-- 列入规则见[宪章](../.specify/memory/constitution.md)原则 I。
+- 列入规则见[宪章](../.specify/constitution.md)原则 I。
 
 ## loader 内部 API
 
