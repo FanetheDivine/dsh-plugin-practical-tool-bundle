@@ -48,7 +48,7 @@ const DIR_BROWSER_CSS = `
   gap: 4px;
   min-height: 36px;
   padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--dsw-alias-border-subtle, rgba(127, 127, 127, 0.16));
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
   flex: 0 0 auto;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-path {
@@ -65,13 +65,13 @@ const DIR_BROWSER_CSS = `
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--dsw-alias-icon-secondary, currentColor);
+  color: var(--dsw-alias-label-secondary, currentColor);
   cursor: pointer;
   flex: 0 0 auto;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-tool:hover {
-  background: var(--dsw-alias-button-ghost-bg-hover, rgba(127, 127, 127, 0.12));
-  color: var(--dsw-alias-icon-primary, currentColor);
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
+  color: var(--dsw-alias-label-primary, currentColor);
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-body {
   flex: 1 1 auto;

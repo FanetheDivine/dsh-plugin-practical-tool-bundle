@@ -92,8 +92,8 @@ function DeleteConfirmDialog({
             data-modal-autofocus="true"
             data-dsh-sft-delete-confirm="true"
             style={{
-              background: 'var(--dsw-alias-status-error, #dc2626)',
-              borderColor: 'var(--dsw-alias-status-error, #dc2626)',
+              background: 'var(--dsw-alias-state-error-primary, #d93025)',
+              borderColor: 'var(--dsw-alias-state-error-primary, #d93025)',
               color: '#ffffff',
             }}
             onClick={() => void handleConfirm()}
@@ -110,7 +110,7 @@ function DeleteConfirmDialog({
           style={{
             margin: 0,
             fontSize: 12,
-            color: 'var(--dsw-alias-status-error, #dc2626)',
+            color: 'var(--dsw-alias-state-error-primary, #d93025)',
           }}
         >
           {errorText}

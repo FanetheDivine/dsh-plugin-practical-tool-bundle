@@ -324,7 +324,7 @@ function FallbackPromptModal({
           style={{
             margin: '8px 0 0',
             fontSize: 12,
-            color: 'var(--dsw-alias-text-danger, #dc2626)',
+            color: 'var(--dsw-alias-state-error-primary, #d93025)',
           }}
         >
           {errorText}

@@ -135,9 +135,9 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Purpose**: 合并 `main`（含 `057-sync-template-spec`）后，清理旧流程残留文件并统一前端错误与交互主题令牌至宿主标准 `--dsw-alias-*` 令牌。
 
-- [ ] T035 [I-002] 删除旧流程未跟踪残留 `.specify/feature.json`，验证 `git ls-files .specify` 恰好为 13 个文件且 `.specify/scripts/check-spec-number.sh --json` 通过
-- [ ] T036 [I-002] 将 `delete-confirm.tsx`、`inline-tree-input.tsx`、`dir-browser-tab.tsx` 与 `path-bar-edit.tsx` 的主题变量统一对齐宿主标准 `--dsw-alias-*` 令牌（遵循宪章原则 VI）
-- [ ] T037 [I-002] 运行 `pnpm format && pnpm check && pnpm build` 确认全量门禁通过，并在 `issues.md` 将 `I-002` 更新为 `Resolved`
+- [X] T035 [I-002] 删除旧流程未跟踪残留 `.specify/feature.json`，验证 `git ls-files .specify` 恰好为 13 个文件且 `.specify/scripts/check-spec-number.sh --json` 通过
+- [X] T036 [I-002] 将 `delete-confirm.tsx`、`inline-tree-input.tsx`、`dir-browser-tab.tsx` 与 `path-bar-edit.tsx` 的主题变量统一对齐宿主标准 `--dsw-alias-*` 令牌（遵循宪章原则 VI）
+- [X] T037 [I-002] 运行 `pnpm format && pnpm check && pnpm build` 确认全量门禁通过，并在 `issues.md` 将 `I-002` 更新为 `Resolved`
 
 ---
 

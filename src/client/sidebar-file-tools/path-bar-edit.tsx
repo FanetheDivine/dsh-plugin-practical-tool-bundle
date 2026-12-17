@@ -31,7 +31,7 @@ const PATH_BAR_CSS = `
 }
 [data-files-path]:hover,
 [data-textpreview-path]:hover {
-  background: var(--dsw-alias-button-ghost-bg-hover, rgba(127, 127, 127, 0.1));
+  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
 }
 [data-dsh-sft-path-edit] {
   flex: 1 1 auto;
