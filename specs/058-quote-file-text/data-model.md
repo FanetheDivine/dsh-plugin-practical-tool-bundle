@@ -17,7 +17,7 @@
 
 | 字段 | 类型 | 约束 | 说明 |
 | --- | --- | --- | --- |
-| `path` | `string` | 非空，`/` 分隔 | 工作区相对路径；工作区外回退绝对路径 |
+| `path` | `string` | 非空 | 文件绝对路径（工作区根目录已知时按宿主 `resolveWorkspacePath` 解析，未知时回退原路径） |
 | `startLine` | `number` | 正整数 | 起始行 |
 | `startCol` | `number` | 正整数 | 起始列 |
 | `endLine` | `number` | 正整数 | 结束行 |
@@ -25,8 +25,9 @@
 | `text` | `string` | 非空 | 选中的原始文本内容 |
 
 派生字段：
-- `label`: `${path} ${startLine}:${startCol}-${endLine}:${endCol}`
-- `serialized`: `[${label}](${escapeQuoteBody(text)})`
+- `label`: `${basenameOf(path)} ${startLine}:${startCol}-${endLine}:${endCol}`（芯片展示标签，与 DSH `@` 一致）
+- `header`: `${path} ${startLine}:${startCol}-${endLine}:${endCol}`（序列化头与悬停提示头）
+- `serialized`: `[${header}](${escapeQuoteBody(text)})`
 
 ### 3. `TextQuoteChipReference`（输入框原生引用芯片载荷）
 

@@ -15,10 +15,12 @@
 ### Session 2026-12-17
 
 - 用户在批准完整规格时明确授权「后续自行实现」，要求完成后执行实机测试并保留运行现场供人工测试。
+- [I-001] 用户在实机验收时要求 `<路径>` 改为绝对路径并与 DSH `@` 保持一致：序列化格式改为 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，芯片展示标签采用 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`（对齐 DSH `@` 芯片 240px 宽度及仅展示文件名规则），悬停提示显示完整绝对路径与选中正文。
 
 ## Review Record
 
 - 2026-12-17 | Decision: Waived | Scope: current full document | Open items: none | Risks: Markdown 渲染态反查源码行列在极端复杂嵌套语法处可能退化为近似范围；输入框与已发送消息集成依赖宿主 `inputTriggers`、`uiConversation.userText`、`conversation.user.text.node` 与 `sidebarRight.openResource` 运行时契约，已在真实 DSH 0.3.0-rc.2 代码核实并将通过实机测试验证。理由：用户明确指示后续自行实现并做实机测试。
+- 2026-12-17 | Decision: Waived | Scope: I-001 update (absolute path + basename chip label) | Open items: none | Risks: 历史消息中的相对路径或绝对路径均可被 `findNextTextQuote` 与 `jumpToTextQuote` 兼容解析跳转。理由：延续用户「后续自行实现」授权。
 
 ## Summary
 
