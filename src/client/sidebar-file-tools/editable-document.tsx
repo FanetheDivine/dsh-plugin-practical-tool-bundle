@@ -386,17 +386,26 @@ export function syncViewerMenus(root: ParentNode): void {
       if (trigger.getAttribute(RENDER_LABEL_ATTR) !== hostText) {
         trigger.setAttribute(RENDER_LABEL_ATTR, hostText);
       }
-      trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+      if (trigger.getAttribute(RENDER_PATH_ATTR) !== parsed.path) {
+        trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+      }
     } else if (prevPath !== parsed.path || !trigger.hasAttribute(RENDER_LABEL_ATTR)) {
-      trigger.setAttribute(RENDER_LABEL_ATTR, defaultRenderLabelForPath(parsed.path));
-      trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+      const nextLabel = defaultRenderLabelForPath(parsed.path);
+      if (trigger.getAttribute(RENDER_LABEL_ATTR) !== nextLabel) {
+        trigger.setAttribute(RENDER_LABEL_ATTR, nextLabel);
+      }
+      if (trigger.getAttribute(RENDER_PATH_ATTR) !== parsed.path) {
+        trigger.setAttribute(RENDER_PATH_ATTR, parsed.path);
+      }
     }
 
     const activeFlag = isRendered ? 'true' : 'false';
     if (trigger.getAttribute(RENDER_ACTIVE_ATTR) !== activeFlag) {
       trigger.setAttribute(RENDER_ACTIVE_ATTR, activeFlag);
     }
-    trigger.setAttribute('aria-pressed', activeFlag);
+    if (trigger.getAttribute('aria-pressed') !== activeFlag) {
+      trigger.setAttribute('aria-pressed', activeFlag);
+    }
   }
 }
 
@@ -490,8 +499,56 @@ export function installViewerMenuCoordinator(): () => void {
   let observer: MutationObserver | undefined;
   if (typeof MutationObserver !== 'undefined' && document.body !== null) {
     let scheduled = false;
-    observer = new MutationObserver(() => {
-      if (scheduled) return;
+    const isViewerNode = (node: Node): boolean => {
+      if (!(node instanceof Element)) return false;
+      if (node.hasAttribute('data-dsh-sft-mention')) return false;
+      if (
+        node.matches('[data-textpreview-url], [data-dsh-sft-editor], [data-document-viewer-menu]')
+      ) {
+        return true;
+      }
+      if (node.closest('[data-textpreview-url]') !== null) return true;
+      return (
+        node.querySelector(
+          '[data-textpreview-url], [data-dsh-sft-editor], [data-document-viewer-menu]',
+        ) !== null
+      );
+    };
+
+    observer = new MutationObserver((records) => {
+      let relevant = false;
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          if (record.target instanceof Element && isViewerNode(record.target)) {
+            relevant = true;
+            break;
+          }
+          continue;
+        }
+        if (record.type !== 'childList') continue;
+        if (
+          record.target instanceof Element &&
+          record.target.closest('[data-textpreview-url]') !== null
+        ) {
+          relevant = true;
+          break;
+        }
+        for (const node of record.addedNodes) {
+          if (isViewerNode(node)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+        for (const node of record.removedNodes) {
+          if (isViewerNode(node)) {
+            relevant = true;
+            break;
+          }
+        }
+        if (relevant) break;
+      }
+      if (!relevant || scheduled) return;
       scheduled = true;
       queueMicrotask(() => {
         scheduled = false;

@@ -101,9 +101,9 @@ description: "插件前端按需加载与语言包分包任务清单"
 
 ### Implementation for User Story 4
 
-- [ ] T017 [P] [US4] 优化悬停 `@` 按钮增强：在真实 `MutationObserver` 中过滤非文件条目及自身按钮变更、扫描新增子树并按批次缓存 `canInsertMention` 结果 in `src/client/sidebar-file-tools/hover-mention.ts`
-- [ ] T018 [P] [US4] 优化隐藏项与编辑器菜单观察器：过滤无关 DOM 变更记录并忽略本插件自身注入属性，消除自激重扫 in `src/client/sidebar-file-tools/hidden-files.ts` and `src/client/sidebar-file-tools/editable-document.tsx`
-- [ ] T019 [US4] 更新并补充 `MutationRecord` 过滤与批量扫描行为单元测试 in `tests/client-sidebar-hover-mention.test.ts`
+- [X] T017 [P] [US4] 优化悬停 `@` 按钮增强：在真实 `MutationObserver` 中过滤非文件条目及自身按钮变更、扫描新增子树并按批次缓存 `canInsertMention` 结果 in `src/client/sidebar-file-tools/hover-mention.ts`
+- [X] T018 [P] [US4] 优化隐藏项与编辑器菜单观察器：过滤无关 DOM 变更记录并忽略本插件自身注入属性，消除自激重扫 in `src/client/sidebar-file-tools/hidden-files.ts` and `src/client/sidebar-file-tools/editable-document.tsx`
+- [X] T019 [US4] 更新并补充 `MutationRecord` 过滤与批量扫描行为单元测试 in `tests/client-sidebar-hover-mention.test.ts`
 
 **Checkpoint**: US4 完成，文件树首次渲染长任务与冗余样式重算消除
 
