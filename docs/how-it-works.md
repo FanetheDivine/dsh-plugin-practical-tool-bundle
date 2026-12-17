@@ -98,6 +98,13 @@
 | `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化字号 |
 | `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
 | `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
+| `POST /sidebar-file-tools/ops/rename` | `sidebar-file-tools` | 同目录重命名文件、文件夹或软链接，含工作区根保护与大小写重命名 |
+| `POST /sidebar-file-tools/ops/create` | `sidebar-file-tools` | 单级与 `/xx/xx` 多级路径原子新建文件或文件夹并补齐中间目录 |
+| `POST /sidebar-file-tools/ops/delete` | `sidebar-file-tools` | 永久删除文件、非空文件夹或软链接本身，保护工作区根目录 |
+| `POST /sidebar-file-tools/ops/resolve` | `sidebar-file-tools` | 解析相对路径、绝对路径与 Windows `/c/xx` 路径并识别文件或目录 |
+| `GET /sidebar-file-tools/ops/list` | `sidebar-file-tools` | 列出任意宿主可读目录（含工作区外目录）的直接子条目 |
+| `GET /sidebar-file-tools/ops/clipboard` | `sidebar-file-tools` | 读取宿主本机系统剪贴板中的文件与文件夹路径列表 |
+| `POST /sidebar-file-tools/ops/paste` | `sidebar-file-tools` | 复制文件与嵌套文件夹，自动生成不重名副本并拦截循环粘贴 |
 
 路由注册用 `ctx.inject(['connection'], ...)` 加 `ctx.effect`，行被停用时注册随 fiber 释放。启动器与代次判断另需 `webServer`。
 
@@ -190,8 +197,9 @@
 - 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一原地切换为「取消 / 覆盖 / 打开 Diff」确认框（复用同一模态遮罩容器无闪烁）。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧在红色差异块之外通过独立操作列（字号继承正文）提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销，且原编辑 Tab 内容变化时 Diff 左侧草稿实时联动更新。
 - 注释切换：编辑态提供 `Ctrl/Cmd+/`、`Ctrl/Cmd+?` 与 `Ctrl/Cmd+Shift+/` 切换当前行或选区覆盖行注释；行注释按选区独立判断添加或取消，跳过空行并保留每行缩进。注释语法按语言扩展优先、文件路径回退解析，覆盖全部可编辑后缀、`.env` 等隐藏配置文件与 `Dockerfile`；无行注释语法时按块注释包裹选中文本或当前行，纯文本保持原样；只读视图、渲染预览与 Diff 只读面板不修改内容，单次操作可撤销。
 - 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
-- 悬停引用：`hover-mention.ts` 通过 `MutationObserver` 为文件树文件与文件夹行追加行末按钮，由 CSS 仅在鼠标悬停行时显示；点击时读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变；原生右键菜单不注册也不修改。
+- 悬停引用：`hover-mention.ts` 通过 `MutationObserver` 为文件树文件与文件夹行追加行末按钮，由 CSS 仅在鼠标悬停行时显示；点击时读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变。
 - 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成带绝对路径与 1-based 行列的引用 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片（标签展示 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`，与宿主 `@` 芯片保持一致）；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 复用已有 Tab 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
+- 文件树操作与路径栏跳转：通过宿主 `ctx.contextMenus.register` 为 `file` 与 `directory` 目标注册新建文件、新建文件夹、复制、粘贴、重命名与删除，直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Input`、`Modal`、`Button`、`PathLabel` 与线性图标。上方 `[data-files-path]:not([data-files-entry])` 与 `[data-textpreview-path]` 支持点击编辑跳转；目标为非默认工作区的有效目录时，通过 `dsh-sft-dir-browser` 扩展 Tab 复用宿主 `sidebar.files.tree` 工厂呈现目录树并缓存展开态与静默刷新。重命名同步迁移 `SidebarDraftStore` 并通过 `replaceTab` 原地替换关联 Tab；删除联动关闭关联 Tab 并沿用未保存关闭确认保护。聚焦文件树且非文本输入态时支持 `F2`、`Delete` 与 `Ctrl/Cmd+C/V`，空白区域支持右键根目录菜单与聚焦粘贴。
 
 ## 依赖复用
 
