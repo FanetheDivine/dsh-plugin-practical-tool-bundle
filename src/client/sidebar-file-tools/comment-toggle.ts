@@ -4,7 +4,7 @@
  */
 import {
   type ChangeSet,
-  type EditorSelection,
+  EditorSelection,
   EditorState,
   type Extension,
 } from '@codemirror/state';
@@ -36,6 +36,7 @@ const RST_TOKENS: CommentTokens = { line: '..' };
 const CSS_TOKENS: CommentTokens = { block: { open: '/*', close: '*/' } };
 const HTML_TOKENS: CommentTokens = { block: { open: '<!--', close: '-->' } };
 const OCAML_TOKENS: CommentTokens = { block: { open: '(*', close: '*)' } };
+const JSX_BLOCK_COMMENT: NonNullable<CommentTokens['block']> = { open: '{/*', close: '*/}' };
 
 /** 按后缀登记的注释语法表。 */
 const COMMENT_TOKENS_BY_EXT = new Map<string, CommentTokens>();
@@ -221,7 +222,7 @@ export function commentLanguageData(filePath: string): Extension {
 /** 一次注释切换产生的事务改动与映射后选区。 */
 export interface CommentTogglePlan {
   readonly changes: ChangeSet;
-  readonly selection: EditorSelection;
+  readonly selection?: EditorSelection;
 }
 
 /** 选区覆盖的行号范围。 */
@@ -310,6 +311,150 @@ export function planLineComment(state: EditorState, token: string): CommentToggl
   };
 }
 
+/** 块注释标记检测时向选区两侧搜索的最大字符数。 */
+const BLOCK_SEARCH_MARGIN = 50;
+
+/** 已检测到的块注释标记位置与需移除的相邻空白边距。 */
+interface BlockMarkerPosition {
+  readonly pos: number;
+  readonly margin: number;
+}
+
+/** 选区两侧或内部检测到的块注释起止标记。 */
+interface FoundBlockComment {
+  readonly open: BlockMarkerPosition;
+  readonly close: BlockMarkerPosition;
+}
+
+/** 计算选区对应的块注释目标：有选区取实际文本，无选区取当前行内容。 */
+function resolveBlockTarget(
+  state: EditorState,
+  range: EditorSelection['ranges'][number],
+): { readonly from: number; readonly to: number } {
+  if (range.to > range.from) return { from: range.from, to: range.to };
+  const line = state.doc.lineAt(range.head);
+  const indent = /^\s*/.exec(line.text)?.[0].length ?? 0;
+  return { from: line.from + indent, to: line.to };
+}
+
+/** 检测目标范围两侧或内部是否已有对应块注释标记。 */
+function findBlockComment(
+  state: EditorState,
+  block: NonNullable<CommentTokens['block']>,
+  from: number,
+  to: number,
+): FoundBlockComment | null {
+  const { open, close } = block;
+  const textBefore = state.sliceDoc(Math.max(0, from - BLOCK_SEARCH_MARGIN), from);
+  const textAfter = state.sliceDoc(to, Math.min(state.doc.length, to + BLOCK_SEARCH_MARGIN));
+  const spaceBefore = /\s*$/.exec(textBefore)?.[0].length ?? 0;
+  const spaceAfter = /^\s*/.exec(textAfter)?.[0].length ?? 0;
+  const beforeOff = textBefore.length - spaceBefore;
+  if (
+    textBefore.slice(beforeOff - open.length, beforeOff) === open &&
+    textAfter.slice(spaceAfter, spaceAfter + close.length) === close
+  ) {
+    return {
+      open: { pos: from - spaceBefore, margin: spaceBefore && 1 },
+      close: { pos: to + spaceAfter, margin: spaceAfter && 1 },
+    };
+  }
+
+  const startText =
+    to - from <= 2 * BLOCK_SEARCH_MARGIN
+      ? state.sliceDoc(from, to)
+      : state.sliceDoc(from, from + BLOCK_SEARCH_MARGIN);
+  const endText =
+    to - from <= 2 * BLOCK_SEARCH_MARGIN
+      ? startText
+      : state.sliceDoc(to - BLOCK_SEARCH_MARGIN, to);
+  const startSpace = /^\s*/.exec(startText)?.[0].length ?? 0;
+  const endSpace = /\s*$/.exec(endText)?.[0].length ?? 0;
+  const endOff = endText.length - endSpace - close.length;
+  if (
+    startText.slice(startSpace, startSpace + open.length) === open &&
+    endText.slice(endOff, endOff + close.length) === close
+  ) {
+    return {
+      open: {
+        pos: from + startSpace + open.length,
+        margin: /\s/.test(startText.charAt(startSpace + open.length)) ? 1 : 0,
+      },
+      close: {
+        pos: to - endSpace - close.length,
+        margin: /\s/.test(endText.charAt(endOff - 1)) ? 1 : 0,
+      },
+    };
+  }
+  return null;
+}
+
+/** 将块注释切换后的选区保持在原文本内部，便于再次按键直接撤销包裹。 */
+function mapBlockSelection(state: EditorState, changeSet: ChangeSet): EditorSelection {
+  const ranges = state.selection.ranges.map((range) => {
+    if (range.empty) {
+      return EditorSelection.cursor(changeSet.mapPos(range.head, 1));
+    }
+    const from = changeSet.mapPos(range.from, 1);
+    const to = changeSet.mapPos(range.to, -1);
+    return range.anchor <= range.head
+      ? EditorSelection.range(from, to)
+      : EditorSelection.range(to, from);
+  });
+  return EditorSelection.create(ranges, state.selection.mainIndex);
+}
+
+/** 判断全部选区目标是否都已被指定块注释标记完整包裹。 */
+function allTargetsWrapped(
+  state: EditorState,
+  block: NonNullable<CommentTokens['block']>,
+): boolean {
+  if (state.selection.ranges.length === 0) return false;
+  return state.selection.ranges.every((range) => {
+    const target = resolveBlockTarget(state, range);
+    return findBlockComment(state, block, target.from, target.to) !== null;
+  });
+}
+
+/**
+ * 按块注释语法生成切换计划：每个选区独立包裹或移除标记，空选区包裹当前行内容。
+ * @param state - 编辑器状态。
+ * @param blockOverride - 指定块注释标记，用于按语言扩展区域外的包裹状态还原。
+ * @returns 切换计划；没有可修改选区时返回 null。
+ */
+export function planBlockComment(
+  state: EditorState,
+  blockOverride?: NonNullable<CommentTokens['block']>,
+): CommentTogglePlan | null {
+  const changes: Array<{ readonly from: number; readonly to?: number; readonly insert?: string }> =
+    [];
+  const seenTargets = new Set<string>();
+  for (const range of state.selection.ranges) {
+    const block = blockOverride ?? resolveCommentTokensAt(state, range.from)?.block;
+    if (block === undefined) continue;
+    const target = resolveBlockTarget(state, range);
+    const key = `${target.from}:${target.to}`;
+    if (seenTargets.has(key)) continue;
+    seenTargets.add(key);
+    const found = findBlockComment(state, block, target.from, target.to);
+    if (found !== null) {
+      changes.push(
+        { from: found.open.pos - block.open.length, to: found.open.pos + found.open.margin },
+        { from: found.close.pos - found.close.margin, to: found.close.pos + block.close.length },
+      );
+    } else if (target.from === target.to) {
+      changes.push({ from: target.from, insert: `${block.open}  ${block.close}` });
+    } else {
+      changes.push({ from: target.from, insert: `${block.open} ` });
+      changes.push({ from: target.to, insert: ` ${block.close}` });
+    }
+  }
+  if (changes.length === 0) return null;
+  changes.sort((a, b) => a.from - b.from);
+  const changeSet = state.changes(changes);
+  return { changes: changeSet, selection: mapBlockSelection(state, changeSet) };
+}
+
 /**
  * 切换当前选区注释的 CodeMirror 命令。
  * @param target - 携带编辑器状态与派发器的目标。
@@ -318,10 +463,23 @@ export function planLineComment(state: EditorState, token: string): CommentToggl
 export const toggleComment: Command = (target) => {
   const { state } = target;
   const tokens = resolveCommentTokensAt(state, state.selection.main.head);
-  if (tokens?.line === undefined) return false;
-  const plan = planLineComment(state, tokens.line);
+  if (tokens === undefined) return false;
+  const plan =
+    tokens.line !== undefined
+      ? tokens.line === '//' && allTargetsWrapped(state, JSX_BLOCK_COMMENT)
+        ? planBlockComment(state, JSX_BLOCK_COMMENT)
+        : planLineComment(state, tokens.line)
+      : tokens.block !== undefined
+        ? planBlockComment(state)
+        : null;
   if (plan === null) return false;
-  target.dispatch(state.update({ changes: plan.changes, selection: plan.selection }));
+  target.dispatch(
+    state.update(
+      plan.selection === undefined
+        ? { changes: plan.changes }
+        : { changes: plan.changes, selection: plan.selection },
+    ),
+  );
   return true;
 };
 

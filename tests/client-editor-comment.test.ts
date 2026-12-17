@@ -14,6 +14,7 @@ import {
   resolveCommentTokensAt,
   toggleComment,
 } from '../src/client/sidebar-file-tools/comment-toggle.ts';
+import { resolveEditorLanguage } from '../src/client/sidebar-file-tools/editor-engine.ts';
 
 /** 不提供注释语法的文本后缀集合。 */
 const NO_COMMENT_EXTENSIONS = new Set(['txt', 'text', 'log', 'lock', 'diff', 'patch', 'csv', 'tsv']);
@@ -257,5 +258,91 @@ describe('编辑态行注释切换', () => {
       'Mod-?',
       'Mod-Shift-/',
     ]);
+  });
+});
+
+describe('语言注释语法与块注释切换', () => {
+  it('按语言使用对应行注释标记并往返恢复', () => {
+    const cases: ReadonlyArray<readonly [string, string, string]> = [
+      ['app.py', 'x = 1', '# x = 1'],
+      ['.env', 'KEY=1', '# KEY=1'],
+      ['Dockerfile', 'FROM node', '# FROM node'],
+      ['query.sql', 'SELECT 1', '-- SELECT 1'],
+      ['package.json', '{"a": 1}', '// {"a": 1}'],
+      ['tsconfig.jsonc', '{"a": 1}', '// {"a": 1}'],
+      ['main.go', 'package main', '// package main'],
+      ['App.tsx', 'const x = 1;', '// const x = 1;'],
+    ];
+    for (const [path, doc, expected] of cases) {
+      const initial = makeState(doc, path, EditorSelection.cursor(0));
+      const commented = runToggle(initial).state;
+      expect(commented.doc.toString(), path).toBe(expected);
+      expect(runToggle(commented).state.doc.toString(), path).toBe(doc);
+    }
+  });
+
+  it('HTML 无选区时包裹当前行并往返恢复', () => {
+    const doc = '<div>hi</div>';
+    const initial = makeState(doc, 'index.html', EditorSelection.cursor(2));
+    const wrapped = runToggle(initial).state;
+    expect(wrapped.doc.toString()).toBe('<!-- <div>hi</div> -->');
+    expect(runToggle(wrapped).state.doc.toString()).toBe(doc);
+  });
+
+  it('HTML 有选区时包裹实际选中文本并往返恢复', () => {
+    const doc = '<div>hello world</div>';
+    const initial = makeState(doc, 'index.html', EditorSelection.range(5, 16));
+    const wrapped = runToggle(initial).state;
+    expect(wrapped.doc.toString()).toBe('<div><!-- hello world --></div>');
+    expect(runToggle(wrapped).state.doc.toString()).toBe(doc);
+  });
+
+  it('CSS、XML 与 Markdown 使用块注释且跨行选区保持选中文本', () => {
+    const cssDoc = 'color: red;';
+    const css = makeState(cssDoc, 'style.css', EditorSelection.cursor(0));
+    const cssWrapped = runToggle(css).state;
+    expect(cssWrapped.doc.toString()).toBe('/* color: red; */');
+    expect(runToggle(cssWrapped).state.doc.toString()).toBe(cssDoc);
+
+    const xmlDoc = '<a/>';
+    const xml = makeState(xmlDoc, 'config.xml', EditorSelection.cursor(0));
+    expect(runToggle(xml).state.doc.toString()).toBe('<!-- <a/> -->');
+
+    const mdDoc = '# Title';
+    const md = makeState(mdDoc, 'README.md', EditorSelection.cursor(0));
+    expect(runToggle(md).state.doc.toString()).toBe('<!-- # Title -->');
+
+    const multiLineDoc = 'a\nb\nc';
+    const multiLine = makeState(multiLineDoc, 'style.css', EditorSelection.range(0, 3));
+    const wrapped = runToggle(multiLine).state;
+    expect(wrapped.doc.toString()).toBe('/* a\nb */\nc');
+    expect(runToggle(wrapped).state.doc.toString()).toBe(multiLineDoc);
+  });
+
+  it('JSX 区域使用语言扩展提供的 {/* */} 块注释', () => {
+    const lang = resolveEditorLanguage('App.tsx');
+    const state = EditorState.create({
+      doc: '<div>hello</div>',
+      extensions: [
+        EditorState.allowMultipleSelections.of(true),
+        lang.extension,
+        commentLanguageData('App.tsx'),
+      ],
+    });
+    const initial = state.update({ selection: EditorSelection.range(5, 10) }).state;
+    const wrapped = runToggle(initial).state;
+    expect(wrapped.doc.toString()).toBe('<div>{/* hello */}</div>');
+    expect(runToggle(wrapped).state.doc.toString()).toBe('<div>hello</div>');
+  });
+
+  it('多选区块注释各自独立切换方向', () => {
+    const doc = '<!-- foo -->\n<div>bar</div>';
+    const selection = EditorSelection.create([
+      EditorSelection.cursor(6),
+      EditorSelection.cursor(15),
+    ]);
+    const initial = makeState(doc, 'index.html', selection);
+    const changed = runToggle(initial).state;
+    expect(changed.doc.toString()).toBe('foo\n<!-- <div>bar</div> -->');
   });
 });

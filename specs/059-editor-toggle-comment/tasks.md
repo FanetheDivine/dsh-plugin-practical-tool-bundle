@@ -52,9 +52,9 @@
 
 **Independent Test**: 在 HTML、CSS、Python、SQL、JSON、`.env`、Dockerfile、Go 与纯文本文件上验证注释切换结果
 
-- [ ] T010 在 `tests/client-editor-comment.test.ts` 新增语言语法与块注释测试，覆盖 HTML/CSS/XML/Markdown 块注释包裹选中文本与当前行、再次按下恢复、JSX 使用 `{/* */}`、Python 与 `.env` 与 Dockerfile 使用 `#`、SQL 使用 `--`、JSON/JSONC 使用 `//`、Go 使用 `//`、纯文本不修改与多选区块注释独立切换
-- [ ] T011 在 `src/client/sidebar-file-tools/comment-toggle.ts` 实现 `planBlockComment`，沿用 `findBlockComment` 的标记与空白边距规则，无选区时目标为当前行首个非空白字符到行尾，并在 `toggleComment` 中于无行注释标记时回退块注释
-- [ ] T012 运行 `pnpm test:code -- tests/client-editor-comment.test.ts` 与 `pnpm typecheck` 验证 US2 通过
+- [X] T010 在 `tests/client-editor-comment.test.ts` 新增语言语法与块注释测试，覆盖 HTML/CSS/XML/Markdown 块注释包裹选中文本与当前行、再次按下恢复、JSX 使用 `{/* */}`、Python 与 `.env` 与 Dockerfile 使用 `#`、SQL 使用 `--`、JSON/JSONC 使用 `//`、Go 使用 `//`、纯文本不修改与多选区块注释独立切换
+- [X] T011 在 `src/client/sidebar-file-tools/comment-toggle.ts` 实现 `planBlockComment`，沿用 `findBlockComment` 的标记与空白边距规则，无选区时目标为当前行首个非空白字符到行尾，并在 `toggleComment` 中于无行注释标记时回退块注释
+- [X] T012 运行 `pnpm test:code -- tests/client-editor-comment.test.ts` 与 `pnpm typecheck` 验证 US2 通过
 
 ---
 
