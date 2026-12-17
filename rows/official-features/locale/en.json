@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Official feature switches",
-    "description": "Turn six built-in host features on or off in settings."
+    "title": "Official plugin settings",
+    "description": "Configure context compaction ratios, Worktree directory, and built-in host feature switches."
   }
 }

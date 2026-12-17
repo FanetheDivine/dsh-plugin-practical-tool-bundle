@@ -33,7 +33,6 @@ export interface SidebarFileToolsConfigPayload {
 export interface SidebarFileToolsConfigApi {
   read(): Promise<SidebarFileToolsConfigPayload>;
   save(fontSize: number | null): Promise<SidebarFileToolsConfigPayload>;
-  reset(): Promise<SidebarFileToolsConfigPayload>;
 }
 
 /** 校验字号是否为 `null` 或 `[10, 28]` 区间整数。 */
@@ -98,14 +97,6 @@ export const defaultSidebarFileToolsConfigApi: SidebarFileToolsConfigApi = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ fontSize }),
-    });
-    return (await res.json()) as SidebarFileToolsConfigPayload;
-  },
-  async reset() {
-    const res = await fetch(CONFIG_API, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ reset: true }),
     });
     return (await res.json()) as SidebarFileToolsConfigPayload;
   },

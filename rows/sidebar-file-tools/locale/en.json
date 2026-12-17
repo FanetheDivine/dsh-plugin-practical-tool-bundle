@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Sidebar file tools",
-    "description": "Show hidden entries with dimmed hidden folders, edit text files, adjust text font size, add entries at the cursor via hover @, and rename, create nested paths, delete, copy/cut/paste, or jump via the top path bar."
+    "title": "File tools",
+    "description": "Show hidden entries with dimmed hidden folders, edit text files directly, toggle comments with a shortcut, adjust text font size, add entries via hover @, quote selected saved text with jump, and rename, create nested paths, delete, copy/cut/paste, or jump via the top path bar."
   }
 }

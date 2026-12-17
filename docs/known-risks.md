@@ -3,7 +3,10 @@
 ## 宿主版本
 
 - `@deepseek-ai/dsh-*` 处于 rc 阶段，接口可能在版本间变化。
-- 插件依赖的 `dsh-*` 版本应与运行它的 DSH 版本一致；`@deepseek-ai/dsh` `0.3.0-rc.2` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`。
+- 插件在 `peerDependencies` 中把 5 个 `@deepseek-ai/dsh-*` 声明为 `>=0.3.0-rc.2`；DSH 插件管理器按 `includePrerelease` 的 semver 范围检查，会接受 `0.3.0-rc.2` 及更新版本。`devDependencies` 锁定 `0.3.0-rc.2` 用于构建与测试。
+- 版本范围只决定宿主是否接受插件，不保证宿主 API 兼容。升级 DSH 后可能因接口或行为变化出现插件装载失败、状态路由报错、界面不显示或功能异常；各功能行依赖的宿主接口见下文对应小节。
+- `@deepseek-ai/dsh` `0.3.0-rc.2` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`；更新 DSH 后按对应版本检查 Node.js 要求。
+- 升级 DSH 后按[实机验证](./development.md#实机验证)在目标版本宿主上验证装载与核心功能。
 - 实机测试按 `RDT_DSH_VERSION`、`package.json` 的 `@deepseek-ai/dsh-agent` 或全局 `dsh --version` 选择宿主，版本不一致时安装到 `~/.dsh-local/dsh-<版本>`，全局安装保持不变。
 
 ## 安装 rc 依赖
@@ -12,7 +15,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 
 - 近期发布的直接与传递 `@deepseek-ai/*` 依赖均须以 `<包名>@<版本>` 列入 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`。
 - 升级后运行 `pnpm peers check` 确认无未满足的 peer 依赖；若锁文件已把传递 peer 固定在旧版本，需将其目标版本列入 `minimumReleaseAgeExclude` 并同步刷新锁文件解析。
-- 列入规则见[宪章](../.specify/memory/constitution.md)原则 I。
+- 列入规则见[宪章](../.specify/constitution.md)原则 I。
 
 ## loader 内部 API
 
@@ -58,8 +61,9 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 
 - 按段名 `tool:jobs` 定位宿主提示；宿主升级改段名时替换失效，会话继续显示官方原文。
 - 判定依赖装配上下文的 `toolStep.declarations` 与 PTC 会话的 `tools:sdk` 段顶层工具声明；宿主旁路装配（如会话标题生成）不带 `toolStep`，本行保持原文。宿主调整 PTC 绑定声明格式或 `tools:sdk` 段名时需同步核对。
-- 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行不生效。
-- 规则是静态英文文本；宿主改动 job 工具名或 `run_in_background` 参数时需同步更新。
+- `job_output` 影子依赖宿主 `tools.registered()`（与 `tools.get()`）、`agent.ctx.tools.register()`、`agent/created`、`agent/disposed`、`tools/change` 以及 `wait`/`timeout_ms` 参数名；宿主调整这些接口或参数结构时需同步核对。
+- 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行提示词替换不生效。
+- 规则与 `job_output` 描述是静态英文文本；宿主改动 job 工具名或后台任务机制时需同步更新。
 
 ## 右侧文件栏增强
 
@@ -69,6 +73,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 字号持久化依赖宿主 `configEditor.edit()` 写入当前 profile；无 `configEditor` 的只读运行环境仅支持查看当前配置。
 - 悬停 @ 按钮依赖宿主文件树 `data-files-entry`、`data-files-path`、行容器 `li > div` 结构、`[data-sidebar-right-session]` 会话标记，以及客户端 `sessions.binding`、`conversation.input.for`、`canInsertReferences`、`addReferences`、`focus` 接口；宿主调整这些属性或接口时需同步适配，行节点由宿主重渲染移除后依赖 `MutationObserver` 补齐。
 - 悬停 @ 按钮仅在支持鼠标悬停时显示，不处理键盘聚焦与触屏常显；引用芯片的提及拼写与宿主 `formatFileMention` 保持一致，文件夹带闭合引号与结尾斜杠。
+- 选中文本引用与点击跳转依赖宿主 `inputTriggers.registerSource`、`uiConversation.userText.register`、`conversation.user.text.node` 槽位、`sidebarRight.openResource` 及 `[data-document-markdown]` 结构；文件存在未保存修改时不弹出浮窗；Markdown 渲染态通过源码匹配反查 1-based 行列，在复杂嵌套语法或大段重复文本处可能存在定位偏差，点击跳转严格按原行列号定位并在越界时钳制到有效范围。
 - 文件树右键操作、行内编辑、上方路径栏编辑与目录浏览依赖宿主 `ctx.contextMenus`、`sidebar.files.tree` 工厂、`[data-files-path]`、`[data-textpreview-path]`、`[data-files-body]` 与 `[data-files-reload]` 约定；宿主调整这些扩展点或属性时需同步核对。
 - `/ops/*` 路由允许读写与浏览宿主进程可读写的任意路径，仅受操作系统权限约束并严格保护会话工作区根目录不被重命名或删除。
 - 本机系统剪贴板读取通过零依赖系统命令实现（Windows 使用 `powershell.exe`，macOS 使用 `osascript`，Linux 使用 `wl-paste`/`xclip`），依赖宿主与客户端位于同一本机；纯远程浏览器访问降级读取浏览器 `paste` 事件中的文件且单批上传上限为 `32 MiB`。

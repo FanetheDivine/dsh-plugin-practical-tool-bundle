@@ -6,21 +6,21 @@
 
 | 入口 | 行 id | 作用 |
 | --- | --- | --- |
-| `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由、压缩参数配置路由，并拥有浏览器半部 |
+| `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由，并拥有浏览器半部 |
+| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 文件能力增强配置路由与任意文本文件全量读写路由 |
+| `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、Worktree 目录配置、官方宿主功能开关 |
+| `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
 | `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
 | `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源 |
 | `dist/restart.mjs` | `restart-button` | 重启路由 |
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
-| `dist/official-features.mjs` | `official-features` | 官方宿主功能状态路由与 profile 写入 |
-| `@deepseek-ai/dsh-compaction-basic` | `compaction-config` | 官方上下文压缩引擎，默认 `thresholdRatio: 0.4`、`retainRatio: 0.05` |
 | `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
 | `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
 | `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
-| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 右侧文件栏增强配置路由与任意文本文件全量读写路由 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
-| `dist/client.js` | 随根行 | 浏览器半部：六块界面与状态轮询 |
+| `dist/client.js` | 随根行 | 浏览器半部：五块界面与状态轮询 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -66,13 +66,15 @@
 
 ## 后台任务等待规范行
 
-`job-background-wait` 是独立的宿主功能行，依赖 `systemPrompt`。
+`job-background-wait` 是独立的宿主功能行，依赖 `systemPrompt`、`tools` 与 `agents`。
 
 - 在 `system-prompt/assemble` 瀑布上注册监听：`next()` 之后把 `tool:jobs` 段的文本换成等待规则，段名、位置与段数不变。
 - 注入条件是装配上下文的 `toolStep.declarations` 命中 `job_output`、`job_list`、`job_kill` 之一；PTC 根只声明 `run_code` 时，按装配结果 `tools:sdk` 段里的顶层工具声明识别 job 绑定；缺少 `toolStep` 的旁路装配保持原文。
+- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与 `tools/change`，通过 `host.tools.registered('job_output', agent)`（缺失时回退 `tools.get`）读取底层 `job_output` 定义，在 `agent.ctx.tools.register()` 注册覆盖影子，同时生效于原生工具表与 PTC `tools:sdk` 绑定。
+- 影子定义移除 `parameters` 中的 `wait` 与 `timeout_ms`、替换顶层 `description`，并在 `execute` 与 `presentCall` 调用前剥离越界传入的 `wait`/`timeout_ms`；其余 `output`、`finalizeContent` 等宿主成员原样保留。
 - 监听注册在宿主层；`dsh-scope` 放行未打标签的监听者，因此每个会话的装配都会经过本行，预设 id 不参与判定。
-- 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本行的修改随之丢弃。
-- 停用本行时 `ctx.effect` 释放监听，装配立即回到宿主原文。
+- 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本行的提示词修改随之丢弃。
+- 停用本行时 `ctx.effect` 同步释放提示词监听与全部作用域影子，系统提示词与 `job_output` 工具定义立即恢复宿主原样。
 - 本行不进状态路由，也没有前端界面。
 
 ## 行与路由
@@ -88,10 +90,12 @@
 | `GET /mobile.css` | `mobile-touch-ui` | 手机样式表 |
 | `GET /official-features` | `official-features` | 六项官方宿主功能的状态、受管行明细与 `disabledRows` 汇总 |
 | `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
-| `GET /compaction-config` | 根行 | 读取 `compaction-config` 行当前阈值与默认值 |
-| `POST /compaction-config` | 根行 | 通过宿主 `configEditor` 更新并热重载 `compaction-config` 行参数 |
+| `GET /compaction-config` | `official-features` | 读取上下文压缩当前阈值与默认值 |
+| `POST /compaction-config` | `official-features` | 通过宿主 `configEditor` 更新并热重载 `official-features` 行的压缩参数 |
+| `GET /worktree-config` | `official-features` | 读取 `@deepseek-ai/dsh-experimental-worktree` 的 `directory` 当前值、宿主运行状态与默认值 `worktrees` |
+| `POST /worktree-config` | `official-features` | 校验相对路径并通过宿主 `configEditor` 同步更新宿主 `worktree` 行与本行配置 |
 | `GET /sidebar-file-tools/config` | `sidebar-file-tools` | 读取右侧文本正文字号配置与可写状态 |
-| `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化或恢复默认字号 |
+| `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化字号 |
 | `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
 | `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
 | `POST /sidebar-file-tools/ops/rename` | `sidebar-file-tools` | 同目录重命名文件、文件夹或软链接，含工作区根保护与大小写重命名 |
@@ -115,9 +119,13 @@
 - 前端每 3 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
 - 每个界面块是一个子插件：启用时 `ctx.plugin()` 挂载，停用时 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
 
-## 官方功能管理
+## 官方插件配置
 
-本行采用声明式宿主行配置表（`src/official-features/catalog.ts`），只管理直接引入 DSH 宿主层的安全行，不改写预设声明。
+本行在 `plugins.row.config` 面板内按顺序展示上下文压缩配置、Worktree 配置与关闭的插件配置三个区块，均采用 `@deepseek-ai/dsh-client-ui-primitives` 原生控件。
+
+- 上下文压缩：启用时按本行 `config.compaction`（默认 `thresholdRatio: 0.4`、`retainRatio: 0.05`）动态挂载宿主 `@deepseek-ai/dsh-compaction-basic`，保存后经 `configEditor.edit` 持久化并热重载。
+- Worktree 目录：默认配置为 `worktrees`；启用时若宿主存在运行中且未显式配置目录的 `@deepseek-ai/dsh-experimental-worktree` 行，自动写入 `worktrees`；面板保存时同步更新宿主 `worktree` 行与本行配置。
+- 官方宿主行开关：采用声明式宿主行配置表（`src/official-features/catalog.ts`），只管理直接引入 DSH 宿主层的安全行，不改写预设声明。
 
 ### 受管宿主行
 
@@ -182,13 +190,15 @@
 - 远程配对页面用带凭据的 `fetch` 取文本并注入 `<style>`：远程通道不改写 `<link href>`，直接引用会 401。
 - `<html data-dsh-mobile-css>` 记录 `link` / `style` / `failed`，便于在手机上排查。
 
-### 右侧文件栏增强
+### 文件能力增强
 
 - 隐藏项与透明度：首次进入工作区时为宿主 `showHidden` 偏好写入默认开启，并记住单工作区手动关闭；为名称以 `.` 开头的隐藏文件夹打上透明度标记，悬停或选中恢复清晰。
 - 正文编辑与草稿持久：向宿主 `ctx.documentPreviews` 注册 `loading: 'renderer'` 正文渲染器（并保留兜底槽位覆盖），彻底避免磁盘变更与保存触发宿主 `loading` 或卸载重挂；草稿状态集中在模块级 `SidebarDraftStore` 中持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点；未保存态点击顶栏「Markdown / HTML / SVG / CSV」按钮可直接原地实时渲染临时草稿（Markdown 复用宿主 `MarkdownText`），切回编辑态完整保留光标与撤销栈。
 - 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一原地切换为「取消 / 覆盖 / 打开 Diff」确认框（复用同一模态遮罩容器无闪烁）。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧在红色差异块之外通过独立操作列（字号继承正文）提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销，且原编辑 Tab 内容变化时 Diff 左侧草稿实时联动更新。
+- 注释切换：编辑态提供 `Ctrl/Cmd+/`、`Ctrl/Cmd+?` 与 `Ctrl/Cmd+Shift+/` 切换当前行或选区覆盖行注释；行注释按选区独立判断添加或取消，跳过空行并保留每行缩进。注释语法按语言扩展优先、文件路径回退解析，覆盖全部可编辑后缀、`.env` 等隐藏配置文件与 `Dockerfile`；无行注释语法时按块注释包裹选中文本或当前行，纯文本保持原样；只读视图、渲染预览与 Diff 只读面板不修改内容，单次操作可撤销。
 - 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
 - 悬停引用：`hover-mention.ts` 通过 `MutationObserver` 为文件树文件与文件夹行追加行末按钮，由 CSS 仅在鼠标悬停行时显示；点击时读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变。
+- 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成带绝对路径与 1-based 行列的引用 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片（标签展示 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`，与宿主 `@` 芯片保持一致）；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 复用已有 Tab 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
 - 文件树操作与路径栏跳转：通过宿主 `ctx.contextMenus.register` 为 `file` 与 `directory` 目标注册新建文件、新建文件夹、复制、剪切、粘贴、重命名与删除，直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Input`、`Modal`、`Button`、`PathLabel` 与线性图标。上方 `[data-files-path]` 与 `[data-textpreview-path]` 支持点击编辑跳转；目标为非默认工作区的有效目录时，通过 `dsh-sft-dir-browser` 扩展 Tab 复用宿主 `sidebar.files.tree` 工厂呈现目录树。重命名与剪切移动同步迁移 `SidebarDraftStore` 并通过 `replaceTab` 原地替换关联 Tab；删除联动关闭关联 Tab 并沿用未保存关闭确认保护。聚焦文件树且非文本输入态时支持 `F2`、`Delete` 与 `Ctrl/Cmd+C/X/V`。
 
 ## 依赖复用
