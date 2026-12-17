@@ -32,9 +32,9 @@
 
 **Goal**: 同步模板全部 12 个 `speckit-*` skill，消除上游 hook 与脚本调用并引入 `speckit-intake`。
 
-- [ ] T006 [P] [US3] 新增 `.dsh/skills/speckit-intake/SKILL.md` 并同步 `speckit-specify`、`speckit-clarify`、`speckit-plan`、`speckit-tasks`
-- [ ] T007 [P] [US3] 同步 `.dsh/skills/speckit-implement/SKILL.md`、`speckit-analyze`、`speckit-checklist`、`speckit-constitution`、`speckit-converge`
-- [ ] T008 [P] [US3] 同步 `.dsh/skills/speckit-worktree-create/SKILL.md` 与 `.dsh/skills/speckit-worktree-finish/SKILL.md`（使用新脚本路径与 `--abandon` 新输出字段），并确保全部 12 个 skill `author` 为 `dsh-plugin-practical-tool-bundle`
+- [X] T006 [P] [US3] 新增 `.dsh/skills/speckit-intake/SKILL.md` 并同步 `speckit-specify`、`speckit-clarify`、`speckit-plan`、`speckit-tasks`
+- [X] T007 [P] [US3] 同步 `.dsh/skills/speckit-implement/SKILL.md`、`speckit-analyze`、`speckit-checklist`、`speckit-constitution`、`speckit-converge`
+- [X] T008 [P] [US3] 同步 `.dsh/skills/speckit-worktree-create/SKILL.md` 与 `.dsh/skills/speckit-worktree-finish/SKILL.md`（使用新脚本路径与 `--abandon` 新输出字段），并确保全部 12 个 skill `author` 为 `dsh-plugin-practical-tool-bundle`
 
 **Checkpoint**: `.dsh/skills/` 搜索 `extensions.yml` 与 `hooks.` 为 0 处；Phase 3 单独 commit。
 
