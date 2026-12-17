@@ -26,7 +26,7 @@
 
 ## Summary
 
-在现有「右侧文件栏增强」（`sidebar-file-tools`）功能行内，补齐文件/文件夹重命名、单级与 `/xx/xx` 多级路径新建、上方路径栏编辑跳转（含相对路径、绝对路径、`/c/xx` 格式与任意目录浏览）、危险确认删除、以及应用内复制/剪切与系统剪贴板文件/文件夹粘贴。宿主侧新增 `src/sidebar-file-tools/file-ops.ts` 与 `src/sidebar-file-tools/os-clipboard.ts` 注册 `/api/dsh-practical-tools/sidebar-file-tools/ops/*` 路由；前端侧复用 DSH 原生 `ctx.contextMenus`、`@deepseek-ai/dsh-client-ui-primitives`（`Modal`、`Button`、`Input`、`PathLabel`、`Tooltip`、图标）与 `sidebar.files.tree` 工厂，扩展 `sidebarDraftStore` 实现重命名/移动时的 Tab 与未保存草稿迁移，同步更新中英文词典、测试与归属文档。
+在现有「文件能力增强」（`sidebar-file-tools`）功能行内，补齐文件/文件夹重命名、单级与 `/xx/xx` 多级路径新建、上方路径栏编辑跳转（含相对路径、绝对路径、`/c/xx` 格式与任意目录浏览）、危险确认删除、以及应用内复制与系统剪贴板文件/文件夹粘贴。宿主侧新增 `src/sidebar-file-tools/file-ops.ts` 与 `src/sidebar-file-tools/os-clipboard.ts` 注册 `/api/dsh-practical-tools/sidebar-file-tools/ops/*` 路由；前端侧复用 DSH 原生 `ctx.contextMenus`、`@deepseek-ai/dsh-client-ui-primitives`（`Modal`、`Button`、`Input`、`PathLabel`、`Tooltip`、图标）与 `sidebar.files.tree` 工厂，扩展 `sidebarDraftStore` 实现重命名时的 Tab 与未保存草稿迁移，同步更新中英文词典、测试与归属文档。
 
 ## Technical Context
 

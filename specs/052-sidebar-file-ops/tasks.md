@@ -155,6 +155,19 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 ---
 
+## Phase 11: 实机体验微调与移除剪切功能（I-010 至 I-013）
+
+**Purpose**: 修复路径栏进入编辑态自动全选、自定义文件夹 Tab 切回丢失展开态及复制粘贴刷新闪烁，并彻底移除剪切功能以保持插件轻量定位。
+
+- [ ] T045 [I-010] 修改 `src/client/sidebar-file-tools/path-bar-edit.tsx`：点击进入路径编辑态后仅聚焦并将光标置于末尾，不再全选整段路径
+- [ ] T046 [I-011] [I-013] 优化 `src/client/sidebar-file-tools/dir-browser-tab.tsx`：按会话与目录缓存自定义文件夹 Tab 的 `expanded` 展开态与已加载层级（随行卸载清理），切回 Tab 保留展开目录；复制粘贴等刷新触发时静默更新已有 `ready` 层级不切入 `loading` 态，消除列表闪烁
+- [ ] T047 [I-012] 彻底移除剪切功能：删除 `context-menu.tsx` 的「剪切」菜单与图标、`file-shortcuts.ts` 的 `Ctrl/Cmd+X`、`file-clipboard.ts` 的 `cut` 模式与 `triggerEntryCut`、`file-ops.ts` / `index.ts` / `file-ops-api.ts` 的 `move` 粘贴模式，以及 `locales.ts` 中 `cut` 词条
+- [ ] T048 [I-012] 同步更新 `README.md`、`rows/sidebar-file-tools/locale/{zh,en}.json`、`docs/how-it-works.md` 与单测（`tests/sidebar-file-ops-host.test.ts`、`tests/client-sidebar-file-ops.test.ts`），补充 `I-010`–`I-013` 回归用例
+- [ ] T049 [I-010]–[I-013] 运行 `pnpm format && pnpm check && pnpm build` 通过全部静态检查、单测与打包回归，将 `issues.md` 中 `I-010`–`I-013` 更新为 `Resolved`
+- [ ] T050 [I-010]–[I-013] 在运行中的真实 DSH 0.3.0-rc.2 GUI 上经 HMR 热更新复测全部 4 项修复并保持测试现场干净可用
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1 → Phase 2**: Setup 路由常量与词典完成后进入 Foundational 宿主引擎与同步底座。
