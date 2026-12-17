@@ -145,13 +145,13 @@ description: "Task list for 右侧文件栏文件操作与路径跳转"
 
 **Purpose**: 逐项修复用户实机测试反馈的 7 项缺陷与体验问题，补齐单元测试并在运行中的真实 DSH 宿主上复测截图验证。
 
-- [ ] T038 [I-003] [I-004] [I-005] [I-008] 修复 `src/client/sidebar-file-tools/path-bar-edit.tsx`：选择器与点击拦截严格限定顶部路径栏 `[data-files-path]:not([data-files-entry])` 与 `[data-textpreview-path]`（根除点击树行变 `名称+@` 输入框与展开文件夹整块 hover 叠色）；为顶栏路径 hover 增加内边距与负边距对齐；令顶栏编辑 `Input` 外层撑满整栏宽度并采用 `12px` 紧凑低侵入外观
-- [ ] T039 [I-009] 更新 `src/client/sidebar-file-tools/path-bar-edit.tsx` 跳转逻辑：从「文件」Tab 或目录浏览 Tab 顶部路径栏跳转到其他有效目录或文件时打开新 Tab（保留原「文件」Tab 不被替换），目标为 `cwd` 时切换至原生 `files` Tab
-- [ ] T040 [I-006] 利用文件树下方空白区域：在 `src/client/sidebar-file-tools/file-shortcuts.ts`（或专用控制器）及 `dir-browser-tab.tsx` 中，支持右键 `[data-files-body]` 空白处转发至当前根目录触发原生右键菜单、左键点击空白处聚焦 `[data-files-body]` 并支持按 `Ctrl/Cmd+V` 粘贴到根目录
-- [ ] T041 [I-007] 重构 `src/client/sidebar-file-tools/inline-tree-input.tsx` 行内新建体验至与 VS Code 一致：定位可见文件树与目标目录行、折叠目录点击展开并通过 `MutationObserver` 等待子列表、空目录或空根目录创建临时子列表挂载行内编辑条目、防止右键菜单关闭焦点回收误取消，不再对可见树退化为弹窗；统一行内 `Input` 全宽紧凑样式
-- [ ] T042 [I-003]–[I-009] 在 `tests/client-sidebar-file-ops.test.ts` 补齐 7 项修复的回归单测（点击文件树行不触发路径编辑、顶栏目录跳转不传 `replaceTab`、空白区域右键与 `Ctrl/Cmd+V` 根目录粘贴、折叠与空目录行内新建无弹窗等）
-- [ ] T043 [I-003]–[I-009] 运行 `pnpm format && pnpm check && pnpm build`，确认全部静态检查、单测与打包测试通过，并将 `issues.md` 的 `I-003`–`I-009` 标记为 `Resolved`
-- [ ] T044 [I-003]–[I-009] 在运行中的真实 DSH 0.3.0-rc.2 GUI 上经 HMR 热更新后复跑扩展 E2E 与截图核验，还原干净测试工作区并保留现场供人工验收
+- [X] T038 [I-003] [I-004] [I-005] [I-008] 修复 `src/client/sidebar-file-tools/path-bar-edit.tsx`：选择器与点击拦截严格限定顶部路径栏 `[data-files-path]:not([data-files-entry])` 与 `[data-textpreview-path]`（根除点击树行变 `名称+@` 输入框与展开文件夹整块 hover 叠色）；为顶栏路径 hover 增加内边距与负边距对齐；令顶栏编辑 `Input` 外层撑满整栏宽度并采用 `12px` 紧凑低侵入外观
+- [X] T039 [I-009] 更新 `src/client/sidebar-file-tools/path-bar-edit.tsx` 跳转逻辑：从「文件」Tab 或目录浏览 Tab 顶部路径栏跳转到其他有效目录或文件时打开新 Tab（保留原「文件」Tab 不被替换），目标为 `cwd` 时切换至原生 `files` Tab
+- [X] T040 [I-006] 利用文件树下方空白区域：在 `src/client/sidebar-file-tools/file-shortcuts.ts`（或专用控制器）及 `dir-browser-tab.tsx` 中，支持右键 `[data-files-body]` 空白处转发至当前根目录触发原生右键菜单、左键点击空白处聚焦 `[data-files-body]` 并支持按 `Ctrl/Cmd+V` 粘贴到根目录
+- [X] T041 [I-007] 重构 `src/client/sidebar-file-tools/inline-tree-input.tsx` 行内新建体验至与 VS Code 一致：定位可见文件树与目标目录行、折叠目录点击展开并通过 `MutationObserver` 等待子列表、空目录或空根目录创建临时子列表挂载行内编辑条目、防止右键菜单关闭焦点回收误取消，不再对可见树退化为弹窗；统一行内 `Input` 全宽紧凑样式
+- [X] T042 [I-003]–[I-009] 在 `tests/client-sidebar-file-ops.test.ts` 补齐 7 项修复的回归单测（点击文件树行不触发路径编辑、顶栏目录跳转不传 `replaceTab`、空白区域右键与 `Ctrl/Cmd+V` 根目录粘贴、折叠与空目录行内新建无弹窗等）
+- [X] T043 [I-003]–[I-009] 运行 `pnpm format && pnpm check && pnpm build`，确认全部静态检查、单测与打包测试通过，并将 `issues.md` 的 `I-003`–`I-009` 标记为 `Resolved`
+- [X] T044 [I-003]–[I-009] 在运行中的真实 DSH 0.3.0-rc.2 GUI 上经 HMR 热更新后复跑扩展 E2E 与截图核验，还原干净测试工作区并保留现场供人工验收
 
 ---
 

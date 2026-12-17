@@ -22,29 +22,59 @@ import type { SidebarRightLike, SidebarTabRecordLike } from './tab-title-and-clo
 /** 路径栏交互增强样式表 ID。 */
 const PATH_BAR_STYLE_ID = 'dsh-sft-path-bar-edit-style';
 
-/** 仅提供轻微悬停可编辑反馈与输入框弹性占位，复用 DSH 变量。 */
-const PATH_BAR_CSS = `
-[data-files-path],
+/** 仅作用于顶部路径栏（排除文件树 `[data-files-entry]` 行）的悬停反馈与紧凑全宽输入框样式。 */
+export const PATH_BAR_CSS = `
+[data-files-path]:not([data-files-entry]),
 [data-textpreview-path] {
   cursor: text;
-  border-radius: 4px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  padding: 4px 8px;
+  margin-left: -8px;
+  transition: background 120ms ease;
 }
-[data-files-path]:hover,
+[data-files-path]:not([data-files-entry]):hover,
 [data-textpreview-path]:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
 }
 [data-dsh-sft-path-edit] {
   flex: 1 1 auto;
   min-width: 0;
+  width: 100%;
+  margin-left: -8px;
+  margin-right: 12px;
   display: flex;
   align-items: center;
+}
+[data-dsh-sft-path-edit] > span,
+[data-dsh-sft-path-edit] .dsh-sft-path-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 7px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-bg-layer-1, transparent);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.14));
+  box-sizing: border-box;
+}
+[data-dsh-sft-path-edit] > span:focus-within,
+[data-dsh-sft-path-edit] .dsh-sft-path-input:focus-within {
+  border-color: var(--dsw-alias-state-business-primary, #4176e6);
+  box-shadow: none;
 }
 [data-dsh-sft-path-edit] input {
   width: 100%;
   min-width: 0;
-  height: 24px;
+  height: 100%;
   font-size: 12px;
-  padding: 2px 6px;
+  line-height: 1.5;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, inherit);
 }
 `;
 
@@ -131,20 +161,17 @@ export async function submitPathBarNavigation(
     return { ok: true };
   }
 
-  // 目录目标：若等于当前会话工作区根目录则切回原生 `files` Tab；否则切换到目录浏览扩展 Tab
+  // 目录目标：等于默认工作区根目录时切到原生 `files` Tab；其他有效目录统一打开新的目录浏览 Tab（保留原「文件」Tab）
   const targetDir = normalizePosixPath(res.absolutePath);
-  const replaceTab = origin === 'files' ? originTab?.id : undefined;
   const paneId = originTab?.paneId;
 
   if (isWorkspaceRootPath(targetDir, cwd)) {
     if (typeof sidebarRight.openTabIn === 'function') {
       sidebarRight.openTabIn(sessionId, 'files', {
-        ...(replaceTab === undefined ? {} : { replaceTab }),
         ...(paneId === undefined ? {} : { paneId }),
       });
     } else {
       sidebarRight.openTab?.('files', {
-        ...(replaceTab === undefined ? {} : { replaceTab }),
         ...(paneId === undefined ? {} : { paneId }),
       });
     }
@@ -154,13 +181,11 @@ export async function submitPathBarNavigation(
   if (typeof sidebarRight.openTabIn === 'function') {
     sidebarRight.openTabIn(sessionId, DIR_BROWSER_KIND, {
       params: { dir: targetDir },
-      ...(replaceTab === undefined ? {} : { replaceTab }),
       ...(paneId === undefined ? {} : { paneId }),
     });
   } else {
     sidebarRight.openTab?.(DIR_BROWSER_KIND, {
       params: { dir: targetDir },
-      ...(replaceTab === undefined ? {} : { replaceTab }),
       ...(paneId === undefined ? {} : { paneId }),
     });
   }
@@ -222,6 +247,7 @@ function PathBarEditor({
   return (
     <Input
       ref={inputRef}
+      className="dsh-sft-path-input"
       value={value}
       disabled={busy}
       aria-label={t('sidebarFileTools.ops.input.pathLabel')}
@@ -324,8 +350,8 @@ export function installPathBarEdit(bridge: FileOpsHostBridge): () => void {
     if (!(target instanceof Element)) return;
     if (target.closest('[data-dsh-sft-path-edit]') !== null) return;
 
-    const filesLabel = target.closest<HTMLElement>('[data-files-path]');
-    if (filesLabel !== null) {
+    const filesLabel = target.closest<HTMLElement>('[data-files-path]:not([data-files-entry])');
+    if (filesLabel !== null && filesLabel.tagName !== 'LI') {
       event.preventDefault();
       event.stopPropagation();
       openEditorForLabel(filesLabel, 'files');

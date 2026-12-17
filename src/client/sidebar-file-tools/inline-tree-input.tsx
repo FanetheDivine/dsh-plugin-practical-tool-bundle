@@ -19,33 +19,53 @@ import { basenameOfPath, pathCompareKey } from './draft-store.ts';
 /** 行内编辑容器注入的样式表 ID。 */
 const INLINE_STYLE_ID = 'dsh-sft-inline-tree-input-style';
 
-/** 行内输入所需最小样式（全部使用 DSH CSS 变量）。 */
-const INLINE_INPUT_CSS = `
+/** 行内输入所需最小样式（与宿主 `.Lgz0XW_row` 行高、间距与 `--dsw-alias-*` 令牌一致）。 */
+export const INLINE_INPUT_CSS = `
 [data-dsh-sft-inline-host] {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 6px;
+  padding: 2px 10px;
   min-height: 28px;
   box-sizing: border-box;
   width: 100%;
-}
-[data-dsh-sft-inline-host] input {
-  width: 100%;
-  min-width: 0;
-  height: 24px;
-  font-size: 13px;
-  padding: 2px 6px;
 }
 [data-dsh-sft-inline-host] .dsh-sft-inline-icon {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  color: var(--dsw-alias-icon-secondary, currentColor);
+  color: var(--dsw-alias-label-tertiary, currentColor);
 }
 [data-dsh-sft-inline-host] .dsh-sft-inline-field {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  align-items: center;
+}
+[data-dsh-sft-inline-host] .dsh-sft-inline-field > span {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-bg-layer-1, transparent);
+  border: 1px solid var(--dsw-alias-state-business-primary, #4176e6);
+  box-sizing: border-box;
+}
+[data-dsh-sft-inline-host] input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, inherit);
 }
 `;
 
@@ -71,16 +91,29 @@ export function disposeInlineTreeInput(): void {
   }
 }
 
-/** 按规范化路径在 DOM 中查找对应的文件树 `li[data-files-path]` 行。 */
+/** 判断元素在真实浏览器布局中是否可见（JSDOM 无布局引擎时一律返回 true）。 */
+function isVisibleInDom(element: Element): boolean {
+  if (!(element instanceof HTMLElement)) return true;
+  if (typeof window === 'undefined') return true;
+  const docRect = document.documentElement.getBoundingClientRect();
+  if (docRect.width === 0 && docRect.height === 0) return true;
+  return element.getClientRects().length > 0;
+}
+
+/** 按规范化路径在 DOM 中查找对应的文件树 `li[data-files-path]` 行（优先返回当前可见 Tab 中的行）。 */
 export function findTreeRowElement(targetPath: string): HTMLLIElement | undefined {
   if (typeof document === 'undefined') return undefined;
   const wanted = pathCompareKey(targetPath);
   const rows = document.querySelectorAll<HTMLLIElement>('li[data-files-path]');
+  let fallback: HTMLLIElement | undefined;
   for (const row of rows) {
     const attr = row.getAttribute('data-files-path');
-    if (attr !== null && pathCompareKey(attr) === wanted) return row;
+    if (attr !== null && pathCompareKey(attr) === wanted) {
+      if (isVisibleInDom(row)) return row;
+      fallback ??= row;
+    }
   }
-  return undefined;
+  return fallback;
 }
 
 /** 计算重命名时应默认选中的字符范围（常规文件选主干不含扩展名，目录与点文件全选）。 */
@@ -140,17 +173,40 @@ function InlineInputRow({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const composingRef = useRef(false);
   const settledRef = useRef(false);
+  const blurArmedRef = useRef(false);
 
   useEffect(() => {
-    const el = inputRef.current;
-    if (el === null) return;
-    el.focus();
-    if (mode === 'rename') {
-      const { start, end } = computeRenameSelection(initialValue, entryKind);
-      el.setSelectionRange(start, end);
-    } else {
-      el.select();
-    }
+    const applyFocus = (): void => {
+      const el = inputRef.current;
+      if (el === null || settledRef.current) return;
+      el.focus();
+      if (mode === 'rename') {
+        const { start, end } = computeRenameSelection(initialValue, entryKind);
+        el.setSelectionRange(start, end);
+      } else {
+        el.select();
+      }
+    };
+    applyFocus();
+    // 防止右键菜单关闭异步归还焦点给原触发元素时抢走刚挂载输入框的焦点并误触发 onBlur 取消
+    const rafId =
+      typeof requestAnimationFrame === 'function' ? requestAnimationFrame(applyFocus) : undefined;
+    const armTimer = setTimeout(() => {
+      blurArmedRef.current = true;
+      if (
+        inputRef.current !== null &&
+        !settledRef.current &&
+        document.activeElement !== inputRef.current
+      ) {
+        applyFocus();
+      }
+    }, 120);
+    return () => {
+      if (rafId !== undefined && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      clearTimeout(armTimer);
+    };
   }, [entryKind, initialValue, mode]);
 
   const commit = async (raw: string): Promise<void> => {
@@ -226,6 +282,13 @@ function InlineInputRow({
           }}
           onBlur={() => {
             if (busy || settledRef.current) return;
+            if (!blurArmedRef.current) {
+              // 菜单收起瞬间若把焦点拉走，立刻拉回输入框而不提前取消
+              queueMicrotask(() => {
+                if (!settledRef.current) inputRef.current?.focus();
+              });
+              return;
+            }
             void commit(value);
           }}
         />
@@ -409,33 +472,41 @@ export function startInlineRename(options: InlineRenameOptions): () => void {
   return cleanup;
 }
 
-/** 在当前可见文件树中定位指定目录对应的子列表 `<ul>`。 */
-function findTargetListForDirectory(parentPath: string): HTMLUListElement | undefined {
+/** 在当前可见文件树中定位指定根目录对应的 `[data-files-body]` 容器。 */
+function findVisibleBodyForRoot(parentPath: string): HTMLElement | undefined {
   if (typeof document === 'undefined') return undefined;
-  const dirRow = findTreeRowElement(parentPath);
-  if (dirRow !== undefined) {
-    const childList = dirRow.querySelector<HTMLUListElement>(':scope > ul');
-    if (childList !== null) return childList;
-    return undefined;
-  }
-  // 根目录或当前浏览根：定位包含匹配 `[data-files-path]` 的页面内的顶层 `<ul>`
   const wanted = pathCompareKey(parentPath);
-  const pathLabels = document.querySelectorAll<HTMLElement>('[data-files-path]');
+  const pathLabels = document.querySelectorAll<HTMLElement>(
+    '[data-files-path]:not([data-files-entry])',
+  );
+  let fallbackBody: HTMLElement | undefined;
   for (const label of pathLabels) {
-    const labelPath = label.getAttribute('title') ?? label.textContent?.trim() ?? '';
+    const labelPath =
+      label.getAttribute('title') ??
+      label.closest('[data-dsh-sft-dir-root]')?.getAttribute('data-dsh-sft-dir-root') ??
+      label.textContent?.trim() ??
+      '';
     if (labelPath !== '' && pathCompareKey(labelPath) === wanted) {
       const page = label.closest('[data-files-page]') ?? label.closest('[data-dsh-sft-dir-page]');
-      const rootList = page?.querySelector<HTMLUListElement>('[data-files-body] ul, ul');
-      if (rootList !== null && rootList !== undefined) return rootList;
+      const body = page?.querySelector<HTMLElement>('[data-files-body]');
+      if (body !== null && body !== undefined) {
+        if (isVisibleInDom(body)) return body;
+        fallbackBody ??= body;
+      }
     }
   }
-  const fallbackList = document.querySelector<HTMLUListElement>('[data-files-body] ul');
-  return fallbackList ?? undefined;
+  if (fallbackBody !== undefined) return fallbackBody;
+  const bodies = document.querySelectorAll<HTMLElement>('[data-files-body]');
+  for (const body of bodies) {
+    if (isVisibleInDom(body)) return body;
+  }
+  return bodies[0];
 }
 
 /**
- * 在右侧文件树目标目录顶部就地插入新建文件或文件夹输入框（支持单级与 `/xx/xx` 多级路径）。
- * 若目标目录当前折叠，先触发展开再挂载；若不在当前 DOM 中则自动回退原生 Modal。
+ * 在右侧文件树目标目录顶部就地插入 VS Code 风格的新建条目输入框（支持单级与 `/xx/xx` 多级路径）。
+ * 若目标目录当前折叠，先触发展开并通过观察子列表挂载；空目录与空根目录直接在当前层级插入临时子列表，
+ * 仅在当前页面完全不存在任何文件树容器时才回退原生 Modal。
  * @param options - 基准目录、新建类型、翻译与提交回调。
  * @returns 手动取消函数。
  */
@@ -457,20 +528,30 @@ export function startInlineCreate(options: InlineCreateOptions): () => void {
 
   let cancelled = false;
   let innerCleanup: (() => void) | undefined;
+  let observer: MutationObserver | undefined;
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+
   const cancelAll = (): void => {
     cancelled = true;
+    observer?.disconnect();
+    observer = undefined;
+    if (waitTimer !== undefined) {
+      clearTimeout(waitTimer);
+      waitTimer = undefined;
+    }
     innerCleanup?.();
     innerCleanup = undefined;
     if (activeSessionCleanup === cancelAll) activeSessionCleanup = undefined;
   };
   activeSessionCleanup = cancelAll;
 
-  const mountIntoList = (listEl: HTMLUListElement): void => {
+  const mountIntoList = (listEl: HTMLUListElement, tempList?: HTMLUListElement): void => {
     if (cancelled) return;
     const item = document.createElement('li');
     item.setAttribute('data-dsh-sft-inline-host', mode);
     item.style.listStyle = 'none';
     listEl.insertBefore(item, listEl.firstChild);
+    item.scrollIntoView?.({ block: 'nearest' });
     const root: Root = createRoot(item);
     let cleaned = false;
     innerCleanup = () => {
@@ -478,6 +559,7 @@ export function startInlineCreate(options: InlineCreateOptions): () => void {
       cleaned = true;
       root.unmount();
       item.remove();
+      tempList?.remove();
     };
     root.render(
       <InlineInputRow
@@ -490,6 +572,23 @@ export function startInlineCreate(options: InlineCreateOptions): () => void {
         onCancel={cancelAll}
       />,
     );
+  };
+
+  const mountInsideDirectoryRow = (dirRow: HTMLLIElement): void => {
+    if (cancelled) return;
+    const existingList = dirRow.querySelector<HTMLUListElement>(':scope > ul');
+    if (existingList !== null) {
+      mountIntoList(existingList);
+      return;
+    }
+    // 目录为空或尚未渲染子列表时，直接在当前目录行下挂载缩进临时列表以保持 VS Code 行内体验
+    const tempList = document.createElement('ul');
+    tempList.setAttribute('data-dsh-sft-temp-list', 'true');
+    tempList.style.listStyle = 'none';
+    tempList.style.margin = '0';
+    tempList.style.padding = '0 0 0 22px';
+    dirRow.appendChild(tempList);
+    mountIntoList(tempList, tempList);
   };
 
   const mountFallbackModal = (): void => {
@@ -527,32 +626,56 @@ export function startInlineCreate(options: InlineCreateOptions): () => void {
     const isCollapsed = toggleBtn?.getAttribute('aria-expanded') === 'false';
     if (isCollapsed && toggleBtn !== null) {
       toggleBtn.click();
-      // 等待展开后的子列表 `<ul>` 挂载，超时后回退原生 Modal
-      let attempts = 0;
-      const poll = (): void => {
-        if (cancelled) return;
-        const expandedList = dirRow.querySelector<HTMLUListElement>(':scope > ul');
-        if (expandedList !== null) {
-          mountIntoList(expandedList);
-          return;
-        }
-        attempts += 1;
-        if (attempts < 10) {
-          setTimeout(poll, 35);
-        } else {
-          mountFallbackModal();
-        }
-      };
-      setTimeout(poll, 35);
+      const existingAfterClick = dirRow.querySelector<HTMLUListElement>(':scope > ul');
+      if (existingAfterClick !== null) {
+        mountIntoList(existingAfterClick);
+        return cancelAll;
+      }
+      if (typeof MutationObserver !== 'undefined') {
+        observer = new MutationObserver(() => {
+          if (cancelled) return;
+          const expandedList = dirRow.querySelector<HTMLUListElement>(':scope > ul');
+          if (expandedList !== null) {
+            observer?.disconnect();
+            observer = undefined;
+            if (waitTimer !== undefined) {
+              clearTimeout(waitTimer);
+              waitTimer = undefined;
+            }
+            mountIntoList(expandedList);
+          }
+        });
+        observer.observe(dirRow, { childList: true, subtree: true });
+      }
+      waitTimer = setTimeout(() => {
+        waitTimer = undefined;
+        observer?.disconnect();
+        observer = undefined;
+        mountInsideDirectoryRow(dirRow);
+      }, 450);
       return cancelAll;
     }
+    mountInsideDirectoryRow(dirRow);
+    return cancelAll;
   }
 
-  const targetList = findTargetListForDirectory(options.parentPath);
-  if (targetList !== undefined) {
-    mountIntoList(targetList);
-  } else {
-    mountFallbackModal();
+  const rootBody = findVisibleBodyForRoot(options.parentPath);
+  if (rootBody !== undefined) {
+    const rootList = rootBody.querySelector<HTMLUListElement>(':scope > ul, ul');
+    if (rootList !== null) {
+      mountIntoList(rootList);
+    } else {
+      const tempList = document.createElement('ul');
+      tempList.setAttribute('data-dsh-sft-temp-list', 'true');
+      tempList.style.listStyle = 'none';
+      tempList.style.margin = '0';
+      tempList.style.padding = '0';
+      rootBody.insertBefore(tempList, rootBody.firstChild);
+      mountIntoList(tempList, tempList);
+    }
+    return cancelAll;
   }
+
+  mountFallbackModal();
   return cancelAll;
 }

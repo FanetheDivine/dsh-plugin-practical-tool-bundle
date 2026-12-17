@@ -30,8 +30,12 @@ import {
 import {
   computeRenameSelection,
   disposeInlineTreeInput,
+  INLINE_INPUT_CSS,
 } from '../src/client/sidebar-file-tools/inline-tree-input.tsx';
-import { submitPathBarNavigation } from '../src/client/sidebar-file-tools/path-bar-edit.tsx';
+import {
+  PATH_BAR_CSS,
+  submitPathBarNavigation,
+} from '../src/client/sidebar-file-tools/path-bar-edit.tsx';
 import { syncDeletedPath, syncRenamedPath } from '../src/client/sidebar-file-tools/tab-sync.ts';
 import type {
   SidebarRightLike,
@@ -299,11 +303,10 @@ describe('US3: 路径栏编辑与文件/外部目录跳转路由', () => {
     expect(res2.ok).toBe(true);
     expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
       params: { dir: 'C:/other-dir' },
-      replaceTab: 't-files',
       paneId: 'p1',
     });
 
-    // 3. 外部目录浏览页输入原工作区根目录 -> 切回原生 files Tab
+    // 3. 外部目录浏览页输入原工作区根目录 -> 切回原生 files Tab（不覆盖其他 Tab）
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -323,7 +326,6 @@ describe('US3: 路径栏编辑与文件/外部目录跳转路由', () => {
     const res3 = await submitPathBarNavigation(bridge, 's1', 'files', 'C:/other-dir', cwd);
     expect(res3.ok).toBe(true);
     expect(openTabIn).toHaveBeenLastCalledWith('s1', 'files', {
-      replaceTab: 't-ext',
       paneId: 'p1',
     });
 
@@ -521,5 +523,23 @@ describe('US5: 应用内复制/剪切与系统剪贴板仲裁及粘贴联动', (
     expect(getFileClipboard()).toBeUndefined();
     expect(sidebarDraftStore.getDraft(newAddr)?.draftText).toBe('edited before cut');
     expect(openResourceIn).toHaveBeenCalledWith('s1', newAddr, { replaceTab: 'tab-a' });
+  });
+});
+
+describe('Phase 10 回归：实机验收 7 项修复（I-003..I-009）', () => {
+  it('路径栏样式严格排除文件树行 [data-files-entry]，并包含悬停内边距与全宽紧凑输入框', () => {
+    expect(PATH_BAR_CSS).toContain('[data-files-path]:not([data-files-entry])');
+    expect(PATH_BAR_CSS).toContain('[data-files-path]:not([data-files-entry]):hover');
+    expect(PATH_BAR_CSS).not.toMatch(/\[data-files-path\](?!:not\(\[data-files-entry\]\))/);
+    expect(PATH_BAR_CSS).toContain('padding: 4px 8px;');
+    expect(PATH_BAR_CSS).toContain('[data-dsh-sft-path-edit] > span');
+    expect(PATH_BAR_CSS).toContain('width: 100%;');
+    expect(PATH_BAR_CSS).toContain('font-size: 12px;');
+  });
+
+  it('行内新建与重命名样式对齐宿主标准令牌且外层 Input 容器撑满行宽', () => {
+    expect(INLINE_INPUT_CSS).toContain('[data-dsh-sft-inline-host] .dsh-sft-inline-field > span');
+    expect(INLINE_INPUT_CSS).toContain('width: 100%;');
+    expect(INLINE_INPUT_CSS).toContain('--dsw-alias-state-business-primary');
   });
 });

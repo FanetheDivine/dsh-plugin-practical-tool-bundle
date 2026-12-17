@@ -59,10 +59,19 @@ function resolveTreeRootPath(container: Element | null): string | undefined {
   if (page === null) return undefined;
   const customRoot = page.getAttribute('data-dsh-sft-dir-root');
   if (customRoot !== null && customRoot.trim() !== '') return customRoot;
-  const label = page.querySelector<HTMLElement>('[data-files-path]');
+  const label = page.querySelector<HTMLElement>('[data-files-path]:not([data-files-entry])');
   const title = label?.getAttribute('title');
   if (title !== null && title !== undefined && title.trim() !== '') return title;
   return undefined;
+}
+
+/** 定位文件树容器所属页面的顶部根目录路径标签（用于转发空白处右键菜单）。 */
+function findRootPathTrigger(container: Element | null): HTMLElement | undefined {
+  if (container === null) return undefined;
+  const page =
+    container.closest('[data-files-page]') ?? container.closest('[data-dsh-sft-dir-page]');
+  if (page === null) return undefined;
+  return page.querySelector<HTMLElement>('[data-files-path]:not([data-files-entry])') ?? undefined;
 }
 
 /**
@@ -76,21 +85,51 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
   let lastFocusedEntry: FocusedTreeEntry | undefined;
   let lastTreeContainer: Element | null = null;
 
-  const rememberFocus = (target: EventTarget | null): void => {
+  const rememberFocus = (target: EventTarget | null, clearWhenBlank: boolean): void => {
     if (!(target instanceof Element)) return;
     const body = target.closest('[data-files-body]');
     if (body === null) return;
     lastTreeContainer = body;
     const row = resolveRowFromElement(target);
-    if (row !== undefined) lastFocusedEntry = row;
+    if (row !== undefined) {
+      lastFocusedEntry = row;
+    } else if (clearWhenBlank && target.closest('[data-dsh-sft-inline-host]') === null) {
+      lastFocusedEntry = undefined;
+      if (body instanceof HTMLElement && document.activeElement !== body) {
+        body.focus({ preventScroll: true });
+      }
+    }
   };
 
   const onFocusIn = (event: FocusEvent): void => {
-    rememberFocus(event.target);
+    rememberFocus(event.target, false);
   };
 
   const onPointerDown = (event: MouseEvent): void => {
-    rememberFocus(event.target);
+    rememberFocus(event.target, true);
+  };
+
+  const onContextMenu = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const body = target.closest('[data-files-body]');
+    if (body === null) return;
+    if (resolveRowFromElement(target) !== undefined) return;
+    if (target.closest('[data-dsh-sft-inline-host]') !== null) return;
+    const rootTrigger = findRootPathTrigger(body);
+    if (rootTrigger === undefined) return;
+    lastTreeContainer = body;
+    lastFocusedEntry = undefined;
+    event.preventDefault();
+    event.stopPropagation();
+    rootTrigger.dispatchEvent(
+      new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: event.clientX,
+        clientY: event.clientY,
+      }),
+    );
   };
 
   const getActiveTreeContext = ():
@@ -198,12 +237,14 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
 
   document.addEventListener('focusin', onFocusIn, true);
   document.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('contextmenu', onContextMenu, true);
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('paste', onPaste, true);
 
   return () => {
     document.removeEventListener('focusin', onFocusIn, true);
     document.removeEventListener('pointerdown', onPointerDown, true);
+    document.removeEventListener('contextmenu', onContextMenu, true);
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('paste', onPaste, true);
     lastFocusedEntry = undefined;

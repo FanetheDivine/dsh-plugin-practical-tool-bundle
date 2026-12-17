@@ -43,17 +43,19 @@ const DIR_BROWSER_CSS = `
   overflow: hidden;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-header {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 36px;
-  padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, 0.08));
+  height: 38px;
+  padding: 0 6px 0 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.08));
   flex: 0 0 auto;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-path {
   flex: 1 1 auto;
   min-width: 0;
+  margin-right: 12px;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-tool {
   display: inline-flex;
@@ -393,7 +395,7 @@ export function createDirBrowserTabComponents(
             </button>
           </Tooltip>
         </div>
-        <div className="dsh-sft-dir-body" data-files-body="">
+        <div className="dsh-sft-dir-body" data-files-body="" tabIndex={-1}>
           {props.renderFactorySlot?.('sidebar.files.tree', {
             root: rootKey,
             entries: treeEntries,
