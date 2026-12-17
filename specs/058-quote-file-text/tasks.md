@@ -49,8 +49,8 @@ description: "Task list for 058-quote-file-text: 引用右侧文件文本并点�
 
 **Independent Test**: 分别在输入框草稿与已发送用户消息中点击文本引用芯片（含目标文件未打开、位于其他标签、处于 Markdown 渲染态三种场景），验证均自动打开目标文件、切至代码模式并选中对应范围文本。
 
-- [ ] T007 [US2] 创建宿主集成模块 `src/client/sidebar-file-tools/text-quote-integration.tsx`：注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`，实现 `openReference` 与 `codec.serialize`/`clipboardText`）、注册 `uiConversation.userText` 规则（`order: 20`）与 `conversation.user.text.node` 槽位 `ReferenceChip` 点击渲染组件
-- [ ] T008 [US2] 在 `src/client/sidebar-file-tools/editable-document.tsx` 与 `src/client/sidebar-file-tools/index.tsx` 中订阅 `textQuoteJumpStore`（等待 `draft.loaded` 后消费跳转、若在草稿预览态自动退出预览、调用 `selectLineColRange` 并处理打开错误），在 `index.tsx` 挂载宿主集成模块并确保热卸载释放全部注册
+- [X] T007 [US2] 创建宿主集成模块 `src/client/sidebar-file-tools/text-quote-integration.tsx`：注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`，实现 `openReference` 与 `codec.serialize`/`clipboardText`）、注册 `uiConversation.userText` 规则（`order: 20`）与 `conversation.user.text.node` 槽位 `ReferenceChip` 点击渲染组件
+- [X] T008 [US2] 在 `src/client/sidebar-file-tools/editable-document.tsx` 与 `src/client/sidebar-file-tools/index.tsx` 中订阅 `textQuoteJumpStore`（等待 `draft.loaded` 后消费跳转、若在草稿预览态自动退出预览、调用 `selectLineColRange` 并处理打开错误），在 `index.tsx` 挂载宿主集成模块并确保热卸载释放全部注册
 
 **Checkpoint**: User Story 1 与 User Story 2 完整闭环可用。
 

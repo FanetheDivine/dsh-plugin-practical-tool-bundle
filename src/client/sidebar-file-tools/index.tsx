@@ -34,6 +34,8 @@ import {
   type SidebarRightLike,
   TEXT_PREVIEW_TAB_ID,
 } from './tab-title-and-close.tsx';
+import { installTextQuoteIntegration } from './text-quote-integration.tsx';
+import { textQuoteJumpStore } from './text-quote-jump.ts';
 import { installTextQuotePopover } from './text-quote-popover.ts';
 
 /** 宿主文档区正文槽位名。 */
@@ -129,6 +131,7 @@ export function installSidebarFileTools(ctx: Context): void {
 
   ctx.effect(
     () => () => {
+      textQuoteJumpStore.clear();
       sidebarDraftStore.dispose();
     },
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools draft store',
@@ -159,6 +162,8 @@ export function installSidebarFileTools(ctx: Context): void {
       }),
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools text quote popover',
   );
+
+  installTextQuoteIntegration(ctx, translate);
 
   ctx.effect(
     () => installViewerMenuCoordinator(),
