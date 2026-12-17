@@ -2,5 +2,9 @@
 
 ## Unreleased
 
+- 精简 `.specify/`：保留宪章、5 个产物模板、6 个 worktree 脚本与 `worktree-config.yml`，布局改为 `constitution.md`、`worktree-config.yml`、`templates/`、`scripts/`；移除 hook 配置、上游 bash 脚本、integration 清单、workflow 与 `init-options.json`。
+- `.dsh/skills/speckit-*` 全量同步：移除 extension hook 检查段，改为按分支定位 `specs/<NNN>-<name>/` 并直接读取宪章与模板；新增 `/speckit-intake` 维护 `issues.md`，明确规划文档与实施阶段的 commit 边界。
+- 宪章升至 `2.5.0`：新增原则 VI（前端 UI 风格），并在原则 III 对齐用户文档与 README 规则；`AGENTS.md` 与 `docs/` 同步更新主流程与宪章链接。
+- `.specify/scripts/finish-worktree.sh --abandon` 支持关闭关联 open PR 并删除远程分支，`tests/sync-main.test.ts` 与 `tests/worktree-extension.test.ts` 同步更新至新路径。
 - 将 `@deepseek-ai/dsh-*` 的 `peerDependencies` 放宽为 `>=0.3.0-rc.2`，开发依赖保持 `0.3.0-rc.2` 精确锁定，依赖版本测试区分两类声明。
 - 在 `docs/known-risks.md` 记录新版 DSH API 不匹配风险与升级后实机验证要求，并同步修订宪章原则 I 到 `2.4.0`。

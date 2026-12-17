@@ -1,3 +1,13 @@
+<!--
+Sync Impact Report
+- Version change: 2.4.0 → 2.5.0
+- Modified principles: III. 文档结构，区分用户文档与技术文档，补充 README 规则并保留元数据同步要求
+- Added sections: VI. 前端 UI 风格（涉及前端 UI 的变更 MUST 符合 DSH 原生视觉与交互风格；SHOULD 优先微调既有组件并引用 DSH 自带前端组件与 `--dsw-*` 主题令牌；偏离时在 `plan.md` 的 Complexity Tracking 记录）
+- Removed sections: 无
+- Templates requiring updates: 无，plan、spec、tasks 模板在运行时读取本文件
+- Follow-up TODOs: 无
+-->
+
 # dsh-plugin-practical-tool-bundle Constitution
 
 ## Core Principles
@@ -28,24 +38,33 @@
 
 ### III. 文档结构
 
-文档分为五类，每类只写归属于自己的内容：
+文档分为用户文档与技术文档，按读者归属内容：
 
-| 文档 | 读者 | 归属内容 |
-| --- | --- | --- |
-| `README.md` | 插件用户 | 功能简介与 npm 徽章 |
-| `AGENTS.md` | 每个会话的 Agent | 通用的信息和指令 |
-| 本宪章 | 执行 Spec Kit 流程的 Agent 与维护者 | 变更过程中必须遵循的硬约束 |
-| `docs/` | 开发者 | 工作机制、路由、已知风险、开发说明 |
-| 代码注释 | 读代码的人 | 文件职责、函数与常量用途 |
+| 文档 | 类别 | 读者 | 归属内容 |
+| --- | --- | --- | --- |
+| `README.md` | 用户文档 | 插件用户 | 简介、功能、使用建议 |
+| `AGENTS.md` | 技术文档 | 每个会话的 Agent | 通用的信息和指令 |
+| 本宪章 | 技术文档 | 执行 Spec Kit 流程的 Agent 与维护者 | 变更过程中必须遵循的硬约束 |
+| `docs/` | 技术文档 | 开发者 | 工作机制、路由、已知风险、开发说明 |
+| 代码注释 | 技术文档 | 读代码的人 | 文件职责、函数与常量用途 |
 
 引用规则：
 
-- 每条信息 MUST 只有一个归属文档。
-- 其他文档引用时 MUST 只放链接，禁止相互复述。
+- 技术文档中的每条信息 MUST 只有一个归属文档。
+- 技术文档之间引用时 MUST 只放链接，禁止相互复述。
 - 复述指完整重写另一文档已归属的规则或说明。以下不算复述：
   - 链接及其一句话锚文本。
   - `AGENTS.md` 文档索引中的条目说明。
   - 代码注释中与该代码相关的一句理由。
+- `README.md` 不计入单一归属，可以复述技术文档的内容。
+
+README 规则：
+
+- 开头 MUST 依次包含插件名、npm 版本徽标与简介，随后是功能列表。
+- npm 徽标 MUST 使用 shields.io 的版本徽标，链接到 npmjs.com 的包页。
+- MUST 省略安装命令、配置表、工具表、实现细节与面向开发者的内容。
+- 插件存在易混淆的功能或配置时，增加「使用建议」一节，内容限于该插件的具体功能。
+- 指向仓库文件的链接 MUST 使用 GitHub 绝对 URL。
 
 同步要求：
 
@@ -60,7 +79,7 @@
 - 文件顶部 MUST 用一两句话说明职责和关键导出。
 - 函数与常量 MUST 用一句话说明用途。
 
-理由：每条信息只在一处维护，文档之间不会相互矛盾；按读者分类让信息出现在固定位置。
+理由：技术文档的每条信息只在一处维护，文档之间不会相互矛盾；README 面向插件用户，按用户需要组织内容。
 
 ### IV. 质量门禁
 
@@ -87,6 +106,16 @@
 
 理由：其他用户克隆仓库后，每个链接、路径与依赖都必须能在其环境中解析。
 
+### VI. 前端 UI 风格
+
+涉及前端 UI 的变更 MUST 符合 DSH 原生视觉与交互风格：
+
+- 调整界面时 SHOULD 优先在 DSH 原有组件上进行微调。
+- 实现界面时 SHOULD 优先引用 DSH 自带的前端组件与 CSS，例如宿主平台模块提供的 `@deepseek-ai/dsh-client-ui-primitives`、`@deepseek-ai/dsh-client-schema-form` 及 `--dsw-*` 主题令牌。
+- 特殊场景无法复用 DSH 组件或需偏离本原则时，MUST 按 Governance 在 `plan.md` 的 Complexity Tracking 记录理由与风格对齐方式。
+
+理由：插件前端直接嵌入 DSH 界面，复用宿主组件与主题令牌能保持一致的视觉与交互体验，并自动跟随宿主明暗主题。
+
 ## Governance
 
 优先级从高到低：
@@ -111,4 +140,4 @@
   - PATCH：措辞澄清。
 - `/speckit-plan` 的 Constitution Check 与 `/speckit-analyze` MUST 逐条核对本宪章。
 
-**Version**: 2.4.0 | **Ratified**: 2026-11-17 | **Last Amended**: 2026-12-16
+**Version**: 2.5.0 | **Ratified**: 2026-11-17 | **Last Amended**: 2026-12-17

@@ -1,10 +1,9 @@
 ---
 name: speckit-worktree-finish
 description: Push the feature branch, open a PR, wait for CI, reviews and the merge without deadlines, then clean up
-compatibility: Requires spec-kit project structure with .specify/ directory
 metadata:
   author: dsh-plugin-practical-tool-bundle
-  source: worktree:commands/speckit.worktree.finish.md
+  source: local
 ---
 
 # Finish Feature Worktree
@@ -13,7 +12,7 @@ Close out the feature developed in the current worktree: after the user accepts 
 the latest base into the branch, push it, open a pull request, and stay with the PR until it is
 merged; then fast-forward the primary checkout's `main`, and remove the worktree, the local branch
 and the remote branch. If the user abandons the feature, sync `main` the same way, discard the
-feature and leave a pushed branch on the remote.
+feature, close its PR and delete the remote branch.
 
 ## User Input
 
@@ -30,23 +29,28 @@ You **MUST** consider the user input before proceeding (if not empty). Input con
   (`git rev-parse --abbrev-ref HEAD`) and `MAIN_WORKTREE` (first `worktree` line of
   `git worktree list --porcelain`). If `WORKTREE_PATH` equals `MAIN_WORKTREE`, stop: there is no
   feature worktree to finish.
+- Derive `FEATURE_DIR` from `BRANCH_NAME`: the branch MUST have the form `<type>/<NNN>-<name>`;
+  the part after the last `/` MUST match `^[0-9]{3,}-`, and `FEATURE_DIR` is `specs/<that part>/`.
+  When it does not match, stop and report the branch name.
 - **Deliver mode requires explicit user acceptance.** If the user has not accepted the
   implementation in this conversation, show what was built (tasks completed, test results) and
-  ask for acceptance before going further. When invoked as the optional `after_implement` hook,
-  only offer this command — do not run it without the user's go-ahead.
+  ask for acceptance before going further. Run this command only with the user's go-ahead.
+- **Deliver mode requires clean issue status.** If `FEATURE_DIR/issues.md` exists, inspect it
+  (read-only) before delivering: every `Open` issue MUST be resolved or explicitly marked
+  `Waived` via `/speckit-intake` before proceeding.
 
 ## Deliver mode
 
 Run inside `WORKTREE_PATH`:
 
 1. Quality gates: `pnpm format && pnpm check` (typecheck → lint → test → build). Fix failures before continuing.
-2. CHANGELOG: per principle III of `.specify/memory/constitution.md`, branches other than `main`
+2. CHANGELOG: per principle III of `.specify/constitution.md`, branches other than `main`
    add their `CHANGELOG.md` entry when pushing. Add an entry under `## Unreleased` describing the
    feature, if not already present.
 3. Sync the base branch:
 
    ```bash
-   .specify/extensions/worktree/scripts/bash/sync-baseline.sh --json
+   .specify/scripts/sync-baseline.sh --json
    ```
 
    The script fetches `origin`, merges `origin/main` into the current branch and runs `pnpm install`.
@@ -66,7 +70,7 @@ Run inside `WORKTREE_PATH`:
 5. Verify the spec number is unique:
 
    ```bash
-   .specify/extensions/worktree/scripts/bash/check-spec-number.sh --json
+   .specify/scripts/check-spec-number.sh --json
    ```
 
    - Exit 0: the number is unique; continue.
@@ -144,8 +148,9 @@ merge the PR yourself.
 ## Abandon mode
 
 Confirm with the user that uncommitted and unpushed work in `WORKTREE_PATH` will be discarded,
-then sync the primary checkout and clean up with `--abandon`. A branch already pushed to the
-remote is left there; mention it.
+then sync the primary checkout and clean up with `--abandon`. The script closes the open PR of the
+branch and deletes the remote branch. Exit 5 means the local cleanup finished and `WARNINGS`
+lists the PR or remote steps that failed; report them.
 
 ## Sync the primary checkout, then clean up
 
@@ -156,7 +161,7 @@ Both modes run these steps in this order.
 2. Sync `main`:
 
    ```bash
-   .specify/extensions/worktree/scripts/bash/sync-main.sh --json --prepare
+   .specify/scripts/sync-main.sh --json --prepare
    ```
 
    The script stashes uncommitted changes, switches another branch back to `main`, saves `main`
@@ -171,8 +176,8 @@ Both modes run these steps in this order.
 3. Remove the worktree and branches:
 
    ```bash
-   .specify/extensions/worktree/scripts/bash/finish-worktree.sh --json --merged --path "<WORKTREE_PATH>"   # deliver, after the PR merged
-   .specify/extensions/worktree/scripts/bash/finish-worktree.sh --json --abandon --path "<WORKTREE_PATH>"  # abandon
+   .specify/scripts/finish-worktree.sh --json --merged --path "<WORKTREE_PATH>"   # deliver, after the PR merged
+   .specify/scripts/finish-worktree.sh --json --abandon --path "<WORKTREE_PATH>"  # abandon
    ```
 
 4. If the script refuses (missing `--merged`, uncommitted changes, unpushed commits), report the
@@ -183,6 +188,6 @@ Both modes run these steps in this order.
 ## Output
 
 Report the outcome: PR URL, and that the worktree, local branch and remote branch were removed
-(deliver), or the discarded branch (abandon). Add the primary checkout sync result: `MAIN_COMMIT`,
-`UPDATED`, the stash created (`STASHED`), the temporary branch (`TEMP_BRANCH`), or the reason the
-sync failed.
+(deliver), or the discarded branch, `PR_CLOSED` and `REMOTE_DELETED` (abandon). Add the primary
+checkout sync result: `MAIN_COMMIT`, `UPDATED`, the stash created (`STASHED`), the temporary
+branch (`TEMP_BRANCH`), or the reason the sync failed.

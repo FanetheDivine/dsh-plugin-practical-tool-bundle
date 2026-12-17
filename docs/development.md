@@ -48,6 +48,7 @@
 - `neverBundle: true` 让宿主依赖保持 external；`alwaysBundle: ['yaml']` 只把 yaml 打进产物。
 - 浏览器组用 banner/footer/intro 包成 `window.__ModuleLoader__.load({ id, factory })` 闭包工厂。
 - 类型声明由 `tsc -p tsconfig.build.json` 生成到 `dist/`。
+- 前端 UI 风格与组件复用约束见[宪章](../.specify/constitution.md)原则 VI。
 
 ## 前端 UI 链接
 
@@ -120,13 +121,15 @@
 | `tests/metadata.test.ts` | 元数据的结构、键集与清单声明 |
 | `tests/dependency-versions.test.ts` | `dsh-*` 开发依赖精确版本一致、`peerDependencies` 下界与锁定版本一致并列入 `minimumReleaseAgeExclude` |
 | `tests/dist-freshness.test.ts` | 产物新鲜度判定 |
-| `tests/worktree-extension.test.ts` | worktree 扩展的创建、复用与清理 |
+| `tests/worktree-extension.test.ts` | worktree 脚本的创建、复用、放弃与清理 |
 | `tests/sync-main.test.ts` | 主工作区同步与 `--prepare` 整理 |
 | `tests/helpers.ts` | 模拟宿主与客户端 `ctx` |
 
-测试要求见[宪章](../.specify/memory/constitution.md)原则 II。文案与元数据的规范见 [i18n.md](./i18n.md)。
+测试要求见[宪章](../.specify/constitution.md)原则 II。文案与元数据的规范见 [i18n.md](./i18n.md)。
 
 vitest 拆成 `code` 与 `dist` 两个 project。产物测试读取 `dist`，由 `build` 末尾的 `test:dist` 执行；`test:code` 不读取 `dist`。
+
+纯文档流程变更不新增测试文件时，仍须运行质量门禁。专项验收步骤记录在对应 spec 的 `quickstart.md`。
 
 ## 实机验证
 
@@ -134,41 +137,54 @@ vitest 拆成 `code` 与 `dist` 两个 project。产物测试读取 `dist`，由
 
 ## Spec Kit 流程
 
-DSH 从 `.dsh/skills/` 加载 `speckit-*` skill，在对话框输入 `/` 调用。执行条件见 [AGENTS.md](../AGENTS.md#开发流程)。
+DSH 从 `.dsh/skills/` 加载 `speckit-*` skill，在对话框输入 `/` 调用。
+
+- 执行条件见 [AGENTS.md](../AGENTS.md#开发流程) 的开发流程节。
+- 分支与 worktree 规则见 `/speckit-worktree-create`。
 
 | 步骤 | 命令 | 产出 |
 | --- | --- | --- |
-| 1 | `/speckit-specify <需求描述>` | 主工作区 `main` 同步、worktree、规格草稿与待确认决策 |
-| 2 | `/speckit-clarify` | 分批访谈记录与完整规格的审查记录 |
-| 3 | `/speckit-plan` | `plan.md` 与设计产物、实现细节访谈记录与计划审查记录 |
-| 4 | `/speckit-tasks` | `tasks.md` |
-| 5 | `/speckit-analyze` | 跨产物一致性报告 |
-| 6 | `/speckit-implement` | 按阶段提交的实现 |
-| 7 | `/speckit-worktree-finish` | PR、等待 CI 与合并、合并后清理 |
+| 1 | `/speckit-worktree-create <需求描述>` | 主工作区 `main` 同步到 `origin/main`，占号分支与 worktree |
+| 2 | `/speckit-specify <需求描述>` | 按当前分支定位 feature 目录，生成规格草稿与待确认决策 |
+| 3 | `/speckit-clarify` | 探索结果、分批访谈记录、更新后的 spec，以及完整规格的 `Approved` 或 `Waived` 审查记录 |
+| 4 | `/speckit-plan` | `plan.md` 与设计产物、实现细节访谈记录，以及完整计划的 `Approved` 或 `Waived` 审查记录 |
+| 5 | `/speckit-tasks` | 通过规格与计划门禁后生成或增量更新的 `tasks.md` |
+| 6 | `/speckit-analyze` | 跨产物一致性报告 |
+| 7 | `/speckit-implement` | 复核门禁、按 `issues.md` 过滤并按实施阶段提交的实现；新未决项返回对应访谈 |
+| — | `/speckit-intake <报告>` | `issues.md` 中的 issue 记录、判定与去向；流程途中收到任意来源的报告（含子代理汇报与自行发现）时先执行这一步 |
+| 8 | `/speckit-worktree-finish` | 基线同步、编号校验、PR、无上限等待 CI 与合并、合并后同步主工作区 `main` 并清理，或以 `abandon` 放弃：删除 worktree 与本地分支，关闭 PR 并删除远程分支；两种模式都在清理前同步 `main` |
 
-- `base_ref` 默认为 `origin/main`。
-- 创建 spec 时先同步远程全部分支，再推送 `<type>/<NNN>-<name>` 占号，最后创建 worktree。
+- `base_ref` 默认为 `origin/main`，必须已包含 `.specify/scripts/` 与 `.dsh/skills/`。
+- 创建 worktree 时，`.specify/scripts/create-worktree.sh` 先同步远程全部分支，再推送 `<type>/<NNN>-<name>` 占号，最后创建 worktree。
+- 同号分支按完整分支名排序，保留第一个，其余自动改号；占号失败时中止，不留下分支与 worktree。
+- `/speckit-worktree-finish` 在推送与 PR 前运行 `.specify/scripts/check-spec-number.sh`，发现同号时停止。
 - `worktrees/` 已加入 `.gitignore`，biome 与 vitest 也会跳过它。
+- 记录与分流规则见 [speckit-intake](../.dsh/skills/speckit-intake/SKILL.md)，触发条件见 [AGENTS.md](../AGENTS.md#主流程)。
 
-## 维护 Spec Kit 核心流程
+## 维护 Spec Kit 流程
 
-核心 `.dsh/skills/speckit-*/SKILL.md` 由 Spec Kit integration 生成。修改这些文件时：
+`.dsh/skills/speckit-*` 由本仓库维护，直接修改对应的 `SKILL.md`。skill 不再从上游刷新，也不需要同步哈希或渲染源。
 
-1. 保留 front matter。
-2. 更新 `.specify/integrations/dsh.manifest.json` 中被修改 skill 的 SHA-256。
-3. 修改 `.specify/templates/` 或 `.specify/scripts/` 时，同步更新 `.specify/integrations/speckit.manifest.json` 中对应条目。
-4. 上游 Spec Kit 刷新后重新审查并应用本地流程定制。
+各技能的职责：
 
-## 维护 worktree 扩展
+- [speckit-clarify](../.dsh/skills/speckit-clarify/SKILL.md)：需求探索、分批需求访谈与完整规格审查。
+- [speckit-plan](../.dsh/skills/speckit-plan/SKILL.md)：技术探索、分批实现细节访谈与完整计划审查。
+- [speckit-tasks](../.dsh/skills/speckit-tasks/SKILL.md)：任务生成前的规格与计划门禁。
+- [speckit-implement](../.dsh/skills/speckit-implement/SKILL.md)：实现前复核与新未决项处理。
+- [speckit-intake](../.dsh/skills/speckit-intake/SKILL.md)：issue 记录、判定与分流。
 
-扩展源码在 `.specify/extensions/worktree/`，`.dsh/skills/speckit-worktree-*` 由它渲染生成。
+## 维护 worktree 脚本
 
-修改 `commands/` 或 `extension.yml` 后重新渲染：
-
-1. 把扩展目录复制到仓库外的临时目录，删除其中的 `.specify-dev/`。
-2. 运行 `specify extension add --dev <临时目录> --force`。
+worktree 脚本在 `.specify/scripts/`，配置在 `.specify/worktree-config.yml`。
 
 脚本行为由 `tests/worktree-extension.test.ts` 与 `tests/sync-main.test.ts` 覆盖。
+
+- `spec-number-lib.sh`：编号解析与同号分支匹配。
+- `check-spec-number.sh`：交付前的编号唯一性校验。
+- `create-worktree.sh`：同步主工作区、占号并创建 worktree。
+- `sync-main.sh`：主工作区 `main` 同步。
+- `sync-baseline.sh`：把 `origin/main` 合入当前分支。
+- `finish-worktree.sh`：清理 worktree 与分支。
 
 ## 文件地图
 
@@ -211,6 +227,14 @@ src/
 dist/                       # 构建产物
 scripts/release-archive.mjs # 发布时归档 CHANGELOG
 tests/                      # vitest 测试
+changelogs/                 # 各版本的 CHANGELOG 归档
 docs/                       # 开发者文档
-specs/<NNN>-<name>/         # 每个需求的 spec、plan、tasks
+specs/<NNN>-<name>/         # 每个需求的 spec、plan、tasks 与 issues.md
+.dsh/skills/                # Spec Kit 流程、实机测试与发布 skill
+.specify/
+├── constitution.md         # 项目宪章
+├── worktree-config.yml     # worktree 配置
+├── templates/              # Spec Kit 产物模板与审查区块
+└── scripts/                # worktree 脚本
+.github/workflows/ci.yml    # CI：check（Node 24）与 publish
 ```
