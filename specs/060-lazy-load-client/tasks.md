@@ -35,8 +35,8 @@ description: "插件前端按需加载与语言包分包任务清单"
 
 **⚠️ CRITICAL**: 阻塞 US1~US3 全部按需分包拆分
 
-- [ ] T003 [P] 创建 `sidebar-file-tools` 共享轻量状态与 API 门面模块（聚合 `draft-store`、`text-quote-jump`、`file-ops-api`、`file-clipboard`、`font-size`、`tab-title-and-close` 与 `locales` 基础引用） in `src/client/sidebar-file-tools/shared-entry.ts`
-- [ ] T004 [P] 创建 CodeMirror 6 单例核心导出模块（统一导出 `@codemirror/state`、`@codemirror/view`、`@codemirror/language`、`@codemirror/commands`、`@codemirror/search`、`@codemirror/autocomplete`、`@lezer/common`、`@lezer/highlight`、`@lezer/lr`） in `src/client/sidebar-file-tools/cm-core.ts`
+- [X] T003 [P] 创建 `sidebar-file-tools` 共享轻量状态与 API 门面模块（聚合 `draft-store`、`text-quote-jump`、`file-ops-api`、`file-clipboard`、`font-size`、`tab-title-and-close` 与 `locales` 基础引用） in `src/client/sidebar-file-tools/shared-entry.ts`
+- [X] T004 [P] 创建 CodeMirror 6 单例核心导出模块（统一导出 `@codemirror/state`、`@codemirror/view`、`@codemirror/language`、`@codemirror/commands`、`@codemirror/search`、`@codemirror/autocomplete`、`@lezer/common`、`@lezer/highlight`、`@lezer/lr`） in `src/client/sidebar-file-tools/cm-core.ts`
 
 **Checkpoint**: 共享状态桥与 CM 核心单例就绪，可推进各用户故事
 

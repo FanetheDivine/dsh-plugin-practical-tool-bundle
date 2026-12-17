@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type UserConfig } from 'tsdown';
@@ -42,12 +43,61 @@ export interface ClientChunkSpec {
   readonly deps?: readonly `./client.${string}.js`[];
   /** 重定向到前置分包单例的共享依赖映射。 */
   readonly aliases?: readonly SharedChunkAlias[];
+  /** 分包专用的 Rolldown 构建插件。 */
+  readonly extraPlugins?: readonly unknown[];
 }
 
 /** 归一化路径为 POSIX 小写（Windows 盘符路径大小写无关）以便精确比对。 */
 function normalizeFsPath(value: string): string {
   const resolved = path.resolve(value).replaceAll('\\', '/');
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * 为 `client.cm-core.js` 解析 CodeMirror/Lezer 传递单例依赖（`@lezer/common`、`@lezer/lr`、
+ * `@codemirror/autocomplete`），无需在 package.json 重复声明直接依赖。
+ */
+function createCmTransitivePlugin() {
+  const req = createRequire(import.meta.url);
+  const langImporter = req.resolve('@codemirror/language');
+  const yamlImporter = req.resolve('@codemirror/lang-yaml');
+  const VIRTUAL_ID = '\0dsh-cm-transitive';
+
+  const importerByPkg: Readonly<Record<string, string>> = {
+    '@lezer/common': langImporter,
+    '@lezer/lr': langImporter,
+    '@codemirror/autocomplete': yamlImporter,
+  };
+
+  return {
+    name: 'dsh-cm-transitive',
+    resolveId(
+      this: {
+        resolve(
+          source: string,
+          importer?: string,
+          options?: { skipSelf?: boolean },
+        ): Promise<unknown>;
+      },
+      source: string,
+      importer: string | undefined,
+    ) {
+      if (source === 'virtual:cm-transitive') return VIRTUAL_ID;
+      if (importer === VIRTUAL_ID && source in importerByPkg) {
+        return this.resolve(source, importerByPkg[source], { skipSelf: true });
+      }
+      return null;
+    },
+    load(id: string) {
+      if (id !== VIRTUAL_ID) return null;
+      return [
+        "import * as lezerCommon from '@lezer/common';",
+        "import * as lezerLr from '@lezer/lr';",
+        "import * as cmAutocomplete from '@codemirror/autocomplete';",
+        'export { cmAutocomplete, lezerCommon, lezerLr };',
+      ].join('\n');
+    },
+  };
 }
 
 /** 构造 Rolldown 虚拟代理插件，将共享模块定向到 `__dshRequire(chunkSpecifier)`。 */
@@ -108,6 +158,7 @@ function buildClientBundleConfig(options: {
   readonly chunkName?: `client.${string}.js`;
   readonly deps?: readonly `./client.${string}.js`[];
   readonly aliases?: readonly SharedChunkAlias[];
+  readonly extraPlugins?: readonly unknown[];
 }): UserConfig {
   const headerFields = [
     `id: ${JSON.stringify(CLIENT_ID)}`,
@@ -117,6 +168,10 @@ function buildClientBundleConfig(options: {
       : []),
   ].join(', ');
   const aliasPlugin = createSharedChunkAliasPlugin(options.aliases ?? []);
+  const plugins = [
+    ...(options.extraPlugins ?? []),
+    ...(aliasPlugin !== undefined ? [aliasPlugin] : []),
+  ];
 
   return {
     name: `${CLIENT_ID}/${options.name}`,
@@ -132,7 +187,7 @@ function buildClientBundleConfig(options: {
       neverBundle: [...PLATFORM_MODULES],
       alwaysBundle: (id: string) => !(PLATFORM_MODULES as readonly string[]).includes(id),
     },
-    ...(aliasPlugin !== undefined ? { plugins: [aliasPlugin] } : {}),
+    ...(plugins.length > 0 ? { plugins: plugins as UserConfig['plugins'] } : {}),
     outputOptions: {
       entryFileNames: options.fileName,
       banner: `window.__ModuleLoader__.load({ ${headerFields}, factory: (require) => {`,
@@ -143,8 +198,18 @@ function buildClientBundleConfig(options: {
   };
 }
 
-/** 按阶段逐步注册的浏览器按需分包清单（Phase 2~5 依次补全）。 */
-const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [];
+/** 按阶段逐步注册的浏览器按需分包清单。 */
+const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
+  {
+    fileName: 'client.sft-shared.js',
+    entry: 'src/client/sidebar-file-tools/shared-entry.ts',
+  },
+  {
+    fileName: 'client.cm-core.js',
+    entry: 'src/client/sidebar-file-tools/cm-core.ts',
+    extraPlugins: [createCmTransitivePlugin()],
+  },
+];
 
 /**
  * 两组构建：
@@ -198,6 +263,7 @@ export default defineConfig([
       chunkName: spec.fileName,
       ...(spec.deps !== undefined ? { deps: spec.deps } : {}),
       ...(spec.aliases !== undefined ? { aliases: spec.aliases } : {}),
+      ...(spec.extraPlugins !== undefined ? { extraPlugins: spec.extraPlugins } : {}),
     }),
   ),
 ]);
