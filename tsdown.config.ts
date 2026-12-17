@@ -1,4 +1,9 @@
-import { defineConfig } from 'tsdown';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type UserConfig } from 'tsdown';
+
+/** 仓库根目录，用于精确匹配共享源码模块的路径别名。 */
+const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 /** 平台种子模块：宿主冻结模块表提供的浏览器模块，bundle 必须保持 external。 */
 const PLATFORM_MODULES = [
@@ -17,17 +22,139 @@ const PLATFORM_MODULES = [
 /** 浏览器产物注册 id，必须与 package.json 的 name 一致。 */
 const CLIENT_ID = 'dsh-plugin-practical-tool-bundle';
 
+/** 分包间共享代理定义：把包内模块或外部依赖重定向到已由宿主预加载的 `deps` 分包导出。 */
+export interface SharedChunkAlias {
+  /** 待拦截的模块 specifier 或仓库绝对文件路径。 */
+  readonly target: string;
+  /** 目标分包相对引用（须同时列在 `deps` 中），例如 `./client.cm-core.js`。 */
+  readonly chunkSpecifier: `./client.${string}.js`;
+  /** 当目标模块从分包命名空间字段读取时指定属性名；整包直转时省略。 */
+  readonly exportProperty?: string;
+}
+
+/** 单个浏览器按需分包构建描述。 */
+export interface ClientChunkSpec {
+  /** 输出文件名，必须符合 `client.<name>.js`。 */
+  readonly fileName: `client.${string}.js`;
+  /** 入口源码路径。 */
+  readonly entry: string;
+  /** 由宿主在 materialize 前并行拉取的前置分包依赖。 */
+  readonly deps?: readonly `./client.${string}.js`[];
+  /** 重定向到前置分包单例的共享依赖映射。 */
+  readonly aliases?: readonly SharedChunkAlias[];
+}
+
+/** 归一化路径为 POSIX 小写（Windows 盘符路径大小写无关）以便精确比对。 */
+function normalizeFsPath(value: string): string {
+  const resolved = path.resolve(value).replaceAll('\\', '/');
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/** 构造 Rolldown 虚拟代理插件，将共享模块定向到 `__dshRequire(chunkSpecifier)`。 */
+function createSharedChunkAliasPlugin(aliases: readonly SharedChunkAlias[]) {
+  if (aliases.length === 0) return undefined;
+
+  const bareMap = new Map<string, SharedChunkAlias>();
+  const pathMap = new Map<string, SharedChunkAlias>();
+  for (const alias of aliases) {
+    if (alias.target.startsWith('src/') || alias.target.startsWith('./src/')) {
+      pathMap.set(normalizeFsPath(path.join(ROOT_DIR, alias.target)), alias);
+    } else {
+      bareMap.set(alias.target, alias);
+    }
+  }
+
+  const VIRTUAL_PREFIX = '\0dsh-chunk-proxy:';
+  const proxyEntries = new Map<string, SharedChunkAlias>();
+
+  return {
+    name: 'dsh-shared-chunk-alias',
+    resolveId(source: string, importer: string | undefined) {
+      const byBare = bareMap.get(source);
+      if (byBare !== undefined) {
+        const key = `${VIRTUAL_PREFIX}${byBare.target}`;
+        proxyEntries.set(key, byBare);
+        return key;
+      }
+      if (importer !== undefined && (source.startsWith('.') || path.isAbsolute(source))) {
+        const baseDir = importer.startsWith(VIRTUAL_PREFIX) ? ROOT_DIR : path.dirname(importer);
+        const candidate = normalizeFsPath(path.resolve(baseDir, source));
+        const byPath = pathMap.get(candidate);
+        if (byPath !== undefined) {
+          const key = `${VIRTUAL_PREFIX}${candidate}`;
+          proxyEntries.set(key, byPath);
+          return key;
+        }
+      }
+      return null;
+    },
+    load(id: string) {
+      const alias = proxyEntries.get(id);
+      if (alias === undefined) return null;
+      const lookup =
+        alias.exportProperty !== undefined
+          ? `__dshRequire(${JSON.stringify(alias.chunkSpecifier)})[${JSON.stringify(alias.exportProperty)}]`
+          : `__dshRequire(${JSON.stringify(alias.chunkSpecifier)})`;
+      return `module.exports = ${lookup};`;
+    },
+  };
+}
+
+/** 构造单个浏览器端入口或按需分包的 tsdown 配置。 */
+function buildClientBundleConfig(options: {
+  readonly name: string;
+  readonly entry: string;
+  readonly fileName: string;
+  readonly chunkName?: `client.${string}.js`;
+  readonly deps?: readonly `./client.${string}.js`[];
+  readonly aliases?: readonly SharedChunkAlias[];
+}): UserConfig {
+  const headerFields = [
+    `id: ${JSON.stringify(CLIENT_ID)}`,
+    ...(options.chunkName !== undefined ? [`chunk: ${JSON.stringify(options.chunkName)}`] : []),
+    ...(options.deps !== undefined && options.deps.length > 0
+      ? [`deps: ${JSON.stringify(options.deps)}`]
+      : []),
+  ].join(', ');
+  const aliasPlugin = createSharedChunkAliasPlugin(options.aliases ?? []);
+
+  return {
+    name: `${CLIENT_ID}/${options.name}`,
+    entry: { [options.name]: options.entry },
+    outDir: 'dist',
+    format: 'cjs',
+    platform: 'browser',
+    target: 'es2024',
+    dts: false,
+    clean: false,
+    deps: {
+      // 平台种子不得内联；其余模块或由 aliasPlugin 代理，或内联到当前分包
+      neverBundle: [...PLATFORM_MODULES],
+      alwaysBundle: (id: string) => !(PLATFORM_MODULES as readonly string[]).includes(id),
+    },
+    ...(aliasPlugin !== undefined ? { plugins: [aliasPlugin] } : {}),
+    outputOptions: {
+      entryFileNames: options.fileName,
+      banner: `window.__ModuleLoader__.load({ ${headerFields}, factory: (require) => {`,
+      footer: 'return module.exports; } });',
+      intro:
+        'var __dshRequire = require; var module = { exports: {} }; var exports = module.exports;',
+    },
+  };
+}
+
+/** 按阶段逐步注册的浏览器按需分包清单（Phase 2~5 依次补全）。 */
+const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [];
+
 /**
  * 两组构建：
  * 1) 每个宿主入口一个 dist/<name>.mjs。宿主依赖保持 external，
  *    `yaml` 打进使用它的入口；类型声明由 tsc -p tsconfig.build.json 生成。
- * 2) 浏览器入口 → dist/client.js。调用
- *    window.__ModuleLoader__.load({ id, factory }) 注册插件，
- *    require 只解析平台种子，其余模块内联。
+ * 2) 浏览器主入口 dist/client.js 与按需分包 dist/client.<name>.js。
  */
 export default defineConfig([
   {
-    name: 'dsh-plugin-practical-tool-bundle/host',
+    name: `${CLIENT_ID}/host`,
     entry: {
       index: 'src/index.ts',
       sweeper: 'src/sweeper/index.ts',
@@ -58,25 +185,19 @@ export default defineConfig([
     dts: false,
     clean: true,
   },
-  {
-    name: 'dsh-plugin-practical-tool-bundle/client',
-    entry: { client: 'src/client/index.ts' },
-    outDir: 'dist',
-    format: 'cjs',
-    platform: 'browser',
-    target: 'es2024',
-    dts: false,
-    clean: false,
-    deps: {
-      // 平台种子不得内联；其余依赖一律内联
-      neverBundle: [...PLATFORM_MODULES],
-      alwaysBundle: (id: string) => !(PLATFORM_MODULES as readonly string[]).includes(id),
-    },
-    outputOptions: {
-      entryFileNames: 'client.js',
-      banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(CLIENT_ID)}, factory: (require) => {`,
-      footer: 'return module.exports; } });',
-      intro: 'var module = { exports: {} }; var exports = module.exports;',
-    },
-  },
+  buildClientBundleConfig({
+    name: 'client',
+    entry: 'src/client/index.ts',
+    fileName: 'client.js',
+  }),
+  ...CLIENT_CHUNKS.map((spec) =>
+    buildClientBundleConfig({
+      name: spec.fileName.replace(/\.js$/, ''),
+      entry: spec.entry,
+      fileName: spec.fileName,
+      chunkName: spec.fileName,
+      ...(spec.deps !== undefined ? { deps: spec.deps } : {}),
+      ...(spec.aliases !== undefined ? { aliases: spec.aliases } : {}),
+    }),
+  ),
 ]);

@@ -24,8 +24,8 @@ description: "插件前端按需加载与语言包分包任务清单"
 
 **Purpose**: 建立分包运行时加载器与支持 `client.<name>.js` 分包的 `tsdown` 构建基建
 
-- [ ] T001 实现支持 `require.async('./client.<name>.js')` 与单测动态 `import()` 回退的统一分包加载器 in `src/client/chunk-loader.ts`
-- [ ] T002 重构多客户端分包构建配置与共享依赖别名映射插件（输出 `client.js` 与全部 `client.<name>.js`，自动注入 `chunk` 与 `deps` 声明） in `tsdown.config.ts`
+- [X] T001 实现支持 `require.async('./client.<name>.js')` 与单测动态 `import()` 回退的统一分包加载器 in `src/client/chunk-loader.ts`
+- [X] T002 重构多客户端分包构建配置与共享依赖别名映射插件（输出 `client.js` 与全部 `client.<name>.js`，自动注入 `chunk` 与 `deps` 声明） in `tsdown.config.ts`
 
 ---
 
