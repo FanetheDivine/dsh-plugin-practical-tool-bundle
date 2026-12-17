@@ -145,23 +145,20 @@ export async function submitPathBarNavigation(
 
   if (res.kind === 'file') {
     const address = buildSessionFileAddress(sessionId, cwd, res.absolutePath);
-    const replaceTab = origin === 'preview' ? originTab?.id : undefined;
     const paneId = originTab?.paneId;
     if (typeof sidebarRight.openResourceIn === 'function') {
       sidebarRight.openResourceIn(sessionId, address, {
-        ...(replaceTab === undefined ? {} : { replaceTab }),
         ...(paneId === undefined ? {} : { paneId }),
       });
     } else {
       sidebarRight.openResource?.(address, {
-        ...(replaceTab === undefined ? {} : { replaceTab }),
         ...(paneId === undefined ? {} : { paneId }),
       });
     }
     return { ok: true };
   }
 
-  // 目录目标：等于默认工作区根目录时切到原生 `files` Tab；其他有效目录统一打开新的目录浏览 Tab（保留原「文件」Tab）
+  // 目录目标：等于默认工作区根目录时切到原生 `files` Tab；其他有效目录统一打开新的目录浏览 Tab（保留原 Tab）
   const targetDir = normalizePosixPath(res.absolutePath);
   const paneId = originTab?.paneId;
 
@@ -192,7 +189,7 @@ export async function submitPathBarNavigation(
   return { ok: true };
 }
 
-/** 复用 DSH `Input` 的就地路径编辑控件。 */
+/** 复用 DSH `Input` 的就地路径编辑控件（作为打开新 Tab 的输入框，提交成功或失败后均立即还原原路径标签）。 */
 function PathBarEditor({
   initialPath,
   t,
@@ -208,7 +205,6 @@ function PathBarEditor({
 }) {
   const [value, setValue] = useState(initialPath);
   const [busy, setBusy] = useState(false);
-  const [errorText, setErrorText] = useState<string | undefined>(undefined);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const composingRef = useRef(false);
   const settledRef = useRef(false);
@@ -230,19 +226,10 @@ function PathBarEditor({
       return;
     }
     setBusy(true);
-    setErrorText(undefined);
-    const res = await onSubmit(trimmed);
-    if (res.ok) {
-      settledRef.current = true;
-      onCancel();
-      return;
-    }
-    setBusy(false);
-    setErrorText(res.errorMessage);
-    queueMicrotask(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    });
+    await onSubmit(trimmed);
+    // 无论目标路径有效（已打开新 Tab）还是无效（已弹出错误提示），均立即退出编辑态并还原当前 Tab 原路径
+    settledRef.current = true;
+    onCancel();
   };
 
   return (
@@ -252,12 +239,9 @@ function PathBarEditor({
       value={value}
       disabled={busy}
       aria-label={t('sidebarFileTools.ops.input.pathLabel')}
-      aria-invalid={errorText !== undefined}
-      title={errorText}
       data-dsh-sft-path-input="true"
       onChange={(e) => {
         setValue(e.target.value);
-        if (errorText !== undefined) setErrorText(undefined);
       }}
       onCompositionStart={() => {
         composingRef.current = true;

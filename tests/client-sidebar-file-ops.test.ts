@@ -256,7 +256,7 @@ describe('US3: 路径栏编辑与文件/外部目录跳转路由', () => {
       t: translate,
     };
 
-    // 1. 预览页输入文件路径 -> 原地 replaceTab
+    // 1. 预览页输入文件路径 -> 打开新 Tab，不替换当前预览 Tab（I-014）
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -284,10 +284,10 @@ describe('US3: 路径栏编辑与文件/外部目录跳转路由', () => {
     expect(openResourceIn).toHaveBeenCalledWith(
       's1',
       buildSessionFileAddress('s1', cwd, 'C:/Windows/win.ini'),
-      { replaceTab: 't-preview', paneId: 'p2' },
+      { paneId: 'p2' },
     );
 
-    // 2. 文件页输入工作区外目录 -> 切换到 DIR_BROWSER_KIND 并原地替换 files Tab
+    // 2. 文件页输入工作区外目录 -> 打开新的 DIR_BROWSER_KIND Tab，不替换 files Tab
     vi.stubGlobal(
       'fetch',
       vi.fn(
