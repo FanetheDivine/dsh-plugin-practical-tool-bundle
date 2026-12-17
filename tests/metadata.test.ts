@@ -100,6 +100,7 @@ const ROW_SUBPATHS = [
   'job-background-wait',
   'lite-preset',
   'sidebar-file-tools',
+  'perf-optimization',
 ];
 
 /** 宿主接受的图标大小上限。 */
@@ -128,10 +129,11 @@ describe('功能行元数据资源', () => {
       'sidebar-file-tools',
       'official-features',
       'preset-lite',
-      'session-sweeper',
-      'reasoning-reset',
+      'perf-optimization',
       'claude-skills',
       'restart-button',
+      'session-sweeper',
+      'reasoning-reset',
       'mobile-touch-ui',
       'slim-tool-schema',
       'job-background-wait',

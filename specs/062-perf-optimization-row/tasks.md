@@ -9,11 +9,11 @@
 
 **Independent Test**: 运行 `tests/client-perf-optimization.test.ts`、`tests/cordis-patch.test.ts`、`tests/row-status.test.ts`、`tests/package-pack.test.ts` 验证行声明顺序、状态路由字段与前端样式热装卸。
 
-- [ ] T001 [US1] 更新 `cordis.patch.yml`：将 `claude-skills` 与 `restart-button` 移到 `session-sweeper` 之上，在 `preset-lite` 后新增 `perf-optimization` 功能行声明
-- [ ] T002 [P] [US1] 新增 `rows/perf-optimization/icon.svg`、`rows/perf-optimization/locale/zh.json` 与 `rows/perf-optimization/locale/en.json` 行元数据
-- [ ] T003 [P] [US1] 新增宿主入口 `src/perf-optimization/index.ts` 与前端分包入口 `src/client/perf-optimization.ts`（注入/移除禁用右侧栏 `[data-animating]` 过渡动画的 `<style>`）
-- [ ] T004 [US1] 更新 `src/rows.ts`、`src/row-status.ts`、`src/client/status.ts`、`package.json`、`tsdown.config.ts`：接入 `perfOptimization` 行标识、状态路由字段、前端按需分包 `client.perf-optimization.js` 与构建导出，同时将 `WATCH_INTERVAL` 调整为 `10000` 毫秒
-- [ ] T005 [US1] 新增 `tests/client-perf-optimization.test.ts` 并更新 `tests/row-status.test.ts`、`tests/status-route.test.ts`、`tests/client-status.test.ts`、`tests/cordis-patch.test.ts`、`tests/package-pack.test.ts` 回归行顺序、10 秒轮询与 `perf-optimization` 热装卸
+- [X] T001 [US1] 更新 `cordis.patch.yml`：将 `claude-skills` 与 `restart-button` 移到 `session-sweeper` 之上，在 `preset-lite` 后新增 `perf-optimization` 功能行声明
+- [X] T002 [P] [US1] 新增 `rows/perf-optimization/icon.svg`、`rows/perf-optimization/locale/zh.json` 与 `rows/perf-optimization/locale/en.json` 行元数据
+- [X] T003 [P] [US1] 新增宿主入口 `src/perf-optimization/index.ts` 与前端分包入口 `src/client/perf-optimization.ts`（注入/移除禁用右侧栏 `[data-animating]` 过渡动画的 `<style>`）
+- [X] T004 [US1] 更新 `src/rows.ts`、`src/row-status.ts`、`src/client/status.ts`、`package.json`、`tsdown.config.ts`：接入 `perfOptimization` 行标识、状态路由字段、前端按需分包 `client.perf-optimization.js` 与构建导出，同时将 `WATCH_INTERVAL` 调整为 `10000` 毫秒
+- [X] T005 [US1] 新增 `tests/client-perf-optimization.test.ts` 并更新 `tests/row-status.test.ts`、`tests/status-route.test.ts`、`tests/client-status.test.ts`、`tests/cordis-patch.test.ts`、`tests/package-pack.test.ts` 回归行顺序、10 秒轮询与 `perf-optimization` 热装卸
 
 ---
 

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
+  <title>Performance optimization</title>
+  <defs>
+    <linearGradient id="perf-bg" x1="6" y1="6" x2="30" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#34D399" />
+      <stop offset="1" stop-color="#0D9488" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="28" height="28" rx="8" fill="url(#perf-bg)" />
+  <path d="M19.8 8.5L11.5 19.5H17.6L16.2 27.5L24.5 16.5H18.4L19.8 8.5Z" fill="#FFFFFF" fill-opacity="0.96" />
+</svg>

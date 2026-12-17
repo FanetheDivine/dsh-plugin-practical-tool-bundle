@@ -61,6 +61,7 @@ export const ROW_IDS = {
   officialFeatures: 'official-features',
   slimToolSchema: 'slim-tool-schema',
   sidebarFileTools: 'sidebar-file-tools',
+  perfOptimization: 'perf-optimization',
 } as const;
 
 /** 状态路由回答中使用的行名。 */
@@ -72,7 +73,8 @@ export type RowName =
   | 'mobile'
   | 'officialFeatures'
   | 'slimToolSchema'
-  | 'sidebarFileTools';
+  | 'sidebarFileTools'
+  | 'perfOptimization';
 
 /** 行名到 profile 行 id 的映射。 */
 export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
@@ -84,4 +86,5 @@ export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
   officialFeatures: ROW_IDS.officialFeatures,
   slimToolSchema: ROW_IDS.slimToolSchema,
   sidebarFileTools: ROW_IDS.sidebarFileTools,
+  perfOptimization: ROW_IDS.perfOptimization,
 };

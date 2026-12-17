@@ -284,6 +284,10 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
     entry: 'src/client/mobile.ts',
   },
   {
+    fileName: 'client.perf-optimization.js',
+    entry: 'src/client/perf-optimization.ts',
+  },
+  {
     fileName: 'client.official-features.js',
     entry: 'src/client/official-features.tsx',
   },
@@ -421,6 +425,7 @@ export default defineConfig([
       'lite-preset': 'src/lite-preset.ts',
       'bash-instead-of-pwsh': 'src/bash-instead-of-pwsh.ts',
       'sidebar-file-tools': 'src/sidebar-file-tools/index.ts',
+      'perf-optimization': 'src/perf-optimization/index.ts',
     },
     outDir: 'dist',
     format: ['esm'],
