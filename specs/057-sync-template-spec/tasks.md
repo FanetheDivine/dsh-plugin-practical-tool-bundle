@@ -9,10 +9,10 @@
 
 **Goal**: 移除 `.specify/` 上游外壳，将配置与 6 个 worktree 脚本迁至扁平布局并同步 `--abandon` PR/远程清理，清理 `.gitignore`。
 
-- [ ] T001 [US2] 删除 `.specify/` 上游外壳文件：`.specify/.gitignore`、`.specify/extensions.yml`、`.specify/extensions/`、`.specify/init-options.json`、`.specify/integration.json`、`.specify/integrations/`、`.specify/memory/.constitution-template.json`、`.specify/scripts/bash/` 与 `.specify/workflows/`
-- [ ] T002 [US2] 将 `.specify/memory/constitution.md` 移动至 `.specify/constitution.md`，并清理空的 `.specify/memory/`
-- [ ] T003 [US4] 从模板同步 `.specify/worktree-config.yml` 与 `.specify/scripts/` 下 6 个脚本（含 `finish-worktree.sh --abandon` PR 关闭与远程清理及 `create-worktree.sh` 新路径校验）
-- [ ] T004 [P] [US2] 更新根目录 `.gitignore`，移除 `.specify/extensions/*/.specify-dev/` 条目
+- [X] T001 [US2] 删除 `.specify/` 上游外壳文件：`.specify/.gitignore`、`.specify/extensions.yml`、`.specify/extensions/`、`.specify/init-options.json`、`.specify/integration.json`、`.specify/integrations/`、`.specify/memory/.constitution-template.json`、`.specify/scripts/bash/` 与 `.specify/workflows/`
+- [X] T002 [US2] 将 `.specify/memory/constitution.md` 移动至 `.specify/constitution.md`，并清理空的 `.specify/memory/`
+- [X] T003 [US4] 从模板同步 `.specify/worktree-config.yml` 与 `.specify/scripts/` 下 6 个脚本（含 `finish-worktree.sh --abandon` PR 关闭与远程清理及 `create-worktree.sh` 新路径校验）
+- [X] T004 [P] [US2] 更新根目录 `.gitignore`，移除 `.specify/extensions/*/.specify-dev/` 条目
 
 **Checkpoint**: `git ls-files .specify`（或工作区文件）仅含 13 个目标文件；Phase 1 单独 commit。
 
