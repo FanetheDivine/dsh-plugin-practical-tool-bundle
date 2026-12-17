@@ -322,6 +322,7 @@ function makeFakeDocument() {
   root.appendChild(head);
   root.appendChild(body);
   const listeners = new Map<string, Set<(event: unknown) => void>>();
+  const captures = new Map<(event: unknown) => void, boolean>();
   const doc = {
     head,
     body,
@@ -330,16 +331,27 @@ function makeFakeDocument() {
       root.querySelectorAll(`[id]`).find((node) => node.getAttribute('id') === id) ?? null,
     createElement: (tag: string): ElementLike => new FakeNode(tag),
     querySelectorAll: (selector: string): ElementLike[] => root.querySelectorAll(selector),
-    addEventListener: (type: string, listener: (event: unknown) => void): void => {
+    addEventListener: (
+      type: string,
+      listener: (event: unknown) => void,
+      capture?: boolean,
+    ): void => {
       let set = listeners.get(type);
       if (set === undefined) {
         set = new Set();
         listeners.set(type, set);
       }
       set.add(listener);
+      captures.set(listener, capture === true);
     },
-    removeEventListener: (type: string, listener: (event: unknown) => void): void => {
+    removeEventListener: (
+      type: string,
+      listener: (event: unknown) => void,
+      capture?: boolean,
+    ): void => {
+      if (capture === true && captures.get(listener) !== true) return;
       listeners.get(type)?.delete(listener);
+      captures.delete(listener);
     },
   } satisfies DocumentLike;
   return {
@@ -348,6 +360,7 @@ function makeFakeDocument() {
     head,
     body,
     listeners,
+    captures,
     fire: (type: string, event: unknown): void => {
       for (const listener of listeners.get(type) ?? []) listener(event);
     },
@@ -418,17 +431,17 @@ function makeFakeObserver() {
 
 /** 构造带右侧栏会话与文件树行的测试场景。 */
 function makeMentionScene() {
-  const { doc, root, head, body, listeners, fire } = makeFakeDocument();
+  const { doc, root, head, body, listeners, captures, fire } = makeFakeDocument();
   const session = new FakeNode('div');
   session.setAttribute('data-sidebar-right-session', 'session-a');
   body.appendChild(session);
-  const addEntry = (kind: string, path: string) => {
+  const addEntry = (kind: string, path: string, actionTag = 'button') => {
     const li = new FakeNode('li');
     li.setAttribute('data-files-entry', kind);
     li.setAttribute('data-files-path', path);
     const row = new FakeNode('div');
-    const main = new FakeNode('button');
-    main.setAttribute('type', 'button');
+    const main = new FakeNode(actionTag);
+    if (actionTag === 'button') main.setAttribute('type', 'button');
     row.appendChild(main);
     row.appendChild(new FakeNode('div'));
     li.appendChild(row);
@@ -466,6 +479,7 @@ function makeMentionScene() {
     head,
     body,
     listeners,
+    captures,
     fire,
     session,
     addEntry,
@@ -479,11 +493,12 @@ function makeMentionScene() {
   };
 }
 
-describe('hover-mention 行末按钮与宿主生命周期', () => {
-  it('安装时注入仅悬停显示的样式，并为文件与文件夹行追加按钮', () => {
+describe('hover-mention 名称右侧按钮与宿主生命周期', () => {
+  it('安装时注入仅悬停显示的样式，并把按钮追加到文件与文件夹行主操作元素末尾', () => {
     const scene = makeMentionScene();
     const file = scene.addEntry('file', '/repo/src/app.ts');
     const folder = scene.addEntry('directory', '/repo/docs');
+    const spanFile = scene.addEntry('file', '/repo/static.bin', 'span');
     const other = scene.addEntry('other', '/repo/link');
     scene.observer.instances[0]?.callback();
 
@@ -492,22 +507,24 @@ describe('hover-mention 行末按钮与宿主生命周期', () => {
     expect(MENTION_STYLE_CSS).toContain('visibility: hidden;');
     expect(MENTION_STYLE_CSS).toContain('background: transparent;');
     expect(MENTION_STYLE_CSS).toContain('box-shadow: none;');
+    expect(MENTION_STYLE_CSS).toContain('margin: 0;');
     expect(MENTION_STYLE_CSS).toContain('color: var(--dsw-alias-label-primary);');
     expect(MENTION_STYLE_CSS).not.toContain('interactive-bg-hover');
+    expect(MENTION_STYLE_CSS).not.toContain('margin: 0 8px 0 2px;');
+    expect(MENTION_STYLE_CSS).toContain('li[data-files-entry="file"] > div:hover .dsh-sft-mention');
     expect(MENTION_STYLE_CSS).toContain(
-      'li[data-files-entry="file"] > div:hover > .dsh-sft-mention',
-    );
-    expect(MENTION_STYLE_CSS).toContain(
-      'li[data-files-entry="directory"] > div:hover > .dsh-sft-mention',
+      'li[data-files-entry="directory"] > div:hover .dsh-sft-mention',
     );
     expect(MENTION_STYLE_CSS).not.toContain('focus-within');
     expect(MENTION_STYLE_CSS).not.toContain('hover: none');
 
     const fileButtons = file.row.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
     const folderButtons = folder.row.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
+    const spanFileButtons = spanFile.row.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
     const otherButtons = other.row.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
     expect(fileButtons).toHaveLength(1);
     expect(folderButtons).toHaveLength(1);
+    expect(spanFileButtons).toHaveLength(1);
     expect(otherButtons).toHaveLength(0);
     const fileButton = fileButtons[0];
     if (fileButton === undefined) throw new Error('missing file mention button');
@@ -517,9 +534,15 @@ describe('hover-mention 行末按钮与宿主生命周期', () => {
     expect(fileButton.getAttribute('title')).toBe('添加到对话');
     expect(fileButton.getAttribute('aria-label')).toBe('添加到对话');
     expect(fileButton.disabled).toBe(false);
-    expect(file.row.children.at(-1)).toBe(fileButton);
+    expect(file.row.children.at(-1)).not.toBe(fileButton);
+    expect(file.main.children.at(-1)).toBe(fileButton);
+    expect(folder.main.children.at(-1)).toBe(folderButtons[0]);
+    expect(spanFile.main.children.at(-1)).toBe(spanFileButtons[0]);
     expect(scene.listeners.has('mouseover')).toBe(true);
     expect(scene.listeners.has('click')).toBe(true);
+    const clickListener = [...(scene.listeners.get('click') ?? [])][0];
+    expect(clickListener).toBeDefined();
+    expect(scene.captures.get(clickListener as (event: unknown) => void)).toBe(true);
     expect(scene.listeners.has('contextmenu')).toBe(false);
     scene.dispose();
   });

@@ -23,8 +23,8 @@ description: "Task list for 悬停 @ 按钮贴近名称并呈绿色 (061-hover-a
 
 **Independent Test**: 在模拟 DOM 中验证按钮追加在主操作元素末尾、行容器末尾无按钮；CSS 使用名称右侧布局且不再最右定位；点击监听在捕获阶段拦截外层操作；重渲染补齐与卸载清理保持通过
 
-- [ ] T001 [US1] 在 `src/client/sidebar-file-tools/hover-mention.ts` 查找行容器首个主操作元素（`button` 或 `span`），把 @ 按钮追加到其中名称之后，无法找到时回退到行容器；移除行末外边距，将显示选择器改为行容器 descendant，点击监听改为捕获阶段并同步更新 `DocumentLike` 参数声明
-- [ ] T002 [US1] 更新 `tests/client-sidebar-hover-mention.test.ts`：覆盖按钮位于主操作元素末尾而非行容器末尾、span 主操作回退、新悬停选择器、点击监听捕获阶段与原有插入/禁用/重渲染/卸载行为
+- [x] T001 [US1] 在 `src/client/sidebar-file-tools/hover-mention.ts` 查找行容器首个主操作元素（`button` 或 `span`），把 @ 按钮追加到其中名称之后，无法找到时回退到行容器；移除行末外边距，将显示选择器改为行容器 descendant，点击监听改为捕获阶段并同步更新 `DocumentLike` 参数声明
+- [x] T002 [US1] 更新 `tests/client-sidebar-hover-mention.test.ts`：覆盖按钮位于主操作元素末尾而非行容器末尾、span 主操作回退、新悬停选择器、点击监听捕获阶段与原有插入/禁用/重渲染/卸载行为
 
 **Checkpoint**: 位置与事件隔离单测通过并提交 Phase 1 commit
 
