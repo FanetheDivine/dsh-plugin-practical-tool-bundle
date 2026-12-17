@@ -84,10 +84,10 @@ description: "插件前端按需加载与语言包分包任务清单"
 
 ### Implementation for User Story 3
 
-- [ ] T013 [P] [US3] 创建 10 个独立语言包分包入口（`css`、`html`、`javascript`、`json`、`markdown`、`python`、`sql`、`vue`、`xml`、`yaml`），其中复合语言按声明复用基础语言分包 in `src/client/sidebar-file-tools/lang/*.ts`
-- [ ] T014 [US3] 实现语言后缀解析、分包按需加载器（并发去重、成功缓存、失败可重试）与纯扩展导出 in `src/client/sidebar-file-tools/language-loader.ts`
-- [ ] T015 [US3] 改造 `EditableCodeEditor` 为初始纯文本 `Compartment` 挂载并在对应语言包就绪后热注入高亮（含实例销毁与路径切换代次防竞态） in `src/client/sidebar-file-tools/editor-engine.ts`
-- [ ] T016 [US3] 更新并新增异步语言热注入、复合语言依赖、并发去重与失败降级单元测试 in `tests/client-editor-comment.test.ts` and `tests/client-language-loader.test.ts`
+- [X] T013 [P] [US3] 创建 10 个独立语言包分包入口（`css`、`html`、`javascript`、`json`、`markdown`、`python`、`sql`、`vue`、`xml`、`yaml`），其中复合语言按声明复用基础语言分包 in `src/client/sidebar-file-tools/lang/*.ts`
+- [X] T014 [US3] 实现语言后缀解析、分包按需加载器（并发去重、成功缓存、失败可重试）与纯扩展导出 in `src/client/sidebar-file-tools/language-loader.ts`
+- [X] T015 [US3] 改造 `EditableCodeEditor` 为初始纯文本 `Compartment` 挂载并在对应语言包就绪后热注入高亮（含实例销毁与路径切换代次防竞态） in `src/client/sidebar-file-tools/editor-engine.ts`
+- [X] T016 [US3] 更新并新增异步语言热注入、复合语言依赖、并发去重与失败降级单元测试 in `tests/client-editor-comment.test.ts` and `tests/client-language-loader.test.ts`
 
 **Checkpoint**: US3 完成，各语言按需加载且编辑体验零阻塞
 

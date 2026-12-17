@@ -251,6 +251,24 @@ const CM_CORE_ALIASES: readonly SharedChunkAlias[] = [
   { target: '@lezer/lr', chunkSpecifier: './client.cm-core.js', exportProperty: 'lezerLr' },
 ];
 
+const LANG_CSS_ALIAS: SharedChunkAlias = {
+  target: '@codemirror/lang-css',
+  chunkSpecifier: './client.lang-css.js',
+  exportProperty: 'cmLangCss',
+};
+
+const LANG_JS_ALIAS: SharedChunkAlias = {
+  target: '@codemirror/lang-javascript',
+  chunkSpecifier: './client.lang-javascript.js',
+  exportProperty: 'cmLangJavascript',
+};
+
+const LANG_HTML_ALIAS: SharedChunkAlias = {
+  target: '@codemirror/lang-html',
+  chunkSpecifier: './client.lang-html.js',
+  exportProperty: 'cmLangHtml',
+};
+
 /** 按阶段逐步注册的浏览器按需分包清单。 */
 const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
   {
@@ -311,6 +329,71 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
     entry: 'src/client/sidebar-file-tools/editor-entry.ts',
     deps: ['./client.cm-core.js', './client.sft-shared.js'],
     aliases: [...CM_CORE_ALIASES, ...SFT_SHARED_ALIASES],
+  },
+  {
+    fileName: 'client.lang-css.js',
+    entry: 'src/client/sidebar-file-tools/lang/css.ts',
+    deps: ['./client.cm-core.js'],
+    aliases: CM_CORE_ALIASES,
+  },
+  {
+    fileName: 'client.lang-javascript.js',
+    entry: 'src/client/sidebar-file-tools/lang/javascript.ts',
+    deps: ['./client.cm-core.js'],
+    aliases: CM_CORE_ALIASES,
+  },
+  {
+    fileName: 'client.lang-html.js',
+    entry: 'src/client/sidebar-file-tools/lang/html.ts',
+    deps: ['./client.cm-core.js', './client.lang-css.js', './client.lang-javascript.js'],
+    aliases: [...CM_CORE_ALIASES, LANG_CSS_ALIAS, LANG_JS_ALIAS],
+  },
+  {
+    fileName: 'client.lang-json.js',
+    entry: 'src/client/sidebar-file-tools/lang/json.ts',
+    deps: ['./client.cm-core.js'],
+    aliases: CM_CORE_ALIASES,
+  },
+  {
+    fileName: 'client.lang-markdown.js',
+    entry: 'src/client/sidebar-file-tools/lang/markdown.ts',
+    deps: ['./client.cm-core.js', './client.lang-html.js'],
+    aliases: [...CM_CORE_ALIASES, LANG_HTML_ALIAS],
+  },
+  {
+    fileName: 'client.lang-python.js',
+    entry: 'src/client/sidebar-file-tools/lang/python.ts',
+    deps: ['./client.cm-core.js'],
+    aliases: CM_CORE_ALIASES,
+  },
+  {
+    fileName: 'client.lang-sql.js',
+    entry: 'src/client/sidebar-file-tools/lang/sql.ts',
+    deps: ['./client.cm-core.js'],
+    aliases: CM_CORE_ALIASES,
+  },
+  {
+    fileName: 'client.lang-vue.js',
+    entry: 'src/client/sidebar-file-tools/lang/vue.ts',
+    deps: [
+      './client.cm-core.js',
+      './client.lang-css.js',
+      './client.lang-javascript.js',
+      './client.lang-html.js',
+    ],
+    aliases: [...CM_CORE_ALIASES, LANG_CSS_ALIAS, LANG_JS_ALIAS, LANG_HTML_ALIAS],
+  },
+  {
+    fileName: 'client.lang-xml.js',
+    entry: 'src/client/sidebar-file-tools/lang/xml.ts',
+    deps: ['./client.cm-core.js'],
+    aliases: CM_CORE_ALIASES,
+  },
+  {
+    fileName: 'client.lang-yaml.js',
+    entry: 'src/client/sidebar-file-tools/lang/yaml.ts',
+    deps: ['./client.cm-core.js'],
+    aliases: CM_CORE_ALIASES,
   },
 ];
 

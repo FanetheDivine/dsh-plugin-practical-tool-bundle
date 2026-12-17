@@ -326,8 +326,8 @@ describe('语言注释语法与块注释切换', () => {
     expect(runToggle(wrapped).state.doc.toString()).toBe(multiLineDoc);
   });
 
-  it('JSX 区域使用语言扩展提供的 {/* */} 块注释', () => {
-    const lang = resolveEditorLanguage('App.tsx');
+  it('JSX 区域使用语言扩展提供的 {/* */} 块注释', async () => {
+    const lang = await resolveEditorLanguage('App.tsx');
     const state = EditorState.create({
       doc: '<div>hello</div>',
       extensions: [

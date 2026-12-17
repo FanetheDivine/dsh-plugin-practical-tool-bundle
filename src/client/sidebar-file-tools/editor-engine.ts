@@ -3,21 +3,6 @@
  * 手动保存与切换注释快捷键，并保持宿主「代码」视图一致的文件内查找面板。
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { css, cssLanguage } from '@codemirror/lang-css';
-import { html } from '@codemirror/lang-html';
-import {
-  javascript,
-  jsxLanguage,
-  tsxLanguage,
-  typescriptLanguage,
-} from '@codemirror/lang-javascript';
-import { json } from '@codemirror/lang-json';
-import { markdown } from '@codemirror/lang-markdown';
-import { python } from '@codemirror/lang-python';
-import { sql } from '@codemirror/lang-sql';
-import { vue } from '@codemirror/lang-vue';
-import { xml } from '@codemirror/lang-xml';
-import { yaml } from '@codemirror/lang-yaml';
 import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language';
 import {
   closeSearchPanel,
@@ -47,6 +32,8 @@ import {
 } from '@codemirror/view';
 import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight';
 import { COMMENT_KEY_BINDINGS, commentLanguageData } from './comment-toggle.ts';
+import { loadLanguageExtension } from './language-loader.ts';
+import { resolveLanguageLabel } from './language-meta.ts';
 
 /** 内部外部同步事务标记，避免程序重置文档被识别为用户编辑。 */
 const externalSync = Annotation.define<boolean>();
@@ -253,102 +240,11 @@ const lineMark = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-/** 构造支持 Vue 单文件组件及常见 `<script>` / `<style>` 预处理器语言属性的扩展。 */
-function createVueLanguageSupport(): Extension {
-  return vue({
-    base: html({
-      nestedLanguages: [
-        {
-          tag: 'script',
-          attrs: (attrs) => attrs.lang === 'ts' || attrs.lang === 'mts',
-          parser: typescriptLanguage.parser,
-        },
-        {
-          tag: 'script',
-          attrs: (attrs) => attrs.lang === 'tsx',
-          parser: tsxLanguage.parser,
-        },
-        {
-          tag: 'script',
-          attrs: (attrs) => attrs.lang === 'jsx',
-          parser: jsxLanguage.parser,
-        },
-        {
-          tag: 'style',
-          attrs: (attrs) =>
-            attrs.lang === 'scss' ||
-            attrs.lang === 'sass' ||
-            attrs.lang === 'less' ||
-            attrs.lang === 'postcss',
-          parser: cssLanguage.parser,
-        },
-      ],
-    }),
-  });
-}
-
 /** 导出供语法树测试使用的补充高亮器列表。 */
 export const EDITOR_HIGHLIGHTERS = [classHighlighter, syntaxTokenHighlighter] as const;
 
-/** 根据路径后缀返回语言名称与对应 CodeMirror 扩展。 */
-export function resolveEditorLanguage(filePath: string): {
-  readonly label: string;
-  readonly extension: Extension;
-} {
-  const normalized = filePath.replaceAll('\\', '/').toLowerCase();
-  const base = normalized.slice(normalized.lastIndexOf('/') + 1);
-  const dot = base.lastIndexOf('.');
-  const ext = dot > 0 ? base.slice(dot + 1) : '';
-  switch (ext) {
-    case 'ts':
-    case 'mts':
-    case 'cts':
-      return { label: 'typescript', extension: javascript({ typescript: true }) };
-    case 'tsx':
-      return { label: 'tsx', extension: javascript({ typescript: true, jsx: true }) };
-    case 'js':
-    case 'mjs':
-    case 'cjs':
-      return { label: 'javascript', extension: javascript() };
-    case 'jsx':
-      return { label: 'jsx', extension: javascript({ jsx: true }) };
-    case 'json':
-    case 'jsonc':
-    case 'jsonl':
-      return { label: 'json', extension: json() };
-    case 'md':
-    case 'markdown':
-    case 'mdx':
-      return { label: 'markdown', extension: markdown() };
-    case 'yaml':
-    case 'yml':
-      return { label: 'yaml', extension: yaml() };
-    case 'html':
-    case 'htm':
-    case 'xhtml':
-      return { label: 'html', extension: html() };
-    case 'vue':
-      return { label: 'vue', extension: createVueLanguageSupport() };
-    case 'css':
-    case 'scss':
-    case 'less':
-      return { label: ext, extension: css() };
-    case 'py':
-    case 'pyw':
-    case 'pyi':
-      return { label: 'python', extension: python() };
-    case 'xml':
-    case 'svg':
-    case 'xsd':
-    case 'xsl':
-    case 'plist':
-      return { label: ext, extension: xml() };
-    case 'sql':
-      return { label: 'sql', extension: sql() };
-    default:
-      return { label: ext || 'text', extension: [] };
-  }
-}
+/** 根据路径后缀异步加载语言名称与对应 CodeMirror 扩展（供异步测试与调用方使用）。 */
+export { loadLanguageExtension as resolveEditorLanguage, resolveLanguageLabel };
 
 /** 编辑器非空选区快照（1-based 行列坐标与原文）。 */
 export interface CodeEditorSelection {
@@ -392,16 +288,20 @@ export class EditableCodeEditor {
   private readonly editable = new Compartment();
   private readonly locale = new Compartment();
   private readonly language = new Compartment();
+  private readonly commentLang = new Compartment();
+  private currentPath: string;
+  private languageEpoch = 0;
+  private languageReadyPromise: Promise<void> = Promise.resolve();
   private markTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
   /**
-   * 挂载可编辑 CodeMirror 实例到容器节点。
+   * 立即以纯文本模式挂载可编辑 CodeMirror 实例，随后异步按需热注入语言扩展。
    * @param parent - 宿主挂载容器。
-   * @param options - 初始文档、语言、折行、只读与事件回调。
+   * @param options - 初始文档、路径、折行、只读与事件回调。
    */
   constructor(parent: HTMLElement, options: EditableCodeEditorOptions) {
-    const lang = resolveEditorLanguage(options.path);
+    this.currentPath = options.path;
     const diffApplyExt: Extension =
       options.onApplyDiffLine !== undefined
         ? createDiffApplyColumnExtension(
@@ -445,8 +345,8 @@ export class EditableCodeEditor {
           this.wrapping.of(options.wrap ? EditorView.lineWrapping : []),
           this.editable.of(this.editableExtensions(options.readOnly)),
           this.locale.of(EditorState.phrases.of(options.phrases)),
-          this.language.of(lang.extension),
-          commentLanguageData(options.path),
+          this.language.of([]),
+          this.commentLang.of(commentLanguageData(options.path)),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               if (!update.transactions.every((tr) => tr.annotation(externalSync) === true)) {
@@ -478,6 +378,29 @@ export class EditableCodeEditor {
         ],
       }),
     });
+
+    this.languageReadyPromise = this.loadAndApplyLanguage(options.path);
+  }
+
+  /** 按需拉取目标文件语言扩展并在代次有效且未销毁时热注入。 */
+  private loadAndApplyLanguage(filePath: string): Promise<void> {
+    const epoch = ++this.languageEpoch;
+    return loadLanguageExtension(filePath).then(
+      ({ extension }) => {
+        if (this.destroyed || epoch !== this.languageEpoch) return;
+        this.view.dispatch({
+          effects: this.language.reconfigure(extension),
+        });
+      },
+      () => {
+        // 语言包加载失败时保持纯文本降级态（[]），编辑、保存、查找与行定位不受影响
+      },
+    );
+  }
+
+  /** 等待当前代次的按需语言扩展加载与注入完成（失败时也已安全降级解决）。 */
+  whenLanguageReady(): Promise<void> {
+    return this.languageReadyPromise;
   }
 
   /** 生成只读或可编辑扩展组合。 */
@@ -513,21 +436,35 @@ export class EditableCodeEditor {
     });
   }
 
-  /** 同步折行、只读状态与本地化查找短语。 */
+  /** 同步折行、只读状态、本地化查找短语及可选的路径切换。 */
   configure(options: {
     readonly wrap: boolean;
     readonly readOnly: boolean;
     readonly phrases: Record<string, string>;
+    readonly path?: string;
   }): void {
     if (this.destroyed) return;
     const reopenSearch = searchPanelOpen(this.view.state);
+    const pathChanged = options.path !== undefined && options.path !== this.currentPath;
+    if (pathChanged && options.path !== undefined) {
+      this.currentPath = options.path;
+    }
     this.view.dispatch({
       effects: [
         this.wrapping.reconfigure(options.wrap ? EditorView.lineWrapping : []),
         this.editable.reconfigure(this.editableExtensions(options.readOnly)),
         this.locale.reconfigure(EditorState.phrases.of(options.phrases)),
+        ...(pathChanged
+          ? [
+              this.language.reconfigure([]),
+              this.commentLang.reconfigure(commentLanguageData(this.currentPath)),
+            ]
+          : []),
       ],
     });
+    if (pathChanged) {
+      this.languageReadyPromise = this.loadAndApplyLanguage(this.currentPath);
+    }
     if (reopenSearch) {
       closeSearchPanel(this.view);
       openSearchPanel(this.view);
@@ -635,9 +572,10 @@ export class EditableCodeEditor {
     this.view.scrollDOM.scrollTop = Math.max(0, top);
   }
 
-  /** 销毁编辑器与内部计时器。 */
+  /** 销毁编辑器与内部计时器，同时使在途语言热注入失效。 */
   destroy(): void {
     this.destroyed = true;
+    this.languageEpoch += 1;
     if (this.markTimer !== undefined) {
       clearTimeout(this.markTimer);
       this.markTimer = undefined;
