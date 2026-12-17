@@ -20,7 +20,8 @@
 | `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
-| `dist/client.js` | 随根行 | 浏览器半部：五块界面与状态轮询 |
+| `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
+| `dist/client.*.js` | 随根行 | 21 个浏览器按需分包：五大功能、配置面板、文件栏工具、编辑内核与 10 种语言包 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -117,7 +118,8 @@
 - `FiberState` 在 cordis 中是 `const enum`，运行时没有值，代码按序号 2 比较。
 - loader 不可用时七项都回答 `null`；前端对 `null` 保持当前界面。
 - 前端每 3 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
-- 每个界面块是一个子插件：启用时 `ctx.plugin()` 挂载，停用时 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
+- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,mobile,official-features,sidebar-file-tools}.js`，停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
+- 重型视图继续向下拆分：配置详情页按需拉取 `client.official-config.js` / `client.sft-config.js`，目录浏览与草稿富预览按需拉取 `client.sft-dir-browser.js` / `client.sft-draft-preview.js`，正文编辑器与 Diff 视图按需拉取 `client.editor.js` 与单例核心 `client.cm-core.js`；10 个 CodeMirror 语言包拆为独立 `client.lang-*.js` 分包，编辑器以纯文本先挂载立即可交互，再异步热注入语法高亮并在加载失败时保持纯文本可用。
 
 ## 官方插件配置
 

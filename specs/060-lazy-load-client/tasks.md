@@ -113,10 +113,10 @@ description: "插件前端按需加载与语言包分包任务清单"
 
 **Purpose**: 完善产物契约与打包校验测试，更新技术文档，在 DSH `0.3.0-rc.2` 实机复测全量功能与性能并保留现场
 
-- [ ] T020 [P] 更新产物与打包测试，校验所有 `dist/client.*.js` 进包、首屏 `dist/client.js` 体积与不含 CodeMirror/重模块符号以及各分包 `window.__ModuleLoader__.load` 契约 in `tests/package-pack.test.ts` and `tests/client-bundle.test.ts`
-- [ ] T021 [P] 更新包结构与构建产物说明文档，记录分级按需分包布局与语言包热注入机制 in `docs/how-it-works.md` and `docs/development.md`
-- [ ] T022 运行完整静态与产物门禁 `pnpm format && pnpm check && pnpm build`
-- [ ] T023 在 DSH `0.3.0-rc.2` 实机测试环境中对 `rdt-bench-with-plugin` 执行全量功能回归（`browser-test.mjs` + 按需分包网络验证），并与 `rdt-bench-no-plugin` 复测首屏、首次打开侧边栏、首次选中「文件」及首次打开代码文件性能对比（保留两个对比 profile 现场，退出测试进程）
+- [X] T020 [P] 更新产物与打包测试，校验所有 `dist/client.*.js` 进包、首屏 `dist/client.js` 体积与不含 CodeMirror/重模块符号以及各分包 `window.__ModuleLoader__.load` 契约 in `tests/package-pack.test.ts` and `tests/client-bundle.test.ts`
+- [X] T021 [P] 更新包结构与构建产物说明文档，记录分级按需分包布局与语言包热注入机制 in `docs/how-it-works.md` and `docs/development.md`
+- [X] T022 运行完整静态与产物门禁 `pnpm format && pnpm check && pnpm build`
+- [X] T023 在 DSH `0.3.0-rc.2` 实机测试环境中对 `rdt-bench-with-plugin` 执行全量功能回归（`browser-test.mjs` + 按需分包网络验证），并与 `rdt-bench-no-plugin` 复测首屏、首次打开侧边栏、首次选中「文件」及首次打开代码文件性能对比（保留两个对比 profile 现场，退出测试进程）
 
 ---
 
