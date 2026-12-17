@@ -56,7 +56,7 @@ const results = [];
 /** cordis fiber 状态：2 为已激活，3 为 apply 抛错。 */
 const FIBER_ACTIVE = 2;
 
-/** 根行与八行：loader 行 id 与入口模块名。 */
+/** 根行与十一行：loader 行 id 与入口模块名。 */
 const ROWS = [
   { key: 'root', id: PLUGIN, name: PLUGIN },
   { key: 'sweeper', id: 'session-sweeper', name: `${PLUGIN}/sweeper` },
@@ -65,9 +65,11 @@ const ROWS = [
   { key: 'restart', id: 'restart-button', name: `${PLUGIN}/restart` },
   { key: 'mobile', id: 'mobile-touch-ui', name: `${PLUGIN}/mobile` },
   { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
-  { key: 'compactionConfig', id: 'compaction-config', name: '@deepseek-ai/dsh-compaction-basic' },
   { key: 'slimToolSchema', id: 'slim-tool-schema', name: `${PLUGIN}/slim-tool-schema` },
   { key: 'sidebarFileTools', id: 'sidebar-file-tools', name: `${PLUGIN}/sidebar-file-tools` },
+  { key: 'presetLite', id: 'preset-lite', name: `${PLUGIN}/lite-preset` },
+  { key: 'jobBackgroundWait', id: 'job-background-wait', name: `${PLUGIN}/job-background-wait` },
+  { key: 'bashInsteadOfPwsh', id: 'bash-instead-of-pwsh', name: `${PLUGIN}/bash-instead-of-pwsh` },
 ];
 
 /** 已删除的行：loader 中不得出现。 */
@@ -92,7 +94,7 @@ try {
     return entries.find((e) => e.id === id) ?? entries.find((e) => e.id.endsWith(`:${id}`));
   };
 
-  await check('A1 根行与九行在 loader 中启用', async () => {
+  await check('A1 根行与十一行在 loader 中启用', async () => {
     const active = {};
     for (const row of ROWS) {
       const entry = findEntry(row.id);

@@ -49,9 +49,9 @@ description: "Task list for 悬停 @ 按钮贴近名称并呈绿色 (061-hover-a
 
 **Independent Test**: `pnpm format && pnpm check` 通过；真实 DSH 中短/长名称条目 @ 紧跟名称、@ 自身 hover 为绿色、浅深主题清晰、点击只插入引用；保留 GUI 进程、隔离 profile 与截图
 
-- [ ] T005 [P] 更新 `docs/how-it-works.md` 的悬停引用机制与 `docs/known-risks.md` 的宿主行内主操作元素依赖及嵌套按钮点击隔离说明
-- [ ] T006 运行 `pnpm format && pnpm check && pnpm build`
-- [ ] T007 按 `quickstart.md` 完成真实 DSH 实机验证，保留运行现场、隔离 profile 与结果截图供用户查看
+- [x] T005 [P] 更新 `docs/how-it-works.md` 的悬停引用机制与 `docs/known-risks.md` 的宿主行内主操作元素依赖及嵌套按钮点击隔离说明
+- [x] T006 运行 `pnpm format && pnpm check && pnpm build`
+- [x] T007 按 `quickstart.md` 完成真实 DSH 实机验证，保留运行现场、隔离 profile 与结果截图供用户查看
 
 **Checkpoint**: 全量检查与实机验证通过并提交 Phase 3 commit
 
