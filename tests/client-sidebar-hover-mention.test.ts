@@ -508,7 +508,13 @@ describe('hover-mention 名称右侧按钮与宿主生命周期', () => {
     expect(MENTION_STYLE_CSS).toContain('background: transparent;');
     expect(MENTION_STYLE_CSS).toContain('box-shadow: none;');
     expect(MENTION_STYLE_CSS).toContain('margin: 0;');
-    expect(MENTION_STYLE_CSS).toContain('color: var(--dsw-alias-label-primary);');
+    expect(MENTION_STYLE_CSS).toContain('color: var(--dsw-alias-label-tertiary);');
+    expect(MENTION_STYLE_CSS).not.toContain('color: var(--dsw-alias-label-primary);');
+    expect(MENTION_STYLE_CSS).toContain(
+      '.dsh-sft-mention:hover {\n  background: transparent;\n  box-shadow: none;\n  text-shadow: none;\n  color: var(--dsw-alias-state-success-primary);\n}',
+    );
+    expect(MENTION_STYLE_CSS).not.toContain(':hover:not(:disabled)');
+    expect(MENTION_STYLE_CSS).toContain('  opacity: 0.45;');
     expect(MENTION_STYLE_CSS).not.toContain('interactive-bg-hover');
     expect(MENTION_STYLE_CSS).not.toContain('margin: 0 8px 0 2px;');
     expect(MENTION_STYLE_CSS).toContain('li[data-files-entry="file"] > div:hover .dsh-sft-mention');

@@ -36,8 +36,8 @@ description: "Task list for 悬停 @ 按钮贴近名称并呈绿色 (061-hover-a
 
 **Independent Test**: 校验样式只在 `.dsh-sft-mention:hover` 使用 `var(--dsw-alias-state-success-primary)`，行悬停基础色仍为 `--dsw-alias-label-tertiary`，禁用态 hover 同样变绿并保留半透明反馈，既有交互测试通过
 
-- [ ] T003 [US2] 在 `src/client/sidebar-file-tools/hover-mention.ts` 将 `.dsh-sft-mention:hover` 文字颜色改为 `var(--dsw-alias-state-success-primary)` 并移除 `:not(:disabled)` 限制
-- [ ] T004 [US2] 更新 `tests/client-sidebar-hover-mention.test.ts`：断言 @ 自身 hover 使用成功色令牌、行悬停基础色保持次级文字色、禁用态 hover 仍为绿色并保留禁用透明度规则
+- [x] T003 [US2] 在 `src/client/sidebar-file-tools/hover-mention.ts` 将 `.dsh-sft-mention:hover` 文字颜色改为 `var(--dsw-alias-state-success-primary)` 并移除 `:not(:disabled)` 限制
+- [x] T004 [US2] 更新 `tests/client-sidebar-hover-mention.test.ts`：断言 @ 自身 hover 使用成功色令牌、行悬停基础色保持次级文字色、禁用态 hover 仍为绿色并保留禁用透明度规则
 
 **Checkpoint**: 绿色悬停单测通过并提交 Phase 2 commit
 
