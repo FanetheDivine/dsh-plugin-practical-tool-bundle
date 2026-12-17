@@ -64,6 +64,12 @@ export {
   type SidebarFileToolsConfigPayload,
 } from './font-size.ts';
 export {
+  type EditorLanguageKey,
+  type EditorLanguageMeta,
+  resolveEditorLanguageMeta,
+  resolveLanguageLabel,
+} from './language-meta.ts';
+export {
   CONFLICT_TABS_CSS,
   DIR_BROWSER_KIND,
   DIR_BROWSER_STYLE_ID,

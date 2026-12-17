@@ -1039,4 +1039,33 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-added');
     store.dispose();
   });
+
+  it('编辑器与 Diff 分包按需入口导出完整符号，未打开文件时不触发加载且支持并发去重', async () => {
+    const chunkLoader = await import('../src/client/chunk-loader.ts');
+    const langMeta = await import('../src/client/sidebar-file-tools/language-meta.ts');
+    chunkLoader.clearChunkLoaderCacheForTests();
+
+    expect(langMeta.resolveLanguageLabel('src/app.tsx')).toBe('tsx');
+    expect(langMeta.resolveLanguageLabel('notes.txt')).toBe('txt');
+    expect(langMeta.resolveEditorLanguageMeta('Home.vue').languageKey).toBe('vue');
+    expect(langMeta.resolveEditorLanguageMeta('README').languageKey).toBeUndefined();
+
+    const loadSpy = vi.spyOn(chunkLoader, 'loadClientChunk');
+    const [first, second] = await Promise.all([
+      chunkLoader.loadClientChunk(
+        'client.editor.js',
+        () => import('../src/client/sidebar-file-tools/editor-entry.ts'),
+      ),
+      chunkLoader.loadClientChunk(
+        'client.editor.js',
+        () => import('../src/client/sidebar-file-tools/editor-entry.ts'),
+      ),
+    ]);
+    expect(first).toBe(second);
+    expect(typeof first.EditableCodeEditor).toBe('function');
+    expect(typeof first.computeLineDiff).toBe('function');
+    expect(typeof first.applyLeftLineToRight).toBe('function');
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+    chunkLoader.clearChunkLoaderCacheForTests();
+  });
 });

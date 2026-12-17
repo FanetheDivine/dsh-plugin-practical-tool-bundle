@@ -12,11 +12,13 @@ import {
   IconSearchOutlineRegular,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives';
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { loadClientChunk } from '../chunk-loader.ts';
 import type { PracticalToolKey } from '../locales.ts';
 import { isDiffDirty, sidebarDraftStore } from './draft-store.ts';
-import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
-import { applyLeftLineToRight, computeLineDiff } from './line-diff.ts';
+import type { EditableCodeEditor } from './editor-engine.ts';
+import { resolveLanguageLabel } from './language-meta.ts';
+import type { applyLeftLineToRight, computeLineDiff } from './line-diff.ts';
 import {
   requestUnifiedSave,
   type SidebarRightLike,
@@ -117,6 +119,8 @@ export function createDiffTabComponents(
     const rightMountRef = useRef<HTMLDivElement | null>(null);
     const leftEditorRef = useRef<EditableCodeEditor | null>(null);
     const rightEditorRef = useRef<EditableCodeEditor | null>(null);
+    const computeDiffRef = useRef<typeof computeLineDiff | null>(null);
+    const [diffReadyTick, setDiffReadyTick] = useState(0);
     const phrases = useMemo(() => buildSearchPhrases(t), []);
 
     useEffect(() => {
@@ -126,70 +130,111 @@ export function createDiffTabComponents(
       }
     }, [diffId, tab.contentId, tab.id]);
 
-    // 挂载左右两个 CodeMirror 6 实例（左只读草稿含 → 整行替换槽，右可编辑真实磁盘文件）
+    // 按需加载 client.editor.js 并挂载左右两个 CodeMirror 6 实例
     useEffect(() => {
       const leftEl = leftMountRef.current;
       const rightEl = rightMountRef.current;
-      const cur = diffId !== undefined ? sidebarDraftStore.getDiff(diffId) : undefined;
-      if (leftEl === null || rightEl === null || cur === undefined) return;
+      const initial = diffId !== undefined ? sidebarDraftStore.getDiff(diffId) : undefined;
+      if (leftEl === null || rightEl === null || initial === undefined) return;
 
-      const id = cur.diffId;
-      const leftEd = new EditableCodeEditor(leftEl, {
-        text: cur.draftText,
-        path: cur.path,
-        wrap: true,
-        readOnly: true,
-        phrases,
-        onChange: () => undefined,
-        onSave: () => undefined,
-        applyDiffLineLabel: t('sidebarFileTools.conflict.applyLine'),
-        onApplyDiffLine: (lineNumber) => {
-          const latest = sidebarDraftStore.getDiff(id);
-          const rightEd = rightEditorRef.current;
-          if (latest === undefined || latest.readOnly || rightEd === null) return;
-          const nextRight = applyLeftLineToRight(latest.draftText, rightEd.getValue(), lineNumber);
-          if (nextRight !== rightEd.getValue()) {
-            // 走普通编辑事务，天然支持 Ctrl/Cmd+Z 撤销
-            rightEd.replaceDocAsUserEdit(nextRight);
+      let disposed = false;
+      let leftEd: EditableCodeEditor | null = null;
+      let rightEd: EditableCodeEditor | null = null;
+      let cleanupScroll: (() => void) | null = null;
+
+      void loadClientChunk<{
+        readonly EditableCodeEditor: typeof EditableCodeEditor;
+        readonly computeLineDiff: typeof computeLineDiff;
+        readonly applyLeftLineToRight: typeof applyLeftLineToRight;
+      }>(
+        'client.editor.js',
+        process.env.VITEST ? () => import('./editor-entry.ts') : undefined,
+      ).then(
+        ({
+          EditableCodeEditor: EditorCtor,
+          computeLineDiff: diffFn,
+          applyLeftLineToRight: applyFn,
+        }) => {
+          if (disposed) return;
+          const cur = diffId !== undefined ? sidebarDraftStore.getDiff(diffId) : undefined;
+          if (cur === undefined) return;
+          computeDiffRef.current = diffFn;
+
+          const id = cur.diffId;
+          leftEd = new EditorCtor(leftEl, {
+            text: cur.draftText,
+            path: cur.path,
+            wrap: true,
+            readOnly: true,
+            phrases,
+            onChange: () => undefined,
+            onSave: () => undefined,
+            applyDiffLineLabel: t('sidebarFileTools.conflict.applyLine'),
+            onApplyDiffLine: (lineNumber) => {
+              const latest = sidebarDraftStore.getDiff(id);
+              const activeRight = rightEditorRef.current;
+              if (latest === undefined || latest.readOnly || activeRight === null) return;
+              const nextRight = applyFn(latest.draftText, activeRight.getValue(), lineNumber);
+              if (nextRight !== activeRight.getValue()) {
+                // 走普通编辑事务，天然支持 Ctrl/Cmd+Z 撤销
+                activeRight.replaceDocAsUserEdit(nextRight);
+              }
+            },
+          });
+          rightEd = new EditorCtor(rightEl, {
+            text: cur.diffRightText,
+            path: cur.path,
+            wrap: true,
+            readOnly: cur.readOnly,
+            phrases,
+            onChange: (value) => {
+              sidebarDraftStore.updateDiffRightText(id, value);
+            },
+            onSave: () => {
+              void requestUnifiedSave({ kind: 'diff', diffId: id });
+            },
+          });
+          leftEditorRef.current = leftEd;
+          rightEditorRef.current = rightEd;
+
+          // 柔和双向滚动同步
+          let syncing = false;
+          const syncScroll = (src: HTMLElement, dst: HTMLElement) => () => {
+            if (syncing) return;
+            syncing = true;
+            dst.scrollTop = src.scrollTop;
+            requestAnimationFrame(() => {
+              syncing = false;
+            });
+          };
+          const leftScrollDom = leftEd.view.scrollDOM;
+          const rightScrollDom = rightEd.view.scrollDOM;
+          const onLeftScroll = syncScroll(leftScrollDom, rightScrollDom);
+          const onRightScroll = syncScroll(rightScrollDom, leftScrollDom);
+          leftScrollDom.addEventListener('scroll', onLeftScroll, { passive: true });
+          rightScrollDom.addEventListener('scroll', onRightScroll, { passive: true });
+          cleanupScroll = () => {
+            leftScrollDom.removeEventListener('scroll', onLeftScroll);
+            rightScrollDom.removeEventListener('scroll', onRightScroll);
+          };
+
+          setDiffReadyTick((tick) => tick + 1);
+        },
+        (error: unknown) => {
+          if (!disposed) {
+            console.error(
+              '[dsh-plugin-practical-tool-bundle] client.editor.js failed to load',
+              error,
+            );
           }
         },
-      });
-      const rightEd = new EditableCodeEditor(rightEl, {
-        text: cur.diffRightText,
-        path: cur.path,
-        wrap: true,
-        readOnly: cur.readOnly,
-        phrases,
-        onChange: (value) => {
-          sidebarDraftStore.updateDiffRightText(id, value);
-        },
-        onSave: () => {
-          void requestUnifiedSave({ kind: 'diff', diffId: id });
-        },
-      });
-      leftEditorRef.current = leftEd;
-      rightEditorRef.current = rightEd;
-
-      // 柔和双向滚动同步
-      let syncing = false;
-      const syncScroll = (src: HTMLElement, dst: HTMLElement) => () => {
-        if (syncing) return;
-        syncing = true;
-        dst.scrollTop = src.scrollTop;
-        requestAnimationFrame(() => {
-          syncing = false;
-        });
-      };
-      const onLeftScroll = syncScroll(leftEd.view.scrollDOM, rightEd.view.scrollDOM);
-      const onRightScroll = syncScroll(rightEd.view.scrollDOM, leftEd.view.scrollDOM);
-      leftEd.view.scrollDOM.addEventListener('scroll', onLeftScroll, { passive: true });
-      rightEd.view.scrollDOM.addEventListener('scroll', onRightScroll, { passive: true });
+      );
 
       return () => {
-        leftEd.view.scrollDOM.removeEventListener('scroll', onLeftScroll);
-        rightEd.view.scrollDOM.removeEventListener('scroll', onRightScroll);
-        leftEd.destroy();
-        rightEd.destroy();
+        disposed = true;
+        cleanupScroll?.();
+        leftEd?.destroy();
+        rightEd?.destroy();
         leftEditorRef.current = null;
         rightEditorRef.current = null;
       };
@@ -197,26 +242,29 @@ export function createDiffTabComponents(
 
     // 外部刷新时同步左右文档内容（用户编辑右侧时不重置光标）
     useEffect(() => {
+      void diffReadyTick;
       if (rec === undefined) return;
       leftEditorRef.current?.setDoc(rec.draftText);
       const rightEd = rightEditorRef.current;
       if (rightEd !== null && rightEd.getValue() !== rec.diffRightText) {
         rightEd.setDoc(rec.diffRightText);
       }
-    }, [rec?.draftText, rec?.diffRightText, rec]);
+    }, [diffReadyTick, rec?.draftText, rec?.diffRightText, rec]);
 
     // 80ms 防抖计算逐行差异高亮与左侧 → 箭头集合
     useEffect(() => {
-      if (rec === undefined) return;
+      void diffReadyTick;
+      const diffFn = computeDiffRef.current;
+      if (rec === undefined || diffFn === null) return;
       const applyDiffVisuals = (): void => {
-        const diff = computeLineDiff(rec.draftText, rec.diffRightText);
+        const diff = diffFn(rec.draftText, rec.diffRightText);
         leftEditorRef.current?.setDiffLines(diff.leftChanged, 'dsh-sft-diff-removed');
         leftEditorRef.current?.setDiffApplyLines(rec.readOnly ? new Set() : diff.leftChanged);
         rightEditorRef.current?.setDiffLines(diff.rightChanged, 'dsh-sft-diff-added');
       };
       const timer = setTimeout(applyDiffVisuals, 80);
       return () => clearTimeout(timer);
-    }, [rec?.draftText, rec?.diffRightText, rec?.readOnly, rec]);
+    }, [diffReadyTick, rec?.draftText, rec?.diffRightText, rec?.readOnly, rec]);
 
     if (rec === undefined) {
       return (
@@ -227,7 +275,7 @@ export function createDiffTabComponents(
     }
 
     const rightDirty = isDiffDirty(rec);
-    const langLabel = resolveEditorLanguage(rec.path).label;
+    const langLabel = resolveLanguageLabel(rec.path);
 
     return (
       <div

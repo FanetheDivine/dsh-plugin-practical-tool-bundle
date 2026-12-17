@@ -209,6 +209,7 @@ const SFT_SHARED_ALIASES: readonly SharedChunkAlias[] = [
   'src/client/sidebar-file-tools/file-ops-api.ts',
   'src/client/sidebar-file-tools/file-clipboard.ts',
   'src/client/sidebar-file-tools/font-size.ts',
+  'src/client/sidebar-file-tools/language-meta.ts',
   'src/client/sidebar-file-tools/tab-title-and-close.tsx',
   'src/client/sidebar-file-tools/tab-sync.ts',
   'src/client/sidebar-file-tools/text-quote-format.ts',
@@ -216,6 +217,39 @@ const SFT_SHARED_ALIASES: readonly SharedChunkAlias[] = [
   'src/client/locales.ts',
   'src/rows.ts',
 ].map((target) => ({ target, chunkSpecifier: './client.sft-shared.js' as const }));
+
+/** CodeMirror 6 与 Lezer 核心单例包映射，统一重定向到 `./client.cm-core.js`。 */
+const CM_CORE_ALIASES: readonly SharedChunkAlias[] = [
+  {
+    target: '@codemirror/autocomplete',
+    chunkSpecifier: './client.cm-core.js',
+    exportProperty: 'cmAutocomplete',
+  },
+  {
+    target: '@codemirror/commands',
+    chunkSpecifier: './client.cm-core.js',
+    exportProperty: 'cmCommands',
+  },
+  {
+    target: '@codemirror/language',
+    chunkSpecifier: './client.cm-core.js',
+    exportProperty: 'cmLanguage',
+  },
+  {
+    target: '@codemirror/search',
+    chunkSpecifier: './client.cm-core.js',
+    exportProperty: 'cmSearch',
+  },
+  { target: '@codemirror/state', chunkSpecifier: './client.cm-core.js', exportProperty: 'cmState' },
+  { target: '@codemirror/view', chunkSpecifier: './client.cm-core.js', exportProperty: 'cmView' },
+  { target: '@lezer/common', chunkSpecifier: './client.cm-core.js', exportProperty: 'lezerCommon' },
+  {
+    target: '@lezer/highlight',
+    chunkSpecifier: './client.cm-core.js',
+    exportProperty: 'lezerHighlight',
+  },
+  { target: '@lezer/lr', chunkSpecifier: './client.cm-core.js', exportProperty: 'lezerLr' },
+];
 
 /** 按阶段逐步注册的浏览器按需分包清单。 */
 const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
@@ -271,6 +305,12 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
     fileName: 'client.cm-core.js',
     entry: 'src/client/sidebar-file-tools/cm-core.ts',
     extraPlugins: [createCmTransitivePlugin()],
+  },
+  {
+    fileName: 'client.editor.js',
+    entry: 'src/client/sidebar-file-tools/editor-entry.ts',
+    deps: ['./client.cm-core.js', './client.sft-shared.js'],
+    aliases: [...CM_CORE_ALIASES, ...SFT_SHARED_ALIASES],
   },
 ];
 

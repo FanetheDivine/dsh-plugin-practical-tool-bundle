@@ -24,7 +24,8 @@ import {
 import { loadClientChunk } from '../chunk-loader.ts';
 import type { NS } from '../locales.ts';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
-import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
+import type { EditableCodeEditor } from './editor-engine.ts';
+import { resolveLanguageLabel } from './language-meta.ts';
 import { CONFLICT_TABS_CSS, DRAFT_PREVIEW_CSS } from './sft-styles.ts';
 import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
 import { EXIT_DRAFT_PREVIEW_EVENT, textQuoteJumpStore } from './text-quote-jump.ts';
@@ -580,6 +581,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
 
   const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
   const [previewDraft, setPreviewDraft] = useState(false);
+  const [editorReadyTick, setEditorReadyTick] = useState(0);
 
   const jumpRevision = useSyncExternalStore(
     textQuoteJumpStore.subscribe,
@@ -749,87 +751,115 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     targetLine,
   };
 
-  // 挂载与销毁 CodeMirror 6 实例：以存储中的草稿直接初始化，重挂零闪烁
+  // 挂载与销毁 CodeMirror 6 实例：按需加载 client.editor.js，以存储中的草稿直接初始化，重挂零闪烁
   useEffect(() => {
     const mount = mountRef.current;
     if (mount === null) return;
-    const init = initOptsRef.current;
-    const instance = new EditableCodeEditor(mount, {
-      text: draftRef.current.draftText,
-      path: parsed?.path ?? props.resourceAddress,
-      wrap: init.wrap,
-      readOnly: init.readOnly,
-      phrases: init.phrases,
-      onChange: (value) => {
-        sidebarDraftStore.updateDraftText(props.resourceAddress, value);
-      },
-      onSave: () => {
-        void saveRef.current();
-      },
-      onSelectionChange: (selection) => {
-        if (selectingJumpRef.current) {
-          reportCodeEditorSelection(null);
-          return;
-        }
-        if (selection === null) {
-          suppressedJumpRangeRef.current = null;
-          reportCodeEditorSelection(null);
-          return;
-        }
-        const suppressed = suppressedJumpRangeRef.current;
-        if (
-          suppressed !== null &&
-          selection.from === suppressed.from &&
-          selection.to === suppressed.to
-        ) {
-          reportCodeEditorSelection(null);
-          return;
-        }
-        suppressedJumpRangeRef.current = null;
-        const shell = shellRef.current;
-        if (shell === null || isDraftDirty(draftRef.current)) {
-          reportCodeEditorSelection(null);
-          return;
-        }
-        reportCodeEditorSelection({
-          address: props.resourceAddress,
-          shellEl: shell,
-          selection,
-          getAnchorRect: () => instance.getSelectionAnchorRect(),
-          clearSelection: () => instance.clearSelection(),
-        });
-      },
-    });
-    editorRef.current = instance;
+    let disposed = false;
+    let instance: EditableCodeEditor | null = null;
 
-    init.scrollportRef?.(instance.view.scrollDOM);
-    if (init.targetLine !== undefined) instance.revealLine(init.targetLine);
+    void loadClientChunk<{ readonly EditableCodeEditor: typeof EditableCodeEditor }>(
+      'client.editor.js',
+      process.env.VITEST ? () => import('./editor-entry.ts') : undefined,
+    ).then(
+      ({ EditableCodeEditor: EditorCtor }) => {
+        if (disposed) return;
+        const init = initOptsRef.current;
+        instance = new EditorCtor(mount, {
+          text: draftRef.current.draftText,
+          path: parsed?.path ?? props.resourceAddress,
+          wrap: init.wrap,
+          readOnly: init.readOnly,
+          phrases: init.phrases,
+          onChange: (value) => {
+            sidebarDraftStore.updateDraftText(props.resourceAddress, value);
+          },
+          onSave: () => {
+            void saveRef.current();
+          },
+          onSelectionChange: (selection) => {
+            if (selectingJumpRef.current) {
+              reportCodeEditorSelection(null);
+              return;
+            }
+            if (selection === null) {
+              suppressedJumpRangeRef.current = null;
+              reportCodeEditorSelection(null);
+              return;
+            }
+            const suppressed = suppressedJumpRangeRef.current;
+            if (
+              suppressed !== null &&
+              selection.from === suppressed.from &&
+              selection.to === suppressed.to
+            ) {
+              reportCodeEditorSelection(null);
+              return;
+            }
+            suppressedJumpRangeRef.current = null;
+            const shell = shellRef.current;
+            if (shell === null || isDraftDirty(draftRef.current)) {
+              reportCodeEditorSelection(null);
+              return;
+            }
+            const activeInstance = instance;
+            if (activeInstance === null) return;
+            reportCodeEditorSelection({
+              address: props.resourceAddress,
+              shellEl: shell,
+              selection,
+              getAnchorRect: () => activeInstance.getSelectionAnchorRect(),
+              clearSelection: () => activeInstance.clearSelection(),
+            });
+          },
+        });
+        editorRef.current = instance;
+
+        init.scrollportRef?.(instance.view.scrollDOM);
+        if (init.targetLine !== undefined) instance.revealLine(init.targetLine);
+        setEditorReadyTick((tick) => tick + 1);
+      },
+      (error: unknown) => {
+        if (!disposed) {
+          console.error(
+            '[dsh-plugin-practical-tool-bundle] client.editor.js failed to load',
+            error,
+          );
+        }
+      },
+    );
 
     return () => {
-      reportCodeEditorSelection(null);
-      initOptsRef.current.scrollportRef?.(null);
-      instance.destroy();
-      editorRef.current = null;
+      disposed = true;
+      if (instance !== null) {
+        reportCodeEditorSelection(null);
+        initOptsRef.current.scrollportRef?.(null);
+        instance.destroy();
+        editorRef.current = null;
+      }
     };
   }, [parsed?.path, props.resourceAddress]);
 
   // 仅当存储文本与编辑器不一致时静默同步（例如干净态外部同步或首次拉取完成）
   useEffect(() => {
+    void editorReadyTick;
     const editor = editorRef.current;
     if (editor === null) return;
     if (editor.getValue() !== draft.draftText) {
       editor.setDoc(draft.draftText);
     }
-  }, [draft.draftText]);
+  }, [draft.draftText, editorReadyTick]);
 
   // 响应聊天消息行号跳转参数
   useEffect(() => {
+    void editorReadyTick;
     if (targetLine !== undefined) editorRef.current?.revealLine(targetLine);
-  }, [targetLine]);
+  }, [targetLine, editorReadyTick]);
 
   // 响应文本引用点击跳转：等待正文就绪并退回代码态后，按 1-based 行列钳制选中目标范围
   useEffect(() => {
     void jumpRevision;
+    void editorReadyTick;
     const pending = textQuoteJumpStore.peekForAddress(props.resourceAddress);
     if (pending === undefined) return;
     if (previewDraft) {
@@ -864,6 +894,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     draft.draftText,
     draft.errorCode,
     draft.loaded,
+    editorReadyTick,
     jumpRevision,
     previewDraft,
     props.resourceAddress,
@@ -871,11 +902,12 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
 
   // 折行、只读与语言短语热更新
   useEffect(() => {
+    void editorReadyTick;
     editorRef.current?.configure({ wrap: props.wrap, readOnly, phrases });
-  }, [phrases, props.wrap, readOnly]);
+  }, [editorReadyTick, phrases, props.wrap, readOnly]);
 
   const langLabel = useMemo(
-    () => resolveEditorLanguage(parsed?.path ?? props.resourceAddress).label,
+    () => resolveLanguageLabel(parsed?.path ?? props.resourceAddress),
     [parsed?.path, props.resourceAddress],
   );
 

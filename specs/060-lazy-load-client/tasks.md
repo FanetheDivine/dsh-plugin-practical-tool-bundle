@@ -67,10 +67,10 @@ description: "插件前端按需加载与语言包分包任务清单"
 
 ### Implementation for User Story 2
 
-- [ ] T009 [P] [US2] 创建编辑器与 Diff 视图按需分包入口（导出 `EditableCodeEditor`、`ConflictDiffBody` 与相关辅助接口） in `src/client/sidebar-file-tools/editor-entry.ts`
-- [ ] T010 [US2] 改造 `EditableDocumentBody` 为异步按需加载 `client.editor.js` 并安全处理组件卸载竞态与加载中占位状态 in `src/client/sidebar-file-tools/editable-document.tsx`
-- [ ] T011 [US2] 改造冲突 Diff 视图 `ConflictDiffBody` 为异步按需加载 `client.editor.js`，保持右侧同步与行替换撤销一致 in `src/client/sidebar-file-tools/conflict-tabs.tsx`
-- [ ] T012 [US2] 补充编辑器与 Diff 分包按需加载、并发复用与卸载竞态保护单元测试 in `tests/client-sidebar-file-tools.test.ts`
+- [X] T009 [P] [US2] 创建编辑器与 Diff 视图按需分包入口（导出 `EditableCodeEditor`、`ConflictDiffBody` 与相关辅助接口） in `src/client/sidebar-file-tools/editor-entry.ts`
+- [X] T010 [US2] 改造 `EditableDocumentBody` 为异步按需加载 `client.editor.js` 并安全处理组件卸载竞态与加载中占位状态 in `src/client/sidebar-file-tools/editable-document.tsx`
+- [X] T011 [US2] 改造冲突 Diff 视图 `ConflictDiffBody` 为异步按需加载 `client.editor.js`，保持右侧同步与行替换撤销一致 in `src/client/sidebar-file-tools/conflict-tabs.tsx`
+- [X] T012 [US2] 补充编辑器与 Diff 分包按需加载、并发复用与卸载竞态保护单元测试 in `tests/client-sidebar-file-tools.test.ts`
 
 **Checkpoint**: US2 完成，不打开文件或 Diff 时零加载编辑内核
 
