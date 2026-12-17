@@ -50,10 +50,10 @@ description: "插件前端按需加载与语言包分包任务清单"
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] 改造状态轮询按需调度逻辑，使用 `loadClientChunk` 动态拉取已启用的五大功能分包并安全处理加载中卸载竞态 in `src/client/status.ts`
-- [ ] T006 [P] [US1] 拆分官方功能配置轻壳层与重型表单面板（`official-features.tsx` 仅注册槽位并按需加载 `official-config-panel.tsx`） in `src/client/official-features.tsx` and `src/client/official-config-panel.tsx`
-- [ ] T007 [P] [US1] 改造 `sidebar-file-tools` 入口与子路由引用共享桥接，并将字号配置面板、外部目录浏览器与草稿富预览改为 `loadClientChunk` 按需加载 in `src/client/sidebar-file-tools/index.tsx`, `src/client/sidebar-file-tools/editable-document.tsx`, and `src/client/sidebar-file-tools/path-bar-edit.tsx`
-- [ ] T008 [US1] 更新状态轮询与功能模块按需挂载、取消竞态及禁用隔离单元测试 in `tests/client-status.test.ts` and `tests/client-bundle.test.ts`
+- [X] T005 [US1] 改造状态轮询按需调度逻辑，使用 `loadClientChunk` 动态拉取已启用的五大功能分包并安全处理加载中卸载竞态 in `src/client/status.ts`
+- [X] T006 [P] [US1] 拆分官方功能配置轻壳层与重型表单面板（`official-features.tsx` 仅注册槽位并按需加载 `official-config-panel.tsx`） in `src/client/official-features.tsx` and `src/client/official-config-panel.tsx`
+- [X] T007 [P] [US1] 改造 `sidebar-file-tools` 入口与子路由引用共享桥接，并将字号配置面板、外部目录浏览器与草稿富预览改为 `loadClientChunk` 按需加载 in `src/client/sidebar-file-tools/index.tsx`, `src/client/sidebar-file-tools/editable-document.tsx`, and `src/client/sidebar-file-tools/path-bar-edit.tsx`
+- [X] T008 [US1] 更新状态轮询与功能模块按需挂载、取消竞态及禁用隔离单元测试 in `tests/client-status.test.ts` and `tests/client-bundle.test.ts`
 
 **Checkpoint**: US1 完成，首屏仅加载轻量入口与已启用功能块
 

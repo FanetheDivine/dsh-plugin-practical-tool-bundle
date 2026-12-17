@@ -1,5 +1,6 @@
-// 前端状态轮询测试：按状态路由的结论挂载与卸载界面块，取不到结论时保持现状。
+// 前端状态轮询测试：按状态路由的结论按需加载、挂载与卸载界面块，取不到结论时保持现状。
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as chunkLoader from '../src/client/chunk-loader.ts';
 import { startRowWatch } from '../src/client/status.ts';
 import type { Context } from '../src/types.ts';
 
@@ -53,12 +54,6 @@ function stubBrowser() {
   return { listeners, documentStub };
 }
 
-/** 让已排队的 Promise 跑完。 */
-async function flush(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 /** 状态路由的 fetch 桩。 */
 function stubStatus(rows: Record<string, boolean | null>) {
   vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ rows }) }));
@@ -66,46 +61,61 @@ function stubStatus(rows: Record<string, boolean | null>) {
 
 describe('startRowWatch', () => {
   afterEach(() => {
+    chunkLoader.clearChunkLoaderCacheForTests();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it('可用行为 true 时挂载对应界面块', async () => {
+  it('可用行为 true 时按需加载并挂载对应界面块', async () => {
     stubBrowser();
     stubStatus({ sweeper: true, restart: false, mobile: null });
+    const spy = vi
+      .spyOn(chunkLoader, 'loadClientChunk')
+      .mockResolvedValue({ installSweeper: () => undefined });
     const { ctx, mounted } = makeWatchCtx();
     const stop = startRowWatch(ctx);
-    await flush();
-    expect(mounted.map((item) => item.name)).toEqual(['dsh-plugin-practical-tool-bundle/sweeper']);
+    await vi.waitFor(() => {
+      expect(mounted.map((item) => item.name)).toEqual([
+        'dsh-plugin-practical-tool-bundle/sweeper',
+      ]);
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith('client.sweeper.js', expect.any(Function));
     stop();
   });
 
   it('状态变为 false 时卸载已在运行的块，null 保持现状', async () => {
     const { listeners } = stubBrowser();
     stubStatus({ sweeper: true, restart: false, mobile: null });
+    vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({ installSweeper: () => undefined });
     const { ctx, mounted } = makeWatchCtx();
     const stop = startRowWatch(ctx);
-    await flush();
-    expect(mounted).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(mounted).toHaveLength(1);
+    });
 
     stubStatus({ sweeper: false, restart: null, mobile: null });
     for (const listener of listeners.get('focus') ?? []) listener();
-    await flush();
-    expect(mounted[0]?.disposed).toBe(true);
+    await vi.waitFor(() => {
+      expect(mounted[0]?.disposed).toBe(true);
+    });
     stop();
   });
 
   it('请求失败时保留已挂载的界面块', async () => {
     stubBrowser();
     stubStatus({ sweeper: true, restart: false, mobile: false });
+    vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({ installSweeper: () => undefined });
     const { ctx, mounted } = makeWatchCtx();
     const stop = startRowWatch(ctx);
-    await flush();
-    expect(mounted).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(mounted).toHaveLength(1);
+    });
 
     vi.stubGlobal('fetch', async () => ({ ok: false, status: 502, json: async () => null }));
     const { listeners } = stubBrowser();
     for (const listener of listeners.get('focus') ?? []) listener();
-    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mounted[0]?.disposed).toBe(false);
     stop();
   });
@@ -113,14 +123,48 @@ describe('startRowWatch', () => {
   it('卸载函数清掉已挂载的块', async () => {
     stubBrowser();
     stubStatus({ sweeper: true, restart: true, mobile: true, officialFeatures: true });
+    vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
+      installSweeper: () => undefined,
+      installRestart: () => undefined,
+      installMobile: () => undefined,
+      installOfficialFeatures: () => undefined,
+    });
     const { ctx, mounted } = makeWatchCtx();
     const stop = startRowWatch(ctx);
-    await flush();
-    expect(mounted).toHaveLength(4);
+    await vi.waitFor(() => {
+      expect(mounted).toHaveLength(4);
+    });
     expect(mounted.map((item) => item.name)).toContain(
       'dsh-plugin-practical-tool-bundle/officialFeatures',
     );
     stop();
     expect(mounted.every((item) => item.disposed)).toBe(true);
+  });
+
+  it('按需加载返回前若行状态已变为 false 则放弃挂载', async () => {
+    const { listeners } = stubBrowser();
+    stubStatus({ sweeper: true, restart: false, mobile: false });
+    let resolveLoad: ((val: { installSweeper: () => void }) => void) | undefined;
+    vi.spyOn(chunkLoader, 'loadClientChunk').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve as typeof resolveLoad;
+        }),
+    );
+    const { ctx, mounted } = makeWatchCtx();
+    const stop = startRowWatch(ctx);
+    await vi.waitFor(() => {
+      expect(resolveLoad).toBeDefined();
+    });
+
+    // 在分包尚未返回时状态切回 false
+    stubStatus({ sweeper: false, restart: false, mobile: false });
+    for (const listener of listeners.get('focus') ?? []) listener();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    resolveLoad?.({ installSweeper: () => undefined });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mounted).toHaveLength(0);
+    stop();
   });
 });

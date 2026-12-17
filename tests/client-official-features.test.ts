@@ -13,12 +13,15 @@ import {
   FeaturesError,
   FeaturesView,
   type FeaturesViewProps,
-  installOfficialFeatures,
   OfficialFeaturesPanel,
   type OfficialFeaturesPanelProps,
   panelState,
-  ROW_CONFIG_KEY,
   toggleAndSettle,
+} from '../src/client/official-config-panel.tsx';
+import {
+  installOfficialFeatures,
+  LazyOfficialFeaturesPanel,
+  ROW_CONFIG_KEY,
 } from '../src/client/official-features.tsx';
 import { FEATURE_IDS } from '../src/official-features/catalog.ts';
 import { PLUGIN_NAME, ROW_IDS } from '../src/rows.ts';
@@ -134,7 +137,16 @@ describe('installOfficialFeatures', () => {
       locale: NS,
     });
     expect(ROW_CONFIG_KEY).toBe(`${PLUGIN_NAME}#${ROW_IDS.officialFeatures}`);
-    expect(registration?.component).toBe(OfficialFeaturesPanel);
+    expect(registration?.component).toBe(LazyOfficialFeaturesPanel);
+    const summaryHtml = renderToStaticMarkup(
+      createElement(LazyOfficialFeaturesPanel, {
+        view: 'summary',
+        pluginId: PLUGIN_NAME,
+        rowId: ROW_IDS.officialFeatures,
+        t,
+      } as never),
+    );
+    expect(summaryHtml).toContain(zh['officialFeatures.summary']);
   });
 });
 

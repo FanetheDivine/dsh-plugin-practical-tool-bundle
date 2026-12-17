@@ -12,17 +12,51 @@ import {
   writeClipboard,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type ComponentType,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { loadClientChunk } from '../chunk-loader.ts';
 import type { NS } from '../locales.ts';
-import { CONFLICT_TABS_CSS } from './conflict-tabs.tsx';
-import { DRAFT_PREVIEW_CSS, DraftRichPreview } from './draft-preview.tsx';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
 import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
+import { CONFLICT_TABS_CSS, DRAFT_PREVIEW_CSS } from './sft-styles.ts';
 import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
 import { EXIT_DRAFT_PREVIEW_EVENT, textQuoteJumpStore } from './text-quote-jump.ts';
 import { reportCodeEditorSelection } from './text-quote-popover.ts';
 
 export { parseFileResourceAddress } from './draft-store.ts';
+
+/** 按需加载未保存草稿富预览组件。 */
+function LazyDraftRichPreview(props: { readonly path: string; readonly text: string }) {
+  const [Preview, setPreview] = useState<ComponentType<{
+    readonly path: string;
+    readonly text: string;
+  }> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadClientChunk<{
+      readonly DraftRichPreview: ComponentType<{ readonly path: string; readonly text: string }>;
+    }>(
+      'client.sft-draft-preview.js',
+      process.env.VITEST ? () => import('./draft-preview.tsx') : undefined,
+    ).then((mod) => {
+      if (!cancelled) setPreview(() => mod.DraftRichPreview);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (Preview === null) return null;
+  return <Preview {...props} />;
+}
 
 /** 宿主 `sidebar.right.tab.document` 槽位传入的正文渲染属性最小接口（兼容 text 与 renderer 模式）。 */
 export interface DocumentBodySlotProps {
@@ -871,7 +905,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       data-dsh-sft-dirty={dirty ? 'true' : 'false'}
       data-dsh-sft-draft-preview={previewDraft ? 'true' : 'false'}
     >
-      {previewDraft ? <DraftRichPreview path={effectivePath} text={draft.draftText} /> : null}
+      {previewDraft ? <LazyDraftRichPreview path={effectivePath} text={draft.draftText} /> : null}
 
       <div
         className="dsh-sft-toolbar"

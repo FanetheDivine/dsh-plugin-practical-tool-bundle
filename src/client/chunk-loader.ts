@@ -27,7 +27,7 @@ const pendingChunks = new Map<string, Promise<unknown>>();
  */
 export function loadClientChunk<T>(
   chunkFile: ClientChunkFile,
-  devFallback: () => Promise<T>,
+  devFallback?: () => Promise<T>,
 ): Promise<T> {
   if (loadedChunks.has(chunkFile)) {
     return Promise.resolve(loadedChunks.get(chunkFile) as T);
@@ -42,7 +42,14 @@ export function loadClientChunk<T>(
       ? __dshRequire.async
       : undefined;
 
-  const task = (asyncRequire !== undefined ? asyncRequire(`./${chunkFile}`) : devFallback()).then(
+  const loadPromise =
+    asyncRequire !== undefined
+      ? asyncRequire(`./${chunkFile}`)
+      : devFallback !== undefined
+        ? devFallback()
+        : Promise.reject(new Error(`Missing async chunk loader for ${chunkFile}`));
+
+  const task = loadPromise.then(
     (exports) => {
       loadedChunks.set(chunkFile, exports);
       pendingChunks.delete(chunkFile);

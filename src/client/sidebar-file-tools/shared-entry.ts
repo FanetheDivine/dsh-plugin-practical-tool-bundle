@@ -63,6 +63,15 @@ export {
   type SidebarFileToolsConfigApi,
   type SidebarFileToolsConfigPayload,
 } from './font-size.ts';
+export {
+  CONFLICT_TABS_CSS,
+  DIR_BROWSER_KIND,
+  DIR_BROWSER_STYLE_ID,
+  DRAFT_PREVIEW_CSS,
+  disposeDirBrowserStyle,
+  registerDirBrowserCacheCleaner,
+  SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
+} from './sft-styles.ts';
 export { syncDeletedPath, syncRenamedPath } from './tab-sync.ts';
 export {
   CONFLICT_DIFF_KIND,

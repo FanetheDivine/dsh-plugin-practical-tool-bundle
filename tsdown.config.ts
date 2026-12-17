@@ -182,6 +182,9 @@ function buildClientBundleConfig(options: {
     target: 'es2024',
     dts: false,
     clean: false,
+    define: {
+      'process.env.VITEST': 'false',
+    },
     deps: {
       // 平台种子不得内联；其余模块或由 aliasPlugin 代理，或内联到当前分包
       neverBundle: [...PLATFORM_MODULES],
@@ -198,11 +201,71 @@ function buildClientBundleConfig(options: {
   };
 }
 
+/** `sidebar-file-tools` 子分包共用的单例状态与轻工具别名映射。 */
+const SFT_SHARED_ALIASES: readonly SharedChunkAlias[] = [
+  'src/client/sidebar-file-tools/shared-entry.ts',
+  'src/client/sidebar-file-tools/draft-store.ts',
+  'src/client/sidebar-file-tools/text-quote-jump.ts',
+  'src/client/sidebar-file-tools/file-ops-api.ts',
+  'src/client/sidebar-file-tools/file-clipboard.ts',
+  'src/client/sidebar-file-tools/font-size.ts',
+  'src/client/sidebar-file-tools/tab-title-and-close.tsx',
+  'src/client/sidebar-file-tools/tab-sync.ts',
+  'src/client/sidebar-file-tools/text-quote-format.ts',
+  'src/client/sidebar-file-tools/sft-styles.ts',
+  'src/client/locales.ts',
+  'src/rows.ts',
+].map((target) => ({ target, chunkSpecifier: './client.sft-shared.js' as const }));
+
 /** 按阶段逐步注册的浏览器按需分包清单。 */
 const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
   {
+    fileName: 'client.sweeper.js',
+    entry: 'src/client/sweeper.tsx',
+  },
+  {
+    fileName: 'client.restart.js',
+    entry: 'src/client/restart.tsx',
+  },
+  {
+    fileName: 'client.mobile.js',
+    entry: 'src/client/mobile.ts',
+  },
+  {
+    fileName: 'client.official-features.js',
+    entry: 'src/client/official-features.tsx',
+  },
+  {
+    fileName: 'client.official-config.js',
+    entry: 'src/client/official-config-panel.tsx',
+  },
+  {
     fileName: 'client.sft-shared.js',
     entry: 'src/client/sidebar-file-tools/shared-entry.ts',
+  },
+  {
+    fileName: 'client.sft-config.js',
+    entry: 'src/client/sidebar-file-tools/config-panel.tsx',
+    deps: ['./client.sft-shared.js'],
+    aliases: SFT_SHARED_ALIASES,
+  },
+  {
+    fileName: 'client.sft-dir-browser.js',
+    entry: 'src/client/sidebar-file-tools/dir-browser-tab.tsx',
+    deps: ['./client.sft-shared.js'],
+    aliases: SFT_SHARED_ALIASES,
+  },
+  {
+    fileName: 'client.sft-draft-preview.js',
+    entry: 'src/client/sidebar-file-tools/draft-preview.tsx',
+    deps: ['./client.sft-shared.js'],
+    aliases: SFT_SHARED_ALIASES,
+  },
+  {
+    fileName: 'client.sidebar-file-tools.js',
+    entry: 'src/client/sidebar-file-tools/index.tsx',
+    deps: ['./client.sft-shared.js'],
+    aliases: SFT_SHARED_ALIASES,
   },
   {
     fileName: 'client.cm-core.js',

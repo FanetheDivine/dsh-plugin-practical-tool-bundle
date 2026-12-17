@@ -25,13 +25,15 @@ import {
   type OpsListedEntry,
   subscribeTreeChange,
 } from './file-ops-api.ts';
+import {
+  DIR_BROWSER_KIND,
+  DIR_BROWSER_STYLE_ID,
+  disposeDirBrowserStyle,
+  registerDirBrowserCacheCleaner,
+} from './sft-styles.ts';
 import type { SidebarRightLike, SidebarTabRecordLike } from './tab-title-and-close.tsx';
 
-/** 任意目录浏览 Tab 标识。 */
-export const DIR_BROWSER_KIND = 'dsh-sft-dir-browser';
-
-/** 样式表 DOM ID。 */
-const DIR_BROWSER_STYLE_ID = 'dsh-sft-dir-browser-style';
+export { DIR_BROWSER_KIND, disposeDirBrowserStyle };
 
 /** 复刻宿主 `FilesBody` 顶栏与滚动区的最小布局样式（全部引用 DSH CSS 变量）。 */
 const DIR_BROWSER_CSS = `
@@ -93,14 +95,6 @@ export function ensureDirBrowserStyle(): void {
   document.head.appendChild(style);
 }
 
-/** 清理目录浏览布局样式与目录展开缓存。 */
-export function disposeDirBrowserStyle(): void {
-  clearDirBrowserStateCache();
-  if (typeof document !== 'undefined') {
-    document.getElementById(DIR_BROWSER_STYLE_ID)?.remove();
-  }
-}
-
 /** 目录层级加载态。 */
 type DirLevelRecord =
   | { readonly kind: 'loading' }
@@ -133,6 +127,8 @@ export function getCachedExpandedDirs(sessionId: string, dir: string): readonly 
 export function clearDirBrowserStateCache(): void {
   dirBrowserStateCache.clear();
 }
+
+registerDirBrowserCacheCleaner(clearDirBrowserStateCache);
 
 /** 宿主 `sidebar.files.tree` 工厂接受的条目结构。 */
 interface NativeTreeEntry {
