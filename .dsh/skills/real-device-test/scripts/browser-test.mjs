@@ -172,7 +172,7 @@ try {
   const dismissed = await dismissWelcome(page);
   console.log('GUI 已加载', JSON.stringify({ welcome: dismissed }));
 
-  await check('A3 状态路由报告九行可用', async () => {
+  await check('A3 状态路由报告八行可用', async () => {
     const answer = await api('/api/dsh-practical-tools/status');
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
@@ -184,7 +184,6 @@ try {
       'restart',
       'mobile',
       'officialFeatures',
-      'compactionConfig',
       'slimToolSchema',
       'sidebarFileTools',
     ];
@@ -293,6 +292,11 @@ try {
     assert.equal(await button.count(), 1, '文件行没有悬停 @ 按钮');
     const rowDiv = fileRow.locator(':scope > div');
     const main = rowDiv.locator(':scope > button').first();
+    assert.equal(
+      await main.locator('[data-dsh-sft-mention]').count(),
+      1,
+      '@ 按钮未位于名称主操作元素内',
+    );
     const readStyle = () =>
       button.evaluate((el) => {
         const style = getComputedStyle(el);
@@ -325,13 +329,42 @@ try {
       beforeBox && afterBox && Math.abs(beforeBox.x - afterBox.x) < 0.5,
       '悬停显示按钮改变了文件行名称布局',
     );
+    const name = main.locator(':scope > span').last();
+    const nameBox = await name.boundingBox();
+    const buttonBox = await button.boundingBox();
+    const rowBox = await rowDiv.boundingBox();
+    assert(nameBox && buttonBox && rowBox, '无法读取名称、@ 按钮或文件行尺寸');
+    const nameGap = buttonBox.x - (nameBox.x + nameBox.width);
+    assert(nameGap >= 1 && nameGap <= 10, `@ 按钮未紧跟名称右侧：间距 ${nameGap}px`);
+    assert(
+      buttonBox.x + buttonBox.width <= rowBox.x + rowBox.width - 20,
+      '@ 按钮仍位于文件行最右侧',
+    );
     await button.hover();
     await page.waitForTimeout(200);
     const buttonHover = await readStyle();
+    const successColor = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--dsw-alias-state-success-primary)';
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    const successRgb = successColor.match(/\d+/g)?.map(Number) ?? [];
+    assert(
+      successRgb.length >= 3 && successRgb[1] > successRgb[0] && successRgb[1] > successRgb[2],
+      `宿主成功色不是绿色：${successColor}`,
+    );
+    assert.notEqual(hovered.color, successColor, '仅悬停文件行时 @ 提前变绿');
+    assert.equal(
+      buttonHover.color,
+      successColor,
+      `@ 按钮悬停未使用宿主成功色：${buttonHover.color} != ${successColor}`,
+    );
     assert.equal(buttonHover.boxShadow, 'none', `按钮悬停出现阴影：${buttonHover.boxShadow}`);
     assert.equal(buttonHover.textShadow, 'none', `按钮悬停出现文字阴影：${buttonHover.textShadow}`);
     assert.equal(alphaOf(buttonHover.backgroundColor), 0, '按钮悬停出现背景色块');
-    assert.notEqual(buttonHover.color, hovered.color, '按钮悬停颜色未变化');
 
     await clearComposer(page);
     await clickComposer(page);
@@ -361,6 +394,7 @@ try {
       idle: idle.visibility,
       hovered: hovered.visibility,
       label: hovered.text,
+      nameGap,
       color: [hovered.color, buttonHover.color],
       chips: snapshot.chips,
     };

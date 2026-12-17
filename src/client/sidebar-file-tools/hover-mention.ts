@@ -217,16 +217,16 @@ export type HoverMentionTextKey =
   | 'sidebarFileTools.mention.unavailable'
   | 'sidebarFileTools.mention.failed';
 
-/** 行末 @ 按钮的 DOM 标记属性。 */
+/** 名称右侧 @ 按钮的 DOM 标记属性。 */
 export const MENTION_BUTTON_ATTR = 'data-dsh-sft-mention';
 
 /** 注入悬停按钮样式的 `<style>` 元素 id。 */
 export const MENTION_STYLE_ID = 'dsh-sft-mention-style';
 
-/** 行末 @ 按钮类名。 */
+/** 名称右侧 @ 按钮类名。 */
 export const MENTION_BUTTON_CLASS = 'dsh-sft-mention';
 
-/** 行末 @ 按钮样式：常驻布局宽度，仅在行悬停时显示。 */
+/** 名称右侧 @ 按钮样式：常驻布局宽度，仅在行悬停时显示。 */
 export const MENTION_STYLE_CSS = [
   `.${MENTION_BUTTON_CLASS} {`,
   '  display: inline-flex;',
@@ -236,7 +236,7 @@ export const MENTION_STYLE_CSS = [
   '  box-sizing: border-box;',
   '  min-width: 20px;',
   '  height: 20px;',
-  '  margin: 0 8px 0 2px;',
+  '  margin: 0;',
   '  padding: 0 6px;',
   '  border: 0;',
   '  border-radius: 6px;',
@@ -253,20 +253,20 @@ export const MENTION_STYLE_CSS = [
   '  pointer-events: none;',
   '  transition: opacity 120ms ease, color 120ms ease;',
   '}',
-  `li[data-files-entry="file"] > div:hover > .${MENTION_BUTTON_CLASS},`,
-  `li[data-files-entry="directory"] > div:hover > .${MENTION_BUTTON_CLASS} {`,
+  `li[data-files-entry="file"] > div:hover .${MENTION_BUTTON_CLASS},`,
+  `li[data-files-entry="directory"] > div:hover .${MENTION_BUTTON_CLASS} {`,
   '  visibility: visible;',
   '  opacity: 1;',
   '  pointer-events: auto;',
   '}',
-  `.${MENTION_BUTTON_CLASS}:hover:not(:disabled) {`,
+  `.${MENTION_BUTTON_CLASS}:hover {`,
   '  background: transparent;',
   '  box-shadow: none;',
   '  text-shadow: none;',
-  '  color: var(--dsw-alias-label-primary);',
+  '  color: var(--dsw-alias-state-success-primary);',
   '}',
-  `li[data-files-entry="file"] > div:hover > .${MENTION_BUTTON_CLASS}:disabled,`,
-  `li[data-files-entry="directory"] > div:hover > .${MENTION_BUTTON_CLASS}:disabled {`,
+  `li[data-files-entry="file"] > div:hover .${MENTION_BUTTON_CLASS}:disabled,`,
+  `li[data-files-entry="directory"] > div:hover .${MENTION_BUTTON_CLASS}:disabled {`,
   '  cursor: default;',
   '  opacity: 0.45;',
   '}',
@@ -301,8 +301,8 @@ export interface DocumentLike {
   getElementById(id: string): ElementLike | null;
   createElement(tag: string): ElementLike;
   querySelectorAll(selector: string): ArrayLike<ElementLike>;
-  addEventListener(type: string, listener: (event: unknown) => void): void;
-  removeEventListener(type: string, listener: (event: unknown) => void): void;
+  addEventListener(type: string, listener: (event: unknown) => void, capture?: boolean): void;
+  removeEventListener(type: string, listener: (event: unknown) => void, capture?: boolean): void;
 }
 
 /** 最小 MutationRecord 视图，兼容真实 DOM 与单测轻量桩。 */
@@ -353,8 +353,18 @@ function findRowContainer(entry: ElementLike): ElementLike | null {
   return null;
 }
 
+/** 取得宿主行主操作元素，即行容器首个按钮或 span 子节点。 */
+function findActionContainer(row: ElementLike): ElementLike | null {
+  const first = row.firstElementChild ?? null;
+  const tag = (first?.tagName ?? '').toUpperCase();
+  return first !== null && (tag === 'BUTTON' || tag === 'SPAN') ? first : null;
+}
+
 /** 查找行容器内由本插件注入的 @ 按钮。 */
 function findOwnButton(row: ElementLike): ElementLike | null {
+  if (row.querySelectorAll !== undefined) {
+    return row.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`)[0] ?? null;
+  }
   const children = row.children;
   if (children === undefined) return null;
   for (let index = 0; index < children.length; index += 1) {
@@ -466,7 +476,7 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
       created.setAttribute('type', 'button');
       created.setAttribute('class', MENTION_BUTTON_CLASS);
       created.setAttribute(MENTION_BUTTON_ATTR, 'true');
-      row.appendChild?.(created);
+      (findActionContainer(row) ?? row).appendChild?.(created);
       button = created;
     }
     refreshButton(button, entry, kind, path, batchCache);
@@ -537,7 +547,7 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
 
   scan();
   doc.addEventListener('mouseover', onMouseOver);
-  doc.addEventListener('click', onClick);
+  doc.addEventListener('click', onClick, true);
 
   const pendingEntries = new Set<ElementLike>();
   let batchScheduled = false;
@@ -671,7 +681,7 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
     pendingEntries.clear();
     observer?.disconnect();
     doc.removeEventListener('mouseover', onMouseOver);
-    doc.removeEventListener('click', onClick);
+    doc.removeEventListener('click', onClick, true);
     const buttons = doc.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
     for (let index = 0; index < buttons.length; index += 1) {
       buttons[index]?.remove?.();
