@@ -104,7 +104,7 @@
 | `POST /sidebar-file-tools/ops/resolve` | `sidebar-file-tools` | 解析相对路径、绝对路径与 Windows `/c/xx` 路径并识别文件或目录 |
 | `GET /sidebar-file-tools/ops/list` | `sidebar-file-tools` | 列出任意宿主可读目录（含工作区外目录）的直接子条目 |
 | `GET /sidebar-file-tools/ops/clipboard` | `sidebar-file-tools` | 读取宿主本机系统剪贴板中的文件与文件夹路径列表 |
-| `POST /sidebar-file-tools/ops/paste` | `sidebar-file-tools` | 复制或移动文件与嵌套文件夹，自动生成不重名副本并拦截循环粘贴 |
+| `POST /sidebar-file-tools/ops/paste` | `sidebar-file-tools` | 复制文件与嵌套文件夹，自动生成不重名副本并拦截循环粘贴 |
 
 路由注册用 `ctx.inject(['connection'], ...)` 加 `ctx.effect`，行被停用时注册随 fiber 释放。启动器与代次判断另需 `webServer`。
 
@@ -199,7 +199,7 @@
 - 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
 - 悬停引用：`hover-mention.ts` 通过 `MutationObserver` 为文件树文件与文件夹行追加行末按钮，由 CSS 仅在鼠标悬停行时显示；点击时读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变。
 - 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成带绝对路径与 1-based 行列的引用 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片（标签展示 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`，与宿主 `@` 芯片保持一致）；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 复用已有 Tab 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
-- 文件树操作与路径栏跳转：通过宿主 `ctx.contextMenus.register` 为 `file` 与 `directory` 目标注册新建文件、新建文件夹、复制、剪切、粘贴、重命名与删除，直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Input`、`Modal`、`Button`、`PathLabel` 与线性图标。上方 `[data-files-path]` 与 `[data-textpreview-path]` 支持点击编辑跳转；目标为非默认工作区的有效目录时，通过 `dsh-sft-dir-browser` 扩展 Tab 复用宿主 `sidebar.files.tree` 工厂呈现目录树。重命名与剪切移动同步迁移 `SidebarDraftStore` 并通过 `replaceTab` 原地替换关联 Tab；删除联动关闭关联 Tab 并沿用未保存关闭确认保护。聚焦文件树且非文本输入态时支持 `F2`、`Delete` 与 `Ctrl/Cmd+C/X/V`。
+- 文件树操作与路径栏跳转：通过宿主 `ctx.contextMenus.register` 为 `file` 与 `directory` 目标注册新建文件、新建文件夹、复制、粘贴、重命名与删除，直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Input`、`Modal`、`Button`、`PathLabel` 与线性图标。上方 `[data-files-path]:not([data-files-entry])` 与 `[data-textpreview-path]` 支持点击编辑跳转；目标为非默认工作区的有效目录时，通过 `dsh-sft-dir-browser` 扩展 Tab 复用宿主 `sidebar.files.tree` 工厂呈现目录树并缓存展开态与静默刷新。重命名同步迁移 `SidebarDraftStore` 并通过 `replaceTab` 原地替换关联 Tab；删除联动关闭关联 Tab 并沿用未保存关闭确认保护。聚焦文件树且非文本输入态时支持 `F2`、`Delete` 与 `Ctrl/Cmd+C/V`，空白区域支持右键根目录菜单与聚焦粘贴。
 
 ## 依赖复用
 

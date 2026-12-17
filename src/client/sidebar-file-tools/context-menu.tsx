@@ -5,7 +5,6 @@
 import {
   IconCopyOutlineRegular,
   IconEditOutlineRegular,
-  IconFilesDiffOutlineRegular,
   IconFolderOpenOutlineRegular,
   IconPlusOutlineRegular,
   IconTrashOutlineRegular,
@@ -13,7 +12,7 @@ import {
 import { NS, type PracticalToolKey } from '../locales.ts';
 import { openDeleteConfirmModal } from './delete-confirm.tsx';
 import { basenameOfPath, normalizePosixPath, pathCompareKey } from './draft-store.ts';
-import { executePasteIntoDirectory, triggerEntryCopy, triggerEntryCut } from './file-clipboard.ts';
+import { executePasteIntoDirectory, triggerEntryCopy } from './file-clipboard.ts';
 import {
   apiCreateEntry,
   apiDeleteEntry,
@@ -69,7 +68,6 @@ export const OPS_ICON_KEYS = {
   newFolder: 'dsh-sft-new-folder',
   rename: 'dsh-sft-rename',
   copy: 'dsh-sft-copy',
-  cut: 'dsh-sft-cut',
   paste: 'dsh-sft-paste',
   delete: 'dsh-sft-delete',
 } as const;
@@ -227,7 +225,6 @@ function registerOpsMenuIcons(slots: ContextMenuSlotsLike | undefined): () => vo
     [OPS_ICON_KEYS.newFolder, () => <IconFolderOpenOutlineRegular />],
     [OPS_ICON_KEYS.rename, () => <IconEditOutlineRegular />],
     [OPS_ICON_KEYS.copy, () => <IconCopyOutlineRegular />],
-    [OPS_ICON_KEYS.cut, () => <IconFilesDiffOutlineRegular />],
     [OPS_ICON_KEYS.paste, () => <IconCopyOutlineRegular />],
     [OPS_ICON_KEYS.delete, () => <IconTrashOutlineRegular />],
   ];
@@ -295,14 +292,6 @@ export function installFileOpsContextMenu(
         separatorBefore: true,
         run: () => {
           triggerEntryCopy(bridge, target.sessionId, target.path);
-        },
-      });
-      actions.push({
-        id: 'cut',
-        label: bridge.t('sidebarFileTools.ops.menu.cut'),
-        icon: { key: OPS_ICON_KEYS.cut },
-        run: () => {
-          triggerEntryCut(bridge, target.sessionId, target.path);
         },
       });
     }

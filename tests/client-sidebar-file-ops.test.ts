@@ -13,7 +13,12 @@ import {
   parentDirectoryOf,
 } from '../src/client/sidebar-file-tools/context-menu.tsx';
 import { formatDeleteWarning } from '../src/client/sidebar-file-tools/delete-confirm.tsx';
-import { DIR_BROWSER_KIND } from '../src/client/sidebar-file-tools/dir-browser-tab.tsx';
+import {
+  clearDirBrowserStateCache,
+  DIR_BROWSER_KIND,
+  dirBrowserCacheKey,
+  getCachedExpandedDirs,
+} from '../src/client/sidebar-file-tools/dir-browser-tab.tsx';
 import {
   buildSessionFileAddress,
   remapPathPrefix,
@@ -432,8 +437,8 @@ describe('US4: 删除菜单危险标记、永久删除提示与确认执行', ()
   });
 });
 
-describe('US5: 应用内复制/剪切与系统剪贴板仲裁及粘贴联动', () => {
-  it('decidePasteSource 根据 osSnapshot 自动裁决应用内复制/剪切、系统剪贴板与上传降级', () => {
+describe('US5: 应用内复制与系统剪贴板仲裁及粘贴联动', () => {
+  it('decidePasteSource 根据 osSnapshot 自动裁决应用内复制、系统剪贴板与上传降级', () => {
     const inApp = {
       mode: 'copy' as const,
       sessionId: 's1',
@@ -465,32 +470,19 @@ describe('US5: 应用内复制/剪切与系统剪贴板仲裁及粘贴联动', (
     expect(decidePasteSource(undefined, [], [])).toEqual({ kind: 'empty' });
   });
 
-  it('剪切粘贴成功后清空应用内剪贴板并迁移已打开草稿 Tab', async () => {
+  it('应用内复制粘贴成功后保留剪贴板状态以便多次粘贴，且菜单不注册剪切项', async () => {
     const cwd = 'D:/work/proj';
-    const oldAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/a.ts');
-    const newAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/pkg/a.ts');
-    sidebarDraftStore.ensureDraft(oldAddr, 'orig');
-    sidebarDraftStore.updateDraftText(oldAddr, 'edited before cut');
+    setFileClipboard('s1', ['D:/work/proj/src/a.ts'], async () => ({ paths: [] }));
+    expect(getFileClipboard()?.mode).toBe('copy');
 
-    setFileClipboard('cut', 's1', ['D:/work/proj/src/a.ts'], async () => ({ paths: [] }));
-    expect(getFileClipboard()?.mode).toBe('cut');
-
-    const openResourceIn = vi.fn();
     const notify = vi.fn();
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: string | URL | Request) => {
-        const url = String(input);
-        if (url.includes('/ops/clipboard')) {
-          return new Response(JSON.stringify({ ok: true, paths: [], supported: true }), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          });
-        }
+      vi.fn(async () => {
         return new Response(
           JSON.stringify({
             ok: true,
-            mode: 'move',
+            mode: 'copy',
             items: [
               {
                 sourcePath: 'D:/work/proj/src/a.ts',
@@ -509,8 +501,7 @@ describe('US5: 应用内复制/剪切与系统剪贴板仲裁及粘贴联动', (
         getSessionCwd: () => cwd,
         getSidebarRight: () => ({
           mounted: { getSnapshot: () => 's1' },
-          tabsIn: () => [{ id: 'tab-a', kind: 'text', contentId: oldAddr, title: 'a.ts' }],
-          openResourceIn,
+          tabsIn: () => [],
         }),
         getContextMenus: () => ({ register: () => () => {}, notify }),
         t: translate,
@@ -520,13 +511,45 @@ describe('US5: 应用内复制/剪切与系统剪贴板仲裁及粘贴联动', (
     );
 
     expect(ok).toBe(true);
-    expect(getFileClipboard()).toBeUndefined();
-    expect(sidebarDraftStore.getDraft(newAddr)?.draftText).toBe('edited before cut');
-    expect(openResourceIn).toHaveBeenCalledWith('s1', newAddr, { replaceTab: 'tab-a' });
+    expect(getFileClipboard()?.paths).toEqual(['D:/work/proj/src/a.ts']);
+
+    // 右键菜单不含剪切项（I-012）
+    const contributions: Array<{
+      id: string;
+      target: 'file' | 'directory';
+      resolve: (
+        target: { sessionId: string; path: string },
+        signal: AbortSignal,
+      ) => readonly ContextMenuActionLike[];
+    }> = [];
+    const contextMenus: ContextMenusLike = {
+      register(c) {
+        contributions.push(c);
+        return () => {};
+      },
+      notify: vi.fn(),
+    };
+    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
+      getSessionCwd: () => cwd,
+      getSidebarRight: () => undefined,
+      getContextMenus: () => contextMenus,
+      t: translate,
+    });
+    const ac = new AbortController();
+    const fileActions = contributions
+      .find((c) => c.target === 'file')
+      ?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal);
+    const dirActions = contributions
+      .find((c) => c.target === 'directory')
+      ?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal);
+    expect(fileActions?.some((a) => a.id === 'cut')).toBe(false);
+    expect(dirActions?.some((a) => a.id === 'cut')).toBe(false);
+    expect(fileActions?.some((a) => a.id === 'copy')).toBe(true);
+    dispose();
   });
 });
 
-describe('Phase 10 回归：实机验收 7 项修复（I-003..I-009）', () => {
+describe('Phase 10–11 回归：实机验收修复（I-003..I-013）', () => {
   it('路径栏样式严格排除文件树行 [data-files-entry]，并包含悬停内边距与全宽紧凑输入框', () => {
     expect(PATH_BAR_CSS).toContain('[data-files-path]:not([data-files-entry])');
     expect(PATH_BAR_CSS).toContain('[data-files-path]:not([data-files-entry]):hover');
@@ -541,5 +564,11 @@ describe('Phase 10 回归：实机验收 7 项修复（I-003..I-009）', () => {
     expect(INLINE_INPUT_CSS).toContain('[data-dsh-sft-inline-host] .dsh-sft-inline-field > span');
     expect(INLINE_INPUT_CSS).toContain('width: 100%;');
     expect(INLINE_INPUT_CSS).toContain('--dsw-alias-state-business-primary');
+  });
+
+  it('目录浏览展开缓存键忽略路径分隔符差异并支持清空（I-011）', () => {
+    clearDirBrowserStateCache();
+    expect(dirBrowserCacheKey('s1', 'C:\\Demo\\Ext')).toBe(dirBrowserCacheKey('s1', 'c:/Demo/Ext'));
+    expect(getCachedExpandedDirs('s1', 'C:/Demo/Ext')).toEqual([]);
   });
 });

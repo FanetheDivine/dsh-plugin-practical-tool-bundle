@@ -93,11 +93,45 @@ export function ensureDirBrowserStyle(): void {
   document.head.appendChild(style);
 }
 
-/** 清理目录浏览布局样式。 */
+/** 清理目录浏览布局样式与目录展开缓存。 */
 export function disposeDirBrowserStyle(): void {
+  clearDirBrowserStateCache();
   if (typeof document !== 'undefined') {
     document.getElementById(DIR_BROWSER_STYLE_ID)?.remove();
   }
+}
+
+/** 目录层级加载态。 */
+type DirLevelRecord =
+  | { readonly kind: 'loading' }
+  | { readonly kind: 'failed'; readonly message: string }
+  | {
+      readonly kind: 'ready';
+      readonly entries: readonly OpsListedEntry[];
+      readonly truncated: boolean;
+    };
+
+/** 按「会话 + 浏览根目录」缓存的目录浏览展开态与层级快照，防止切 Tab 卸载重挂后折叠丢失。 */
+interface CachedDirBrowserState {
+  expanded: readonly string[];
+  levels: Readonly<Record<string, DirLevelRecord>>;
+}
+
+const dirBrowserStateCache = new Map<string, CachedDirBrowserState>();
+
+/** 构造目录浏览状态缓存键。 */
+export function dirBrowserCacheKey(sessionId: string, dir: string): string {
+  return `${sessionId}::${pathCompareKey(dir)}`;
+}
+
+/** 读取指定会话与浏览目录缓存的展开路径列表（供单测核验）。 */
+export function getCachedExpandedDirs(sessionId: string, dir: string): readonly string[] {
+  return dirBrowserStateCache.get(dirBrowserCacheKey(sessionId, dir))?.expanded ?? [];
+}
+
+/** 清空全部目录浏览状态缓存（功能行停用或单测重置时调用）。 */
+export function clearDirBrowserStateCache(): void {
+  dirBrowserStateCache.clear();
 }
 
 /** 宿主 `sidebar.files.tree` 工厂接受的条目结构。 */
@@ -116,16 +150,6 @@ interface NativeTreeDirState {
   readonly failure?: string;
   readonly truncated?: true;
 }
-
-/** 目录层级加载态。 */
-type DirLevelRecord =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly message: string }
-  | {
-      readonly kind: 'ready';
-      readonly entries: readonly OpsListedEntry[];
-      readonly truncated: boolean;
-    };
 
 /** 宿主 `sidebar.right.pane.tab` 槽位向目录浏览页注入的 props 最小视图。 */
 interface DirBrowserSlotProps {
@@ -203,16 +227,32 @@ export function createDirBrowserTabComponents(
     const dir = resolveDirParam(tab, navigation);
     const rootKey = treeRootKeyOf(dir);
 
-    const [expanded, setExpanded] = useState<readonly string[]>([]);
-    const [levels, setLevels] = useState<Readonly<Record<string, DirLevelRecord>>>({});
+    const cacheKey = dir === '' ? '' : dirBrowserCacheKey(sessionId, dir);
+    const initialCached = cacheKey === '' ? undefined : dirBrowserStateCache.get(cacheKey);
+    const [expanded, setExpanded] = useState<readonly string[]>(
+      () => initialCached?.expanded ?? [],
+    );
+    const [levels, setLevels] = useState<Readonly<Record<string, DirLevelRecord>>>(
+      () => initialCached?.levels ?? {},
+    );
     const [reloadTick, setReloadTick] = useState(0);
 
     const contextMenu = props.useContextMenu?.();
 
+    // 同步展开态与已加载层级回模块级缓存，切 Tab 返回时无缝恢复
+    useEffect(() => {
+      if (cacheKey === '') return;
+      dirBrowserStateCache.set(cacheKey, { expanded, levels });
+    }, [cacheKey, expanded, levels]);
+
     const loadDirectory = useCallback(
-      async (dirToLoad: string, signal?: AbortSignal) => {
+      async (dirToLoad: string, signal?: AbortSignal, silent = false) => {
         if (dirToLoad === '') return;
-        setLevels((prev) => ({ ...prev, [dirToLoad]: { kind: 'loading' } }));
+        setLevels((prev) => {
+          // 静默刷新已有条目时保持旧列表可见，避免先切入 loading 占位造成闪烁
+          if (silent && prev[dirToLoad]?.kind === 'ready') return prev;
+          return { ...prev, [dirToLoad]: { kind: 'loading' } };
+        });
         const res = await apiListDirectory(sessionId, dirToLoad, signal);
         if (signal?.aborted) return;
         if (res.ok) {
@@ -230,26 +270,38 @@ export function createDirBrowserTabComponents(
       [sessionId],
     );
 
-    // 切换浏览目录时重置展开态并加载根目录
+    // 挂载或切换浏览目录时恢复该目录缓存的展开态，并静默校验根目录与已展开子目录
     useEffect(() => {
       ensureDirBrowserStyle();
-      setExpanded([]);
-      setLevels({});
-      if (dir === '') return;
+      if (dir === '') {
+        setExpanded([]);
+        setLevels({});
+        return;
+      }
+      const cached = dirBrowserStateCache.get(cacheKey);
+      const nextExpanded = cached?.expanded ?? [];
+      const nextLevels = cached?.levels ?? {};
+      setExpanded(nextExpanded);
+      setLevels(nextLevels);
+
       const controller = new AbortController();
-      void loadDirectory(dir, controller.signal);
+      const targets = [dir, ...nextExpanded];
+      for (const target of targets) {
+        const hasCachedReady = nextLevels[target]?.kind === 'ready';
+        void loadDirectory(target, controller.signal, hasCachedReady);
+      }
       return () => {
         controller.abort();
       };
-    }, [dir, loadDirectory]);
+    }, [cacheKey, dir, loadDirectory]);
 
-    // 手动刷新或外部文件操作完成时重载根目录与所有当前已展开子目录
+    // 手动刷新或外部文件操作完成时静默重载根目录与所有当前已展开子目录（零闪烁）
     useEffect(() => {
       if (reloadTick === 0 || dir === '') return;
       const controller = new AbortController();
       const targets = [dir, ...expanded];
       for (const target of targets) {
-        void loadDirectory(target, controller.signal);
+        void loadDirectory(target, controller.signal, true);
       }
       return () => {
         controller.abort();
@@ -271,10 +323,10 @@ export function createDirBrowserTabComponents(
           return prev;
         });
         if (nextExpanded) {
-          void loadDirectory(entry.path);
+          void loadDirectory(entry.path, undefined, levels[entry.path]?.kind === 'ready');
         }
       },
-      [loadDirectory],
+      [levels, loadDirectory],
     );
 
     const onOpen = useCallback(

@@ -217,7 +217,8 @@ function PathBarEditor({
     const el = inputRef.current;
     if (el === null) return;
     el.focus();
-    el.select();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
   }, []);
 
   const submit = async (): Promise<void> => {

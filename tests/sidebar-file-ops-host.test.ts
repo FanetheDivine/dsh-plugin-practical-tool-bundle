@@ -296,7 +296,7 @@ describe('sidebar-file-tools host file ops service', () => {
     }
   });
 
-  it('支持复制与剪切粘贴文件和嵌套文件夹、自动生成不重名副本、拦截自身子目录循环与上传降级', async () => {
+  it('支持复制粘贴文件和嵌套文件夹、自动生成不重名副本、拦截自身子目录循环与上传降级', async () => {
     const ws = await createTempDir();
     const srcDir = path.join(ws, 'pkg');
     const nestedDir = path.join(srcDir, 'nested');
@@ -363,18 +363,6 @@ describe('sidebar-file-tools host file ops service', () => {
     });
     expect(osPaste.ok).toBe(true);
     expect(await readFile(path.join(dstDir, 'a.txt'), 'utf8')).toBe('content-a');
-
-    // 剪切移动文件
-    const moveRes = await service.paste({
-      sessionId: 's1',
-      targetDir: dstDir,
-      mode: 'move',
-      source: 'paths',
-      paths: [path.join(srcDir, 'a copy 2.txt')],
-    });
-    expect(moveRes.ok).toBe(true);
-    expect(await readFile(path.join(dstDir, 'a copy 2.txt'), 'utf8')).toBe('content-a');
-    await expect(lstat(path.join(srcDir, 'a copy 2.txt'))).rejects.toThrow();
 
     // 远程上传降级模式
     const uploadRes = await service.paste({

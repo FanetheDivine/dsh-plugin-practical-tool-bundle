@@ -159,7 +159,7 @@ export interface PastedItem {
 export type PasteEntriesResult =
   | {
       readonly ok: true;
-      readonly mode: 'copy' | 'move';
+      readonly mode: 'copy';
       readonly items: readonly PastedItem[];
     }
   | FileOpsFailure;
@@ -812,7 +812,6 @@ export function createSidebarFileOpsService(deps: SidebarFileOpsDeps): SidebarFi
       if (!isRecord(payload)) return fail(400, 'invalid-request', 'Invalid paste payload.');
       const sessionId = readOptionalString(payload.sessionId);
       const rawTargetDir = readOptionalString(payload.targetDir);
-      const mode = payload.mode === 'move' ? 'move' : 'copy';
       const source = payload.source;
       if (
         rawTargetDir === undefined ||
@@ -892,7 +891,7 @@ export function createSidebarFileOpsService(deps: SidebarFileOpsDeps): SidebarFi
         }
       }
 
-      // 分支二：本机路径模式（应用内复制/剪切 或 宿主系统剪贴板）
+      // 分支二：本机路径模式（应用内复制 或 宿主系统剪贴板）
       let sourcePaths: string[] = [];
       if (source === 'os-clipboard') {
         const clip = await readClipboard();
@@ -919,13 +918,6 @@ export function createSidebarFileOpsService(deps: SidebarFileOpsDeps): SidebarFi
           if (srcPath === undefined) {
             return fail(400, 'invalid-path', `Cannot resolve source path: "${rawSrc}".`);
           }
-          if (
-            mode === 'move' &&
-            workspaceRoot !== undefined &&
-            (await isSameFsEntry(srcPath, workspaceRoot, platform))
-          ) {
-            return fail(400, 'workspace-root-protected', 'Cannot move workspace root.');
-          }
           const srcInfo = await safeLstat(srcPath);
           if (srcInfo === undefined) {
             return fail(404, 'not-found', `Source path not found: "${srcPath}".`);
@@ -942,43 +934,16 @@ export function createSidebarFileOpsService(deps: SidebarFileOpsDeps): SidebarFi
         }
 
         const items: PastedItem[] = [];
-        const targetKey = comparablePathKey(targetDir, platform);
 
         for (const { sourcePath, kind } of resolvedSources) {
           const baseName = path.basename(sourcePath);
-          const sourceParentKey = comparablePathKey(path.dirname(sourcePath), platform);
-
-          // 剪切到同一父目录时保持原位不重命名
-          if (mode === 'move' && sourceParentKey === targetKey) {
-            items.push({
-              sourcePath: toPosixSlash(sourcePath),
-              destPath: toPosixSlash(sourcePath),
-              kind,
-            });
-            continue;
-          }
-
           const destPath = await allocateUniqueDestination(
             targetDir,
             baseName,
             kind === 'directory',
           );
 
-          if (mode === 'move') {
-            try {
-              await renameWithRetry(sourcePath, destPath, platform);
-            } catch (error) {
-              if (errorCodeOf(error) !== 'EXDEV') throw error;
-              await copyEntryRecursive(sourcePath, destPath);
-              if (kind === 'directory') {
-                await rm(sourcePath, { recursive: true, force: false });
-              } else {
-                await unlink(sourcePath);
-              }
-            }
-          } else {
-            await copyEntryRecursive(sourcePath, destPath);
-          }
+          await copyEntryRecursive(sourcePath, destPath);
 
           items.push({
             sourcePath: toPosixSlash(sourcePath),
@@ -987,7 +952,7 @@ export function createSidebarFileOpsService(deps: SidebarFileOpsDeps): SidebarFi
           });
         }
 
-        return { ok: true, mode, items };
+        return { ok: true, mode: 'copy', items };
       } catch (error) {
         return mapFsError(error);
       }

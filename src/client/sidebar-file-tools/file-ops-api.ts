@@ -92,7 +92,7 @@ export interface OpsPastedItem {
 /** 粘贴成功响应。 */
 export interface OpsPasteSuccess {
   readonly ok: true;
-  readonly mode: 'copy' | 'move';
+  readonly mode: 'copy';
   readonly items: readonly OpsPastedItem[];
 }
 
@@ -232,7 +232,7 @@ export function apiPasteEntries(
     | {
         readonly sessionId?: string;
         readonly targetDir: string;
-        readonly mode: 'copy' | 'move';
+        readonly mode: 'copy';
         readonly source: 'paths';
         readonly paths: readonly string[];
       }

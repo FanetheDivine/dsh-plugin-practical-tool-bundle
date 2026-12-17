@@ -1,9 +1,8 @@
 /**
  * 模块级文件剪贴板状态管理与粘贴来源仲裁（US5 / P-002）：
- * 1. 记录应用内「复制」与「剪切」条目，并异步抓取当时系统剪贴板快照 `osSnapshot`。
- * 2. 执行粘贴时自动比对系统剪贴板是否变化，精确命中用户最近一次操作（应用内或系统剪贴板），
+ * 1. 记录应用内「复制」条目，并异步抓取当时系统剪贴板快照 `osSnapshot`。
+ * 2. 执行粘贴时自动比对系统剪贴板是否变化，精确命中用户最近一次复制操作（应用内或系统剪贴板），
  *    纯远程浏览器场景降级读取 `DataTransfer` 文件载荷。
- * 3. 剪切粘贴完成后自动清空状态并迁移关联已打开 Tab 与未保存草稿。
  */
 import type { FileOpsHostBridge } from './context-menu.tsx';
 import { basenameOfPath, normalizePosixPath, pathCompareKey } from './draft-store.ts';
@@ -14,11 +13,10 @@ import {
   notifyFileTreeChanged,
   type OpsUploadFileItem,
 } from './file-ops-api.ts';
-import { syncRenamedPath } from './tab-sync.ts';
 
 /** 应用内文件剪贴板条目记录。 */
 export interface FileClipboardEntry {
-  readonly mode: 'copy' | 'cut';
+  readonly mode: 'copy';
   readonly sessionId: string | undefined;
   readonly paths: readonly string[];
   readonly osSnapshot: readonly string[];
@@ -27,7 +25,7 @@ export interface FileClipboardEntry {
 
 /** 粘贴来源仲裁结果。 */
 export type PasteSourceDecision =
-  | { readonly kind: 'in-app'; readonly mode: 'copy' | 'cut'; readonly paths: readonly string[] }
+  | { readonly kind: 'in-app'; readonly mode: 'copy'; readonly paths: readonly string[] }
   | { readonly kind: 'os-clipboard' }
   | { readonly kind: 'upload'; readonly files: readonly OpsUploadFileItem[] }
   | { readonly kind: 'empty' };
@@ -66,7 +64,7 @@ export function getFileClipboard(): FileClipboardEntry | undefined {
   return currentClipboard;
 }
 
-/** 清空应用内剪贴板状态（剪切完成或功能行停用时调用）。 */
+/** 清空应用内剪贴板状态（功能行停用或单测重置时调用）。 */
 export function clearFileClipboard(): void {
   clipboardSeq += 1;
   currentClipboard = undefined;
@@ -79,14 +77,12 @@ export function clearFileClipboard(): void {
 }
 
 /**
- * 写入应用内复制或剪切状态，并异步记录当前宿主系统剪贴板快照。
- * @param mode - 复制或剪切。
+ * 写入应用内复制状态，并异步记录当前宿主系统剪贴板快照。
  * @param sessionId - 当前会话标识。
  * @param paths - 源条目绝对路径列表。
  * @param readOsClipboard - 可选系统剪贴板读取器注入（默认调用宿主 `/ops/clipboard`）。
  */
 export function setFileClipboard(
-  mode: 'copy' | 'cut',
   sessionId: string | undefined,
   paths: readonly string[],
   readOsClipboard: () => Promise<{ readonly paths: readonly string[] }> = apiReadOsClipboard,
@@ -97,7 +93,7 @@ export function setFileClipboard(
   const seq = ++clipboardSeq;
   windowBlurredSinceCopy = false;
   currentClipboard = {
-    mode,
+    mode: 'copy',
     sessionId,
     paths: normalized,
     osSnapshot: [],
@@ -136,7 +132,7 @@ export function decidePasteSource(
     if (normOs.length > 0 && !samePathList(normOs, inApp.osSnapshot)) {
       return { kind: 'os-clipboard' };
     }
-    return { kind: 'in-app', mode: inApp.mode, paths: inApp.paths };
+    return { kind: 'in-app', mode: 'copy', paths: inApp.paths };
   }
 
   if (normOs.length > 0) {
@@ -244,15 +240,6 @@ export async function extractUploadFilesFromDataTransfer(
   return out;
 }
 
-/** 计算父目录绝对路径。 */
-function parentOf(targetPath: string): string {
-  const norm = normalizePosixPath(targetPath);
-  const slash = norm.lastIndexOf('/');
-  if (slash <= 0) return norm.startsWith('/') ? '/' : norm;
-  const parent = norm.slice(0, slash);
-  return /^[A-Za-z]:$/.test(parent) ? `${parent}/` : parent;
-}
-
 /**
  * 执行一次粘贴操作到指定目标目录。
  * @param bridge - 宿主服务与翻译桥接。
@@ -266,7 +253,7 @@ export async function executePasteIntoDirectory(
   targetDir: string,
   uploadedFiles?: readonly OpsUploadFileItem[],
 ): Promise<boolean> {
-  // 若用户在应用内复制/剪切后从未切出过窗口，直接命中应用内剪贴板，免除系统剪贴板子进程开销
+  // 若用户在应用内复制后从未切出过窗口，直接命中应用内剪贴板，免除系统剪贴板子进程开销
   let decision: PasteSourceDecision;
   if (
     currentClipboard !== undefined &&
@@ -275,7 +262,7 @@ export async function executePasteIntoDirectory(
   ) {
     decision = {
       kind: 'in-app',
-      mode: currentClipboard.mode,
+      mode: 'copy',
       paths: currentClipboard.paths,
     };
   } else {
@@ -298,7 +285,7 @@ export async function executePasteIntoDirectory(
       ? await apiPasteEntries({
           ...(sessionId === undefined ? {} : { sessionId }),
           targetDir,
-          mode: decision.mode === 'cut' ? 'move' : 'copy',
+          mode: 'copy',
           source: 'paths',
           paths: decision.paths,
         })
@@ -322,20 +309,7 @@ export async function executePasteIntoDirectory(
     return false;
   }
 
-  const affectedDirs = new Set<string>([targetDir]);
-  if (res.mode === 'move') {
-    const cwd = bridge.getSessionCwd(sessionId);
-    const sidebarRight = bridge.getSidebarRight();
-    for (const item of res.items) {
-      affectedDirs.add(parentOf(item.sourcePath));
-      if (pathCompareKey(item.sourcePath) !== pathCompareKey(item.destPath)) {
-        syncRenamedPath(sidebarRight, sessionId, cwd, item.sourcePath, item.destPath);
-      }
-    }
-    clearFileClipboard();
-  }
-
-  notifyFileTreeChanged([...affectedDirs]);
+  notifyFileTreeChanged([targetDir]);
   bridge
     .getContextMenus()
     ?.notify?.(
@@ -351,26 +325,11 @@ export function triggerEntryCopy(
   sessionId: string | undefined,
   entryPath: string,
 ): void {
-  setFileClipboard('copy', sessionId, [entryPath]);
+  setFileClipboard(sessionId, [entryPath]);
   bridge
     .getContextMenus()
     ?.notify?.(
       bridge.t('sidebarFileTools.ops.notice.copied').replace('{name}', basenameOfPath(entryPath)),
-      true,
-    );
-}
-
-/** 触发应用内剪切并给出原生 Toast 提示。 */
-export function triggerEntryCut(
-  bridge: FileOpsHostBridge,
-  sessionId: string | undefined,
-  entryPath: string,
-): void {
-  setFileClipboard('cut', sessionId, [entryPath]);
-  bridge
-    .getContextMenus()
-    ?.notify?.(
-      bridge.t('sidebarFileTools.ops.notice.cut').replace('{name}', basenameOfPath(entryPath)),
       true,
     );
 }

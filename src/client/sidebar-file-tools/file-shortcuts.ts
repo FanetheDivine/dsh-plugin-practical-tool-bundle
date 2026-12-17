@@ -1,7 +1,7 @@
 /**
  * 右侧文件树键盘快捷键与粘贴事件控制器（US5 / D-006）：
  * 在文件树获得焦点且当前不在文本输入框、路径栏或代码编辑器内时，
- * 支持 `F2` 重命名、`Delete` 删除、`Ctrl/Cmd+C` 复制、`Ctrl/Cmd+X` 剪切与 `Ctrl/Cmd+V` 粘贴。
+ * 支持 `F2` 重命名、`Delete` 删除、`Ctrl/Cmd+C` 复制与 `Ctrl/Cmd+V` 粘贴。
  */
 import {
   type FileOpsHostBridge,
@@ -14,7 +14,6 @@ import {
   executePasteIntoDirectory,
   extractUploadFilesFromDataTransfer,
   triggerEntryCopy,
-  triggerEntryCut,
 } from './file-clipboard.ts';
 
 /** 判断元素是否处于文本输入、代码编辑器或行内编辑态（此时快捷键必须让位给原生编辑）。 */
@@ -200,14 +199,6 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
       event.preventDefault();
       event.stopPropagation();
       triggerEntryCopy(bridge, sessionId, treeCtx.entry.path);
-      return;
-    }
-
-    if (mod && !event.altKey && !event.shiftKey && key === 'x') {
-      if (treeCtx.entry === undefined || isWorkspaceRootPath(treeCtx.entry.path, cwd)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      triggerEntryCut(bridge, sessionId, treeCtx.entry.path);
     }
   };
 
