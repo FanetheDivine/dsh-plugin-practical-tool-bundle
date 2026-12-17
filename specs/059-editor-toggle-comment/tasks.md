@@ -18,7 +18,7 @@
 
 **Purpose**: 确认工作树依赖与测试基线
 
-- [ ] T001 确认依赖已安装并在 `worktrees/059-editor-toggle-comment` 运行 `pnpm test:code -- tests/client-sidebar-file-tools.test.ts` 记录基线，无源码改动
+- [X] T001 确认依赖已安装并在 `worktrees/059-editor-toggle-comment` 运行 `pnpm test:code -- tests/client-sidebar-file-tools.test.ts` 记录基线，无源码改动
 
 ---
 
