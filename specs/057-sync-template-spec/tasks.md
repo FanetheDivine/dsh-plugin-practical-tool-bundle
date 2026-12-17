@@ -56,8 +56,8 @@
 
 **Goal**: 同步 `tests/sync-main.test.ts` 与 `tests/worktree-extension.test.ts`，更新 `CHANGELOG.md`，并完成全部门禁与成功标准检查。
 
-- [ ] T012 [P] [US4] 从模板同步 `tests/sync-main.test.ts` 与 `tests/worktree-extension.test.ts`
-- [ ] T013 [P] [US4] 更新 `CHANGELOG.md` 的 `## Unreleased`，保留既有待发布条目并新增本次同步模板变更条目
-- [ ] T014 [US4] 运行 `pnpm format && pnpm full-check`、校验 `git ls-files .specify`（13 个文件）、检查旧路径残留为 0 处与 `git diff origin/main -- src/` 为空
+- [X] T012 [P] [US4] 从模板同步 `tests/sync-main.test.ts` 与 `tests/worktree-extension.test.ts`
+- [X] T013 [P] [US4] 更新 `CHANGELOG.md` 的 `## Unreleased`，保留既有待发布条目并新增本次同步模板变更条目
+- [X] T014 [US4] 运行 `pnpm format && pnpm full-check`、校验 `git ls-files .specify`（13 个文件）、检查旧路径残留为 0 处与 `git diff origin/main -- src/` 为空
 
 **Checkpoint**: 全部测试与构建门禁通过；Phase 5 单独 commit。
