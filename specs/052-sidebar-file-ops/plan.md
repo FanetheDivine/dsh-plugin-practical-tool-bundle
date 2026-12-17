@@ -60,11 +60,12 @@
 
 | 宪章原则 | 检查项 | 结果 | 说明 |
 | --- | --- | --- | --- |
-| I. 宿主依赖版本 | `@deepseek-ai/*` 锁定 `0.3.0-rc.2`，不引入版本漂移与新传递 peer 依赖 | PASS | 不修改 `package.json` 中的任何 `@deepseek-ai/*` 版本与 `pnpm-workspace.yaml` |
-| II. 测试同步 | 同步新增 `tests/` 真实行为测试（使用 `tests/helpers.ts` 模拟 `ctx`），覆盖 `test:code` 与 `test:dist` 打包回归；涉及宿主 UI/路由行为时安排实机验证 | PASS | 规划宿主文件操作全场景单测、前端组件/交互/草稿迁移单测及 `pnpm build` 打包回归 |
-| III. 文档结构 | 用户可见变化同步 `README.md`、`rows/sidebar-file-tools/locale/{zh,en}.json`；路由/机制同步 `docs/how-it-works.md`；风险同步 `docs/known-risks.md`；每个文件顶部与函数常量配一句话注释 | PASS | 所有文档归属清晰、无相互复述 |
+| I. 宿主依赖版本 | `devDependencies` 中 `@deepseek-ai/dsh-*` 锁定 `0.3.0-rc.2`，`peerDependencies` 保持 `>=0.3.0-rc.2`，无版本漂移与新传递 peer 依赖 | PASS | 不修改 `package.json` 中的任何 `@deepseek-ai/*` 声明与 `pnpm-workspace.yaml` |
+| II. 测试同步 | 同步新增 `tests/` 真实行为测试（使用 `tests/helpers.ts` 模拟 `ctx`），覆盖 `test:code` 与 `test:dist` 打包回归；涉及宿主 UI 与路由行为时执行实机验证 | PASS | 配备宿主文件操作全场景单测、前端组件/交互/草稿迁移单测、`pnpm build` 打包回归及真实 DSH 宿主 E2E 验证 |
+| III. 文档结构 | 用户可见变化同步 `README.md`、`rows/sidebar-file-tools/locale/{zh,en}.json`；路由/机制同步 `docs/how-it-works.md`；风险同步 `docs/known-risks.md`；push 或 merge 时补充 `CHANGELOG.md`；每个文件顶部与函数常量配一句话注释 | PASS | 所有文档按单一归属维护，无相互复述 |
 | IV. 质量门禁 | 变更后运行 `pnpm format && pnpm check` 及 `pnpm build` | PASS | 纳入各阶段验证与收尾门禁 |
-| V. 公开引用 | 全部跟踪文件（含 `specs/`）不含本机绝对路径或仓库外路径 | PASS | 已核验 `spec.md`、`research.md`、`data-model.md`、`contracts/`、`quickstart.md` 与 `plan.md` |
+| V. 公开引用 | 全部跟踪文件（含 `specs/`）仅包含公网 URL 与仓库内路径 | PASS | 已核验全部代码、文档与 `specs/052-sidebar-file-ops/` 产物 |
+| VI. 前端 UI 风格 | 遵循 DSH 原生视觉与交互风格，优先复用 `@deepseek-ai/dsh-client-ui-primitives`、`ctx.contextMenus`、`sidebar.files.tree` 工厂与宿主标准 `--dsw-*` 主题令牌 | PASS | 右键菜单、删除确认弹窗、行内输入、路径栏编辑与外部目录浏览全部复用 DSH 原生组件与 `--dsw-alias-*` 令牌，无宪章偏离 |
 
 ## Project Structure
 
@@ -105,7 +106,7 @@ src/
         ├── inline-tree-input.tsx                # [NEW] 复用 DSH Input + FileTypeIcon 的行内重命名与新建
         ├── path-bar-edit.tsx                    # [NEW] 复用 DSH Input 的上方路径栏点击编辑与跳转
         ├── dir-browser-tab.tsx                  # [NEW] 复用 DSH PathLabel + sidebar.files.tree 的任意目录浏览 Tab
-        ├── context-menu.ts                      # [NEW] 注册 file/directory 右键菜单与原生图标
+        ├── context-menu.tsx                     # [NEW] 注册 file/directory 右键菜单与原生图标
         └── file-shortcuts.ts                    # [NEW] 聚焦文件树时的 F2 / Delete / Ctrl+C/X/V 快捷键与 paste 事件
 
 tests/
@@ -120,7 +121,7 @@ docs/
 ├── how-it-works.md                              # 补充 /ops/* 路由表与前端装卸机制
 └── known-risks.md                               # 补充外部目录浏览与系统剪贴板读取风险说明
 
-README.md                                        # 更新「右侧文件栏增强」用户可见能力简介
+README.md                                        # 更新「文件能力增强」用户可见能力简介
 ```
 
 **Structure Decision**: 沿用仓库单包多入口结构，所有新代码归入既有 `src/sidebar-file-tools/` 与 `src/client/sidebar-file-tools/` 目录，不新增插件行入口也不修改 `cordis.patch.yml` 与 `tsdown.config.ts`。
