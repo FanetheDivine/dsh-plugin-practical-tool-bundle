@@ -26,10 +26,10 @@
 
 **Purpose**: 提供所有用户故事共用的注释语法解析与语言数据回退
 
-- [ ] T002 在 `tests/client-editor-comment.test.ts` 新增注释语法解析测试，覆盖 `data-model.md` 的全部后缀映射、`.env` 与 `.env.local`、`Dockerfile`、`.gitignore`、`.npmrc`、JSON/JSONC、纯文本无语法与路径规范化
-- [ ] T003 在 `src/client/sidebar-file-tools/comment-toggle.ts` 实现 `CommentTokens` 类型、文件名覆盖表、后缀表、`resolveCommentTokens(filePath)` 与 `resolveCommentTokensAt(state, pos)`，严格遵循 `data-model.md` 的 `#`、`//`、`--`、`::`、`;`、`%`、`"`、`..` 与块注释映射
-- [ ] T004 在 `src/client/sidebar-file-tools/comment-toggle.ts` 实现 `commentLanguageData(filePath)` 回退扩展，使无语言扩展或语言缺少注释数据的位置获得路径注释语法
-- [ ] T005 运行 `pnpm test:code -- tests/client-editor-comment.test.ts` 验证解析与语言数据测试通过
+- [X] T002 在 `tests/client-editor-comment.test.ts` 新增注释语法解析测试，覆盖 `data-model.md` 的全部后缀映射、`.env` 与 `.env.local`、`Dockerfile`、`.gitignore`、`.npmrc`、JSON/JSONC、纯文本无语法与路径规范化
+- [X] T003 在 `src/client/sidebar-file-tools/comment-toggle.ts` 实现 `CommentTokens` 类型、文件名覆盖表、后缀表、`resolveCommentTokens(filePath)` 与 `resolveCommentTokensAt(state, pos)`，严格遵循 `data-model.md` 的 `#`、`//`、`--`、`::`、`;`、`%`、`"`、`..` 与块注释映射
+- [X] T004 在 `src/client/sidebar-file-tools/comment-toggle.ts` 实现 `commentLanguageData(filePath)` 回退扩展，使无语言扩展或语言缺少注释数据的位置获得路径注释语法
+- [X] T005 运行 `pnpm test:code -- tests/client-editor-comment.test.ts` 验证解析与语言数据测试通过
 
 ---
 

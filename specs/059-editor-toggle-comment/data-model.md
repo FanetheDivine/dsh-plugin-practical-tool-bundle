@@ -39,7 +39,8 @@ interface CommentTokens {
 | --- | --- | --- |
 | `ts` `tsx` `mts` `cts` `js` `jsx` `mjs` `cjs` `java` `kt` `kts` `scala` `c` `h` `cpp` `cc` `cxx` `hpp` `cs` `go` `rs` `swift` `m` `mm` `dart` `php` `proto` `sol` `wgsl` `glsl` `hlsl` `gradle` `groovy` `vue` | `//` | `/* */` |
 | `json` `jsonc` `jsonl` `prisma` `zig` | `//` | 无 |
-| `yaml` `yml` `py` `pyw` `pyi` `sh` `bash` `zsh` `fish` `toml` `ini` `conf` `cfg` `env` `properties` `rb` `r` `ex` `exs` `graphql` `gql` `tf` `tfvars` `hcl` `cmake` | `#` | 无 |
+| `yaml` `yml` `py` `pyw` `pyi` `sh` `bash` `zsh` `fish` `toml` `ini` `conf` `cfg` `env` `properties` `rb` `r` `ex` `exs` `graphql` `gql` `tf` `tfvars` `hcl` `cmake` `dockerfile` `gitignore` `gitattributes` `dockerignore` `editorconfig` `npmrc` `nvmrc` | `#` | 无 |
+| `eslintrc` `prettierrc` `babelrc` | `//` | `/* */` |
 | `ps1` `psm1` | `#` | `<# #>` |
 | `jl` | `#` | `#= =#` |
 | `nix` | `#` | `/* */` |
