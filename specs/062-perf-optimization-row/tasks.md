@@ -36,8 +36,8 @@
 
 **Independent Test**: 运行 `tests/claude-skills.test.ts` 验证多技能并发读取顺序一致、异常隔离与中止响应。
 
-- [ ] T010 [US3] 更新 `src/claude-skills/provider.ts`：将 `discoverRoot()` 的串行读取改为有界并发（上限 8），按目录顺序保留候选并维持单文件错误隔离与 `AbortSignal` 提前中止
-- [ ] T011 [US3] 更新 `tests/claude-skills.test.ts`：新增并发读取行为（重叠读取、结果顺序与单文件错误隔离）回归测试
+- [X] T010 [US3] 更新 `src/claude-skills/provider.ts`：将 `discoverRoot()` 的串行读取改为有界并发（上限 8），按目录顺序保留候选并维持单文件错误隔离与 `AbortSignal` 提前中止
+- [X] T011 [US3] 更新 `tests/claude-skills.test.ts`：新增并发读取行为（重叠读取、结果顺序与单文件错误隔离）回归测试
 
 ---
 

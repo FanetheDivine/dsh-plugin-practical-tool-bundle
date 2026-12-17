@@ -269,7 +269,16 @@ export async function readSkillText(
   return raw;
 }
 
-/** 扫描一个根目录，返回候选与是否全部读取成功。 */
+/** 单个技能目录扫描时的最大并发文件读取数。 */
+const DISCOVER_CONCURRENCY = 8;
+
+/** 待读取的技能文件项。 */
+interface SkillFileTarget {
+  readonly file: string;
+  readonly fallbackName: string;
+}
+
+/** 扫描一个根目录，有界并发读取各技能文件并返回候选与是否全部读取成功。 */
 export async function discoverRoot(
   root: string,
   providerName: string,
@@ -286,39 +295,62 @@ export async function discoverRoot(
     }
     throw error;
   }
-  const candidates: SkillCandidate[] = [];
-  let complete = true;
+
+  const targets: SkillFileTarget[] = [];
   for (const entry of entries) {
-    if (signal?.aborted === true) return { candidates, complete: false };
     if (entry.name.startsWith('.')) continue;
-    let file: string;
-    let fallbackName: string;
     if (entry.isDirectory()) {
-      file = join(root, entry.name, SKILL_FILE);
-      fallbackName = entry.name;
+      targets.push({ file: join(root, entry.name, SKILL_FILE), fallbackName: entry.name });
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
-      file = join(root, entry.name);
-      fallbackName = entry.name.slice(0, -3);
-    } else {
-      continue;
+      targets.push({ file: join(root, entry.name), fallbackName: entry.name.slice(0, -3) });
     }
-    let raw: string | undefined;
-    try {
-      raw = await readSkillText(file, signal);
-    } catch (error) {
-      if (hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'ENOTDIR')) continue;
-      complete = false;
-      logger?.warn?.(`claude-skills: cannot read ${file}: ${errorMessage(error)}`);
-      continue;
-    }
-    if (raw === undefined) continue;
-    const parsed = parseSkillFile(raw, fallbackName);
-    if ('problem' in parsed) {
-      logger?.warn?.(`claude-skills: skipped ${file}: ${parsed.problem}`);
-      continue;
-    }
-    candidates.push(buildCandidate(file, parsed, providerName, rank));
   }
+  if (targets.length === 0) return { candidates: [], complete: true };
+  if (signal?.aborted === true) return { candidates: [], complete: false };
+
+  const ordered: Array<SkillCandidate | undefined> = new Array(targets.length);
+  let complete = true;
+  let nextIndex = 0;
+
+  const worker = async (): Promise<void> => {
+    while (true) {
+      if (signal?.aborted === true) {
+        complete = false;
+        return;
+      }
+      const current = nextIndex;
+      if (current >= targets.length) return;
+      nextIndex += 1;
+      const target = targets[current];
+      if (target === undefined) return;
+
+      let raw: string | undefined;
+      try {
+        raw = await readSkillText(target.file, signal);
+      } catch (error) {
+        if (hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'ENOTDIR')) continue;
+        complete = false;
+        logger?.warn?.(`claude-skills: cannot read ${target.file}: ${errorMessage(error)}`);
+        continue;
+      }
+      if (signal?.aborted === true) {
+        complete = false;
+        return;
+      }
+      if (raw === undefined) continue;
+      const parsed = parseSkillFile(raw, target.fallbackName);
+      if ('problem' in parsed) {
+        logger?.warn?.(`claude-skills: skipped ${target.file}: ${parsed.problem}`);
+        continue;
+      }
+      ordered[current] = buildCandidate(target.file, parsed, providerName, rank);
+    }
+  };
+
+  const workerCount = Math.min(DISCOVER_CONCURRENCY, targets.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+  const candidates = ordered.filter((item): item is SkillCandidate => item !== undefined);
   return { candidates, complete };
 }
 
