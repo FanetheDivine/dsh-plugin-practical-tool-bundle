@@ -19,6 +19,8 @@ import { DRAFT_PREVIEW_CSS, DraftRichPreview } from './draft-preview.tsx';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
 import { EditableCodeEditor, resolveEditorLanguage } from './editor-engine.ts';
 import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
+import { EXIT_DRAFT_PREVIEW_EVENT, textQuoteJumpStore } from './text-quote-jump.ts';
+import { reportCodeEditorSelection } from './text-quote-popover.ts';
 
 export { parseFileResourceAddress } from './draft-store.ts';
 
@@ -545,9 +547,19 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
   const [previewDraft, setPreviewDraft] = useState(false);
 
+  const jumpRevision = useSyncExternalStore(
+    textQuoteJumpStore.subscribe,
+    textQuoteJumpStore.getRevision,
+    textQuoteJumpStore.getRevision,
+  );
+
   const shellRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<EditableCodeEditor | null>(null);
+  const selectingJumpRef = useRef(false);
+  const suppressedJumpRangeRef = useRef<{ readonly from: number; readonly to: number } | null>(
+    null,
+  );
   const lastAddressRef = useRef<string>(props.resourceAddress);
   const lastHostTextRef = useRef<string>(hostText);
   const draftRef = useRef(draft);
@@ -655,16 +667,21 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     };
   }, [dirty, props.resourceAddress]);
 
-  // 监听顶栏渲染按钮：未保存时直接原地切换渲染编辑中的临时草稿，无需保存
+  // 监听顶栏渲染按钮与文本引用跳转退出事件：未保存时原地切草稿渲染，跳转时强制退回代码态
   useEffect(() => {
     const shell = shellRef.current;
     if (shell === null) return;
     const onTogglePreview = (): void => {
       setPreviewDraft((prev) => !prev);
     };
+    const onExitPreview = (): void => {
+      setPreviewDraft(false);
+    };
     shell.addEventListener(TOGGLE_DRAFT_PREVIEW_EVENT, onTogglePreview);
+    shell.addEventListener(EXIT_DRAFT_PREVIEW_EVENT, onExitPreview);
     return () => {
       shell.removeEventListener(TOGGLE_DRAFT_PREVIEW_EVENT, onTogglePreview);
+      shell.removeEventListener(EXIT_DRAFT_PREVIEW_EVENT, onExitPreview);
     };
   }, []);
 
@@ -715,6 +732,39 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       onSave: () => {
         void saveRef.current();
       },
+      onSelectionChange: (selection) => {
+        if (selectingJumpRef.current) {
+          reportCodeEditorSelection(null);
+          return;
+        }
+        if (selection === null) {
+          suppressedJumpRangeRef.current = null;
+          reportCodeEditorSelection(null);
+          return;
+        }
+        const suppressed = suppressedJumpRangeRef.current;
+        if (
+          suppressed !== null &&
+          selection.from === suppressed.from &&
+          selection.to === suppressed.to
+        ) {
+          reportCodeEditorSelection(null);
+          return;
+        }
+        suppressedJumpRangeRef.current = null;
+        const shell = shellRef.current;
+        if (shell === null || isDraftDirty(draftRef.current)) {
+          reportCodeEditorSelection(null);
+          return;
+        }
+        reportCodeEditorSelection({
+          address: props.resourceAddress,
+          shellEl: shell,
+          selection,
+          getAnchorRect: () => instance.getSelectionAnchorRect(),
+          clearSelection: () => instance.clearSelection(),
+        });
+      },
     });
     editorRef.current = instance;
 
@@ -722,6 +772,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     if (init.targetLine !== undefined) instance.revealLine(init.targetLine);
 
     return () => {
+      reportCodeEditorSelection(null);
       initOptsRef.current.scrollportRef?.(null);
       instance.destroy();
       editorRef.current = null;
@@ -741,6 +792,48 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   useEffect(() => {
     if (targetLine !== undefined) editorRef.current?.revealLine(targetLine);
   }, [targetLine]);
+
+  // 响应文本引用点击跳转：等待正文就绪并退回代码态后，按 1-based 行列钳制选中目标范围
+  useEffect(() => {
+    void jumpRevision;
+    const pending = textQuoteJumpStore.peekForAddress(props.resourceAddress);
+    if (pending === undefined) return;
+    if (previewDraft) {
+      setPreviewDraft(false);
+      return;
+    }
+    if (!draft.loaded) {
+      if (draft.errorCode !== undefined) {
+        textQuoteJumpStore.consume(pending.id);
+      }
+      return;
+    }
+    const editor = editorRef.current;
+    if (editor === null) return;
+    if (editor.getValue() !== draft.draftText) {
+      editor.setDoc(draft.draftText);
+    }
+    selectingJumpRef.current = true;
+    try {
+      const selected = editor.selectLineColRange(
+        pending.startLine,
+        pending.startCol,
+        pending.endLine,
+        pending.endCol,
+      );
+      suppressedJumpRangeRef.current = selected ?? null;
+    } finally {
+      selectingJumpRef.current = false;
+    }
+    textQuoteJumpStore.consume(pending.id);
+  }, [
+    draft.draftText,
+    draft.errorCode,
+    draft.loaded,
+    jumpRevision,
+    previewDraft,
+    props.resourceAddress,
+  ]);
 
   // 折行、只读与语言短语热更新
   useEffect(() => {

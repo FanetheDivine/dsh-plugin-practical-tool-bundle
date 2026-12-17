@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "File tools",
-    "description": "Show hidden entries with dimmed hidden folders, edit text files directly, toggle comments with a shortcut, adjust text font size, and add files or folders to the chat at the cursor from a hover @ button."
+    "description": "Show hidden entries with dimmed hidden folders, edit text files directly, toggle comments with a shortcut, adjust text font size, add files or folders from a hover @ button, and quote selected saved text with click-to-jump selection."
   }
 }
