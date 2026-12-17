@@ -1,6 +1,6 @@
 /**
  * CodeMirror 6 可编辑代码引擎：提供行号、常见语言高亮、折行、行定位、
- * 手动保存快捷键，并保持宿主「代码」视图一致的文件内查找面板。
+ * 手动保存与切换注释快捷键，并保持宿主「代码」视图一致的文件内查找面板。
  */
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { css, cssLanguage } from '@codemirror/lang-css';
@@ -45,6 +45,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight';
+import { COMMENT_KEY_BINDINGS, commentLanguageData } from './comment-toggle.ts';
 
 /** 内部外部同步事务标记，避免程序重置文档被识别为用户编辑。 */
 const externalSync = Annotation.define<boolean>();
@@ -393,6 +394,7 @@ export class EditableCodeEditor {
         doc: options.text,
         extensions: [
           lineNumbers(),
+          EditorState.allowMultipleSelections.of(true),
           diffApplyExt,
           drawSelection(),
           history(),
@@ -412,6 +414,7 @@ export class EditableCodeEditor {
                 return true;
               },
             },
+            ...COMMENT_KEY_BINDINGS,
             indentWithTab,
             ...searchKeymap,
             ...historyKeymap,
@@ -421,6 +424,7 @@ export class EditableCodeEditor {
           this.editable.of(this.editableExtensions(options.readOnly)),
           this.locale.of(EditorState.phrases.of(options.phrases)),
           this.language.of(lang.extension),
+          commentLanguageData(options.path),
           EditorView.updateListener.of((update) => {
             if (!update.docChanged) return;
             if (update.transactions.every((tr) => tr.annotation(externalSync) === true)) return;

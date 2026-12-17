@@ -2,7 +2,13 @@
  * 编辑态注释切换：按语言与文件路径解析注释语法，提供 CodeMirror 语言数据回退与切换命令。
  * 导出 `resolveCommentTokens`、`resolveCommentTokensAt` 与 `commentLanguageData`。
  */
-import { EditorState, type Extension } from '@codemirror/state';
+import {
+  type ChangeSet,
+  type EditorSelection,
+  EditorState,
+  type Extension,
+} from '@codemirror/state';
+import type { Command, KeyBinding } from '@codemirror/view';
 
 /** 当前文件语言的注释语法；缺少行或块标记表示不支持对应切换方式。 */
 export interface CommentTokens {
@@ -211,3 +217,117 @@ export function commentLanguageData(filePath: string): Extension {
   if (tokens === undefined) return [];
   return EditorState.languageData.of(() => [{ commentTokens: tokens }]);
 }
+
+/** 一次注释切换产生的事务改动与映射后选区。 */
+export interface CommentTogglePlan {
+  readonly changes: ChangeSet;
+  readonly selection: EditorSelection;
+}
+
+/** 选区覆盖的行号范围。 */
+interface LineGroup {
+  readonly startLine: number;
+  readonly endLine: number;
+}
+
+/** 计算单个选区覆盖的起止行号，终点位于行首时不计入该行。 */
+function resolveLineGroup(state: EditorState, range: EditorSelection['ranges'][number]): LineGroup {
+  const startLine = state.doc.lineAt(range.from);
+  if (range.to <= range.from) {
+    return { startLine: startLine.number, endLine: startLine.number };
+  }
+  const endLine = state.doc.lineAt(range.to);
+  if (endLine.from > startLine.from && endLine.from === range.to) {
+    return { startLine: startLine.number, endLine: state.doc.lineAt(range.to - 1).number };
+  }
+  return { startLine: startLine.number, endLine: endLine.number };
+}
+
+/** 合并在同一行重叠的多选区行范围，避免同一行重复生成修改。 */
+function mergeLineGroups(groups: readonly LineGroup[]): LineGroup[] {
+  const merged: Array<{ startLine: number; endLine: number }> = [];
+  for (const group of groups) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && group.startLine <= last.endLine) {
+      last.endLine = Math.max(last.endLine, group.endLine);
+    } else {
+      merged.push({ startLine: group.startLine, endLine: group.endLine });
+    }
+  }
+  return merged;
+}
+
+/**
+ * 按行注释语法生成切换计划：每个选区独立判断方向，跳过空行并保留每行缩进。
+ * @param state - 编辑器状态。
+ * @param token - 行注释标记。
+ * @returns 切换计划；没有可修改行时返回 null。
+ */
+export function planLineComment(state: EditorState, token: string): CommentTogglePlan | null {
+  const groups = mergeLineGroups(
+    state.selection.ranges.map((range) => resolveLineGroup(state, range)),
+  );
+  const changes: Array<{ readonly from: number; readonly to?: number; readonly insert?: string }> =
+    [];
+  for (const group of groups) {
+    const targets: Array<{
+      readonly from: number;
+      readonly indent: number;
+      readonly text: string;
+      readonly commented: boolean;
+    }> = [];
+    for (let n = group.startLine; n <= group.endLine; n++) {
+      const line = state.doc.line(n);
+      const indent = /^\s*/.exec(line.text)?.[0].length ?? 0;
+      if (indent === line.text.length) continue;
+      targets.push({
+        from: line.from,
+        indent,
+        text: line.text,
+        commented: line.text.startsWith(token, indent),
+      });
+    }
+    if (targets.length === 0) continue;
+    const uncomment = targets.every((target) => target.commented);
+    for (const target of targets) {
+      const markerFrom = target.from + target.indent;
+      if (uncomment) {
+        const hasSpace = target.text[target.indent + token.length] === ' ';
+        changes.push({
+          from: markerFrom,
+          to: markerFrom + token.length + (hasSpace ? 1 : 0),
+        });
+      } else {
+        changes.push({ from: markerFrom, insert: `${token} ` });
+      }
+    }
+  }
+  if (changes.length === 0) return null;
+  const changeSet = state.changes(changes);
+  return {
+    changes: changeSet,
+    selection: state.selection.map(changeSet, 1),
+  };
+}
+
+/**
+ * 切换当前选区注释的 CodeMirror 命令。
+ * @param target - 携带编辑器状态与派发器的目标。
+ * @returns 是否处理了本次按键。
+ */
+export const toggleComment: Command = (target) => {
+  const { state } = target;
+  const tokens = resolveCommentTokensAt(state, state.selection.main.head);
+  if (tokens?.line === undefined) return false;
+  const plan = planLineComment(state, tokens.line);
+  if (plan === null) return false;
+  target.dispatch(state.update({ changes: plan.changes, selection: plan.selection }));
+  return true;
+};
+
+/** 编辑态注释切换键位：Ctrl/Cmd 斜杠、问号与 Shift 斜杠组合。 */
+export const COMMENT_KEY_BINDINGS: readonly KeyBinding[] = [
+  { key: 'Mod-/', run: toggleComment },
+  { key: 'Mod-?', run: toggleComment },
+  { key: 'Mod-Shift-/', run: toggleComment },
+];

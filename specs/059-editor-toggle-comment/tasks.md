@@ -39,10 +39,10 @@
 
 **Independent Test**: 在 TypeScript 文件编辑态验证单行、多行、混合状态、多光标与撤销，再确认键位声明包含三个快捷键名称
 
-- [ ] T006 在 `tests/client-editor-comment.test.ts` 新增行注释测试，覆盖单行、多行不同缩进、空行跳过、部分选中行、选区终点在下一行行首、混合注释状态、多光标独立判断、一次撤销、三个键位名称与无变更时不派发事务
-- [ ] T007 在 `src/client/sidebar-file-tools/comment-toggle.ts` 实现 `planLineComment`、单事务选区映射、`toggleComment` 命令与 `COMMENT_KEY_BINDINGS` 导出，规则遵循 `data-model.md` 的行目标与切换方向
-- [ ] T008 在 `src/client/sidebar-file-tools/editor-engine.ts` 将注释命令绑定到 `Mod-/`、`Mod-?`、`Mod-Shift-/` 并置于 `defaultKeymap` 之前，同时在语言扩展之后挂载 `commentLanguageData(options.path)`
-- [ ] T009 运行 `pnpm test:code -- tests/client-editor-comment.test.ts` 与 `pnpm typecheck` 验证 US1 通过
+- [X] T006 在 `tests/client-editor-comment.test.ts` 新增行注释测试，覆盖单行、多行不同缩进、空行跳过、部分选中行、选区终点在下一行行首、混合注释状态、多光标独立判断、一次撤销、三个键位名称与无变更时不派发事务
+- [X] T007 在 `src/client/sidebar-file-tools/comment-toggle.ts` 实现 `planLineComment`、单事务选区映射、`toggleComment` 命令与 `COMMENT_KEY_BINDINGS` 导出，规则遵循 `data-model.md` 的行目标与切换方向
+- [X] T008 在 `src/client/sidebar-file-tools/editor-engine.ts` 将注释命令绑定到 `Mod-/`、`Mod-?`、`Mod-Shift-/` 并置于 `defaultKeymap` 之前，同时在语言扩展之后挂载 `commentLanguageData(options.path)`
+- [X] T009 运行 `pnpm test:code -- tests/client-editor-comment.test.ts` 与 `pnpm typecheck` 验证 US1 通过
 
 ---
 
