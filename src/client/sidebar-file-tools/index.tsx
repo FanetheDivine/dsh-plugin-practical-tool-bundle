@@ -93,8 +93,32 @@ interface DocumentPreviewRegistryLike {
   }): () => void;
 }
 
-/** 从可选的 `ctx.workspaces` 服务读取已知工作区目录路径列表。 */
+/** 从可选的 `ctx.workspaces` 与 `ctx.sessions` 服务读取已知工作区目录路径列表。 */
 function collectKnownCwds(ctx: Context): readonly string[] {
+  const cwds = new Set<string>();
+  const visit = (item: unknown): void => {
+    if (typeof item !== 'object' || item === null) return;
+    const record = item as Record<string, unknown>;
+    for (const field of ['cwd', 'path', 'root', 'directory']) {
+      if (typeof record[field] === 'string' && record[field].trim() !== '') {
+        cwds.add(record[field]);
+      }
+    }
+  };
+  const collectFromSnapshot = (snapshot: unknown): void => {
+    if (typeof snapshot !== 'object' || snapshot === null) return;
+    if (Array.isArray(snapshot)) {
+      for (const item of snapshot) visit(item);
+      return;
+    }
+    const rec = snapshot as Record<string, unknown>;
+    if (Array.isArray(rec.items)) for (const item of rec.items) visit(item);
+    if (Array.isArray(rec.workspaces)) for (const item of rec.workspaces) visit(item);
+    if (typeof rec.byId === 'object' && rec.byId !== null) {
+      for (const item of Object.values(rec.byId as Record<string, unknown>)) visit(item);
+    }
+  };
+
   const workspaces = (
     ctx as unknown as {
       workspaces?: {
@@ -103,30 +127,56 @@ function collectKnownCwds(ctx: Context): readonly string[] {
       };
     }
   ).workspaces;
-  if (workspaces === undefined) return [];
-  const snapshot = workspaces.list?.getSnapshot?.() ?? workspaces.getSnapshot?.();
-  if (typeof snapshot !== 'object' || snapshot === null) return [];
-  const cwds: string[] = [];
-  const visit = (item: unknown): void => {
-    if (typeof item !== 'object' || item === null) return;
-    const record = item as Record<string, unknown>;
-    for (const field of ['cwd', 'path', 'root', 'directory']) {
-      if (typeof record[field] === 'string' && record[field].trim() !== '') {
-        cwds.push(record[field]);
+  if (workspaces !== undefined) {
+    collectFromSnapshot(workspaces.list?.getSnapshot?.() ?? workspaces.getSnapshot?.());
+  }
+
+  const sessions = (
+    ctx as unknown as {
+      get?: (name: string) => unknown;
+    }
+  ).get?.('sessions') as
+    | {
+        readonly list?: { getSnapshot?: () => unknown };
+        getSnapshot?: () => unknown;
       }
+    | undefined;
+  if (sessions !== undefined) {
+    collectFromSnapshot(sessions.list?.getSnapshot?.() ?? sessions.getSnapshot?.());
+  }
+
+  return [...cwds];
+}
+
+/** 订阅宿主工作区与会话列表变动，以便新工作区打开时即时同步隐藏项偏好。 */
+function subscribeKnownCwds(ctx: Context, onChange: () => void): () => void {
+  const unsubscribes: Array<() => void> = [];
+  const subscribeSource = (source: unknown): void => {
+    if (typeof source !== 'object' || source === null) return;
+    const sub = (source as { subscribe?: (listener: () => void) => unknown }).subscribe;
+    if (typeof sub !== 'function') return;
+    try {
+      const off = sub.call(source, onChange);
+      if (typeof off === 'function') unsubscribes.push(off as () => void);
+    } catch {
+      // 宿主订阅接口不可用时静默跳过
     }
   };
-  if (Array.isArray(snapshot)) {
-    for (const item of snapshot) visit(item);
-  } else {
-    const rec = snapshot as Record<string, unknown>;
-    if (Array.isArray(rec.items)) for (const item of rec.items) visit(item);
-    if (Array.isArray(rec.workspaces)) for (const item of rec.workspaces) visit(item);
-    if (typeof rec.byId === 'object' && rec.byId !== null) {
-      for (const item of Object.values(rec.byId as Record<string, unknown>)) visit(item);
-    }
+
+  const workspaces = (ctx as unknown as { workspaces?: { list?: unknown } }).workspaces;
+  if (workspaces !== undefined) {
+    subscribeSource(workspaces.list ?? workspaces);
   }
-  return cwds;
+  const sessions = (ctx as unknown as { get?: (name: string) => unknown }).get?.('sessions') as
+    | { readonly list?: unknown }
+    | undefined;
+  if (sessions !== undefined) {
+    subscribeSource(sessions.list ?? sessions);
+  }
+
+  return () => {
+    for (const off of unsubscribes.splice(0)) off();
+  };
 }
 
 /** 基于当前语言环境翻译插件词条。 */
@@ -261,6 +311,9 @@ export function installSidebarFileTools(ctx: Context): void {
     () =>
       installHiddenFilesEnhancement({
         getKnownCwds: () => collectKnownCwds(ctx),
+        subscribeCwds: (onChange) => subscribeKnownCwds(ctx, onChange),
+        slots: (ctx as unknown as { slots?: { entries?: (slotName: string) => readonly unknown[] } })
+          .slots,
       }),
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools hidden files',
   );

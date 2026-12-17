@@ -496,12 +496,15 @@ export function installViewerMenuCoordinator(): () => void {
   document.addEventListener('click', onCaptureClick, true);
   syncViewerMenus(document);
 
-  let observer: MutationObserver | undefined;
-  if (typeof MutationObserver !== 'undefined' && document.body !== null) {
+  let rightbarObserver: MutationObserver | undefined;
+  let portalObserver: MutationObserver | undefined;
+  let attachObserver: MutationObserver | undefined;
+  let observedRightbar: Element | null = null;
+
+  if (typeof MutationObserver !== 'undefined') {
     let scheduled = false;
     const isViewerNode = (node: Node): boolean => {
       if (!(node instanceof Element)) return false;
-      if (node.hasAttribute('data-dsh-sft-mention')) return false;
       if (
         node.matches('[data-textpreview-url], [data-dsh-sft-editor], [data-document-viewer-menu]')
       ) {
@@ -515,7 +518,16 @@ export function installViewerMenuCoordinator(): () => void {
       );
     };
 
-    observer = new MutationObserver((records) => {
+    const scheduleSync = (): void => {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        syncViewerMenus(document);
+      });
+    };
+
+    const handleRecords = (records: readonly MutationRecord[]): void => {
       let relevant = false;
       for (const record of records) {
         if (record.type === 'attributes') {
@@ -548,24 +560,73 @@ export function installViewerMenuCoordinator(): () => void {
         }
         if (relevant) break;
       }
-      if (!relevant || scheduled) return;
-      scheduled = true;
-      queueMicrotask(() => {
-        scheduled = false;
-        syncViewerMenus(document);
+      if (relevant) scheduleSync();
+    };
+
+    rightbarObserver = new MutationObserver(handleRecords);
+
+    const bindRightbar = (rightbar: Element): void => {
+      if (observedRightbar === rightbar) return;
+      rightbarObserver?.disconnect();
+      observedRightbar = rightbar;
+      rightbarObserver?.observe(rightbar, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-textpreview-url', 'data-dsh-sft-editor', DRAFT_PREVIEW_ATTR],
       });
-    });
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-textpreview-url', 'data-dsh-sft-editor', DRAFT_PREVIEW_ATTR],
-    });
+      syncViewerMenus(document);
+    };
+
+    const initialRightbar =
+      typeof document.querySelector === 'function'
+        ? document.querySelector('[data-rightbar-col]')
+        : null;
+    if (initialRightbar !== null) {
+      bindRightbar(initialRightbar);
+    } else if (document.body !== null && typeof document.querySelector === 'function') {
+      // 右侧栏尚未挂载时等待其出现，一旦绑定立即停止监听 document.body 全子树
+      attachObserver = new MutationObserver(() => {
+        const found = document.querySelector('[data-rightbar-col]');
+        if (found === null) return;
+        attachObserver?.disconnect();
+        attachObserver = undefined;
+        bindRightbar(found);
+      });
+      attachObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    if (document.body !== null) {
+      // 仅对 body 直接子节点做浅层监听，捕获挂到顶层的文档菜单 Portal 弹层，隔离聊天区深层更新
+      portalObserver = new MutationObserver((records) => {
+        let relevant = false;
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (isViewerNode(node)) {
+              relevant = true;
+              break;
+            }
+          }
+          if (relevant) break;
+          for (const node of record.removedNodes) {
+            if (isViewerNode(node)) {
+              relevant = true;
+              break;
+            }
+          }
+          if (relevant) break;
+        }
+        if (relevant) scheduleSync();
+      });
+      portalObserver.observe(document.body, { childList: true, subtree: false });
+    }
   }
 
   return () => {
     finishSilentSwitch();
-    observer?.disconnect();
+    attachObserver?.disconnect();
+    rightbarObserver?.disconnect();
+    portalObserver?.disconnect();
     document.removeEventListener('click', onCaptureClick, true);
     document.getElementById(EDITOR_STYLE_ID)?.remove();
     for (const el of document.querySelectorAll(`[${NO_PREVIEW_ATTR}]`)) {

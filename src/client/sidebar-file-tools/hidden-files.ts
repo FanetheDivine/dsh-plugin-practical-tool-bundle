@@ -1,7 +1,7 @@
 /**
  * 隐藏项默认显示与隐藏文件夹透明度控制：
- * 为未手动关闭过隐藏项的工作区默认开启 `showHidden`，尊重单工作区手动关闭，
- * 并仅对以 `.` 开头的隐藏文件夹行应用 `0.55` 透明度样式（悬停/选中恢复 `1.0`）。
+ * 优先通过宿主 `sidebar.right.pane.tab` 注册项调用 `setSearchPreferences` 无闪烁开启 `showHidden`，
+ * 宿主内部结构不匹配时安全降级为写入 `localStorage` 与可见开关同步，并仅对隐藏文件夹自身应用 `0.55` 透明度。
  */
 
 /** 宿主文件页工作区搜索偏好的 localStorage 键。 */
@@ -15,6 +15,12 @@ export const HIDDEN_DIR_STYLE_ID = 'dsh-sft-hidden-dir-style';
 
 /** 标记隐藏文件夹 `<li>` 的 DOM 属性名。 */
 export const HIDDEN_DIR_ATTR = 'data-dsh-sft-hidden-dir';
+
+/** 宿主右侧栏容器选择器。 */
+const RIGHTBAR_SELECTOR = '[data-rightbar-col]';
+
+/** 宿主文件页在 `sidebar.right.pane.tab` 槽位中的注册键。 */
+const HOST_FILES_TAB_KEY = '@deepseek-ai/dsh-client-ui-sidebar-files';
 
 /** 隐藏文件夹默认透明度样式规则，仅作用于目录行自身 `> div`，不波及嵌套子目录。 */
 export const HIDDEN_DIR_STYLE_CSS = [
@@ -35,10 +41,18 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-/**
- * 规范化工作区根路径键，与宿主 `dsh-client-ui-sidebar-files` 保持一致。
- * @param cwd - 工作区根目录绝对路径。
- */
+/** 宿主 `ctx.slots.entries` 最小接口，用于探测 `ui-sidebar-files` 偏好桥接。 */
+export interface SlotsEntriesLike {
+  entries?(slotName: string): readonly unknown[];
+}
+
+/** 宿主内存搜索偏好桥接接口。 */
+export interface HostSearchPreferencesBridge {
+  setShowHidden(cwd: string, showHidden: boolean): boolean;
+  getShowHidden?(cwd: string): boolean | undefined;
+}
+
+/** 规范化工作区根路径键，与宿主 `dsh-client-ui-sidebar-files` 保持一致。 */
 export function workspaceKey(cwd: string): string {
   const trimmed = cwd.replace(/[/\\]+$/, '');
   if (trimmed === '') return cwd.slice(0, 1);
@@ -46,10 +60,7 @@ export function workspaceKey(cwd: string): string {
   return trimmed;
 }
 
-/**
- * 判断文件树目录路径末段是否为以 `.` 开头的隐藏文件夹。
- * @param entryPath - 文件树条目的路径属性。
- */
+/** 判断文件树目录路径末段是否为以 `.` 开头的隐藏文件夹。 */
 export function isHiddenFolderPath(entryPath: string): boolean {
   const trimmed = entryPath.replace(/[/\\]+$/, '');
   if (trimmed === '') return false;
@@ -121,11 +132,8 @@ function readHostSearchPreferences(storage: StorageLike): Record<string, Record<
 }
 
 /**
- * 为尚未手动关闭的工作区预置宿主 `showHidden: true` 偏好。
+ * 为尚未手动关闭的工作区预置宿主 `showHidden: true` 偏好到 `localStorage`。
  * 保留已存在于存储中的其他搜索规则与 `.gitignore` 偏好。
- * @param storage - 浏览器 `localStorage`。
- * @param cwds - 待预置的工作区根路径列表。
- * @returns 实际写入发生变更的键数量。
  */
 export function seedWorkspaceShowHidden(
   storage: StorageLike | undefined,
@@ -152,6 +160,91 @@ export function seedWorkspaceShowHidden(
     }
   }
   return changed;
+}
+
+/**
+ * 通过公开的 `ctx.slots.entries('sidebar.right.pane.tab')` 探测宿主 `ui-sidebar-files` 偏好桥接。
+ * 若宿主内部注册结构不匹配或调用异常则返回 undefined，由调用方安全降级。
+ */
+export function resolveHostSearchPreferencesBridge(
+  slots: SlotsEntriesLike | undefined,
+): HostSearchPreferencesBridge | undefined {
+  if (slots === undefined || typeof slots.entries !== 'function') return undefined;
+  let entries: readonly unknown[];
+  try {
+    entries = slots.entries('sidebar.right.pane.tab');
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(entries) || entries.length === 0) return undefined;
+
+  const candidates = [
+    ...entries.filter(
+      (item) =>
+        typeof item === 'object' &&
+        item !== null &&
+        (item as { key?: unknown }).key === HOST_FILES_TAB_KEY,
+    ),
+    ...entries.filter(
+      (item) =>
+        typeof item === 'object' &&
+        item !== null &&
+        (item as { key?: unknown }).key !== HOST_FILES_TAB_KEY,
+    ),
+  ];
+
+  for (const candidate of candidates) {
+    const entry = candidate as {
+      readonly store?: { readonly create?: (scopeKey?: string) => { readonly actions?: unknown } };
+      readonly inject?: (scopeKey: string, actions: unknown) => unknown;
+    };
+    if (typeof entry.store?.create !== 'function' || typeof entry.inject !== 'function') continue;
+    try {
+      const probeScope = '__dsh_sft_pref_probe__';
+      const instance = entry.store.create(probeScope);
+      if (instance === undefined || instance === null || instance.actions === undefined) continue;
+      const face = entry.inject(probeScope, instance.actions) as
+        | {
+            readonly setSearchPreferences?: (
+              cwd: string,
+              patch: { readonly showHidden: boolean },
+            ) => void;
+            readonly keyedHooks?: {
+              readonly searchPreferences?: (cwd: string) => {
+                readonly getSnapshot?: () => { readonly showHidden?: unknown };
+              };
+            };
+          }
+        | undefined;
+      if (typeof face?.setSearchPreferences !== 'function') continue;
+      const setSearchPreferences = face.setSearchPreferences;
+      const readPref = face.keyedHooks?.searchPreferences;
+      return {
+        setShowHidden: (cwd, showHidden) => {
+          try {
+            setSearchPreferences(cwd, { showHidden });
+            return true;
+          } catch {
+            return false;
+          }
+        },
+        getShowHidden:
+          typeof readPref === 'function'
+            ? (cwd) => {
+                try {
+                  const value = readPref(cwd)?.getSnapshot?.()?.showHidden;
+                  return typeof value === 'boolean' ? value : undefined;
+                } catch {
+                  return undefined;
+                }
+              }
+            : undefined,
+      };
+    } catch {
+      // 当前注册项不匹配或调用异常，继续检查下一项
+    }
+  }
+  return undefined;
 }
 
 /** 为单个目录条目同步 `data-dsh-sft-hidden-dir` 标记。 */
@@ -208,19 +301,29 @@ function resolveWorkspaceFromNode(
 /** 安装隐藏项默认显示与隐藏文件夹透明度控制的可选参数。 */
 export interface InstallHiddenFilesOptions {
   readonly getKnownCwds?: () => readonly string[];
+  readonly subscribeCwds?: (onChange: () => void) => () => void;
+  readonly slots?: SlotsEntriesLike | undefined;
+  readonly preferencesBridge?: HostSearchPreferencesBridge | undefined;
   readonly storage?: StorageLike | undefined;
 }
 
 /**
  * 安装隐藏项默认显示、手动关闭记忆与隐藏文件夹透明度样式。
- * @param options - 可选的工作区列表读取器与存储实现。
- * @returns 彻底卸载样式、属性与全部监听器的清理函数。
+ * 观察范围仅收敛至右侧栏容器 `[data-rightbar-col]`，不挂在 `document.body` 监听全页变动。
  */
 export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions = {}): () => void {
   if (typeof document === 'undefined') return () => undefined;
   const storage =
     options.storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
   const getKnownCwds = options.getKnownCwds ?? (() => []);
+
+  let bridge = options.preferencesBridge ?? resolveHostSearchPreferencesBridge(options.slots);
+  const ensureBridge = (): HostSearchPreferencesBridge | undefined => {
+    if (bridge === undefined && options.slots !== undefined) {
+      bridge = resolveHostSearchPreferencesBridge(options.slots);
+    }
+    return bridge;
+  };
 
   // 1. 注入隐藏文件夹透明度样式表
   let style = document.getElementById(HIDDEN_DIR_STYLE_ID) as HTMLStyleElement | null;
@@ -231,29 +334,47 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
   }
   style.textContent = HIDDEN_DIR_STYLE_CSS;
 
-  // 2. 预置已知工作区的 localStorage 偏好
-  seedWorkspaceShowHidden(storage, getKnownCwds());
-
   let programmaticClick = false;
-  const autoExpandedKeys = new Set<string>();
   const clickedButtons = new WeakSet<Element>();
 
-  /** 在不误判为手动点击的前提下同步已挂载的显示隐藏项按钮。 */
-  const syncLiveControls = (): void => {
+  /** 对未手动关闭的工作区优先通过宿主内存桥接开启 showHidden，失败时降级写入 localStorage。 */
+  const applyDefaultShowHidden = (cwds: readonly string[]): void => {
+    if (cwds.length === 0) return;
+    const manualOff = readManualHiddenOff(storage);
+    const activeBridge = ensureBridge();
+    const fallbackCwds: string[] = [];
+
+    for (const cwd of cwds) {
+      if (cwd.trim() === '') continue;
+      const key = workspaceKey(cwd);
+      if (key === '' || manualOff.has(key)) continue;
+      if (activeBridge !== undefined) {
+        if (activeBridge.getShowHidden?.(cwd) === true) continue;
+        if (activeBridge.setShowHidden(cwd, true)) continue;
+      }
+      fallbackCwds.push(cwd);
+    }
+    if (fallbackCwds.length > 0) {
+      seedWorkspaceShowHidden(storage, fallbackCwds);
+    }
+  };
+
+  /** 收集当前范围与已知工作区并同步默认偏好；降级模式下仅同步已可见的眼睛按钮，绝不模拟展开搜索栏。 */
+  const syncLiveControls = (scope: ParentNode = document): void => {
     const manualOff = readManualHiddenOff(storage);
     const cwds = new Set<string>(getKnownCwds());
 
-    // 收集页面中已出现的文件页根路径并预置 localStorage
-    const pages = document.querySelectorAll('[data-files-page]');
+    const pages = scope.querySelectorAll('[data-files-page]');
     for (const page of pages) {
       const pathEl = page.querySelector('[data-files-path]');
       const rootPath = pathEl?.getAttribute('title') || pathEl?.textContent?.trim();
       if (rootPath) cwds.add(rootPath);
     }
-    seedWorkspaceShowHidden(storage, [...cwds]);
+    applyDefaultShowHidden([...cwds]);
 
-    // 同步可见的眼睛按钮
-    const buttons = document.querySelectorAll(
+    // 仅在宿主桥接不可用时对已展开搜索栏中的可见眼睛按钮执行同步
+    if (ensureBridge() !== undefined) return;
+    const buttons = scope.querySelectorAll(
       'button[data-files-show-hidden][aria-pressed="false"]',
     );
     for (const button of buttons) {
@@ -268,73 +389,6 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
       } finally {
         programmaticClick = false;
       }
-    }
-
-    // 处理搜索栏默认折叠但宿主内存尚未开启 showHidden 的文件页
-    for (const page of pages) {
-      const pathEl = page.querySelector('[data-files-path]');
-      const rootPath = pathEl?.getAttribute('title') || pathEl?.textContent?.trim();
-      if (!rootPath) continue;
-      const key = workspaceKey(rootPath);
-      if (key === '' || manualOff.has(key) || autoExpandedKeys.has(key)) continue;
-      const hasShowHiddenBtn = page.querySelector('button[data-files-show-hidden]') !== null;
-      if (hasShowHiddenBtn) {
-        autoExpandedKeys.add(key);
-        continue;
-      }
-      // 若树中已有隐藏条目，说明宿主内存已处于 showHidden=true，无需同步
-      const entries = page.querySelectorAll('li[data-files-path]');
-      if (entries.length === 0 && page.querySelector('[data-files-row="hidden-only"]') === null) {
-        continue;
-      }
-      let hasVisibleHidden = false;
-      for (const item of entries) {
-        if (isHiddenFolderPath(item.getAttribute('data-files-path') ?? '')) {
-          hasVisibleHidden = true;
-          break;
-        }
-      }
-      if (hasVisibleHidden) {
-        autoExpandedKeys.add(key);
-        continue;
-      }
-      const toggle = page.querySelector<HTMLButtonElement>('button[data-files-search-toggle]');
-      if (toggle === null) continue;
-      autoExpandedKeys.add(key);
-      const prevFocus =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      programmaticClick = true;
-      try {
-        toggle.click();
-      } finally {
-        programmaticClick = false;
-      }
-      setTimeout(() => {
-        const eye = page.querySelector<HTMLButtonElement>(
-          'button[data-files-show-hidden][aria-pressed="false"]',
-        );
-        if (eye !== null) {
-          clickedButtons.add(eye);
-          programmaticClick = true;
-          try {
-            eye.click();
-          } finally {
-            programmaticClick = false;
-          }
-        }
-        const closeToggle = page.querySelector<HTMLButtonElement>(
-          'button[data-files-search-toggle]',
-        );
-        if (closeToggle !== null && page.querySelector('button[data-files-show-hidden]') !== null) {
-          programmaticClick = true;
-          try {
-            closeToggle.click();
-          } finally {
-            programmaticClick = false;
-          }
-        }
-        prevFocus?.focus();
-      }, 0);
     }
   };
 
@@ -353,21 +407,28 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
 
   document.addEventListener('click', onDocumentClick, true);
 
-  const syncAll = (): void => {
-    syncHiddenDirMarks(document);
-    syncLiveControls();
-  };
+  const unsubscribeCwds = options.subscribeCwds?.(() => {
+    applyDefaultShowHidden(getKnownCwds());
+  });
 
-  syncAll();
+  const initialRightbar =
+    typeof document.querySelector === 'function'
+      ? document.querySelector(RIGHTBAR_SELECTOR)
+      : null;
+  const initialScope: ParentNode = initialRightbar ?? document;
+  syncHiddenDirMarks(initialScope);
+  syncLiveControls(initialScope);
 
-  let observer: MutationObserver | undefined;
-  if (typeof MutationObserver !== 'undefined' && document.body !== null) {
+  let rightbarObserver: MutationObserver | undefined;
+  let attachObserver: MutationObserver | undefined;
+  let observedRightbar: Element | null = null;
+
+  if (typeof MutationObserver !== 'undefined') {
     let scheduled = false;
     let needsControlsSync = false;
     const pendingMarkRoots = new Set<Element>();
 
     const isRelevantElement = (el: Element): boolean => {
-      if (el.hasAttribute('data-dsh-sft-mention')) return false;
       if (
         el.matches(
           '[data-files-page], li[data-files-entry="directory"][data-files-path], button[data-files-show-hidden], [data-files-path]',
@@ -382,14 +443,32 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
       );
     };
 
-    observer = new MutationObserver((records) => {
+    const scheduleFlush = (): void => {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        if (pendingMarkRoots.size > 0) {
+          const roots = [...pendingMarkRoots];
+          pendingMarkRoots.clear();
+          for (const root of roots) {
+            if (root.isConnected) syncHiddenDirMarks(root);
+          }
+        }
+        if (needsControlsSync) {
+          needsControlsSync = false;
+          syncLiveControls(observedRightbar ?? document);
+        }
+      });
+    };
+
+    rightbarObserver = new MutationObserver((records) => {
       let anyRelevant = false;
       for (const record of records) {
         if (record.type === 'attributes') {
           if (record.attributeName === HIDDEN_DIR_ATTR) continue;
           const target = record.target;
           if (!(target instanceof Element)) continue;
-          if (target.hasAttribute('data-dsh-sft-mention')) continue;
           if (target.matches('li[data-files-entry="directory"][data-files-path]')) {
             pendingMarkRoots.add(target);
             anyRelevant = true;
@@ -403,40 +482,48 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
         }
         if (record.type !== 'childList') continue;
         for (const node of record.addedNodes) {
-          if (!(node instanceof Element) || node.hasAttribute('data-dsh-sft-mention')) continue;
-          if (!isRelevantElement(node)) continue;
+          if (!(node instanceof Element) || !isRelevantElement(node)) continue;
           pendingMarkRoots.add(node);
           needsControlsSync = true;
           anyRelevant = true;
         }
       }
-      if (!anyRelevant || scheduled) return;
-      scheduled = true;
-      queueMicrotask(() => {
-        scheduled = false;
-        if (pendingMarkRoots.size > 0) {
-          const roots = [...pendingMarkRoots];
-          pendingMarkRoots.clear();
-          for (const root of roots) {
-            if (root.isConnected) syncHiddenDirMarks(root);
-          }
-        }
-        if (needsControlsSync) {
-          needsControlsSync = false;
-          syncLiveControls();
-        }
+      if (anyRelevant) scheduleFlush();
+    });
+
+    const bindRightbar = (rightbar: Element): void => {
+      if (observedRightbar === rightbar) return;
+      rightbarObserver?.disconnect();
+      observedRightbar = rightbar;
+      rightbarObserver?.observe(rightbar, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-files-path', 'aria-pressed'],
       });
-    });
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-files-path', 'aria-pressed'],
-    });
+      syncHiddenDirMarks(rightbar);
+      syncLiveControls(rightbar);
+    };
+
+    if (initialRightbar !== null) {
+      bindRightbar(initialRightbar);
+    } else if (document.body !== null && typeof document.querySelector === 'function') {
+      // 右侧栏尚未挂载时仅等待其出现，一旦绑定立即停止监听 document.body
+      attachObserver = new MutationObserver(() => {
+        const found = document.querySelector(RIGHTBAR_SELECTOR);
+        if (found === null) return;
+        attachObserver?.disconnect();
+        attachObserver = undefined;
+        bindRightbar(found);
+      });
+      attachObserver.observe(document.body, { childList: true, subtree: true });
+    }
   }
 
   return () => {
-    observer?.disconnect();
+    unsubscribeCwds?.();
+    attachObserver?.disconnect();
+    rightbarObserver?.disconnect();
     document.removeEventListener('click', onDocumentClick, true);
     const activeStyle = document.getElementById(HIDDEN_DIR_STYLE_ID);
     activeStyle?.remove();

@@ -33,6 +33,7 @@ import {
   EDITOR_STYLE_CSS,
   errorKeyForCode,
   hasRichPreview,
+  installViewerMenuCoordinator,
   NO_PREVIEW_ATTR,
   PLAIN_BODY_ID,
   parseFileResourceAddress,
@@ -62,6 +63,7 @@ import {
   MANUAL_HIDDEN_OFF_KEY,
   readManualHiddenOff,
   recordManualHiddenToggle,
+  resolveHostSearchPreferencesBridge,
   type StorageLike,
   seedWorkspaceShowHidden,
   syncHiddenDirMarks,
@@ -247,6 +249,161 @@ describe('sidebar-file-tools 隐藏项与隐藏文件夹透明度', () => {
     expect(injectedStyle!.isRemoved()).toBe(true);
     expect(hiddenDir.hasAttribute(HIDDEN_DIR_ATTR)).toBe(false);
     expect(listeners.has('click')).toBe(false);
+  });
+
+  it('优先经 ctx.slots.entries 调用宿主 setSearchPreferences 同步新老工作区且不模拟点击搜索栏', () => {
+    const storage = makeMemoryStorage();
+    const memoryPrefs = new Map<string, boolean>();
+    const setCalls: Array<{ cwd: string; showHidden: boolean }> = [];
+    const slots = {
+      entries: (slotName: string) => {
+        if (slotName !== 'sidebar.right.pane.tab') return [];
+        return [
+          {
+            key: '@deepseek-ai/dsh-client-ui-sidebar-files',
+            store: { create: () => ({ actions: {} }) },
+            inject: () => ({
+              setSearchPreferences: (cwd: string, patch: { showHidden: boolean }) => {
+                setCalls.push({ cwd, showHidden: patch.showHidden });
+                memoryPrefs.set(cwd, patch.showHidden);
+              },
+              keyedHooks: {
+                searchPreferences: (cwd: string) => ({
+                  getSnapshot: () => ({ showHidden: memoryPrefs.get(cwd) ?? false }),
+                }),
+              },
+            }),
+          },
+        ];
+      },
+    };
+
+    const bridge = resolveHostSearchPreferencesBridge(slots);
+    expect(bridge).toBeDefined();
+
+    // 构造带搜索折叠按钮的文件页，验证不再触发任何搜索栏 toggle 点击
+    const searchToggleClick = vi.fn();
+    const fakePage = {
+      querySelector: (selector: string) => {
+        if (selector === '[data-files-path]') {
+          return { getAttribute: () => '/repo/new-workspace', textContent: '/repo/new-workspace' };
+        }
+        if (selector === 'button[data-files-search-toggle]') {
+          return { click: searchToggleClick };
+        }
+        return null;
+      },
+      querySelectorAll: () => [],
+    };
+    let onCwdsChange: (() => void) | undefined;
+    let cwds = ['/repo/alpha'];
+
+    vi.stubGlobal('document', {
+      head: { appendChild: () => undefined },
+      body: null,
+      getElementById: () => null,
+      createElement: (tag: string) => makeFakeElement(tag),
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => (selector === '[data-files-page]' ? [fakePage] : []),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+
+    const dispose = installHiddenFilesEnhancement({
+      storage,
+      slots,
+      getKnownCwds: () => cwds,
+      subscribeCwds: (cb) => {
+        onCwdsChange = cb;
+        return () => {
+          onCwdsChange = undefined;
+        };
+      },
+    });
+
+    expect(setCalls).toEqual([
+      { cwd: '/repo/alpha', showHidden: true },
+      { cwd: '/repo/new-workspace', showHidden: true },
+    ]);
+    expect(searchToggleClick).not.toHaveBeenCalled();
+
+    // 后续打开新工作区时通过订阅即时同步，且已开启的不重复写入
+    cwds = ['/repo/alpha', '/repo/beta'];
+    onCwdsChange?.();
+    expect(setCalls).toEqual([
+      { cwd: '/repo/alpha', showHidden: true },
+      { cwd: '/repo/new-workspace', showHidden: true },
+      { cwd: '/repo/beta', showHidden: true },
+    ]);
+
+    dispose();
+  });
+
+  it('右侧栏已存在时将隐藏目录观察器直接绑定至 [data-rightbar-col]，不监听 document.body', () => {
+    const observedTargets: unknown[] = [];
+    const rightbar = {
+      querySelectorAll: () => [],
+    };
+
+    class SpyObserver {
+      observe(target: unknown) {
+        observedTargets.push(target);
+      }
+      disconnect() {}
+    }
+
+    vi.stubGlobal('MutationObserver', SpyObserver);
+    vi.stubGlobal('document', {
+      head: { appendChild: () => undefined },
+      body: { tagName: 'BODY' },
+      getElementById: () => null,
+      createElement: (tag: string) => makeFakeElement(tag),
+      querySelector: (selector: string) => (selector === '[data-rightbar-col]' ? rightbar : null),
+      querySelectorAll: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+
+    const dispose = installHiddenFilesEnhancement({
+      storage: makeMemoryStorage(),
+      getKnownCwds: () => [],
+    });
+
+    expect(observedTargets).toEqual([rightbar]);
+    dispose();
+  });
+
+  it('installViewerMenuCoordinator 将全子树观察收敛至 [data-rightbar-col]，body 仅浅层监听顶层弹层', () => {
+    const calls: Array<{ target: unknown; options: Record<string, unknown> }> = [];
+    const rightbar = { tagName: 'DIV' };
+    const body = { tagName: 'BODY' };
+
+    class SpyObserver {
+      observe(target: unknown, options: Record<string, unknown>) {
+        calls.push({ target, options });
+      }
+      disconnect() {}
+    }
+
+    vi.stubGlobal('MutationObserver', SpyObserver);
+    vi.stubGlobal('document', {
+      head: { appendChild: () => undefined },
+      body,
+      getElementById: () => null,
+      createElement: (tag: string) => makeFakeElement(tag),
+      querySelector: (selector: string) => (selector === '[data-rightbar-col]' ? rightbar : null),
+      querySelectorAll: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+
+    const dispose = installViewerMenuCoordinator();
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.target).toBe(rightbar);
+    expect(calls[0]?.options.subtree).toBe(true);
+    expect(calls[1]?.target).toBe(body);
+    expect(calls[1]?.options.subtree).toBe(false);
+    dispose();
   });
 });
 

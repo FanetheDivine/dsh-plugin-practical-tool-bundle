@@ -23,10 +23,10 @@
 
 **Independent Test**: 运行 `tests/client-sidebar-hover-mention.test.ts` 与 `tests/client-sidebar-file-tools.test.ts` 验证 0 按钮注入、点击 `.accessory` 插入路径且阻止冒泡、无闪烁同步隐藏项、降级策略与聊天区更新 0 触发。
 
-- [ ] T006 [P] [US2] 重构 `src/client/sidebar-file-tools/hover-mention.ts`：移除 `MutationObserver` 与每行 `<button>` 注入，使用纯 CSS `.accessory::after` 伪元素展示 `@`，点击行尾 `.accessory` 区域时阻止冒泡并校验/插入路径引用
-- [ ] T007 [P] [US2] 重构 `src/client/sidebar-file-tools/hidden-files.ts` 与 `src/client/sidebar-file-tools/index.tsx`：删除模拟三连点，优先通过 `ctx.slots.entries('sidebar.right.pane.tab')` 调用宿主 `setSearchPreferences` 同步已知及新增工作区并支持安全降级，将隐藏目录标记观察器收敛至 `[data-rightbar-col]`
-- [ ] T008 [P] [US2] 优化 `src/client/sidebar-file-tools/editable-document.tsx`：将 `installViewerMenuCoordinator` 的全页 `document.body` `subtree: true` 监听收敛至 `[data-rightbar-col]`，对 Portal 顶层菜单弹层仅保留 `document.body` 浅层（`subtree: false`）直子监听
-- [ ] T009 [US2] 更新 `tests/client-sidebar-hover-mention.test.ts` 与 `tests/client-sidebar-file-tools.test.ts`：覆盖纯 CSS 伪元素点击隔离与清理、宿主 `setSearchPreferences` 直接同步与降级、模拟三连点移除、以及聊天区 DOM 变更隔离验证
+- [X] T006 [P] [US2] 重构 `src/client/sidebar-file-tools/hover-mention.ts`：移除 `MutationObserver` 与每行 `<button>` 注入，使用纯 CSS `.accessory::after` 伪元素展示 `@`，点击行尾 `.accessory` 区域时阻止冒泡并校验/插入路径引用
+- [X] T007 [P] [US2] 重构 `src/client/sidebar-file-tools/hidden-files.ts` 与 `src/client/sidebar-file-tools/index.tsx`：删除模拟三连点，优先通过 `ctx.slots.entries('sidebar.right.pane.tab')` 调用宿主 `setSearchPreferences` 同步已知及新增工作区并支持安全降级，将隐藏目录标记观察器收敛至 `[data-rightbar-col]`
+- [X] T008 [P] [US2] 优化 `src/client/sidebar-file-tools/editable-document.tsx`：将 `installViewerMenuCoordinator` 的全页 `document.body` `subtree: true` 监听收敛至 `[data-rightbar-col]`，对 Portal 顶层菜单弹层仅保留 `document.body` 浅层（`subtree: false`）直子监听
+- [X] T009 [US2] 更新 `tests/client-sidebar-hover-mention.test.ts` 与 `tests/client-sidebar-file-tools.test.ts`：覆盖纯 CSS 伪元素点击隔离与清理、宿主 `setSearchPreferences` 直接同步与降级、模拟三连点移除、以及聊天区 DOM 变更隔离验证
 
 ---
 
