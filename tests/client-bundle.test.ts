@@ -204,4 +204,38 @@ describe('前端产物（dist/client.js）', () => {
     expect(editorCode).not.toContain('typescriptLanguage');
     expect(editorCode).not.toContain('vueLanguage');
   });
+
+  it('dist/client.sft-shared.js 完整导出全部共享模块声明的运行时符号', () => {
+    assertFreshDist();
+    const sharedCode = readFileSync(path.join(ROOT, 'dist', 'client.sft-shared.js'), 'utf8');
+    const regs: ClientRegistration[] = [];
+    vm.runInNewContext(sharedCode, stubGlobals(regs));
+    const exported = regs[0]?.factory((id) => {
+      const stub = PLATFORM_STUBS[id];
+      if (stub !== undefined) return stub;
+      throw new Error(`client.sft-shared.js 请求了平台种子之外的模块：${id}`);
+    });
+    expect(exported).toBeDefined();
+    for (const symbol of [
+      'resolveAbsoluteQuotePath',
+      'resolveMarkdownSourceRange',
+      'formatTextQuote',
+      'formatTextQuoteChipLabel',
+      'findNextTextQuote',
+      'parseTextQuote',
+      'extractUploadFilesFromDataTransfer',
+      'executePasteIntoDirectory',
+      'triggerEntryCopy',
+      'sidebarDraftStore',
+      'textQuoteJumpStore',
+      'requestUnifiedSave',
+      'installCloseGuard',
+      'syncRenamedPath',
+      'syncDeletedPath',
+      'resolveEditorLanguageMeta',
+      'resolveLanguageLabel',
+    ]) {
+      expect(exported?.[symbol], `dist/client.sft-shared.js 缺少导出 ${symbol}`).toBeDefined();
+    }
+  });
 });
