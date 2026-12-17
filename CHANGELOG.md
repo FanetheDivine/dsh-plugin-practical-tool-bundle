@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 文件能力增强支持选中已保存文件的代码或 Markdown 渲染文本弹出「引用文本」浮窗并插入引用芯片，点击输入框或已发送消息中的引用芯片可打开目标文件、切至代码模式并按原行列范围选中文本；`README.md`「文件能力增强」一节改为无序列表。
 - 精简 `.specify/`：保留宪章、5 个产物模板、6 个 worktree 脚本与 `worktree-config.yml`，布局改为 `constitution.md`、`worktree-config.yml`、`templates/`、`scripts/`；移除 hook 配置、上游 bash 脚本、integration 清单、workflow 与 `init-options.json`。
 - `.dsh/skills/speckit-*` 全量同步：移除 extension hook 检查段，改为按分支定位 `specs/<NNN>-<name>/` 并直接读取宪章与模板；新增 `/speckit-intake` 维护 `issues.md`，明确规划文档与实施阶段的 commit 边界。
 - 宪章升至 `2.5.0`：新增原则 VI（前端 UI 风格），并在原则 III 对齐用户文档与 README 规则；`AGENTS.md` 与 `docs/` 同步更新主流程与宪章链接。
