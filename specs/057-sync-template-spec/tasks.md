@@ -22,7 +22,7 @@
 
 **Goal**: 在 `.specify/constitution.md` 保留既有原则 I/II、对齐原则 III 并新增原则 VI（前端 UI 风格）。
 
-- [ ] T005 [US1] 更新 `.specify/constitution.md`：保留 `2.4.0` 原则 I 与原则 II，在原则 III 对齐用户文档/README 规则并保留 `locale/`、`rows/` 元数据同步要求，新增原则 VI（前端 UI 风格），版本号升至 `2.5.0` 并同步 Sync Impact Report 与 `Last Amended`
+- [X] T005 [US1] 更新 `.specify/constitution.md`：保留 `2.4.0` 原则 I 与原则 II，在原则 III 对齐用户文档/README 规则并保留 `locale/`、`rows/` 元数据同步要求，新增原则 VI（前端 UI 风格），版本号升至 `2.5.0` 并同步 Sync Impact Report 与 `Last Amended`
 
 **Checkpoint**: 宪章包含原则 I–VI 与完整 Sync Impact Report；Phase 2 单独 commit。
 
