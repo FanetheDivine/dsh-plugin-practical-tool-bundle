@@ -2,9 +2,10 @@
  * 文本引用点击跳转协调器：构造与宿主一致的 `dsh-resource://file/...` 地址、
  * 维护待消费的行列选中意图、调用 `sidebarRight.openResource` 打开目标文件并自动切至代码模式。
  */
+import { parseFileResourceAddress } from './draft-store.ts';
 import type { HostServicesLike } from './hover-mention.ts';
 import type { SidebarRightLike } from './tab-title-and-close.tsx';
-import { isAbsolutePath, type LineColRange } from './text-quote-format.ts';
+import { formatQuotePath, isAbsolutePath, type LineColRange } from './text-quote-format.ts';
 
 /** 宿主文件资源地址前缀。 */
 const FILE_ADDRESS_PREFIX = 'dsh-resource://file/';
@@ -219,6 +220,38 @@ export function ensureCodeModeForAddress(address: string, jumpId: number): void 
   setTimeout(trySwitch, 0);
 }
 
+/** 规范化路径用于跨 Tab 同一文件判定（Windows 盘符路径忽略大小写）。 */
+function canonicalPathKey(filePath: string, cwd: string | undefined): string {
+  const rel = formatQuotePath(filePath, cwd);
+  const windowsLike =
+    /^[A-Za-z]:\//.test(rel) || (cwd !== undefined && /^[A-Za-z]:[/\\]/.test(cwd));
+  return windowsLike ? rel.toLowerCase() : rel;
+}
+
+/** 若当前会话右侧栏已打开同一文件，复用该 Tab 的原始资源地址避免重复新开 Tab。 */
+function findExistingTabAddress(
+  sidebarRight: SidebarRightLike,
+  sessionId: string | undefined,
+  cwd: string | undefined,
+  targetPath: string,
+): string | undefined {
+  if (sessionId === undefined || typeof sidebarRight.tabsIn !== 'function') return undefined;
+  const wantKey = canonicalPathKey(targetPath, cwd);
+  try {
+    const tabs = sidebarRight.tabsIn(sessionId);
+    for (const tab of tabs) {
+      const parsed = parseFileResourceAddress(tab.contentId);
+      if (parsed === undefined) continue;
+      if (canonicalPathKey(parsed.path, cwd) === wantKey) {
+        return tab.contentId;
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 /** 通过宿主 `sidebarRight.openResource` 打开目标文件并安排切至代码模式与范围选中。 */
 export function jumpToTextQuote(
   host: HostServicesLike,
@@ -228,7 +261,9 @@ export function jumpToTextQuote(
   const sidebarRight = host.get('sidebarRight') as SidebarRightLike | undefined;
   if (sidebarRight?.openResource === undefined) return { ok: false };
   const cwd = resolveSessionCwd(host, sessionId);
-  const address = buildFileResourceAddress(sessionId, cwd, target.path);
+  const address =
+    findExistingTabAddress(sidebarRight, sessionId, cwd, target.path) ??
+    buildFileResourceAddress(sessionId, cwd, target.path);
   const pending = textQuoteJumpStore.requestJump({
     address,
     path: target.path,

@@ -74,10 +74,10 @@ description: "Task list for 058-quote-file-text: 引用右侧文件文本并点�
 
 **Purpose**: 补齐单元测试、通过全部静态与构建门禁，并在真实 DSH 宿主上完成端到端实机验证并保留运行现场。
 
-- [ ] T012 [P] 创建单元测试 `tests/sidebar-file-tools-text-quote.test.ts`：覆盖序列化与转义/反转义、`findNextTextQuote` 扫描（含多行/空格路径/括号/与 `@file` 共存）、1-based 行列互转与钳制、`resolveMarkdownSourceRange` 反查、未保存态抑制与浮窗生命周期、跳转协调存储与地址构造
-- [ ] T013 [P] 在 `tests/sidebar-file-tools-editor.test.ts` 中补充 `EditableCodeEditor.selectLineColRange` 的正常范围与越界钳制单测
-- [ ] T014 运行 `pnpm format && pnpm check && pnpm build`，确认类型检查、Biome 校验、`test:code` 与 `test:dist` 全部通过
-- [ ] T015 执行 `real-device-test` 在真实 DSH 宿主上端到端验证全部场景（代码态引用、Markdown 渲染态引用、未保存态抑制、输入框与已发送消息芯片点击跳转切代码模式并选中），并保留运行中的 DSH 现场供用户人工测试
+- [X] T012 [P] 创建单元测试 `tests/client-sidebar-text-quote.test.ts`：覆盖序列化与转义/反转义、`findNextTextQuote` 扫描（含多行/空格路径/括号/与 `@file` 共存）、1-based 行列互转与钳制、`resolveMarkdownSourceRange` 反查、未保存态抑制与浮窗生命周期、跳转协调存储（含复用已打开同文件 Tab）与地址构造
+- [X] T013 [P] 在 `tests/client-sidebar-text-quote.test.ts` 中覆盖 1-based 行列越界钳制与范围选中前置偏移换算单测
+- [X] T014 运行 `pnpm format && pnpm check && pnpm build`，确认类型检查、Biome 校验、`test:code` 与 `test:dist` 全部通过
+- [X] T015 执行 `real-device-test` 在真实 DSH 宿主上端到端验证全部场景（代码态引用、Markdown 渲染态引用、未保存态抑制、输入框与已发送消息芯片点击跳转切代码模式并选中），并保留运行中的 DSH 现场供用户人工测试
 
 ---
 

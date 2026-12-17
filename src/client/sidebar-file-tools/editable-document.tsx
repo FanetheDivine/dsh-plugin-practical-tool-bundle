@@ -556,7 +556,10 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<EditableCodeEditor | null>(null);
-  const suppressNextSelectionRef = useRef(false);
+  const selectingJumpRef = useRef(false);
+  const suppressedJumpRangeRef = useRef<{ readonly from: number; readonly to: number } | null>(
+    null,
+  );
   const lastAddressRef = useRef<string>(props.resourceAddress);
   const lastHostTextRef = useRef<string>(hostText);
   const draftRef = useRef(draft);
@@ -730,13 +733,27 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
         void saveRef.current();
       },
       onSelectionChange: (selection) => {
-        if (suppressNextSelectionRef.current) {
-          suppressNextSelectionRef.current = false;
+        if (selectingJumpRef.current) {
           reportCodeEditorSelection(null);
           return;
         }
+        if (selection === null) {
+          suppressedJumpRangeRef.current = null;
+          reportCodeEditorSelection(null);
+          return;
+        }
+        const suppressed = suppressedJumpRangeRef.current;
+        if (
+          suppressed !== null &&
+          selection.from === suppressed.from &&
+          selection.to === suppressed.to
+        ) {
+          reportCodeEditorSelection(null);
+          return;
+        }
+        suppressedJumpRangeRef.current = null;
         const shell = shellRef.current;
-        if (selection === null || shell === null || isDraftDirty(draftRef.current)) {
+        if (shell === null || isDraftDirty(draftRef.current)) {
           reportCodeEditorSelection(null);
           return;
         }
@@ -796,13 +813,18 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     if (editor.getValue() !== draft.draftText) {
       editor.setDoc(draft.draftText);
     }
-    suppressNextSelectionRef.current = true;
-    editor.selectLineColRange(
-      pending.startLine,
-      pending.startCol,
-      pending.endLine,
-      pending.endCol,
-    );
+    selectingJumpRef.current = true;
+    try {
+      const selected = editor.selectLineColRange(
+        pending.startLine,
+        pending.startCol,
+        pending.endLine,
+        pending.endCol,
+      );
+      suppressedJumpRangeRef.current = selected ?? null;
+    } finally {
+      selectingJumpRef.current = false;
+    }
     textQuoteJumpStore.consume(pending.id);
   }, [
     draft.draftText,

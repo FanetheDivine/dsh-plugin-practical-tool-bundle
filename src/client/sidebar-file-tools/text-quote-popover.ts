@@ -285,11 +285,12 @@ function extractMarkdownSelectionContext(
 
 /** 判断节点是否位于交互控件内部（避免按钮或输入框文字误触发引用浮窗）。 */
 function isInsideInteractiveControl(node: Node | null): boolean {
-  const el = node instanceof Element ? node : node?.parentElement ?? null;
+  const el = node instanceof Element ? node : (node?.parentElement ?? null);
   if (el === null) return false;
   return (
-    el.closest('button, input, textarea, [contenteditable="true"], [data-text-interaction-exclude]') !==
-    null
+    el.closest(
+      'button, input, textarea, [contenteditable="true"], [data-text-interaction-exclude]',
+    ) !== null
   );
 }
 
@@ -498,7 +499,10 @@ export function installTextQuotePopover(options: {
       hidePopover();
       return;
     }
-    if (isInsideInteractiveControl(range.startContainer) || isInsideInteractiveControl(range.endContainer)) {
+    if (
+      isInsideInteractiveControl(range.startContainer) ||
+      isInsideInteractiveControl(range.endContainer)
+    ) {
       if (activeTarget?.kind === 'markdown') hidePopover();
       return;
     }
@@ -664,7 +668,10 @@ export function installTextQuotePopover(options: {
 
   const unsubscribeDraftStore = sidebarDraftStore.subscribe(() => {
     // 任意草稿更新时刷新 Markdown 缓存，若当前展示文件已变脏则立即隐藏浮窗
-    if (activeTarget !== null && isFileDirtyForQuote(activeTarget.address, activeTarget.containerEl)) {
+    if (
+      activeTarget !== null &&
+      isFileDirtyForQuote(activeTarget.address, activeTarget.containerEl)
+    ) {
       hidePopover();
     }
     for (const address of [...markdownSourceCache.keys()]) {

@@ -140,14 +140,24 @@ function activateTextQuote(
   target: LineColRange & { readonly path: string },
 ): boolean {
   const effectiveSessionId =
-    sessionId ??
-    (host.get('sidebarRight') as SidebarRightLike | undefined)?.mounted?.getSnapshot();
+    sessionId ?? (host.get('sidebarRight') as SidebarRightLike | undefined)?.mounted?.getSnapshot();
   const res = jumpToTextQuote(host, effectiveSessionId, target);
   if (!res.ok) {
     notifyMentionFailure(host, undefined, translate('sidebarFileTools.quote.openFailed'));
     return false;
   }
   return true;
+}
+
+/** 若当前文档选区位于右侧栏而非对话消息区，点击前清理以免被宿主 ReferenceChip 的选区保护吞掉点击。 */
+function clearSidebarDomSelectionIfPresent(doc: Document | null | undefined): void {
+  const sel = doc?.getSelection();
+  if (sel === null || sel === undefined || sel.isCollapsed || sel.rangeCount === 0) return;
+  const anchorNode = sel.anchorNode;
+  const anchorEl = anchorNode instanceof Element ? anchorNode : (anchorNode?.parentElement ?? null);
+  if (anchorEl?.closest('[data-sidebar-right-session], [data-dsh-sft-editor="true"]') !== null) {
+    sel.removeAllRanges();
+  }
 }
 
 /** 创建已发送用户消息中的文本引用 `ReferenceChip` 渲染组件。 */
@@ -164,13 +174,24 @@ export function createTextQuoteUserTextNode(
     const onActivate = (): void => {
       activateTextQuote(host, translate, sessionId, data);
     };
-    return (
+    const chip = (
       <ReferenceChip
         appearance="file"
         label={data.label}
         title={formatQuoteTooltip(data)}
         {...(interactive ? { onActivate } : {})}
       />
+    );
+    if (!interactive) return chip;
+    return (
+      <span
+        data-dsh-sft-quote-chip="true"
+        onPointerDown={(event) => {
+          clearSidebarDomSelectionIfPresent(event.currentTarget.ownerDocument);
+        }}
+      >
+        {chip}
+      </span>
     );
   };
 }
@@ -212,10 +233,14 @@ export function mountUserTextQuoteRenderer(
   slots: UserTextSlotsLike | undefined,
   translate: (key: PracticalToolKey) => string,
 ): () => void {
-  const disposers: Array<() => void> = [];
-  if (uiConversation?.userText !== undefined && typeof uiConversation.userText.register === 'function') {
-    disposers.push(uiConversation.userText.register(createTextQuoteUserTextRule()));
+  if (
+    uiConversation?.userText === undefined ||
+    typeof uiConversation.userText.register !== 'function'
+  ) {
+    return () => undefined;
   }
+  const disposers: Array<() => void> = [];
+  disposers.push(uiConversation.userText.register(createTextQuoteUserTextRule()));
   if (slots !== undefined) {
     const NodeComponent = createTextQuoteUserTextNode(host, translate);
     disposers.push(

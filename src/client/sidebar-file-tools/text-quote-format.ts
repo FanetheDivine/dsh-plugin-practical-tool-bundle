@@ -116,10 +116,7 @@ export function clampLineColRangeToOffsets(
 }
 
 /** 构造芯片展示标签：`<path> <startLine>:<startCol>-<endLine>:<endCol>`。 */
-export function formatTextQuoteLabel(
-  path: string,
-  range: LineColRange,
-): string {
+export function formatTextQuoteLabel(path: string, range: LineColRange): string {
   return `${path} ${range.startLine}:${range.startCol}-${range.endLine}:${range.endCol}`;
 }
 
@@ -253,7 +250,10 @@ export function parseTextQuote(raw: string): TextQuoteMatch['data'] | undefined 
 
 /** 剥离常见 Markdown 装饰符号并压缩空白，用于上下文相似度评分。 */
 function stripForScore(text: string): string {
-  return text.replace(/[*_`~#[\]()>\\]/g, '').replace(/\s+/g, ' ').trim();
+  return text
+    .replace(/[*_`~#[\]()>\\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** 计算候选源码区间与渲染态上下文的匹配得分（分值越高越匹配）。 */
@@ -336,9 +336,10 @@ function projectMarkdownVisibleText(source: string): {
     if (atLineStart) {
       // 跳过缩进、标题 `#`、引用 `>` 与列表符号 `- ` / `* ` / `+ ` / `1. `
       const slice = source.slice(i);
-      const blockPrefix = /^(?:[ \t]*)(?:#{1,6}[ \t]+|(?:>[ \t]*)+|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)/.exec(
-        slice,
-      );
+      const blockPrefix =
+        /^(?:[ \t]*)(?:#{1,6}[ \t]+|(?:>[ \t]*)+|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)/.exec(
+          slice,
+        );
       if (blockPrefix !== null) {
         i += blockPrefix[0].length;
         atLineStart = false;
@@ -355,7 +356,11 @@ function projectMarkdownVisibleText(source: string): {
       continue;
     }
     // 跳过反斜杠转义符，保留被转义字符本身
-    if (ch === '\\' && i + 1 < source.length && /[\\`*_{}[\]()#+\-.!~|]/.test(source[i + 1] ?? '')) {
+    if (
+      ch === '\\' &&
+      i + 1 < source.length &&
+      /[\\`*_{}[\]()#+\-.!~|]/.test(source[i + 1] ?? '')
+    ) {
       pushChar(source[i + 1] ?? '', i + 1);
       i += 2;
       continue;
