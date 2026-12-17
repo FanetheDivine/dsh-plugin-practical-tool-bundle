@@ -2,12 +2,7 @@
  * 编辑态注释切换：按语言与文件路径解析注释语法，提供 CodeMirror 语言数据回退与切换命令。
  * 导出 `resolveCommentTokens`、`resolveCommentTokensAt` 与 `commentLanguageData`。
  */
-import {
-  type ChangeSet,
-  EditorSelection,
-  EditorState,
-  type Extension,
-} from '@codemirror/state';
+import { type ChangeSet, EditorSelection, EditorState, type Extension } from '@codemirror/state';
 import type { Command, KeyBinding } from '@codemirror/view';
 
 /** 当前文件语言的注释语法；缺少行或块标记表示不支持对应切换方式。 */
@@ -200,10 +195,7 @@ export function resolveCommentTokens(filePath: string): CommentTokens | undefine
  * @param pos - 文档位置。
  * @returns 注释语法；缺少数据时返回 undefined。
  */
-export function resolveCommentTokensAt(
-  state: EditorState,
-  pos: number,
-): CommentTokens | undefined {
+export function resolveCommentTokensAt(state: EditorState, pos: number): CommentTokens | undefined {
   const data = state.languageDataAt<CommentTokens>('commentTokens', pos, 1);
   return data.length > 0 ? data[0] : undefined;
 }
@@ -365,9 +357,7 @@ function findBlockComment(
       ? state.sliceDoc(from, to)
       : state.sliceDoc(from, from + BLOCK_SEARCH_MARGIN);
   const endText =
-    to - from <= 2 * BLOCK_SEARCH_MARGIN
-      ? startText
-      : state.sliceDoc(to - BLOCK_SEARCH_MARGIN, to);
+    to - from <= 2 * BLOCK_SEARCH_MARGIN ? startText : state.sliceDoc(to - BLOCK_SEARCH_MARGIN, to);
   const startSpace = /^\s*/.exec(startText)?.[0].length ?? 0;
   const endSpace = /\s*$/.exec(endText)?.[0].length ?? 0;
   const endOff = endText.length - endSpace - close.length;

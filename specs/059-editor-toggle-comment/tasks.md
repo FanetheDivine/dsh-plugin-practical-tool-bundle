@@ -74,11 +74,11 @@
 
 **Purpose**: 同步用户文档、行元数据与变更日志，运行完整质量门禁
 
-- [ ] T016 [P] 更新 `README.md` 文件能力增强简介，说明编辑态支持快捷键切换注释，并更新 `docs/how-it-works.md` 文件能力增强小节说明快捷键、语言覆盖、块注释回退与只读边界
-- [ ] T017 [P] 更新 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json` 的功能描述，补充快捷键切换注释说明
-- [ ] T018 [P] 在 `CHANGELOG.md` 的 `## Unreleased` 下新增本次编辑态快捷键切换注释条目
-- [ ] T019 按 `quickstart.md` 运行 `pnpm format && pnpm check && pnpm build` 并修复全部问题，确认自动验证全部通过
-- [ ] T020 对照 `quickstart.md` 手工场景核对实现与测试覆盖，记录无法在 Node 单测中覆盖的真实宿主键盘验证项
+- [X] T016 [P] 更新 `README.md` 文件能力增强简介，说明编辑态支持快捷键切换注释，并更新 `docs/how-it-works.md` 文件能力增强小节说明快捷键、语言覆盖、块注释回退与只读边界
+- [X] T017 [P] 更新 `rows/sidebar-file-tools/locale/zh.json` 与 `rows/sidebar-file-tools/locale/en.json` 的功能描述，补充快捷键切换注释说明
+- [X] T018 [P] 在 `CHANGELOG.md` 的 `## Unreleased` 下新增本次编辑态快捷键切换注释条目
+- [X] T019 按 `quickstart.md` 运行 `pnpm format && pnpm check && pnpm build` 并修复全部问题，确认自动验证全部通过
+- [X] T020 对照 `quickstart.md` 手工场景核对实现与测试覆盖，记录无法在 Node 单测中覆盖的真实宿主键盘验证项
 
 ---
 
@@ -143,4 +143,5 @@ Task: "T018 Update CHANGELOG.md"
 ## Notes
 
 - 键盘事件无法在 Node 环境真实触发，键位声明与命令逻辑由单元测试覆盖，真实宿主按键由 `quickstart.md` 手工场景验证。
+- 本次自动验证覆盖 24 个注释切换单测、431 个代码测试与构建产物测试；真实宿主中的 `Ctrl+?` 键盘事件、渲染预览与 Diff 只读面板按键仍待实机确认。
 - 不新增依赖、配置项或界面按钮。

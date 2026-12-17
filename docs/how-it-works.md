@@ -188,6 +188,7 @@
 - 隐藏项与透明度：首次进入工作区时为宿主 `showHidden` 偏好写入默认开启，并记住单工作区手动关闭；为名称以 `.` 开头的隐藏文件夹打上透明度标记，悬停或选中恢复清晰。
 - 正文编辑与草稿持久：向宿主 `ctx.documentPreviews` 注册 `loading: 'renderer'` 正文渲染器（并保留兜底槽位覆盖），彻底避免磁盘变更与保存触发宿主 `loading` 或卸载重挂；草稿状态集中在模块级 `SidebarDraftStore` 中持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点；未保存态点击顶栏「Markdown / HTML / SVG / CSV」按钮可直接原地实时渲染临时草稿（Markdown 复用宿主 `MarkdownText`），切回编辑态完整保留光标与撤销栈。
 - 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一原地切换为「取消 / 覆盖 / 打开 Diff」确认框（复用同一模态遮罩容器无闪烁）。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧在红色差异块之外通过独立操作列（字号继承正文）提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销，且原编辑 Tab 内容变化时 Diff 左侧草稿实时联动更新。
+- 注释切换：编辑态提供 `Ctrl/Cmd+/`、`Ctrl/Cmd+?` 与 `Ctrl/Cmd+Shift+/` 切换当前行或选区覆盖行注释；行注释按选区独立判断添加或取消，跳过空行并保留每行缩进。注释语法按语言扩展优先、文件路径回退解析，覆盖全部可编辑后缀、`.env` 等隐藏配置文件与 `Dockerfile`；无行注释语法时按块注释包裹选中文本或当前行，纯文本保持原样；只读视图、渲染预览与 Diff 只读面板不修改内容，单次操作可撤销。
 - 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
 - 悬停引用：`hover-mention.ts` 通过 `MutationObserver` 为文件树文件与文件夹行追加行末按钮，由 CSS 仅在鼠标悬停行时显示；点击时读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变；原生右键菜单不注册也不修改。
 

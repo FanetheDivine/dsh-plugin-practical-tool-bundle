@@ -2,11 +2,6 @@
 import { history, undo } from '@codemirror/commands';
 import { EditorSelection, EditorState, type Extension } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-
-import {
-  EDITABLE_TEXT_EXTENSIONS,
-  RICH_PREVIEW_EXTENSIONS,
-} from '../src/client/sidebar-file-tools/editable-document.tsx';
 import {
   COMMENT_KEY_BINDINGS,
   commentLanguageData,
@@ -14,10 +9,23 @@ import {
   resolveCommentTokensAt,
   toggleComment,
 } from '../src/client/sidebar-file-tools/comment-toggle.ts';
+import {
+  EDITABLE_TEXT_EXTENSIONS,
+  RICH_PREVIEW_EXTENSIONS,
+} from '../src/client/sidebar-file-tools/editable-document.tsx';
 import { resolveEditorLanguage } from '../src/client/sidebar-file-tools/editor-engine.ts';
 
 /** 不提供注释语法的文本后缀集合。 */
-const NO_COMMENT_EXTENSIONS = new Set(['txt', 'text', 'log', 'lock', 'diff', 'patch', 'csv', 'tsv']);
+const NO_COMMENT_EXTENSIONS = new Set([
+  'txt',
+  'text',
+  'log',
+  'lock',
+  'diff',
+  'patch',
+  'csv',
+  'tsv',
+]);
 
 describe('注释语法解析', () => {
   it('按后缀返回语言注释语法', () => {
@@ -130,11 +138,7 @@ function makeState(
 ): EditorState {
   const state = EditorState.create({
     doc,
-    extensions: [
-      EditorState.allowMultipleSelections.of(true),
-      commentLanguageData(path),
-      ...extra,
-    ],
+    extensions: [EditorState.allowMultipleSelections.of(true), commentLanguageData(path), ...extra],
   });
   return selection === undefined ? state : state.update({ selection }).state;
 }
@@ -160,9 +164,12 @@ function runToggle(state: EditorState): {
 /** 执行一次撤销并返回结果状态。 */
 function runUndo(state: EditorState): EditorState {
   let next = state;
-  undo({ state, dispatch: (transaction) => {
-    next = transaction.state;
-  } });
+  undo({
+    state,
+    dispatch: (transaction) => {
+      next = transaction.state;
+    },
+  });
   return next;
 }
 
