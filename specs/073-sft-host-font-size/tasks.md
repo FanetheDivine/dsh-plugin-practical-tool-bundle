@@ -64,9 +64,9 @@ description: "Task list for 073-sft-host-font-size"
 
 **Goal**: 同步行元数据与开发者文档，通过 `pnpm format && pnpm check`，并在真实 DSH 宿主上端到端验证且保留运行现场。
 
-- [ ] T010 [P] 更新 `rows/sidebar-file-tools/locale/zh.json`、`rows/sidebar-file-tools/locale/en.json`、`docs/how-it-works.md` 与 `CHANGELOG.md`（同步移除字号配置项、21 个分包数量与路由表）
-- [ ] T011 运行 `pnpm format && pnpm check` 验证格式、类型、单测、产物契约与打包校验全部通过
-- [ ] T012 使用 `real-device-test` 在真实 DSH `0.3.0-rc.2` 宿主上端到端验证插件行顺序、无配置按钮、正文字号联动与 `@` 零高度波动/字号匹配/加宽热区，并保留 GUI 运行现场
+- [X] T010 [P] 更新 `rows/sidebar-file-tools/locale/zh.json`、`rows/sidebar-file-tools/locale/en.json`、`docs/how-it-works.md` 与 `CHANGELOG.md`（同步移除字号配置项、21 个分包数量与路由表）
+- [X] T011 运行 `pnpm format && pnpm check` 验证格式、类型、单测、产物契约与打包校验全部通过
+- [X] T012 使用 `real-device-test` 在真实 DSH `0.3.0-rc.2` 宿主上端到端验证插件行顺序、无配置按钮、正文字号联动与 `@` 零高度波动/字号匹配/加宽热区，并保留 GUI 运行现场
 
 ---
 

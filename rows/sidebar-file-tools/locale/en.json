@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "File tools",
-    "description": "Show hidden files and folders by default, edit text files directly, show selected text count and line/column range in edit mode, toggle comments with a shortcut, adjust text font size, add entries via hover @, quote selected saved text with jump, rename, create nested paths, delete, copy/paste, jump via the top path bar, and open subfolders in a new tab via context menu or Ctrl/Cmd+click."
+    "description": "Show hidden files and folders by default, edit text files directly, show selected text count and line/column range in edit mode, toggle comments with a shortcut, follow host body text font size, add entries via hover @, quote selected saved text with jump, rename, create nested paths, delete, copy/paste, jump via the top path bar, and open subfolders in a new tab via context menu or Ctrl/Cmd+click."
   }
 }
