@@ -83,6 +83,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 选中文本引用与点击跳转依赖宿主 `inputTriggers.registerSource`、`uiConversation.userText.register`、`conversation.user.text.node` 槽位、`sidebarRight.openResource` 及 `[data-document-markdown]` 结构；文件存在未保存修改时不弹出浮窗；Markdown 渲染态通过源码匹配反查 1-based 行列，在复杂嵌套语法或大段重复文本处可能存在定位偏差，点击跳转严格按原行列号定位并在越界时钳制到有效范围。
 - 文件树右键操作、行内编辑、上方路径栏编辑与目录浏览依赖宿主 `ctx.contextMenus`、`sidebar.files.tree` 工厂、`[data-files-path]`、`[data-textpreview-path]`、`[data-files-body]` 与 `[data-files-reload]` 约定；宿主调整这些扩展点或属性时需同步核对。
 - 子文件夹在新 Tab 打开依赖目录行主操作按钮结构、`[data-sidebar-right-session]`、`sidebarRight.tabDomain.occurrence().navigation` 的目录参数、`sidebarRight.tabDomain` 与 `sidebarRight.focus`，并通过捕获阶段 `contextmenu`/`keydown` 区分目录行与路径标签；宿主调整行结构、导航记录或菜单触发方式时需同步核对。
+- 编辑态注释快捷键接管依赖宿主 `ctx.shortcuts` 服务的 `shortcuts.open` 命令对象、内部 `registry.commands` 映射与 `catalog` 有效绑定结构；宿主调整命令 id、命令对象可写性或注册表结构时自动降级为宿主默认快捷键分发，桌面端编辑器内可能重新弹出「快捷键」速查，需同步核对。
 - `/ops/*` 路由允许读写与浏览宿主进程可读写的任意路径，仅受操作系统权限约束并严格保护会话工作区根目录不被重命名或删除。
 - 本机系统剪贴板读取通过零依赖系统命令实现（Windows 使用 `powershell.exe`，macOS 使用 `osascript`，Linux 使用 `wl-paste`/`xclip`），依赖宿主与客户端位于同一本机；纯远程浏览器访问降级读取浏览器 `paste` 事件中的文件且单批上传上限为 `32 MiB`。
 

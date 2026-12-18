@@ -205,6 +205,7 @@ function buildClientBundleConfig(options: {
 const SFT_SHARED_ALIASES: readonly SharedChunkAlias[] = [
   'src/client/sidebar-file-tools/shared-entry.ts',
   'src/client/sidebar-file-tools/draft-store.ts',
+  'src/client/sidebar-file-tools/editor-shortcut-bridge.ts',
   'src/client/sidebar-file-tools/text-quote-jump.ts',
   'src/client/sidebar-file-tools/file-ops-api.ts',
   'src/client/sidebar-file-tools/file-clipboard.ts',

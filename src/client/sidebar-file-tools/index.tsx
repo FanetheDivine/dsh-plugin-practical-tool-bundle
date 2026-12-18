@@ -38,6 +38,7 @@ import { clearFileClipboard } from './file-clipboard.ts';
 import { installFileShortcuts } from './file-shortcuts.ts';
 import { installFontSizeController } from './font-size.ts';
 import { installHiddenFilesEnhancement } from './hidden-files.ts';
+import { installHostShortcutBridge } from './host-shortcut-bridge.ts';
 import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
 import { disposeInlineTreeInput } from './inline-tree-input.tsx';
 import { installPathBarEdit } from './path-bar-edit.tsx';
@@ -576,12 +577,20 @@ export function installSidebarFileTools(ctx: Context): void {
         'dsh-plugin-practical-tool-bundle: sidebar-file-tools context menus',
       );
     });
+    ctx.inject(['shortcuts' as never], (subCtx) => {
+      const typed = subCtx as unknown as { shortcuts?: unknown };
+      subCtx.effect(
+        () => installHostShortcutBridge(typed.shortcuts),
+        'dsh-plugin-practical-tool-bundle: sidebar-file-tools host shortcuts',
+      );
+    });
   } else {
     const typed = ctx as unknown as {
       documentPreviews?: DocumentPreviewRegistryLike;
       sidebarRight?: SidebarRightLike;
       sidebarRightTabs?: SidebarRightTabRegistryLike;
       contextMenus?: ContextMenusLike;
+      shortcuts?: unknown;
     };
     ctx.effect(
       () => mountDocumentPreviewRenderers(typed.documentPreviews),
@@ -594,6 +603,10 @@ export function installSidebarFileTools(ctx: Context): void {
     ctx.effect(
       () => installFileOpsContextMenu(typed.contextMenus, slots, fileOpsBridge),
       'dsh-plugin-practical-tool-bundle: sidebar-file-tools context menus',
+    );
+    ctx.effect(
+      () => installHostShortcutBridge(typed.shortcuts),
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools host shortcuts',
     );
   }
 }
