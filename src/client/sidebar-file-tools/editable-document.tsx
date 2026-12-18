@@ -875,6 +875,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     lastAddressRef.current = props.resourceAddress;
     lastHostTextRef.current = hostTextRef.current;
     setPreviewDraft(false);
+    setSelectionInfo(null);
     sidebarDraftStore.scheduleDiskCheck(props.resourceAddress, cur.loaded ? 150 : 0);
   }, [parsed, props.resourceAddress]);
 
@@ -1009,13 +1010,13 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
             void saveRef.current();
           },
           onSelectionChange: (selection) => {
+            setSelectionInfo(selection === null ? null : summarizeSelection(selection));
             if (selectingJumpRef.current) {
               reportCodeEditorSelection(null);
               return;
             }
             if (selection === null) {
               suppressedJumpRangeRef.current = null;
-              setSelectionInfo(null);
               reportCodeEditorSelection(null);
               return;
             }
@@ -1036,7 +1037,6 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
             }
             const activeInstance = instance;
             if (activeInstance === null) return;
-            setSelectionInfo(summarizeSelection(selection));
             reportCodeEditorSelection({
               address: props.resourceAddress,
               shellEl: shell,
@@ -1179,7 +1179,9 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       >
         <div className="dsh-sft-toolbar-main">
           <span className="dsh-sft-lang">{langLabel}</span>
-          {selectionInfo !== null ? <SelectionInfoBadge info={selectionInfo} t={t} /> : null}
+          {!previewDraft && selectionInfo !== null ? (
+            <SelectionInfoBadge info={selectionInfo} t={t} />
+          ) : null}
         </div>
         <div className="dsh-sft-actions">
           {draft.errorCode !== undefined ? (

@@ -58,8 +58,8 @@ description: "Task list for 072-selection-info"
 
 ### Implementation for User Story 2
 
-- [ ] T007 [US2] Refactor `onSelectionChange` in `src/client/sidebar-file-tools/editable-document.tsx` so selection info updates at callback entry before text-quote early returns, clears to `null` for empty selections/doc changes, resets on `resourceAddress` change, and hides while `previewDraft` is active.
-- [ ] T008 [US2] Extend `tests/client-selection-info.test.ts` with `EditableCodeEditor` selection callback tests covering non-empty selection coordinates/text, empty selection null, and document/selection updates; also assert initial toolbar markup renders `dsh-sft-toolbar-main` without selection info when no selection exists.
+- [X] T007 [US2] Refactor `onSelectionChange` in `src/client/sidebar-file-tools/editable-document.tsx` so selection info updates at callback entry before text-quote early returns, clears to `null` for empty selections/doc changes, resets on `resourceAddress` change, and hides while `previewDraft` is active.
+- [X] T008 [US2] Extend `tests/client-selection-info.test.ts` with `EditableCodeEditor` selection callback tests covering non-empty selection coordinates/text, empty selection null, and document/selection updates; also assert initial toolbar markup renders `dsh-sft-toolbar-main` without selection info when no selection exists.
 
 **Checkpoint**: User Story 2 live synchronization and hiding behavior are covered by tests.
 
