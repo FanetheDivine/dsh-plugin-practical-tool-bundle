@@ -80,7 +80,7 @@
 ### 工作区目录切换工具
 
 - 在宿主 `ctx.tools.register()` 注册 `change_workdir`，除显式收紧工具白名单的 `chat` 预设外，对 `standard`、`ptc`、`cordis`、`lite`、`minimal` 与自定义预设均可用。
-- 目标目录须为会话初始工作区根目录（`agent.session.header.cwd ?? workingDirectory.defaultDirectory`）或其子目录：`undefined`、空串、空白串与纯 `/` 段复位至工作区根目录；其余非 `\0` 路径支持多种风格（正/反斜杠、MSYS `/c/...`、Windows/POSIX 绝对路径及工作区前导 `/` 子路径），其中相对路径基于当前 `workingDirectory`（`workingDirectory.get(session)`）解析，经规范真实路径校验拦截越界、外指符号链接与非目录目标，再由 `workingDirectory.set()` 提交并返回 `"This session's working directory has changed"`（失败提示 `"The workspace root is <workspaceRoot>. New working directory must ..."`）。
+- 目标目录须为会话初始工作区根目录（`agent.session.header.cwd ?? workingDirectory.defaultDirectory`）或其子目录：省略、`undefined`、空串与空白串复位至工作区根目录；其余输入先尝试解析为绝对路径（Windows 盘符、UNC、MSYS `/c/...` 与 POSIX 绝对路径），再尝试基于当前 `workingDirectory`（`workingDirectory.get(session)`）解析为相对路径（正/反斜杠、`.`、`..`），经规范真实路径校验拦截越界、外指符号链接与非目录目标，再由 `workingDirectory.set()` 提交，切至子目录返回 `"Working directory changed"`，回到工作区根目录返回 `"Working directory reset to workspace root"`（失败提示 `"The workspace root is <workspaceRoot>. New working directory must ..."`）。
 - 启用时同时同步清理所有预设中 `bash` 与 `pwsh` 的 `workdir` 参数、描述中的 `workdir` 引导句以及 `execute`/`presentCall` 残留 `workdir` 入参。
 - 通过 `src/tool-change-coordinator.ts` 与 `slimToolSchema` 协调共享 `bash`/`pwsh` 作用域影子，避免同作用域重名注册冲突；对 `bashInsteadOfPwsh` 在 `agent.ctx` 自有层挂载的 Git Bash `bash`，使用 `WeakMap` 可逆原地补丁清理并支持关闭后无损恢复。
 

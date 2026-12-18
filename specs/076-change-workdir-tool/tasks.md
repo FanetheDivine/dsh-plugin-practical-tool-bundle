@@ -114,9 +114,9 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 ## Phase 9: 工具描述、绝对优先解析顺序与复位/变更文案（I-005）
 
-- [ ] T022 [US1] [US2] [US4] （I-005）更新 `src/change-workdir/path.ts`：仅在省略 `path`、`undefined`、`""` 或空白串时回到 `workspaceRoot`；其余输入先尝试按绝对路径解析（含 MSYS `/c/...`、Windows 盘符、UNC 与 POSIX 绝对路径），再尝试基于当前 `workingDirectory` 按相对路径解析，均不符合要求再报错
-- [ ] T023 [US1] [US2] [US4] （I-005）更新 `src/change-workdir/index.ts` 与 `docs/how-it-works.md`：更新 `CHANGE_WORKDIR_DESCRIPTION` 与 `CHANGE_WORKDIR_PATH_DESCRIPTION`，回到工作区根目录返回 `"Working directory reset to workspace root"`，切到子目录返回 `"Working directory changed"`
-- [ ] T024 [US1] [US2] [US4] （I-005）更新 `tests/change-workdir.test.ts`：覆盖 `"/"` 不再复位而按越界/无效绝对路径报错、先绝对后相对解析顺序、以及 `"Working directory changed"` 与 `"Working directory reset to workspace root"` 两种成功文案
+- [X] T022 [US1] [US2] [US4] （I-005）更新 `src/change-workdir/path.ts`：仅在省略 `path`、`undefined`、`""` 或空白串时回到 `workspaceRoot`；其余输入先尝试按绝对路径解析（含 MSYS `/c/...`、Windows 盘符、UNC 与 POSIX 绝对路径），再尝试基于当前 `workingDirectory` 按相对路径解析，均不符合要求再报错
+- [X] T023 [US1] [US2] [US4] （I-005）更新 `src/change-workdir/index.ts` 与 `docs/how-it-works.md`：更新 `CHANGE_WORKDIR_DESCRIPTION` 与 `CHANGE_WORKDIR_PATH_DESCRIPTION`，回到工作区根目录返回 `"Working directory reset to workspace root"`，切到子目录返回 `"Working directory changed"`
+- [X] T024 [US1] [US2] [US4] （I-005）更新 `tests/change-workdir.test.ts`：覆盖 `"/"` 不再复位而按越界/无效绝对路径报错、先绝对后相对解析顺序、以及 `"Working directory changed"` 与 `"Working directory reset to workspace root"` 两种成功文案
 
 ---
 

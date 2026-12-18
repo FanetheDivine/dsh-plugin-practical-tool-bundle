@@ -26,17 +26,19 @@ export const CHANGE_WORKDIR_TOOL_NAME = 'change_workdir';
 /** 工具顶层描述。 */
 export const CHANGE_WORKDIR_DESCRIPTION =
   "Change the session's current working directory to the workspace root or one of its subdirectories. " +
-  'Supports absolute paths (native, POSIX, or MSYS style) and paths relative to the current working directory. ' +
   'Existing shells and running processes keep their own directories.';
 
 /** `path` 参数描述。 */
 export const CHANGE_WORKDIR_PATH_DESCRIPTION =
   'Target directory path (absolute or relative to the current working directory; forward or backslashes). ' +
   'Must resolve to the workspace root or a subdirectory within it. ' +
-  'Omit or pass "" or "/" to return to the workspace root.';
+  'Omit to return to the workspace root.';
 
-/** 成功切换工作目录时返回的消息文案。 */
-export const CHANGE_WORKDIR_SUCCESS_MESSAGE = "This session's working directory has changed";
+/** 切换到子目录时返回的消息文案。 */
+export const CHANGE_WORKDIR_CHANGED_MESSAGE = 'Working directory changed';
+
+/** 回到工作区根目录时返回的消息文案。 */
+export const CHANGE_WORKDIR_RESET_MESSAGE = 'Working directory reset to workspace root';
 
 /** `change_workdir` 工具参数。 */
 export interface ChangeWorkdirArgs {
@@ -203,8 +205,12 @@ export function createChangeWorkdirTool(
         ...(exec.signal !== undefined ? { signal: exec.signal } : {}),
       });
       const cwd = await workingDirectory.set(agent, targetPath, exec.signal);
+      const message =
+        targetPath === workspacePath
+          ? CHANGE_WORKDIR_RESET_MESSAGE
+          : CHANGE_WORKDIR_CHANGED_MESSAGE;
       return {
-        message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+        message,
         cwd,
         workspace: workspacePath,
       };
