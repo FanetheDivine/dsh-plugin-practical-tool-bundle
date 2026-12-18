@@ -23,9 +23,9 @@ description: "Task list for 074-gui-port-fallback implementation"
 
 **Independent Test**: 运行 `pnpm run test:code -- tests/gui-up.test.ts`，空闲、占用、端口顺序与两类日志失败用例全部通过。
 
-- [ ] T001 [US1] 修改 `.dsh/skills/real-device-test/scripts/gui-up.sh`：移除按端口 `taskkill` 占用进程的逻辑；期望端口非 `0` 且 `netstat -ano` 显示该端口处于 `LISTENING` 时改为 `--port 0`；从 `gui-run.log` 的访问地址解析实际端口，地址缺失且期望端口非 `0` 时回退该端口，无法确定或地址与 token 都缺失时输出日志路径并以退出码 `1` 退出；导出实际端口为 `RDT_GUI_PORT` 并据此输出 `RDT_GUI_URL`；同步顶部注释
-- [ ] T002 [US1] 新增 `tests/gui-up.test.ts`：在临时目录创建 profile 与 POSIX sh 桩命令（`cygpath`、`netstat`、`taskkill`、`dsh`），覆盖端口空闲、端口占用传 `--port 0` 且零次调用 `taskkill`、参数优先级（命令行 > `RDT_GUI_PORT` > `3210`）、日志缺失地址与 token 失败及系统分配端口日志缺失地址失败
-- [ ] T003 [US1] 运行 `pnpm format && pnpm check`，确认 `tests/gui-up.test.ts` 与既有门禁通过
+- [X] T001 [US1] 修改 `.dsh/skills/real-device-test/scripts/gui-up.sh`：移除按端口 `taskkill` 占用进程的逻辑；期望端口非 `0` 且 `netstat -ano` 显示该端口处于 `LISTENING` 时改为 `--port 0`；从 `gui-run.log` 的访问地址解析实际端口，地址缺失且期望端口非 `0` 时回退该端口，无法确定或地址与 token 都缺失时输出日志路径并以退出码 `1` 退出；导出实际端口为 `RDT_GUI_PORT` 并据此输出 `RDT_GUI_URL`；同步顶部注释
+- [X] T002 [US1] 新增 `tests/gui-up.test.ts`：在临时目录创建 profile 与 POSIX sh 桩命令（`cygpath`、`netstat`、`taskkill`、`dsh`），覆盖端口空闲、端口占用传 `--port 0` 且零次调用 `taskkill`、参数优先级（命令行 > `RDT_GUI_PORT` > `3210`）、日志缺失地址与 token 失败及系统分配端口日志缺失地址失败
+- [X] T003 [US1] 运行 `pnpm format && pnpm check`，确认 `tests/gui-up.test.ts` 与既有门禁通过
 
 **Checkpoint**: `gui-up.sh` 的端口回退与导出行为由自动化测试验证；本阶段形成 1 个实施 commit。
 
