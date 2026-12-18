@@ -1,4 +1,5 @@
 // 编辑态选区信息测试：覆盖 Unicode 码点计数、行列格式、中英文文案、组件输出、工具栏样式与编辑器选区回调。
+import { readFileSync } from 'node:fs';
 import { EditorSelection, type EditorState } from '@codemirror/state';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -208,5 +209,20 @@ describe('编辑态选区信息纯逻辑', () => {
     expect(html).toContain('class="dsh-sft-toolbar-main"');
     expect(html).toContain('class="dsh-sft-lang">markdown</span>');
     expect(html).not.toContain('data-dsh-sft-selection-info');
+  });
+
+  it('README 与行元数据同步说明编辑态选区信息能力', () => {
+    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+    expect(readme).toContain('编辑态选中文本时，在顶部语言标签右侧显示字数和起止行列');
+
+    const zhMeta = JSON.parse(
+      readFileSync(new URL('../rows/sidebar-file-tools/locale/zh.json', import.meta.url), 'utf8'),
+    ) as { readonly meta: { readonly description: string } };
+    expect(zhMeta.meta.description).toContain('选中文本时展示字数与行列');
+
+    const enMeta = JSON.parse(
+      readFileSync(new URL('../rows/sidebar-file-tools/locale/en.json', import.meta.url), 'utf8'),
+    ) as { readonly meta: { readonly description: string } };
+    expect(enMeta.meta.description).toContain('selected text count and line/column range');
   });
 });

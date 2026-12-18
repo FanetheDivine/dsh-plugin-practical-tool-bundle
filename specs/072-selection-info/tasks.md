@@ -73,9 +73,9 @@ description: "Task list for 072-selection-info"
 
 ### Implementation for User Story 3
 
-- [ ] T009 [P] [US3] Add the edit-mode selection info capability to the file tools list in `README.md` and to `rows/sidebar-file-tools/locale/zh.json` and `rows/sidebar-file-tools/locale/en.json` meta descriptions.
-- [ ] T010 [P] [US3] Document the selection info mechanism in `docs/how-it-works.md` and add `tests/client-selection-info.test.ts` to the test map in `docs/development.md`.
-- [ ] T011 [US3] Add assertions in `tests/client-selection-info.test.ts` that `README.md` and row metadata descriptions mention edit-mode selection info, and run `pnpm vitest run tests/client-selection-info.test.ts tests/metadata.test.ts`.
+- [X] T009 [P] [US3] Add the edit-mode selection info capability to the file tools list in `README.md` and to `rows/sidebar-file-tools/locale/zh.json` and `rows/sidebar-file-tools/locale/en.json` meta descriptions.
+- [X] T010 [P] [US3] Document the selection info mechanism in `docs/how-it-works.md` and add `tests/client-selection-info.test.ts` to the test map in `docs/development.md`.
+- [X] T011 [US3] Add assertions in `tests/client-selection-info.test.ts` that `README.md` and row metadata descriptions mention edit-mode selection info, and run `pnpm vitest run tests/client-selection-info.test.ts tests/metadata.test.ts`.
 
 **Checkpoint**: User-visible documentation, metadata and technical docs are synchronized.
 
