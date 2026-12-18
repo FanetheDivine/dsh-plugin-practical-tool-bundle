@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  readToolsChangeProbe,
+  resetToolsChangeProbe,
   subscribeToolsChange,
   suppressToolsChange,
   type ToolsChangeHost,
@@ -151,5 +153,67 @@ describe('多宿主隔离', () => {
     await flushMicrotask();
     expect(callsA).toEqual([1]);
     expect(callsB).toEqual([2]);
+  });
+});
+
+describe('工具变更探针', () => {
+  it('记录事件、屏蔽、批次、监听调用与每能力同步次数', async () => {
+    const host = makeHost();
+    subscribeToolsChange(host, () => undefined, 'slimToolSchema');
+    subscribeToolsChange(host, () => undefined, 'jobBackgroundWait');
+    host.emit('tools/change');
+    host.emit('tools/change');
+    await flushMicrotask();
+
+    const snapshot = readToolsChangeProbe(host.agents);
+    expect(snapshot).toMatchObject({
+      activeListeners: 2,
+      toolsChangeEvents: 2,
+      suppressedEvents: 0,
+      batchesScheduled: 1,
+      batchesFlushed: 1,
+      listenerRuns: 2,
+      maxListenersPerBatch: 2,
+      errors: 0,
+      syncs: { slimToolSchema: 1, jobBackgroundWait: 1 },
+    });
+    expect(snapshot?.flushDurationMaxMs).toBeGreaterThanOrEqual(0);
+    expect(snapshot?.syncDurationMaxMs).toBeGreaterThanOrEqual(0);
+    expect(typeof snapshot?.lastFlushAt).toBe('number');
+
+    suppressToolsChange(host, () => host.emit('tools/change'));
+    await flushMicrotask();
+    expect(readToolsChangeProbe(host.agents)).toMatchObject({
+      toolsChangeEvents: 3,
+      suppressedEvents: 1,
+      batchesScheduled: 1,
+      batchesFlushed: 1,
+    });
+
+    const reset = resetToolsChangeProbe(host.agents);
+    expect(reset).toMatchObject({
+      activeListeners: 2,
+      toolsChangeEvents: 0,
+      suppressedEvents: 0,
+      batchesScheduled: 0,
+      batchesFlushed: 0,
+      listenerRuns: 0,
+      lastFlushAt: null,
+      syncs: {},
+      features: {},
+    });
+  });
+
+  it('不同宿主的探针互不串扰，未创建状态时返回 null', () => {
+    const hostA = makeHost();
+    const hostB = makeHost();
+    expect(readToolsChangeProbe(hostA.agents)).toBeNull();
+    subscribeToolsChange(hostA, () => undefined, 'slimToolSchema');
+    subscribeToolsChange(hostB, () => undefined, 'slimToolSchema');
+    hostA.emit('tools/change');
+    const probeA = readToolsChangeProbe(hostA.agents);
+    const probeB = readToolsChangeProbe(hostB.agents);
+    expect(probeA?.toolsChangeEvents).toBe(1);
+    expect(probeB?.toolsChangeEvents).toBe(0);
   });
 });

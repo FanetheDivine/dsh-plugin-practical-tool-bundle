@@ -5,7 +5,11 @@
  * 监听 `sandbox/mode` 事件在会话切换权限模式时动态挂载或释放。
  */
 
-import { subscribeToolsChange, suppressToolsChange } from '../tool-change-coordinator.ts';
+import {
+  recordAgentToolsProbe,
+  subscribeToolsChange,
+  suppressToolsChange,
+} from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import {
   BASH_TOOL,
@@ -137,10 +141,12 @@ function visiblePwsh(agent: AgentLike): boolean {
  * 定义对象由本会话的 `tool-bash` 实例创建，改动只影响该会话。
  * @param agent - 已挂载 bash 的会话。
  */
-function applyBashDecoration(agent: AgentLike): void {
+function applyBashDecoration(host: HostContextLike, agent: AgentLike): void {
   try {
     const definition = agent.ctx.tools.get(BASH_TOOL, agent) as BashToolDefinitionLike | undefined;
+    if (definition === undefined) return;
     decorateBashTool(definition);
+    recordAgentToolsProbe(host, 'bashDecorations', 1);
   } catch {
     // 读取失败时保留宿主原文，替换本身不受影响。
   }
@@ -165,6 +171,7 @@ function releaseState(state: SwapState): void {
  * @returns 替换句柄；任何一步失败时返回原因，且不留下半挂载的子插件。
  */
 async function mountSwap(
+  host: HostContextLike,
   agent: AgentLike,
   plugins: ShellPlugins,
   suppress: <T>(action: () => T) => T,
@@ -178,7 +185,7 @@ async function mountSwap(
     await fibers[0];
     fibers.push(suppress(() => realm.plugin(plugins.toolBash, {})));
     await fibers[1];
-    applyBashDecoration(agent);
+    applyBashDecoration(host, agent);
     // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突已在上面失败。
     unrestrict = suppress(() => agent.ctx.tools.restrict({ deny: [PWSH_TOOL] }));
   } catch (error) {
@@ -216,6 +223,7 @@ function unmountAgent(session: SwapSession, agent: AgentLike): void {
   if (state === undefined) return;
   session.states.delete(agent);
   releaseState(state);
+  recordAgentToolsProbe(session.host, 'bashUnmounts', 1);
 }
 
 /**
@@ -237,13 +245,13 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
   if (running !== undefined) return running;
 
   if (session.states.has(agent)) {
-    applyBashDecoration(agent);
+    applyBashDecoration(session.host, agent);
     return Promise.resolve();
   }
   if (!visiblePwsh(agent)) return Promise.resolve();
 
   const task = (async () => {
-    const result = await mountSwap(agent, session.plugins, session.suppress);
+    const result = await mountSwap(session.host, agent, session.plugins, session.suppress);
     if ('reason' in result) {
       session.logger.warn(
         `bash-instead-of-pwsh: cannot mount the Git Bash shell in session ${agent.id}; keeping pwsh. ${result.reason}`,
@@ -256,6 +264,7 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
       return;
     }
     session.states.set(agent, result.state);
+    recordAgentToolsProbe(session.host, 'bashMounts', 1);
   })();
   session.pending.set(agent, task);
   return task.finally(() => {
@@ -338,9 +347,13 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       unmountAgent(session, agent);
     }) as (...args: never[]) => unknown);
 
-    const offTools = subscribeToolsChange(host, () => {
-      void enqueue(syncAll);
-    });
+    const offTools = subscribeToolsChange(
+      host,
+      () => {
+        void enqueue(syncAll);
+      },
+      'bashInsteadOfPwsh',
+    );
 
     const offSessionEvent = onEvent(
       'session/event',
@@ -375,7 +388,10 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       offTools();
       offSessionEvent();
       offAssemble();
-      for (const state of [...session.states.values()]) releaseState(state);
+      for (const state of [...session.states.values()]) {
+        releaseState(state);
+        recordAgentToolsProbe(host, 'bashUnmounts', 1);
+      }
       session.states.clear();
     };
   }, 'bash-instead-of-pwsh: session shells');

@@ -93,10 +93,10 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 **Independent Test**: 运行 `tests/tool-change-coordinator.test.ts`, `tests/agent-tools.test.ts`, `tests/agent-tools-probe.test.ts`, `tests/status-route.test.ts`，确认探针计数、屏蔽、耗时、副作用计数、路由门控、压力动作清理与结算正确。
 
-- [ ] T017 [US5] 在 `src/tool-change-coordinator.ts` 增加按宿主 `agents` 隔离的有界探针，记录事件、屏蔽、批次、监听调用、每能力同步耗时、错误与最近刷新时间，并导出快照读取、重置与能力副作用计数接口
-- [ ] T018 [US5] 在 `src/slim-tool-schema/index.ts`, `src/job-background-wait/shadow.ts`, `src/bash-instead-of-pwsh/index.ts` 为订阅传入能力标签并记录影子注册释放与 pwsh 替换挂载卸载装饰计数
-- [ ] T019 [US5] 新增 `src/agent-tools/probe.ts` 实现 `GET /api/dsh-practical-tools/agent-tools/probe` 快照与受 `DSH_PRACTICAL_TOOLS_PROBE=1` 门控的 `reset`、`stress` 动作，并接入 `src/index.ts` 与 `src/rows.ts`
-- [ ] T020 [US5] 新增探针测试：`tests/agent-tools-probe.test.ts` 覆盖 GET 无副作用、环境门控 403、参数非法 400、无 Agent 或并发 409、reset、stress 真实注册释放批次与响应快照；扩展 `tests/tool-change-coordinator.test.ts` 与 `tests/agent-tools.test.ts` 断言探针计数、耗时与副作用计数，并更新 `tests/status-route.test.ts`
+- [X] T017 [US5] 在 `src/tool-change-coordinator.ts` 增加按宿主 `agents` 隔离的有界探针，记录事件、屏蔽、批次、监听调用、每能力同步耗时、错误与最近刷新时间，并导出快照读取、重置与能力副作用计数接口
+- [X] T018 [US5] 在 `src/slim-tool-schema/index.ts`, `src/job-background-wait/shadow.ts`, `src/bash-instead-of-pwsh/index.ts` 为订阅传入能力标签并记录影子注册释放与 pwsh 替换挂载卸载装饰计数
+- [X] T019 [US5] 新增 `src/agent-tools/probe.ts` 实现 `GET /api/dsh-practical-tools/agent-tools/probe` 快照与受 `DSH_PRACTICAL_TOOLS_PROBE=1` 门控的 `reset`、`stress` 动作，并接入 `src/index.ts` 与 `src/rows.ts`
+- [X] T020 [US5] 新增探针测试：`tests/agent-tools-probe.test.ts` 覆盖 GET 无副作用、环境门控 403、参数非法 400、无 Agent 或并发 409、reset、stress 真实注册释放批次与响应快照；扩展 `tests/tool-change-coordinator.test.ts` 与 `tests/agent-tools.test.ts` 断言探针计数、耗时与副作用计数，并更新 `tests/status-route.test.ts`
 
 **Checkpoint**: 真实宿主可以通过认证探针路由读取性能与功能计数，压力动作只在测试环境开放并清理临时工具。
 

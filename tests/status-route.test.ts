@@ -1,14 +1,14 @@
 // 状态路由测试：注册路径、方法、请求体模式与响应形状。
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/index.ts';
-import { STATUS_PATH } from '../src/rows.ts';
+import { AGENT_TOOLS_PROBE_PATH, STATUS_PATH } from '../src/rows.ts';
 
 /** 一条注册记录。 */
 interface Registration {
   path: string;
   methods: string[];
   requestBody?: string;
-  fetch: () => Response | Promise<Response>;
+  fetch: (request?: Request) => Response | Promise<Response>;
 }
 
 /** 造一个只提供 connection 的宿主 ctx。 */
@@ -63,7 +63,7 @@ describe('状态路由', () => {
       ],
     });
     apply(ctx as never);
-    expect(registrations).toHaveLength(1);
+    expect(registrations).toHaveLength(2);
     const registration = registrations.find((item) => item.path === STATUS_PATH);
     expect(registration?.path).toBe(STATUS_PATH);
     expect(registration?.methods).toEqual(['GET']);
@@ -86,7 +86,19 @@ describe('状态路由', () => {
     });
   });
 
-  it('loader 缺失时回答 null，前端据此保留当前界面', async () => {
+  it('注册探针 GET/POST 路由并在缺少 agents 时回答 available:false', async () => {
+    const { ctx, registrations } = makeWebCtx({ withLoader: false });
+    apply(ctx as never);
+    const probeRoute = registrations.find((item) => item.path === AGENT_TOOLS_PROBE_PATH);
+    expect(probeRoute).toBeDefined();
+    expect(probeRoute?.methods).toEqual(['GET', 'POST']);
+    expect(probeRoute?.requestBody).toBe('buffered');
+    const response = await probeRoute?.fetch(new Request(`http://test${AGENT_TOOLS_PROBE_PATH}`));
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual({ ok: true, available: false, probe: null });
+  });
+
+  it('loader 缺失时回答 null，前端据此保留界面', async () => {
     const { ctx, registrations } = makeWebCtx({ withLoader: false });
     apply(ctx as never);
     const statusRoute = registrations.find((item) => item.path === STATUS_PATH);

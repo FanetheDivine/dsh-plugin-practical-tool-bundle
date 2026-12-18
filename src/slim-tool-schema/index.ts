@@ -3,7 +3,11 @@
  * 注册影子定义，移除 `sandbox_permissions` 与 `justification` 参数，保留工具原有顶层描述。
  * 自动跳过 PTC 等自定义执行器预设；本行停用时随 fiber 卸载影子，恢复官方原始 Schema。
  */
-import { subscribeToolsChange, suppressToolsChange } from '../tool-change-coordinator.ts';
+import {
+  recordAgentToolsProbe,
+  subscribeToolsChange,
+  suppressToolsChange,
+} from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import { SLIM_TOOL_NAMES, slimToolDefinition, type ToolDefinitionLike } from './transform.ts';
 
@@ -73,6 +77,7 @@ export function syncAgentShadows(
     const previous = shadows.get(agent);
     if (previous !== undefined) {
       shadows.delete(agent);
+      recordAgentToolsProbe(host, 'slimShadowsReleased', previous.length);
       for (const dispose of previous) dispose();
     }
     if (usesCustomExecutor(host, agent)) return;
@@ -89,7 +94,10 @@ export function syncAgentShadows(
         // 若该会话在自身作用域已存在同名私有工具，跳过以免冲突。
       }
     }
-    if (registered.length > 0) shadows.set(agent, registered);
+    if (registered.length > 0) {
+      shadows.set(agent, registered);
+      recordAgentToolsProbe(host, 'slimShadowsRegistered', registered.length);
+    }
   });
 }
 
@@ -102,6 +110,7 @@ function releaseAgentShadows(
   const disposers = shadows.get(agent);
   if (disposers === undefined) return;
   shadows.delete(agent);
+  recordAgentToolsProbe(host, 'slimShadowsReleased', disposers.length);
   suppressToolsChange(host, () => {
     for (const dispose of disposers) dispose();
   });
@@ -158,7 +167,7 @@ export function apply(ctx: Context): void {
 
     const offCreated = onEvent('agent/created', onCreated as (...args: never[]) => unknown);
     const offDisposed = onEvent('agent/disposed', onDisposed as (...args: never[]) => unknown);
-    const offTools = subscribeToolsChange(host, syncAll);
+    const offTools = subscribeToolsChange(host, syncAll, 'slimToolSchema');
 
     syncAll();
 

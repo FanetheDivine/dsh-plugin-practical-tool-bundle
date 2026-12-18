@@ -2,7 +2,11 @@
  * `job_output` 作用域影子同步：移除 `wait` 与 `timeout_ms` 参数、替换为精简描述并在执行前剥离越界等待参数。
  * 通过 `tools.registered()` 覆盖原生预设与 PTC 预设；导出纯变换函数与生命周期挂载函数供入口与测试使用。
  */
-import { subscribeToolsChange, suppressToolsChange } from '../tool-change-coordinator.ts';
+import {
+  recordAgentToolsProbe,
+  subscribeToolsChange,
+  suppressToolsChange,
+} from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import { isRecord } from '../utils.ts';
 import {
@@ -141,6 +145,7 @@ function releaseAgentShadow(
   const dispose = shadows.get(agent);
   if (dispose === undefined) return;
   shadows.delete(agent);
+  recordAgentToolsProbe(host, 'jobShadowsReleased', 1);
   suppressToolsChange(host, () => {
     dispose();
   });
@@ -160,6 +165,7 @@ export function syncAgentJobOutput(
     if (slimmed === undefined) return;
     try {
       shadows.set(agent, agent.ctx.tools.register(slimmed));
+      recordAgentToolsProbe(host, 'jobShadowsRegistered', 1);
     } catch {
       // 会话作用域已存在同名私有工具时跳过，避免注册冲突。
     }
@@ -207,7 +213,7 @@ export function installJobOutputShadows(host: JobShadowHostContext): () => void 
 
   const offCreated = host.on('agent/created', onCreated as (...args: never[]) => unknown);
   const offDisposed = host.on('agent/disposed', onDisposed as (...args: never[]) => unknown);
-  const offTools = subscribeToolsChange(host, syncAll);
+  const offTools = subscribeToolsChange(host, syncAll, 'jobBackgroundWait');
 
   syncAll();
 

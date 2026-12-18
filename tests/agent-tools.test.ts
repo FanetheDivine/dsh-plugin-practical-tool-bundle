@@ -11,6 +11,7 @@ import {
 } from '../src/agent-tools.ts';
 import { apply as applyJobBackgroundWait } from '../src/job-background-wait/index.ts';
 import { apply as applySlimToolSchema } from '../src/slim-tool-schema/index.ts';
+import { readToolsChangeProbe } from '../src/tool-change-coordinator.ts';
 import type { Context } from '../src/types.ts';
 import { makeCtx } from './helpers.ts';
 
@@ -188,6 +189,15 @@ describe('共享宿主 tools/change 合批与自写入屏蔽', () => {
     const jobProps = jobShadow?.parameters.properties as Record<string, unknown>;
     expect(jobProps.wait).toBeUndefined();
     expect(jobProps.timeout_ms).toBeUndefined();
+
+    const probe = readToolsChangeProbe((host.ctx as unknown as { agents: object }).agents);
+    expect(probe?.activeListeners).toBe(2);
+    expect(probe?.errors).toBe(0);
+    expect(probe?.suppressedEvents).toBeGreaterThan(0);
+    expect(probe?.syncs.slimToolSchema).toBeGreaterThanOrEqual(1);
+    expect(probe?.syncs.jobBackgroundWait).toBeGreaterThanOrEqual(1);
+    expect(probe?.features.slimShadowsRegistered).toBeGreaterThan(0);
+    expect(probe?.features.jobShadowsRegistered).toBeGreaterThan(0);
   });
 
   it('外部事件批次结束后再次发生真实变更仍能刷新影子', async () => {

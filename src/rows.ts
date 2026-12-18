@@ -11,6 +11,9 @@ export const API_BASE = '/api/dsh-practical-tools';
 /** 根行提供的状态路由。 */
 export const STATUS_PATH = `${API_BASE}/status`;
 
+/** 优化Agent工具行提供的探针路由。 */
+export const AGENT_TOOLS_PROBE_PATH = `${API_BASE}/agent-tools/probe`;
+
 /** 清理会话路由。 */
 export const SWEEP_PATH = `${API_BASE}/sweep`;
 
