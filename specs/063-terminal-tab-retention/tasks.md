@@ -20,7 +20,7 @@
 
 **Independent Test**: 运行 `tests/client-perf-optimization.test.ts` 验证安装后卸载恢复原属性（含原先不存在与原先为 `false` 两种场景）、宿主已为 `true` 时不修改且卸载后仍为 `true`、重新安装可再次生效。
 
-- [ ] T003 [US2] 在 `tests/client-perf-optimization.test.ts` 新增停用恢复、宿主已启用保持原值、重新启用生效与订阅清理断言，验证清理后注册表不再被补写
+- [X] T003 [US2] 在 `tests/client-perf-optimization.test.ts` 新增停用恢复、宿主已启用保持原值、重新启用生效与订阅清理断言，验证清理后注册表不再被补写
 
 ---
 

@@ -233,3 +233,75 @@ describe('retainTerminalTabs', () => {
     expect('keepMounted' in definition).toBe(false);
   });
 });
+
+
+describe('retainTerminalTabs 恢复与边界', () => {
+  it('停用时恢复原有 keepMounted 描述符与属性标志', () => {
+    const definition: TerminalTabDefinitionLike = {};
+    Object.defineProperty(definition, 'keepMounted', {
+      value: false,
+      configurable: true,
+      writable: false,
+      enumerable: false,
+    });
+    const registry = makeTerminalRegistry(definition);
+    const restore = retainTerminalTabs(registry, vi.fn());
+    expect(definition.keepMounted).toBe(true);
+
+    restore();
+    expect(definition.keepMounted).toBe(false);
+    expect(Object.getOwnPropertyDescriptor(definition, 'keepMounted')).toEqual({
+      value: false,
+      configurable: true,
+      writable: false,
+      enumerable: false,
+    });
+  });
+
+  it('宿主已设置 keepMounted 为 true 时保持原状且停用后不删除', () => {
+    const definition: TerminalTabDefinitionLike = {};
+    Object.defineProperty(definition, 'keepMounted', {
+      value: true,
+      configurable: false,
+      writable: false,
+      enumerable: true,
+    });
+    const registry = makeTerminalRegistry(definition);
+    const warn = vi.fn();
+    const restore = retainTerminalTabs(registry, warn);
+
+    expect(definition.keepMounted).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    restore();
+    expect(definition.keepMounted).toBe(true);
+  });
+
+  it('停用后不再补写新注册的定义，重新启用后再次生效', () => {
+    const registry = makeTerminalRegistry();
+    const first = retainTerminalTabs(registry, vi.fn());
+    first();
+    const afterDisable: TerminalTabDefinitionLike = {};
+    registry.register(afterDisable);
+    expect(afterDisable.keepMounted).toBeUndefined();
+
+    const second = retainTerminalTabs(registry, vi.fn());
+    expect(afterDisable.keepMounted).toBe(true);
+    const reenabled: TerminalTabDefinitionLike = {};
+    registry.register(reenabled);
+    expect(reenabled.keepMounted).toBe(true);
+    second();
+    expect('keepMounted' in afterDisable).toBe(false);
+    expect('keepMounted' in reenabled).toBe(false);
+  });
+
+  it('重复调用恢复函数只清理一次', () => {
+    const definition: TerminalTabDefinitionLike = {};
+    const registry = makeTerminalRegistry(definition);
+    const warn = vi.fn();
+    const restore = retainTerminalTabs(registry, warn);
+    restore();
+    restore();
+    expect('keepMounted' in definition).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
