@@ -176,14 +176,17 @@ describe('简洁模式预设声明', () => {
     expect(names).toContain('@deepseek-ai/dsh-tool-pwsh');
   });
 
-  it('不依赖 dsh-bash-native，导出预设与替换入口，不再导出执行器子路径', () => {
+  it('不依赖 dsh-bash-native，导出预设与合并工具入口，不再导出旧行子路径', () => {
     const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
       exports?: Record<string, unknown>;
     };
     expect(pkg.dependencies?.['dsh-bash-native']).toBeUndefined();
     expect(pkg.exports?.['./lite-preset']).toBeDefined();
-    expect(pkg.exports?.['./bash-instead-of-pwsh']).toBeDefined();
+    expect(pkg.exports?.['./agent-tools']).toBeDefined();
+    expect(pkg.exports?.['./bash-instead-of-pwsh']).toBeUndefined();
+    expect(pkg.exports?.['./slim-tool-schema']).toBeUndefined();
+    expect(pkg.exports?.['./job-background-wait']).toBeUndefined();
     expect(pkg.exports?.['./lite-bash-executor']).toBeUndefined();
   });
 });

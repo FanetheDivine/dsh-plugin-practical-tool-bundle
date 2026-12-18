@@ -557,6 +557,7 @@ describe('job_output 作用域影子同步（原生与 PTC）', () => {
     const second = makeJobOutputTool();
     host.baseTools.set(JOB_OUTPUT_TOOL_NAME, second.tool);
     host.mock._emit('tools/change');
+    await Promise.resolve();
 
     const shadow2 = host.registeredTool(JOB_OUTPUT_TOOL_NAME, lateAgent);
     expect(shadow2).not.toBe(shadow1);

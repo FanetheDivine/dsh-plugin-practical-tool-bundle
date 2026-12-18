@@ -41,8 +41,8 @@
 
 | 构建组 | 入口 | 产物 |
 | --- | --- | --- |
-| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/perf-optimization/index.ts`、`src/official-features/index.ts`、`src/slim-tool-schema/index.ts`、`src/bash-instead-of-pwsh/index.ts`、`src/sidebar-file-tools/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
-| 浏览器入口与按需分包 | `src/client/index.ts` 与 `tsdown.config.ts` 的 `CLIENT_CHUNKS` | `dist/client.js`、`dist/client.*.js`（共 22 个分包） |
+| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/perf-optimization/index.ts`、`src/official-features/index.ts`、`src/agent-tools.ts`、`src/sidebar-file-tools/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
+| 浏览器入口与按需分包 | `src/client/index.ts` 与 `tsdown.config.ts` 的 `CLIENT_CHUNKS` | `dist/client.js`、`dist/client.*.js`（共 23 个分包） |
 
 - 宿主构建用对象形式的 `entry`，产物名与 `package.json` 的 `exports` 子路径一一对应。
 - `neverBundle: true` 让宿主依赖保持 external；`alwaysBundle: ['yaml']` 只把 yaml 打进产物。
@@ -103,6 +103,10 @@
 | `tests/compaction-config.test.ts` | 压缩参数校验、快照读取、configEditor 热重载与路由 |
 | `tests/worktree-config.test.ts` | Worktree 目录路径校验、默认 `worktrees` 同步、持久化与路由 |
 | `tests/slim-tool-schema.test.ts` | 工具 Schema 参数裁剪、原描述保留、PTC 跳过与热卸载恢复 |
+| `tests/agent-tools.test.ts` | 合并行配置默认值与 volatile 解包、能力装配、事件合批、配置热切换与生命周期 |
+| `tests/tool-change-coordinator.test.ts` | `tools/change` 微任务合批、自写入屏蔽、异常恢复、根行监听绑定、Cordis 代理身份与探针计数 |
+| `tests/agent-tools-probe.test.ts` | 探针 GET 快照、环境门控、参数校验、并发冲突、重置与压力批次 |
+| `tests/client-agent-tools.test.ts` | 合并行配置面板槽位、字典、差异写入与状态渲染 |
 | `tests/codex-behavior.test.ts` | 简洁模式五段通用行为约束提示词、证据闭环与止损规则 |
 | `tests/lite-preset.test.ts` | 简洁模式预设声明、原样注册、`readLimit: 300` 与已裁模块 |
 | `tests/bash-instead-of-pwsh.test.ts` | 本机 Git Bash 执行器、沙箱模式分流、动态切换、描述与报错排查提示 |
@@ -215,7 +219,11 @@ src/
 ├── restart/index.ts        # 重启路由
 ├── mobile/index.ts         # 手机样式表路由
 ├── official-features/      # 官方宿主功能声明表、状态、profile 补丁辅助与路由
+├── agent-tools.ts          # 优化Agent工具行入口桶
+├── agent-tools/            # 合并行配置 schema、规范化、能力装配与探针路由
+├── tool-change-coordinator.ts # 共享 tools/change 合批与自写入屏蔽
 ├── slim-tool-schema/       # 原生工具 Schema 作用域影子裁剪
+├── job-background-wait/    # 后台任务提示词替换与 job_output 影子
 ├── bash-instead-of-pwsh/   # 本机 Git Bash 探针、执行器、沙箱模式门禁与报错提示装饰
 ├── codex-behavior/         # 简洁模式五段通用行为约束提示词
 ├── lite-send-message/      # 简洁模式 send_message 子行
@@ -227,6 +235,7 @@ src/
     ├── restart.tsx         # 重启按钮、对话框与遮罩
     ├── official-features.tsx # 官方功能开关配置面板
     ├── compaction-config.tsx # 配置压缩参数面板
+    ├── agent-tools.tsx     # 优化Agent工具行配置面板
     └── mobile.ts           # 手机样式表挂载
 dist/                       # 构建产物
 scripts/release-archive.mjs # 发布时归档 CHANGELOG

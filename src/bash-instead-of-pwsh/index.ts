@@ -5,6 +5,11 @@
  * 监听 `sandbox/mode` 事件在会话切换权限模式时动态挂载或释放。
  */
 
+import {
+  recordAgentToolsProbe,
+  subscribeToolsChange,
+  suppressToolsChange,
+} from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import {
   BASH_TOOL,
@@ -136,10 +141,12 @@ function visiblePwsh(agent: AgentLike): boolean {
  * 定义对象由本会话的 `tool-bash` 实例创建，改动只影响该会话。
  * @param agent - 已挂载 bash 的会话。
  */
-function applyBashDecoration(agent: AgentLike): void {
+function applyBashDecoration(host: HostContextLike, agent: AgentLike): void {
   try {
     const definition = agent.ctx.tools.get(BASH_TOOL, agent) as BashToolDefinitionLike | undefined;
+    if (definition === undefined) return;
     decorateBashTool(definition);
+    recordAgentToolsProbe(host, 'bashDecorations', 1);
   } catch {
     // 读取失败时保留宿主原文，替换本身不受影响。
   }
@@ -164,31 +171,40 @@ function releaseState(state: SwapState): void {
  * @returns 替换句柄；任何一步失败时返回原因，且不留下半挂载的子插件。
  */
 async function mountSwap(
+  host: HostContextLike,
   agent: AgentLike,
   plugins: ShellPlugins,
+  suppress: <T>(action: () => T) => T,
 ): Promise<{ state: SwapState } | { reason: string }> {
   const fibers: FiberLike[] = [];
   let unrestrict: (() => void) | undefined;
   try {
+    // 先同步隐藏 pwsh，再异步挂载 bash，避免切换权限后立即发送时模型同时看到两个 shell 工具。
+    // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突由挂载 bash 暴露。
+    unrestrict = suppress(() => agent.ctx.tools.restrict({ deny: [PWSH_TOOL] }));
     // 每个会话用新标签：服务仓库按标签识别领域，复用同一标签会让两个会话争同一个 shell。
     const realm = agent.ctx.isolate('shell', Symbol('bash-instead-of-pwsh'));
-    fibers.push(realm.plugin(plugins.executor, {}));
-    await fibers[0];
-    fibers.push(realm.plugin(plugins.toolBash, {}));
-    await fibers[1];
-    applyBashDecoration(agent);
-    // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突已在上面失败。
-    unrestrict = agent.ctx.tools.restrict({ deny: [PWSH_TOOL] });
+    const executorFiber = suppress(() => realm.plugin(plugins.executor, {}));
+    fibers.push(executorFiber);
+    const toolBashFiber = suppress(() => realm.plugin(plugins.toolBash, {}));
+    fibers.push(toolBashFiber);
+    await executorFiber;
+    await toolBashFiber;
+    applyBashDecoration(host, agent);
   } catch (error) {
-    unrestrict?.();
-    for (const fiber of fibers.reverse()) void fiber.dispose();
+    suppress(() => {
+      for (const fiber of fibers.reverse()) void fiber.dispose();
+      unrestrict?.();
+    });
     return { reason: error instanceof Error ? error.message : String(error) };
   }
   return {
     state: {
       release(): void {
-        unrestrict?.();
-        for (const fiber of fibers.reverse()) void fiber.dispose();
+        suppress(() => {
+          unrestrict?.();
+          for (const fiber of fibers.reverse()) void fiber.dispose();
+        });
       },
     },
   };
@@ -198,6 +214,7 @@ async function mountSwap(
 interface SwapSession {
   readonly host: HostContextLike;
   readonly plugins: ShellPlugins;
+  readonly suppress: <T>(action: () => T) => T;
   readonly states: Map<AgentLike, SwapState>;
   readonly pending: Map<AgentLike, Promise<void>>;
   readonly logger: { warn(message: string): void };
@@ -209,6 +226,7 @@ function unmountAgent(session: SwapSession, agent: AgentLike): void {
   if (state === undefined) return;
   session.states.delete(agent);
   releaseState(state);
+  recordAgentToolsProbe(session.host, 'bashUnmounts', 1);
 }
 
 /**
@@ -230,13 +248,13 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
   if (running !== undefined) return running;
 
   if (session.states.has(agent)) {
-    applyBashDecoration(agent);
+    applyBashDecoration(session.host, agent);
     return Promise.resolve();
   }
   if (!visiblePwsh(agent)) return Promise.resolve();
 
   const task = (async () => {
-    const result = await mountSwap(agent, session.plugins);
+    const result = await mountSwap(session.host, agent, session.plugins, session.suppress);
     if ('reason' in result) {
       session.logger.warn(
         `bash-instead-of-pwsh: cannot mount the Git Bash shell in session ${agent.id}; keeping pwsh. ${result.reason}`,
@@ -249,6 +267,7 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
       return;
     }
     session.states.set(agent, result.state);
+    recordAgentToolsProbe(session.host, 'bashMounts', 1);
   })();
   session.pending.set(agent, task);
   return task.finally(() => {
@@ -276,9 +295,11 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
     return;
   }
 
+  const suppress = <T>(action: () => T): T => suppressToolsChange(host, action);
   const session: SwapSession = {
     host,
     plugins,
+    suppress,
     states: new Map(),
     pending: new Map(),
     logger: deps.logger,
@@ -329,9 +350,13 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       unmountAgent(session, agent);
     }) as (...args: never[]) => unknown);
 
-    const offTools = onEvent('tools/change', (() => {
-      return enqueue(syncAll);
-    }) as (...args: never[]) => unknown);
+    const offTools = subscribeToolsChange(
+      host,
+      () => {
+        void enqueue(syncAll);
+      },
+      'bashInsteadOfPwsh',
+    );
 
     const offSessionEvent = onEvent(
       'session/event',
@@ -366,7 +391,10 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       offTools();
       offSessionEvent();
       offAssemble();
-      for (const state of [...session.states.values()]) releaseState(state);
+      for (const state of [...session.states.values()]) {
+        releaseState(state);
+        recordAgentToolsProbe(host, 'bashUnmounts', 1);
+      }
       session.states.clear();
     };
   }, 'bash-instead-of-pwsh: session shells');

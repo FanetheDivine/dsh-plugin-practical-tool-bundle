@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "pwsh 替换为 bash",
-    "description": "Windows 下在 danger-full-access 模式用本机 Git Bash 替代 pwsh。"
-  }
-}

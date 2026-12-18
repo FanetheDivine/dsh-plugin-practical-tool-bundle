@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "精简工具 Schema",
-    "description": "移除 bash、pwsh、edit、write 的权限申请参数。"
-  }
-}

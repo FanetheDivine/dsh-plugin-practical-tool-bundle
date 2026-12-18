@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Replace pwsh with bash",
-    "description": "Uses local Git Bash instead of pwsh in danger-full-access sessions on Windows."
-  }
-}

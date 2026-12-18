@@ -51,6 +51,8 @@ doc.global.initialized = true;
 doc.tables ??= { workspaces: {} };
 doc.tables.workspaces ??= {};
 doc.global.workspaceIds = [wsId];
+delete doc.global.defaultWorkspaceId;
+doc.tables.workspaces = {};
 doc.tables.workspaces[wsId] = {
   path: winPath,
   title: basename(repo),

@@ -95,9 +95,7 @@ const ROW_SUBPATHS = [
   'restart',
   'mobile',
   'official-features',
-  'slim-tool-schema',
-  'bash-instead-of-pwsh',
-  'job-background-wait',
+  'agent-tools',
   'lite-preset',
   'sidebar-file-tools',
   'perf-optimization',
@@ -135,9 +133,7 @@ describe('功能行元数据资源', () => {
       'session-sweeper',
       'reasoning-reset',
       'mobile-touch-ui',
-      'slim-tool-schema',
-      'job-background-wait',
-      'bash-instead-of-pwsh',
+      'agent-tools',
     ]);
     const prefix = 'dsh-plugin-practical-tool-bundle/';
     const names = rows
@@ -147,6 +143,7 @@ describe('功能行元数据资源', () => {
     expect(names.sort()).toEqual([...ROW_SUBPATHS].sort());
     expect(readRowLocale('sidebar-file-tools', 'zh').meta['title']).toBe('文件能力增强');
     expect(readRowLocale('official-features', 'zh').meta['title']).toBe('官方插件配置');
+    expect(readRowLocale('agent-tools', 'zh').meta['title']).toBe('优化Agent工具');
   });
 
   it.each(ROW_SUBPATHS)('%s 的每种基线语言含单行标题与非空描述', (subpath) => {

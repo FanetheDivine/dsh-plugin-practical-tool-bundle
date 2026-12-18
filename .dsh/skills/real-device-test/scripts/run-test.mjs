@@ -1,4 +1,4 @@
-// 实机测试后端驱动：启动 profile，校验插件八行在 loader 中启用，已删除的行不在 loader。
+// 实机测试后端驱动：启动 profile，校验插件九行在 loader 中启用，已删除的行不在 loader。
 // 用法：在 profile 目录运行 node run-test.mjs；RDT_KEEPALIVE=1 时结束后保留运行时。
 // env：RDT_REPO 必填；RDT_PROFILE_DIR 默认脚本所在目录；RDT_PROFILE 默认目录名；RDT_DSH_PKG 默认全局宿主。
 // 结果写入 results.json，全部通过时退出码为 0。
@@ -56,7 +56,7 @@ const results = [];
 /** cordis fiber 状态：2 为已激活，3 为 apply 抛错。 */
 const FIBER_ACTIVE = 2;
 
-/** 根行与十一行：loader 行 id 与入口模块名。 */
+/** 根行与九行：loader 行 id 与入口模块名。 */
 const ROWS = [
   { key: 'root', id: PLUGIN, name: PLUGIN },
   { key: 'sweeper', id: 'session-sweeper', name: `${PLUGIN}/sweeper` },
@@ -65,15 +65,20 @@ const ROWS = [
   { key: 'restart', id: 'restart-button', name: `${PLUGIN}/restart` },
   { key: 'mobile', id: 'mobile-touch-ui', name: `${PLUGIN}/mobile` },
   { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
-  { key: 'slimToolSchema', id: 'slim-tool-schema', name: `${PLUGIN}/slim-tool-schema` },
   { key: 'sidebarFileTools', id: 'sidebar-file-tools', name: `${PLUGIN}/sidebar-file-tools` },
   { key: 'presetLite', id: 'preset-lite', name: `${PLUGIN}/lite-preset` },
-  { key: 'jobBackgroundWait', id: 'job-background-wait', name: `${PLUGIN}/job-background-wait` },
-  { key: 'bashInsteadOfPwsh', id: 'bash-instead-of-pwsh', name: `${PLUGIN}/bash-instead-of-pwsh` },
+  { key: 'agentTools', id: 'agent-tools', name: `${PLUGIN}/agent-tools` },
 ];
 
 /** 已删除的行：loader 中不得出现。 */
-const REMOVED_ROWS = ['lark-super-agent', 'sa-dispatch', 'sa-worker'];
+const REMOVED_ROWS = [
+  'lark-super-agent',
+  'sa-dispatch',
+  'sa-worker',
+  'slim-tool-schema',
+  'job-background-wait',
+  'bash-instead-of-pwsh',
+];
 
 /** 运行一条用例并记录结果。 */
 async function check(label, fn) {
@@ -88,13 +93,22 @@ async function check(label, fn) {
 }
 
 try {
+  results.push({
+    label: 'ENV',
+    status: 'INFO',
+    dshVersion: JSON.parse(readFileSync(dshPkg, 'utf8')).version,
+    node: process.version,
+    platform: process.platform,
+    profile: process.env.DSH_PROFILE,
+  });
+
   /** 条目 id 带组路径前缀，例如 bundle 行落在 include:<行 id>；先按完整 id 查，再按最后一段匹配。 */
   const findEntry = (id) => {
     const entries = [...app.loader.entries()];
     return entries.find((e) => e.id === id) ?? entries.find((e) => e.id.endsWith(`:${id}`));
   };
 
-  await check('A1 根行与十一行在 loader 中启用', async () => {
+  await check('A1 根行与九行在 loader 中启用', async () => {
     const active = {};
     for (const row of ROWS) {
       const entry = findEntry(row.id);

@@ -28,7 +28,7 @@ describe('readRowStatus', () => {
         entry('restart-button', { state: 2 }),
         entry('mobile-touch-ui', { state: 2 }),
         entry('official-features', { state: 2 }),
-        entry('slim-tool-schema', { state: 2 }),
+        entry('agent-tools', { state: 2 }),
         entry('sidebar-file-tools', { state: 2 }),
         entry('perf-optimization', { state: 2 }),
       ]),
@@ -40,7 +40,7 @@ describe('readRowStatus', () => {
       restart: true,
       mobile: true,
       officialFeatures: true,
-      slimToolSchema: true,
+      agentTools: true,
       sidebarFileTools: true,
       perfOptimization: true,
     });
@@ -53,14 +53,14 @@ describe('readRowStatus', () => {
         entry('restart-button', { state: 1 }),
         entry('mobile-touch-ui'),
         entry('official-features', { state: 0 }),
-        entry('slim-tool-schema', { disabled: true, state: 2 }),
+        entry('agent-tools', { disabled: true, state: 2 }),
         entry('sidebar-file-tools', { disabled: true, state: 2 }),
         entry('perf-optimization', { disabled: true, state: 2 }),
         // claude-skills 与 reasoning-reset 不在条目的树上
       ]),
     );
     expect(status.officialFeatures).toBe(false);
-    expect(status.slimToolSchema).toBe(false);
+    expect(status.agentTools).toBe(false);
     expect(status.sidebarFileTools).toBe(false);
     expect(status.perfOptimization).toBe(false);
     expect(status.sweeper).toBe(false);
@@ -78,7 +78,7 @@ describe('readRowStatus', () => {
       restart: null,
       mobile: null,
       officialFeatures: null,
-      slimToolSchema: null,
+      agentTools: null,
       sidebarFileTools: null,
       perfOptimization: null,
     });
