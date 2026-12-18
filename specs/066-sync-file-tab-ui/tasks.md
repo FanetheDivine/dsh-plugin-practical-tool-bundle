@@ -57,7 +57,7 @@ description: "Task list for syncing custom file tab UI to official file tab UI"
 
 **Purpose**: 公开引用合规检查与最终回归验证
 
-- [ ] T008 核查仓库跟踪文件符合宪章原则 V（无本机路径与凭据泄露）并复跑 `pnpm check && pnpm build`
+- [X] T008 核查仓库跟踪文件符合宪章原则 V（无本机路径与凭据泄露）并复跑 `pnpm check && pnpm build`
 
 ---
 
