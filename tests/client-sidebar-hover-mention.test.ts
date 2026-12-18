@@ -11,12 +11,15 @@ import {
   type HostServicesLike,
   insertMention,
   installHoverMentionEnhancement,
+  MENTION_HOVER_ATTR,
   MENTION_STYLE_CSS,
   MENTION_STYLE_ID,
   type MentionReference,
   notifyMentionFailure,
   parseEntryKind,
-  resolveMentionAccessoryHit,
+  type RectLike,
+  resolveMentionActionHit,
+  resolveMentionHitBox,
   resolveSessionInput,
   resolveSidebarSessionId,
   type SessionInputLike,
@@ -235,13 +238,19 @@ function matchesFakeSelector(node: FakeNode, selector: string): boolean {
   return attrs.every((name) => name !== undefined && node.hasAttribute(name));
 }
 
-/** 轻量 DOM 节点桩，覆盖样式注入、树遍历与点击目标识别。 */
+/** 构造最小矩形框。 */
+function makeRect(left: number, top: number, width: number, height: number): RectLike {
+  return { left, top, width, height, right: left + width, bottom: top + height };
+}
+
+/** 轻量 DOM 节点桩，覆盖样式注入、树遍历、布局坐标与点击目标识别。 */
 class FakeNode implements ElementLike {
   readonly tagName: string;
   readonly attrs = new Map<string, string>();
   readonly children: FakeNode[] = [];
   parentElement: FakeNode | null = null;
   textContent: string | null = '';
+  rect: RectLike = makeRect(0, 0, 0, 0);
 
   constructor(tag: string) {
     this.tagName = tag.toUpperCase();
@@ -263,8 +272,16 @@ class FakeNode implements ElementLike {
     this.attrs.set(name, value);
   }
 
+  removeAttribute(name: string): void {
+    this.attrs.delete(name);
+  }
+
   hasAttribute(name: string): boolean {
     return this.attrs.has(name);
+  }
+
+  getBoundingClientRect(): RectLike {
+    return this.rect;
   }
 
   appendChild(child: FakeNode): FakeNode {
@@ -352,7 +369,7 @@ function makeFakeDocument() {
   };
 }
 
-/** 构造贴近宿主 FileTree.tsx 的文件/目录行 DOM 桩。 */
+/** 构造贴近宿主 FileTree.tsx 的文件/目录行 DOM 桩，默认行宽 260px、名称止于 x=92px。 */
 function makeTreeEntry(
   parent: FakeNode,
   kind: 'file' | 'directory' | 'other',
@@ -362,6 +379,8 @@ function makeTreeEntry(
     readonly accessorySlotWrapper?: boolean;
     readonly accessoryHasContent?: boolean;
     readonly inlineHost?: boolean;
+    readonly nameWidth?: number;
+    readonly actionWidth?: number;
   } = {},
 ) {
   const li = new FakeNode('li');
@@ -369,9 +388,16 @@ function makeTreeEntry(
   li.setAttribute('data-files-path', path);
   const row = new FakeNode('div');
   if (options.inlineHost === true) row.setAttribute('data-dsh-sft-inline-host', 'rename');
+  const actionWidth = options.actionWidth ?? 260;
+  const nameWidth = options.nameWidth ?? 60;
   const action = new FakeNode(options.actionTag ?? 'button');
+  action.rect = makeRect(0, 0, actionWidth, 28);
+  const icon = new FakeNode('svg');
+  icon.rect = makeRect(10, 6, 16, 16);
   const name = new FakeNode('span');
   name.textContent = baseNameOf(path);
+  name.rect = makeRect(32, 5, nameWidth, 18);
+  action.appendChild(icon);
   action.appendChild(name);
   row.appendChild(action);
   const accessory = new FakeNode('div');
@@ -387,7 +413,7 @@ function makeTreeEntry(
   row.appendChild(accessory);
   li.appendChild(row);
   parent.appendChild(li);
-  return { li, row, action, name, accessory };
+  return { li, row, action, icon, name, accessory };
 }
 
 const TRANSLATIONS: Record<string, string> = {
@@ -397,14 +423,26 @@ const TRANSLATIONS: Record<string, string> = {
   'sidebarFileTools.mention.failed': '添加到对话失败',
 };
 
-describe('hover-mention 纯 CSS 伪元素控制器', () => {
-  it('安装时仅注入伪元素样式与单条 click 监听，不向文件树注入按钮 DOM', () => {
+describe('hover-mention 主操作元素纯 CSS 伪元素控制器', () => {
+  it('安装时将 @ 伪元素挂载于行主操作元素而非 .accessory，0 额外 DOM 节点与 0 MutationObserver', () => {
     const { doc, head, body, listeners, captures } = makeFakeDocument();
     const sidebar = new FakeNode('div');
     sidebar.setAttribute('data-sidebar-right-session', 'sess-1');
     body.appendChild(sidebar);
     const fileRow = makeTreeEntry(sidebar, 'file', '/repo/src/app.ts');
     const dirRow = makeTreeEntry(sidebar, 'directory', '/repo/src');
+
+    const observerCreated = vi.fn();
+    vi.stubGlobal(
+      'MutationObserver',
+      class {
+        constructor() {
+          observerCreated();
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
 
     const { input } = makeInput({ canInsert: true, inserted: true });
     const { host } = makeHost({ input });
@@ -419,30 +457,45 @@ describe('hover-mention 纯 CSS 伪元素控制器', () => {
     expect(style).not.toBeNull();
     expect(style?.textContent).toBe(MENTION_STYLE_CSS);
     expect(MENTION_STYLE_CSS).toContain('content: "@";');
+    expect(MENTION_STYLE_CSS).toContain('> button:first-child::after');
+    expect(MENTION_STYLE_CSS).toContain('> span:first-child::after');
+    expect(MENTION_STYLE_CSS).toContain('flex: 0 0 auto;');
+    expect(MENTION_STYLE_CSS).toContain(MENTION_HOVER_ATTR);
     expect(MENTION_STYLE_CSS).toContain('data-dsh-sft-inline-host');
+    expect(MENTION_STYLE_CSS).not.toContain('div:last-child');
 
-    // 0 额外 DOM 注入：文件行与目录行的 accessory 内不创建任何子按钮
+    // 0 额外 DOM 注入且 0 MutationObserver
+    expect(observerCreated).not.toHaveBeenCalled();
     expect(fileRow.accessory.children).toHaveLength(0);
     expect(dirRow.accessory.children).toHaveLength(0);
-    expect(fileRow.action.children).toHaveLength(1);
+    expect(fileRow.action.children).toHaveLength(2);
     expect(listeners.get('click')?.size).toBe(1);
-    expect(listeners.has('mouseover')).toBe(false);
+    expect(listeners.get('pointermove')?.size).toBe(1);
+    expect(listeners.get('pointerout')?.size).toBe(1);
     const clickListener = [...(listeners.get('click') ?? [])][0];
     expect(clickListener !== undefined && captures.get(clickListener)).toBe(true);
 
     dispose();
     expect(head.children).toHaveLength(0);
     expect(listeners.get('click')?.size).toBe(0);
+    expect(listeners.get('pointermove')?.size).toBe(0);
+    expect(listeners.get('pointerout')?.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 
-  it('点击文件或目录行的空 .accessory 阻止冒泡并插入引用，点击行主体不拦截', () => {
+  it('点击名称右侧 @ 热区阻止冒泡并插入引用，点击名称、图标或行最右端空白区不拦截', () => {
     const { doc, body, fire } = makeFakeDocument();
     const sidebar = new FakeNode('div');
     sidebar.setAttribute('data-sidebar-right-session', 'sess-1');
     body.appendChild(sidebar);
     const fileRow = makeTreeEntry(sidebar, 'file', '/repo/src/app.ts');
     const dirRow = makeTreeEntry(sidebar, 'directory', '/repo/docs', {
-      accessorySlotWrapper: true,
+      accessoryHasContent: true,
+    });
+    const unopenableRow = makeTreeEntry(sidebar, 'file', '/repo/assets/logo.png', {
+      actionTag: 'span',
+      nameWidth: 190,
+      actionWidth: 260,
     });
 
     const { input, calls } = makeInput({ canInsert: true, inserted: true });
@@ -454,23 +507,46 @@ describe('hover-mention 纯 CSS 伪元素控制器', () => {
       document: doc,
     });
 
-    // 点击文件行主按钮不拦截
-    const mainPrevent = vi.fn();
-    const mainStop = vi.fn();
+    // 名称右边界为 92，热区应落在 [96, 120] 附近（远离行最右端 260）
+    const box = resolveMentionHitBox(fileRow.action);
+    expect(box).toBeDefined();
+    expect(box!.left).toBeGreaterThan(fileRow.name.rect.right);
+    expect(box!.right).toBeLessThan(130);
+
+    // 点击文件名称 span 不拦截
+    const namePrevent = vi.fn();
+    const nameStop = vi.fn();
     fire('click', {
       target: fileRow.name,
-      preventDefault: mainPrevent,
-      stopPropagation: mainStop,
+      clientX: 60,
+      clientY: 14,
+      preventDefault: namePrevent,
+      stopPropagation: nameStop,
     });
-    expect(mainPrevent).not.toHaveBeenCalled();
-    expect(mainStop).not.toHaveBeenCalled();
+    expect(namePrevent).not.toHaveBeenCalled();
+    expect(nameStop).not.toHaveBeenCalled();
+
+    // 点击整行最右侧空白（x=240）不拦截，维持宿主打开/展开语义
+    const trailingPrevent = vi.fn();
+    const trailingStop = vi.fn();
+    fire('click', {
+      target: fileRow.action,
+      clientX: 240,
+      clientY: 14,
+      preventDefault: trailingPrevent,
+      stopPropagation: trailingStop,
+    });
+    expect(trailingPrevent).not.toHaveBeenCalled();
+    expect(trailingStop).not.toHaveBeenCalled();
     expect(calls.references).toHaveLength(0);
 
-    // 点击文件行尾 .accessory 阻止冒泡并插入文件引用
+    // 点击名称右侧 @ 热区阻止冒泡并插入文件引用
     const filePrevent = vi.fn();
     const fileStop = vi.fn();
     fire('click', {
-      target: fileRow.accessory,
+      target: fileRow.action,
+      clientX: 108,
+      clientY: 14,
       preventDefault: filePrevent,
       stopPropagation: fileStop,
     });
@@ -479,12 +555,13 @@ describe('hover-mention 纯 CSS 伪元素控制器', () => {
     expect(calls.references[0]?.[0]?.ref).toBe('@/repo/src/app.ts');
     expect(calls.focus).toBe(1);
 
-    // 点击含空局部 slot 包装器的目录行 .accessory 同样生效
-    const slotWrap = dirRow.accessory.firstElementChild;
+    // 即使行尾 .accessory 存在内容，目录行名称右侧 @ 热区仍正常命中
     const dirPrevent = vi.fn();
     const dirStop = vi.fn();
     fire('click', {
-      target: slotWrap,
+      target: dirRow.action,
+      clientX: 108,
+      clientY: 14,
       preventDefault: dirPrevent,
       stopPropagation: dirStop,
     });
@@ -492,24 +569,72 @@ describe('hover-mention 纯 CSS 伪元素控制器', () => {
     expect(dirStop).toHaveBeenCalledTimes(1);
     expect(calls.references[1]?.[0]?.ref).toBe('@/repo/docs/');
 
+    // 长文件名截断 + 不可打开文件（span.action），@ 紧随截断处 right=222 右侧 [226, 250] 命中
+    const spanPrevent = vi.fn();
+    const spanStop = vi.fn();
+    fire('click', {
+      target: unopenableRow.action,
+      clientX: 236,
+      clientY: 14,
+      preventDefault: spanPrevent,
+      stopPropagation: spanStop,
+    });
+    expect(spanPrevent).toHaveBeenCalledTimes(1);
+    expect(spanStop).toHaveBeenCalledTimes(1);
+    expect(calls.references[2]?.[0]?.ref).toBe('@/repo/assets/logo.png');
+
     dispose();
   });
 
-  it('会话输入框不可用或写入被拒绝时展示对应提示，且排除 other、重命名行与非空 accessory', () => {
+  it('指针悬停 @ 热区自身时设置绿色属性，移出或卸载时自动清除', () => {
+    const { doc, body, fire } = makeFakeDocument();
+    const sidebar = new FakeNode('div');
+    sidebar.setAttribute('data-sidebar-right-session', 'sess-1');
+    body.appendChild(sidebar);
+    const fileRow = makeTreeEntry(sidebar, 'file', '/repo/src/app.ts');
+
+    const { input } = makeInput({ canInsert: true, inserted: true });
+    const { host } = makeHost({ input });
+
+    const dispose = installHoverMentionEnhancement({
+      host,
+      translate: (key) => TRANSLATIONS[key] ?? key,
+      document: doc,
+    });
+
+    // 悬停名称文字或行右侧空白时不标绿
+    fire('pointermove', { target: fileRow.name, clientX: 60, clientY: 14 });
+    expect(fileRow.action.hasAttribute(MENTION_HOVER_ATTR)).toBe(false);
+    fire('pointermove', { target: fileRow.action, clientX: 240, clientY: 14 });
+    expect(fileRow.action.hasAttribute(MENTION_HOVER_ATTR)).toBe(false);
+
+    // 移入 @ 热区立即标记绿色属性
+    fire('pointermove', { target: fileRow.action, clientX: 108, clientY: 14 });
+    expect(fileRow.action.getAttribute(MENTION_HOVER_ATTR)).toBe('true');
+
+    // pointerout 离开主操作元素后清除
+    fire('pointerout', { target: fileRow.action });
+    expect(fileRow.action.hasAttribute(MENTION_HOVER_ATTR)).toBe(false);
+
+    // 再次标绿后直接卸载，清理逻辑也清除残留属性
+    fire('pointermove', { target: fileRow.action, clientX: 108, clientY: 14 });
+    expect(fileRow.action.getAttribute(MENTION_HOVER_ATTR)).toBe('true');
+    dispose();
+    expect(fileRow.action.hasAttribute(MENTION_HOVER_ATTR)).toBe(false);
+  });
+
+  it('会话输入框不可用时展示对应提示，且排除 other 与重命名行', () => {
     const { doc, body, fire } = makeFakeDocument();
     const sidebar = new FakeNode('div');
     sidebar.setAttribute('data-sidebar-right-session', 'sess-1');
     body.appendChild(sidebar);
     const fileRow = makeTreeEntry(sidebar, 'file', '/repo/a.ts');
-    const otherRow = makeTreeEntry(sidebar, 'other', '/repo/fifo');
+    const otherRow = makeTreeEntry(sidebar, 'other', '/repo/fifo', { actionTag: 'span' });
     const renameRow = makeTreeEntry(sidebar, 'file', '/repo/b.ts', { inlineHost: true });
-    const occupiedRow = makeTreeEntry(sidebar, 'file', '/repo/c.ts', {
-      accessoryHasContent: true,
-    });
 
-    expect(resolveMentionAccessoryHit(otherRow.accessory)).toBeUndefined();
-    expect(resolveMentionAccessoryHit(renameRow.accessory)).toBeUndefined();
-    expect(resolveMentionAccessoryHit(occupiedRow.accessory)).toBeUndefined();
+    expect(resolveMentionActionHit(otherRow.action, 108, 14)).toBeUndefined();
+    expect(resolveMentionActionHit(renameRow.action, 108, 14)).toBeUndefined();
+    expect(resolveMentionActionHit(fileRow.accessory, 108, 14)).toBeUndefined();
 
     const { input, calls } = makeInput({ canInsert: false });
     const { host } = makeHost({ input });
@@ -521,7 +646,13 @@ describe('hover-mention 纯 CSS 伪元素控制器', () => {
 
     const prevent = vi.fn();
     const stop = vi.fn();
-    fire('click', { target: fileRow.accessory, preventDefault: prevent, stopPropagation: stop });
+    fire('click', {
+      target: fileRow.action,
+      clientX: 108,
+      clientY: 14,
+      preventDefault: prevent,
+      stopPropagation: stop,
+    });
     expect(prevent).toHaveBeenCalledTimes(1);
     expect(stop).toHaveBeenCalledTimes(1);
     expect(calls.notices).toEqual([['error', '当前无法添加到对话']]);

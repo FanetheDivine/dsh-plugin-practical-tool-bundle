@@ -1,6 +1,6 @@
 /**
  * 右侧文件树悬停 @ 能力：解析行条目、生成宿主引用芯片并复用会话输入框写入。
- * 界面通过纯 CSS 伪元素挂在宿主行尾 `.accessory` 容器展示 `@`，0 额外 DOM 节点与 0 MutationObserver。
+ * 界面通过纯 CSS 伪元素挂载在行主操作元素 `::after` 紧邻名称右侧展示 `@`，0 额外 DOM 节点与 0 MutationObserver。
  */
 
 /** 支持悬停引用的文件树条目类型。 */
@@ -220,31 +220,31 @@ export type HoverMentionTextKey =
 /** 注入悬停 `@` 伪元素样式的 `<style>` 元素 id。 */
 export const MENTION_STYLE_ID = 'dsh-sft-mention-style';
 
-/** 宿主文件树局部 accessory 槽位标记属性值。 */
-const HOST_ACCESSORY_SLOT = 'sidebar.files.tree:accessory';
+/** 标记当前指针正悬停在 `@` 热区内的主操作元素属性名。 */
+export const MENTION_HOVER_ATTR = 'data-dsh-sft-mention-hover';
 
 /** 行内新建/重命名宿主容器属性名，避免在重命名行展示 `@`。 */
 const INLINE_HOST_ATTR = 'data-dsh-sft-inline-host';
 
-/** 文件与目录行悬停时指向尾部空 `.accessory` 容器的选择器列表。 */
-const HOVER_EMPTY_ACCESSORY_SELECTORS = [
-  `li[data-files-entry="file"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > div:last-child:empty`,
-  `li[data-files-entry="directory"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > div:last-child:empty`,
-  `li[data-files-entry="file"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > div:last-child:has(> [data-slot-factory-children="${HOST_ACCESSORY_SLOT}"]:only-child:empty)`,
-  `li[data-files-entry="directory"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > div:last-child:has(> [data-slot-factory-children="${HOST_ACCESSORY_SLOT}"]:only-child:empty)`,
+/** 宿主文件树 `.action` 默认间距与 `@` 伪元素默认尺寸（px）。 */
+const DEFAULT_ACTION_GAP = 6;
+const DEFAULT_AT_SIZE = 20;
+const HIT_PADDING_PX = 2;
+
+/** 文件与目录行悬停时指向主操作元素（可打开 button / 不可打开 span）的选择器列表。 */
+const HOVER_ACTION_SELECTORS = [
+  `li[data-files-entry="file"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > button:first-child`,
+  `li[data-files-entry="file"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > span:first-child`,
+  `li[data-files-entry="directory"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > button:first-child`,
+  `li[data-files-entry="directory"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > span:first-child`,
 ];
 
-/** 纯 CSS 伪元素 `@` 样式：仅在文件或目录行悬停时覆写空 `.accessory` 并绘制 `::after`。 */
+/** 纯 CSS 伪元素 `@` 样式：仅在文件或目录行悬停时于名称右侧绘制 `::after`，指针悬停热区自身时呈绿色。 */
 export const MENTION_STYLE_CSS = [
-  `${HOVER_EMPTY_ACCESSORY_SELECTORS.join(',\n')} {`,
-  '  display: flex;',
-  '  align-items: center;',
-  '  padding-right: 6px;',
-  '  cursor: pointer;',
-  '}',
-  `${HOVER_EMPTY_ACCESSORY_SELECTORS.map((selector) => `${selector}::after`).join(',\n')} {`,
+  `${HOVER_ACTION_SELECTORS.map((selector) => `${selector}::after`).join(',\n')} {`,
   '  content: "@";',
   '  display: inline-flex;',
+  '  flex: 0 0 auto;',
   '  align-items: center;',
   '  justify-content: center;',
   '  box-sizing: border-box;',
@@ -259,15 +259,28 @@ export const MENTION_STYLE_CSS = [
   '  white-space: nowrap;',
   '  transition: color 120ms ease;',
   '}',
-  `${HOVER_EMPTY_ACCESSORY_SELECTORS.map((selector) => `${selector}:hover::after`).join(',\n')} {`,
+  `${HOVER_ACTION_SELECTORS.map((selector) => `${selector}[${MENTION_HOVER_ATTR}="true"]`).join(',\n')} {`,
+  '  cursor: pointer;',
+  '}',
+  `${HOVER_ACTION_SELECTORS.map((selector) => `${selector}[${MENTION_HOVER_ATTR}="true"]::after`).join(',\n')} {`,
   '  color: var(--dsw-alias-state-success-primary);',
   '}',
   '@media (prefers-reduced-motion: reduce) {',
-  `  ${HOVER_EMPTY_ACCESSORY_SELECTORS.map((selector) => `${selector}::after`).join(',\n  ')} {`,
+  `  ${HOVER_ACTION_SELECTORS.map((selector) => `${selector}::after`).join(',\n  ')} {`,
   '    transition: none;',
   '  }',
   '}',
 ].join('\n');
+
+/** 最小元素矩形框视图。 */
+export interface RectLike {
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 /** 最小元素接口，便于单测注入轻量 DOM 桩。 */
 export interface ElementLike {
@@ -279,9 +292,11 @@ export interface ElementLike {
   textContent?: string | null;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
+  removeAttribute?(name: string): void;
   hasAttribute(name: string): boolean;
   remove?(): void;
   closest?(selector: string): ElementLike | null;
+  getBoundingClientRect?(): RectLike;
 }
 
 /** 最小文档接口，便于单测注入轻量 DOM 桩。 */
@@ -305,9 +320,16 @@ function isElementLike(value: unknown): value is ElementLike {
   return (
     typeof value === 'object' &&
     value !== null &&
-    typeof (value as ElementLike).getAttribute === 'function' &&
-    typeof (value as ElementLike).closest === 'function'
+    typeof (value as ElementLike).getAttribute === 'function'
   );
+}
+
+/** 取得容器的首个元素子节点。 */
+function firstChildOf(element: ElementLike): ElementLike | null {
+  if (element.firstElementChild !== undefined) return element.firstElementChild;
+  const children = element.children;
+  if (children === undefined || children.length === 0) return null;
+  return children[0] ?? null;
 }
 
 /** 取得容器的最后一个元素子节点。 */
@@ -318,62 +340,126 @@ function lastChildOf(element: ElementLike): ElementLike | null {
   return children[children.length - 1] ?? null;
 }
 
-/** 判断 `.accessory` 容器是否为空（或仅含空局部 slot 包装器）。 */
-function isEmptyAccessory(accessory: ElementLike): boolean {
-  const children = accessory.children;
-  if (children === undefined || children.length === 0) {
-    return (accessory.textContent ?? '').trim() === '';
-  }
-  if (children.length !== 1) return false;
-  const only = children[0];
-  if (only === undefined) return false;
-  if (only.getAttribute('data-slot-factory-children') !== HOST_ACCESSORY_SLOT) return false;
-  const nestedCount = only.children?.length ?? 0;
-  return nestedCount === 0 && (only.textContent ?? '').trim() === '';
+/** 解析 CSS 正像素数值。 */
+function parsePositivePx(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw === '') return undefined;
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /**
- * 判断点击目标是否落在受支持文件树条目的行尾空 `.accessory` 容器上。
- * 命中时返回对应的条目元素、类型与路径；否则返回 undefined。
+ * 校验目标是否为受支持文件树条目的行主操作元素（`button` 或 `span`）。
+ * 排除 `other` 条目与行内新建/重命名输入行。
  */
-export function resolveMentionAccessoryHit(target: unknown):
+export function resolveMentionActionElement(target: unknown):
   | {
       readonly entry: ElementLike;
+      readonly action: ElementLike;
       readonly kind: MentionEntryKind;
       readonly path: string;
     }
   | undefined {
   if (!isElementLike(target)) return undefined;
-  const entry = target.closest?.('li[data-files-entry][data-files-path]') ?? null;
-  if (entry === null) return undefined;
+  const tag = (target.tagName ?? '').toUpperCase();
+  if (tag !== 'BUTTON' && tag !== 'SPAN') return undefined;
+
+  const row = target.parentElement ?? null;
+  if (
+    row === null ||
+    (row.tagName ?? '').toUpperCase() !== 'DIV' ||
+    row.hasAttribute(INLINE_HOST_ATTR) ||
+    firstChildOf(row) !== target
+  ) {
+    return undefined;
+  }
+
+  const entry = row.parentElement ?? null;
+  if (entry === null || (entry.tagName ?? '').toUpperCase() !== 'LI') return undefined;
   const kind = parseEntryKind(entry.getAttribute('data-files-entry'));
   const path = entry.getAttribute('data-files-path') ?? '';
   if (kind === undefined || path === '') return undefined;
 
-  let candidate: ElementLike | null = target;
-  while (candidate !== null && candidate !== entry) {
-    const parent: ElementLike | null = candidate.parentElement ?? null;
-    if (parent !== null && parent.parentElement === entry) {
-      if (
-        (parent.tagName ?? '').toUpperCase() === 'DIV' &&
-        !parent.hasAttribute(INLINE_HOST_ATTR) &&
-        (candidate.tagName ?? '').toUpperCase() === 'DIV' &&
-        lastChildOf(parent) === candidate &&
-        isEmptyAccessory(candidate)
-      ) {
-        return { entry, kind, path };
-      }
-      return undefined;
+  return { entry, action: target, kind, path };
+}
+
+/** 计算主操作元素末尾 `@` 伪元素的交互热区矩形；缺少有效布局信息时返回 undefined。 */
+export function resolveMentionHitBox(action: ElementLike):
+  | {
+      readonly left: number;
+      readonly right: number;
+      readonly top: number;
+      readonly bottom: number;
     }
-    candidate = parent;
+  | undefined {
+  const actionRect = action.getBoundingClientRect?.();
+  const labelEl = lastChildOf(action);
+  const labelRect = labelEl?.getBoundingClientRect?.();
+  if (actionRect === undefined || labelRect === undefined) return undefined;
+  if (actionRect.width <= 0 || actionRect.height <= 0) return undefined;
+
+  let gap = DEFAULT_ACTION_GAP;
+  let atWidth = DEFAULT_AT_SIZE;
+  let atHeight = DEFAULT_AT_SIZE;
+  if (typeof getComputedStyle === 'function') {
+    try {
+      const actionStyle = getComputedStyle(action as unknown as Element);
+      gap =
+        parsePositivePx(actionStyle.columnGap) ??
+        parsePositivePx(actionStyle.gap) ??
+        DEFAULT_ACTION_GAP;
+      const afterStyle = getComputedStyle(action as unknown as Element, '::after');
+      atWidth = parsePositivePx(afterStyle.width) ?? DEFAULT_AT_SIZE;
+      atHeight = parsePositivePx(afterStyle.height) ?? DEFAULT_AT_SIZE;
+    } catch {
+      // 非标准 DOM 桩走默认尺寸
+    }
   }
-  return undefined;
+
+  const rawLeft = labelRect.right + gap;
+  const left = Math.max(labelRect.right + 1, rawLeft - HIT_PADDING_PX);
+  const right = Math.min(actionRect.right, rawLeft + atWidth + HIT_PADDING_PX);
+  if (left >= right) return undefined;
+
+  const centerY = (actionRect.top + actionRect.bottom) / 2;
+  const top = Math.max(actionRect.top, centerY - atHeight / 2 - HIT_PADDING_PX);
+  const bottom = Math.min(actionRect.bottom, centerY + atHeight / 2 + HIT_PADDING_PX);
+  if (top >= bottom) return undefined;
+
+  return { left, right, top, bottom };
 }
 
 /**
- * 安装右侧文件树悬停 `@` 伪元素与点击委托。
+ * 判断指定指针坐标是否命中文件树条目名称右侧的 `@` 伪元素热区。
+ * 命中时返回条目元素、主操作元素、类型与路径；否则返回 undefined。
+ */
+export function resolveMentionActionHit(
+  target: unknown,
+  clientX: unknown,
+  clientY: unknown,
+):
+  | {
+      readonly entry: ElementLike;
+      readonly action: ElementLike;
+      readonly kind: MentionEntryKind;
+      readonly path: string;
+    }
+  | undefined {
+  if (typeof clientX !== 'number' || typeof clientY !== 'number') return undefined;
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return undefined;
+  const resolved = resolveMentionActionElement(target);
+  if (resolved === undefined) return undefined;
+  const box = resolveMentionHitBox(resolved.action);
+  if (box === undefined) return undefined;
+  if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) {
+    return undefined;
+  }
+  return resolved;
+}
+
+/**
+ * 安装右侧文件树悬停 `@` 伪元素、热区高亮与点击委托。
  * 不向文件树注入任何 DOM 节点，不注册 MutationObserver。
- * @returns 移除样式与点击监听的清理函数。
+ * @returns 移除样式、悬停状态与事件监听的清理函数。
  */
 export function installHoverMentionEnhancement(options: InstallHoverMentionOptions): () => void {
   const doc =
@@ -392,17 +478,48 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
   style.textContent = MENTION_STYLE_CSS;
 
   let disposed = false;
+  let activeHoverAction: ElementLike | null = null;
 
-  /** 点击行尾 `.accessory` 伪元素区域时阻止冒泡并复用宿主引用写入。 */
+  const setHoverAction = (next: ElementLike | null): void => {
+    if (activeHoverAction === next) return;
+    activeHoverAction?.removeAttribute?.(MENTION_HOVER_ATTR);
+    activeHoverAction = next;
+    activeHoverAction?.setAttribute(MENTION_HOVER_ATTR, 'true');
+  };
+
+  /** 指针在文件树主操作元素上移动时同步 `@` 自身悬停绿色状态。 */
+  const onPointerMove = (event: unknown): void => {
+    if (disposed || typeof event !== 'object' || event === null) return;
+    const ev = event as { target?: unknown; clientX?: unknown; clientY?: unknown };
+    const hit = resolveMentionActionHit(ev.target, ev.clientX, ev.clientY);
+    setHoverAction(hit?.action ?? null);
+  };
+
+  /** 指针离开当前主操作元素（或移入内部文字/图标子元素）时清除 `@` 绿色状态。 */
+  const onPointerOut = (event: unknown): void => {
+    if (disposed || activeHoverAction === null || typeof event !== 'object' || event === null) {
+      return;
+    }
+    if ((event as { target?: unknown }).target === activeHoverAction) {
+      setHoverAction(null);
+    }
+  };
+
+  /** 点击名称右侧 `@` 伪元素热区时阻止冒泡并复用宿主引用写入。 */
   const onClick = (event: unknown): void => {
     if (disposed || typeof event !== 'object' || event === null) return;
-    const hit = resolveMentionAccessoryHit((event as { target?: unknown }).target);
+    const ev = event as {
+      target?: unknown;
+      clientX?: unknown;
+      clientY?: unknown;
+      preventDefault?: () => void;
+      stopPropagation?: () => void;
+    };
+    const hit = resolveMentionActionHit(ev.target, ev.clientX, ev.clientY);
     if (hit === undefined) return;
 
-    const preventDefault = (event as { preventDefault?: () => void }).preventDefault;
-    const stopPropagation = (event as { stopPropagation?: () => void }).stopPropagation;
-    preventDefault?.call(event);
-    stopPropagation?.call(event);
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
 
     const sessionId = resolveSidebarSessionId(hit.entry as unknown as Element, host);
     if (sessionId === undefined) {
@@ -419,11 +536,16 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
   };
 
   doc.addEventListener('click', onClick, true);
+  doc.addEventListener('pointermove', onPointerMove, true);
+  doc.addEventListener('pointerout', onPointerOut, true);
 
   return () => {
     if (disposed) return;
     disposed = true;
+    setHoverAction(null);
     doc.removeEventListener('click', onClick, true);
+    doc.removeEventListener('pointermove', onPointerMove, true);
+    doc.removeEventListener('pointerout', onPointerOut, true);
     style?.remove?.();
     const existingStyle = doc.getElementById(MENTION_STYLE_ID);
     if (existingStyle !== null && existingStyle !== style) existingStyle.remove?.();

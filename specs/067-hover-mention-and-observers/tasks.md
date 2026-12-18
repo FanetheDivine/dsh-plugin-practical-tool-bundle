@@ -25,8 +25,8 @@ description: "Tasks for fixing hover @ position regression, editable-document ob
 
 **Independent Test**: 运行 `tests/client-sidebar-hover-mention.test.ts` 验证 CSS 选择器与伪元素规则、`MentionRect` 坐标热区拦截、名称/图标/空白区点击放行、`data-dsh-sft-mention-hover` 悬停变绿状态切换及卸载清理。
 
-- [ ] T002 [US1] 重构 `MENTION_STYLE_CSS`（挂载于 `li[data-files-entry="file"|"directory"][data-files-path] > div:not([data-dsh-sft-inline-host]):hover > :is(button, span):first-child::after` 并配置 `flex: 0 0 auto` 与 `[data-dsh-sft-mention-hover="true"]::after` 成功色）并实现热区几何计算与 `pointermove`/`pointerout`/`click` 委托 in `src/client/sidebar-file-tools/hover-mention.ts`
-- [ ] T003 [US1] 更新并扩展悬停 `@` 单元测试，覆盖主操作元素伪元素样式、名称截断与含 `.accessory` 内容行、坐标命中拦截、名称/空白区点击放行、悬停变绿属性流转与卸载清理 in `tests/client-sidebar-hover-mention.test.ts`
+- [X] T002 [US1] 重构 `MENTION_STYLE_CSS`（挂载于 `li[data-files-entry="file"|"directory"][data-files-path] > div:not([data-dsh-sft-inline-host]):hover > :is(button, span):first-child::after` 并配置 `flex: 0 0 auto` 与 `[data-dsh-sft-mention-hover="true"]::after` 成功色）并实现热区几何计算与 `pointermove`/`pointerout`/`click` 委托 in `src/client/sidebar-file-tools/hover-mention.ts`
+- [X] T003 [US1] 更新并扩展悬停 `@` 单元测试，覆盖主操作元素伪元素样式、名称截断与含 `.accessory` 内容行、坐标命中拦截、名称/空白区点击放行、悬停变绿属性流转与卸载清理 in `tests/client-sidebar-hover-mention.test.ts`
 
 **Checkpoint**: 悬停 `@` 位置、颜色与点击隔离逻辑独立完成并通过单测。
 
