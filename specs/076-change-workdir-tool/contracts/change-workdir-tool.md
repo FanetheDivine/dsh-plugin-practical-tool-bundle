@@ -8,15 +8,16 @@
 {
   name: 'change_workdir',
   description:
-    "Change the session's current working directory to a subdirectory of the workspace, or reset it to the workspace root. " +
-    'Relative paths resolve from the workspace root. ' +
+    "Change the session's current working directory to the workspace root or one of its subdirectories. " +
+    'Supports absolute paths (native or POSIX/MSYS style) and paths relative to the current working directory. ' +
     'Existing shells and running processes keep their own directories.',
   parameters: {
     path: {
       type: 'string',
       description:
-        'Subdirectory path relative to the workspace root. ' +
-        'Omit or pass "", ".", "./", or "/" to return to the workspace root.',
+        'Target directory path (absolute or relative to the current working directory; forward or backslashes). ' +
+        'Must resolve to the workspace root or a subdirectory within it. ' +
+        'Omit or pass "" or "/" to reset to the workspace root.',
     },
   },
   output: {
@@ -24,19 +25,22 @@
       type: 'object',
       additionalProperties: false,
       properties: {
+        message: {
+          type: 'string',
+          description: 'Confirmation message.',
+        },
         cwd: {
           type: 'string',
-          required: true,
           description: 'Current absolute working directory.',
         },
         workspace: {
           type: 'string',
-          required: true,
           description: 'Workspace root absolute directory.',
         },
       },
+      required: ['message', 'cwd', 'workspace'],
     },
-    render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    render: (_args, value) => [{ type: 'text', text: value.message }],
   },
 }
 ```
@@ -48,8 +52,8 @@
 | `exec.agent` 缺失 | `ToolContextUnavailableError` (`TOOL_CONTEXT_UNAVAILABLE`) | 工具需要归属 Agent 会话 |
 | `workingDirectory` 服务不可用 | `ToolContextUnavailableError` (`TOOL_CONTEXT_UNAVAILABLE`) | 宿主工作目录服务未挂载 |
 | `path` 非字符串（非 `undefined`）或含 `\0` | `ToolArgsError` (`INVALID_ARGS`) | 参数格式非法 |
-| 目标路径逃逸工作区（`../`、工作区外绝对路径或外指符号链接） | `ToolArgsError` (`INVALID_ARGS`) | 明确要求目标必须为工作区根目录或其子路径 |
-| 目标路径不存在或非目录 | 透传 `WorkingDirectoryError`（`WORKING_DIRECTORY_NOT_FOUND` / `WORKING_DIRECTORY_UNAVAILABLE`）或等价编码错误 | 保持原工作目录不变 |
+| 目标路径逃逸工作区（`../`、工作区外绝对路径或外指符号链接） | `ToolArgsError` (`INVALID_ARGS`) | 消息为 `The workspace root is <workspaceRoot>. New working directory must be the workspace root or a subdirectory within it.` |
+| 目标路径不存在或非目录 | 透传 `WorkingDirectoryError`（`WORKING_DIRECTORY_NOT_FOUND` / `WORKING_DIRECTORY_UNAVAILABLE`）或等价编码错误 | 消息为 `The workspace root is <workspaceRoot>. New working directory must be an existing directory within the workspace root.`，保持原工作目录不变 |
 
 ## 2. `bash` 与 `pwsh` 裁剪契约（`changeWorkdir: true`）
 
