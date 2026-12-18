@@ -21,7 +21,7 @@ description: "按 README 调整功能行顺序任务清单"
 
 ## Phase 2: 适配用户精简后的 README 测试断言（I-001）
 
-- [ ] T004 [US1] （I-001）更新 `tests/client-selection-info.test.ts`：不再要求 `README.md` 包含已精简的选区字面句，保留 `rows/sidebar-file-tools/locale/{zh,en}.json` 行元数据校验，并重跑 `pnpm format && pnpm run full-check`
+- [X] T004 [US1] （I-001）更新 `tests/client-selection-info.test.ts`：不再要求 `README.md` 包含已精简的选区字面句，保留 `rows/sidebar-file-tools/locale/{zh,en}.json` 行元数据校验，并重跑 `pnpm format && pnpm run full-check`
 
 ## Dependencies & Execution Order
 
