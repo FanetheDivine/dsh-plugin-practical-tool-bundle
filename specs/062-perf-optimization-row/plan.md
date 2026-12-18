@@ -18,7 +18,7 @@
 
 ## Review Record
 
-- 2026-12-18 | Decision: Waived | Scope: current full document | Open items: none | Risks: 纯 CSS 伪元素 `@` 位于宿主 `.accessory` 行右端，点击时校验可用性并通过提示告知；`setSearchPreferences` 桥接依赖宿主 slot 注册项结构并具备安全降级；`hidden-files` 与 `editable-document` 各自将观察器收敛至 `[data-rightbar-col]` 以隔离聊天区更新。
+- 2026-12-18 | Decision: Waived | Scope: current full document | Open items: none | Risks: 纯 CSS 伪元素 `@` 位于宿主 `.accessory` 行右端，点击时校验可用性并通过提示告知；`setSearchPreferences` 桥接依赖宿主 slot 注册项结构，结构不匹配时静默跳过且不做 DOM 兜底同步；`hidden-files` 不使用 `MutationObserver`，全插件仅 `editable-document` 保留收敛至 `[data-rightbar-col]` 的监听。
 
 ## Summary
 
@@ -26,7 +26,7 @@
 1. 调整 `cordis.patch.yml` 行顺序，将 `claude-skills` 与 `restart-button` 移至 `session-sweeper` 之上，在 `preset-lite` 后新增默认启用的独立功能行 `perf-optimization`（「性能优化」）。
 2. 新增 `perf-optimization` 宿主空壳行与前端按需分包 `client.perf-optimization.js`，启用时注入 CSS 禁用包含 `[data-rightbar-col]` 的 `[data-animating]` 容器过渡动画，停用时清理样式。
 3. 将 `hover-mention.ts` 重构为纯 CSS 伪元素挂载于宿主行尾 `.accessory::after`，移除其 `MutationObserver` 与每行 DOM 注入，点击 `.accessory` 时拦截冒泡并插入路径引用。
-4. 重构 `hidden-files.ts`：删除打开文件页的模拟三连点，优先经 `ctx.slots.entries('sidebar.right.pane.tab')` 调用宿主 `setSearchPreferences` 直接同步内存与 `localStorage`，订阅工作区/会话变化，结构不匹配时安全降级；将 `hidden-files.ts` 与 `editable-document.tsx` 的观察器各自收敛至 `[data-rightbar-col]`（菜单弹层仅做 `document.body` 浅层直子监听）。
+4. 重构 `hidden-files.ts`（含 `I-001` 修订）：删除全部 `MutationObserver`、隐藏文件夹半透明样式、模拟三连点与降级 DOM 兜底同步，仅保留经 `ctx.slots.entries('sidebar.right.pane.tab')` 调用宿主 `setSearchPreferences` 直接同步工作区 `showHidden`、订阅工作区/会话变化与用户手动关闭记忆；仅 `editable-document.tsx` 保留收敛至 `[data-rightbar-col]` 的观察器（菜单弹层仅做 `document.body` 浅层直子监听）。
 5. 将 `src/client/status.ts` 的 `WATCH_INTERVAL` 由 `3000` 调整为 `10000`（10 秒）。
 6. 将 `src/claude-skills/provider.ts` 的 `discoverRoot()` 改为有界并发读取技能文件，保持顺序确定性与异常隔离。
 

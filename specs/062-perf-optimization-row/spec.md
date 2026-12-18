@@ -19,10 +19,11 @@
 - [D-001] Q: 新增的「性能优化」功能行是否默认启用，并直接以该行的启用/停用作为唯一开关（不设额外子配置项）？ -> A: 选 A，默认启用，且行开关即唯一开关。
 - [D-002] Q: `@` 引用按钮采用哪种实现，是否需要合并观察器？ -> A: 选 A，采用纯 CSS 伪元素挂在宿主行尾 `.accessory::after` 展示 `@` 符号（0 额外 DOM 节点、0 `MutationObserver`），先实现一版本看效果；不需要合并观察器，保留的监听收敛至右侧栏容器范围。
 - [D-003] Q: 彻底移除模拟三连点后，新工作区的隐藏项默认开启采用哪种同步策略？ -> A: 选 A，优先通过 `ctx.slots.entries` 读取宿主 `ui-sidebar-files` 注册项并调用 `setSearchPreferences` 直接更新内存与本地存储，接口不匹配时降级为写 `localStorage` 与展开搜索栏时同步眼睛按钮。
+- [I-001] 需求修订（2026-12-18）：用户进一步明确删除 `hidden-files` 的全部 `MutationObserver`、隐藏目录透明度变更以及降级兜底点击同步；只保留通过宿主 `setSearchPreferences` 默认显示隐藏项、工作区/会话订阅同步与用户手动关闭记忆，全插件仅 `editable-document` 保留右侧栏收敛监听。影响章节：`User Story 2`、`Edge Cases`、`FR-005`、`FR-006`、`SC-004`。
 
 ## Review Record
 
-- 2026-12-18 | Decision: Waived | Scope: current full document | Open items: none | Risks: 纯 CSS 伪元素 `@` 位于行最右端且无原生 tooltip/悬停禁用态，改为点击时校验并提示；直接调用宿主 `setSearchPreferences` 依赖宿主 slot 注册项内部结构，通过运行时防御检查与安全降级兜底；隐藏文件夹仅标记自身半透明（不波及子目录）在 `hidden-files` 中保留仅绑定在右侧栏容器的轻量 `childList` 监听，不挂在 `document.body`。
+- 2026-12-18 | Decision: Waived | Scope: current full document | Open items: none | Risks: 纯 CSS 伪元素 `@` 位于行最右端且无原生 tooltip/悬停禁用态，改为点击时校验并提示；直接调用宿主 `setSearchPreferences` 依赖宿主 slot 注册项内部结构，宿主结构变动时静默跳过且不做 DOM 兜底同步。
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -79,7 +80,7 @@
 - 停用「性能优化」行后，注入的禁用过渡样式完整移除，不残留影响宿主布局动画。
 - 点击行尾 `@` 区域时，若当前会话输入框不可插入引用或路径无效，给出明确提示且不误触发宿主的文件打开或目录展开行为。
 - 行内重命名输入框（`data-dsh-sft-inline-host`）、加载中/空目录提示行以及 `other` 类型条目不展示 `@` 伪元素且不响应 `@` 点击。
-- 宿主内部 slot 注册结构变更导致无法调用 `setSearchPreferences` 时，隐藏项同步安全降级为写入 `localStorage` 并在用户手动展开搜索栏出现眼睛按钮时同步，仍不执行模拟三连点。
+- 宿主内部 slot 注册结构变更导致无法调用 `setSearchPreferences` 时，隐藏项同步安全静默跳过，不报错也不执行 DOM 点击兜底。
 - 已手动关闭某工作区隐藏项显示的用户，后续刷新或重新打开文件页仍尊重该工作区的手动关闭记录。
 - 单个技能文件缺失、不可读、超大小上限或格式错误时，并发发现隔离单条异常并返回其余有效技能；收到取消信号时及时中止。
 
@@ -91,8 +92,8 @@
 - **FR-002**: 系统 MUST 新增默认启用的独立功能行「性能优化」（id `perf-optimization`，导出路径 `./perf-optimization`），配备中英文行元数据与图标，且以该行本身的启用/停用作为唯一开关。
 - **FR-003**: 启用「性能优化」行时，前端按需分包 MUST 注入样式以禁用包含 `[data-rightbar-col]` 轨道的 `[data-animating]` 容器过渡动画；停用该行时 MUST 移除该样式。
 - **FR-004**: 悬停 `@` 引用功能 MUST 采用纯 CSS 伪元素挂载在宿主文件树行尾 `.accessory` 容器的 `::after` 上，0 额外 DOM 节点与 0 `MutationObserver`；点击行尾 `.accessory` 区域时阻止冒泡并插入路径引用，不可插入时提示用户。
-- **FR-005**: 不建立合并观察器；`editable-document` 与 `hidden-files` 保留的 DOM 观察范围 MUST 收敛至右侧栏容器（`[data-rightbar-col]`，文档菜单弹层仅在需要时浅层感知），隔离聊天区 DOM 变更。
-- **FR-006**: 隐藏项增强 MUST 移除打开文件页时自动点击展开与关闭搜索栏的模拟三连点，优先通过 `ctx.slots.entries('sidebar.right.pane.tab')` 调用宿主 `setSearchPreferences` 直接同步内存与本地存储，同时订阅工作区/会话变化覆盖新工作区，接口不匹配时安全降级并保留手动关闭记忆与隐藏文件夹半透明样式。
+- **FR-005**: 不建立合并观察器；全插件常驻 DOM 观察仅保留于 `editable-document` 并收敛至右侧栏容器（`[data-rightbar-col]`，文档菜单弹层仅对 `document.body` 做浅层直子监听），隔离聊天区 DOM 变更。
+- **FR-006**: 隐藏项增强 MUST 移除全部 `MutationObserver`、隐藏目录透明度样式与 DOM 兜底同步，仅保留通过 `ctx.slots.entries('sidebar.right.pane.tab')` 调用宿主 `setSearchPreferences` 为未手动关闭的工作区默认开启 `showHidden`、订阅工作区/会话变动覆盖新工作区以及用户手动关闭记忆。
 - **FR-007**: 前端行状态轮询间隔 `WATCH_INTERVAL` MUST 调整为 `10000` 毫秒（10 秒），保留 `visibilitychange` 与 `focus` 即时探测。
 - **FR-008**: `claude-skills` 的 `discoverRoot` MUST 对目录下的技能文件采用有界并发读取，保持既有取消信号响应、单文件异常隔离与候选返回格式。
 - **FR-009**: 全部涉及行结构、路由、客户端分包与用户可见功能的变更 MUST 同步更新 `README.md`、`docs/`、`locale/`、`rows/`、`package.json` 与 `tests/`。

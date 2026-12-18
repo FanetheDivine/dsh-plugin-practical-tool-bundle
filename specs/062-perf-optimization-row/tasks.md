@@ -51,6 +51,18 @@
 - [X] T013 运行 `pnpm format && pnpm check` 与 `pnpm build`，修复任何静态检查、类型检查、单测或打包测试问题
 - [X] T014 按 `.dsh/skills/real-device-test` 启动独立隔离的 DSH Web 实例加载本 worktree 产物，端到端实机验证全部 6 项变更并保留该测试实例现场供用户查看
 
+---
+
+## Phase 5: Issue I-001 精简 `hidden-files`（删除 MutationObserver、半透明与兜底同步）
+
+**Goal**: 响应 `I-001`，删除 `hidden-files.ts` 的全部 `MutationObserver`、隐藏目录透明度样式与 DOM 兜底同步，只保留通过宿主 `setSearchPreferences` 默认开启隐藏项显示、工作区/会话订阅同步与手动关闭记忆。
+
+**Independent Test**: 运行 `tests/client-sidebar-file-tools.test.ts` 与 `pnpm full-check`，并在端口 `3262` 实机现场确认 `hidden-files` 无样式注入、无 `MutationObserver`、无兜底点击且隐藏项正常显示。
+
+- [ ] T015 [US2] 按 `I-001` 精简 `src/client/sidebar-file-tools/hidden-files.ts`：移除全部 `MutationObserver`、隐藏文件夹半透明样式与标记逻辑、以及降级点击兜底同步，仅保留宿主 `setSearchPreferences` 同步、工作区/会话订阅与用户手动关闭记忆
+- [ ] T016 [US2] 更新 `tests/client-sidebar-file-tools.test.ts`、`README.md`、`rows/sidebar-file-tools/locale/zh.json`、`rows/sidebar-file-tools/locale/en.json`、`cordis.patch.yml`、`docs/known-risks.md`、`CHANGELOG.md` 以匹配 `I-001`
+- [ ] T017 运行 `pnpm format && pnpm full-check` 并在独立隔离实机现场（端口 `3262`）复验 `I-001` 生效且无控制台报错，继续保留实机现场
+
 ## Dependencies & Execution Order
 
 - Phase 1（US1）可独立完成并提交。
