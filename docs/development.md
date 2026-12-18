@@ -122,7 +122,8 @@
 | `tests/client-chunk-loader.test.ts` | 客户端分包按需加载器并发去重、缓存与失败重试 |
 | `tests/client-language-loader.test.ts` | 10 种语言分包按需映射、纯文本先行热注入与降级 |
 | `tests/client-sidebar-hover-mention.test.ts` | 右侧文件树纯 CSS 伪元素 `@` 提及拼写、宿主引用写入与点击隔离 |
-| `tests/client-bundle.test.ts` | `dist/client.js` 与 23 个 `dist/client.*.js` 分包的注册契约（产物测试） |
+| `tests/client-selection-info.test.ts` | 编辑态选区信息：Unicode 码点计数、行列格式、中英文文案、工具栏样式与编辑器选区回调 |
+| `tests/client-bundle.test.ts` | `dist/client.js` 与 22 个 `dist/client.*.js` 分包的注册契约（产物测试） |
 | `tests/package-pack.test.ts` | 包内容：入口、按需分包、assets、图标与 locale（产物测试） |
 | `tests/pack-report.test.ts` | `npm pack --json` 的两种报告形状 |
 | `tests/metadata.test.ts` | 元数据的结构、键集与清单声明 |
