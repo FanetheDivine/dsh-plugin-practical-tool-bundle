@@ -72,7 +72,9 @@ export function retainTerminalTabs(
     try {
       definition = registry.get(TERMINAL_TAB_KIND);
     } catch (error) {
-      warn(`terminal tab definition lookup failed; terminal tab retention skipped: ${String(error)}`);
+      warn(
+        `terminal tab definition lookup failed; terminal tab retention skipped: ${String(error)}`,
+      );
       return;
     }
     if (definition === undefined || definition === null) {
@@ -95,7 +97,11 @@ export function retainTerminalTabs(
       warn('terminal tab definition is not extensible; terminal tab retention skipped');
       return;
     }
-    if (descriptor !== undefined && descriptor.configurable === false && descriptor.writable !== true) {
+    if (
+      descriptor !== undefined &&
+      descriptor.configurable === false &&
+      descriptor.writable !== true
+    ) {
       warn('terminal tab definition is not modifiable; terminal tab retention skipped');
       return;
     }
@@ -108,7 +114,9 @@ export function retainTerminalTabs(
           : { ...descriptor, value: true },
       );
     } catch (error) {
-      warn(`terminal tab definition could not be modified; terminal tab retention skipped: ${String(error)}`);
+      warn(
+        `terminal tab definition could not be modified; terminal tab retention skipped: ${String(error)}`,
+      );
       return;
     }
     patched.set(target, descriptor);
@@ -156,7 +164,9 @@ export function retainTerminalTabs(
  * @param ctx - 性能优化子插件上下文。
  */
 function installTerminalRetention(ctx: Context): void {
-  const inject = (ctx as unknown as { inject?: (services: string[], callback: (subCtx: Context) => void) => void }).inject;
+  const inject = (
+    ctx as unknown as { inject?: (services: string[], callback: (subCtx: Context) => void) => void }
+  ).inject;
   if (typeof inject !== 'function') {
     const registry = (ctx as unknown as { sidebarRightTabs?: unknown }).sidebarRightTabs;
     if (registry !== undefined) {

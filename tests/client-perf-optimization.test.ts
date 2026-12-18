@@ -107,7 +107,6 @@ describe('installPerfOptimization', () => {
   });
 });
 
-
 /** 假宿主注册表：记录订阅者并在注册新定义时通知。 */
 function makeTerminalRegistry(initial?: TerminalTabDefinitionLike) {
   let definition = initial;
@@ -233,7 +232,6 @@ describe('retainTerminalTabs', () => {
     expect('keepMounted' in definition).toBe(false);
   });
 });
-
 
 describe('retainTerminalTabs 恢复与边界', () => {
   it('停用时恢复原有 keepMounted 描述符与属性标志', () => {

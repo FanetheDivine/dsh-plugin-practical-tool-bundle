@@ -10,7 +10,7 @@
 | `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 文件能力增强配置路由与任意文本文件全量读写路由 |
 | `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、Worktree 目录配置、官方宿主功能开关 |
 | `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
-| `dist/perf-optimization.mjs` | `perf-optimization` | 性能优化：启用时通过前端分包禁用右侧栏宽度过渡动画 |
+| `dist/perf-optimization.mjs` | `perf-optimization` | 性能优化：启用时通过前端分包禁用右侧栏宽度过渡动画并保持终端标签页挂载 |
 | `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源（有界并发读取） |
 | `dist/restart.mjs` | `restart-button` | 重启路由 |
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
@@ -192,6 +192,12 @@
 - 本地页面用 `<link media="(max-width: 767px)">`，首屏即按放大尺寸绘制。
 - 远程配对页面用带凭据的 `fetch` 取文本并注入 `<style>`：远程通道不改写 `<link href>`，直接引用会 401。
 - `<html data-dsh-mobile-css>` 记录 `link` / `style` / `failed`，便于在手机上排查。
+
+### 性能优化
+
+- 前端分包启用时注入样式，禁用包含 `[data-rightbar-col]` 轨道的 `[data-animating]` 容器过渡动画；停用时移除样式。
+- 通过 `ctx.inject(['sidebarRightTabs'], ...)` 读取宿主可选注册表，为 `terminal` 标签页定义写入可配置的 `keepMounted: true`，并订阅注册表变化为晚注册或热重载的定义补写；宿主已设为 `true` 时保持原值。
+- 停用「性能优化」行或卸载插件时取消订阅并将修改过的定义恢复为原属性描述符；注册表接口缺失、定义不可扩展或属性不可写时跳过并输出警告日志。
 
 ### 文件能力增强
 

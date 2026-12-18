@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Performance optimization",
-    "description": "Disables width transition animation when toggling the right sidebar to reduce layout reflows."
+    "description": "Disables width transition animation when toggling the right sidebar and keeps terminal tabs connected across tab switches to reduce layout reflows and reconnects."
   }
 }

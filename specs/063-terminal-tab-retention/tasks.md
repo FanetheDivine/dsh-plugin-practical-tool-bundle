@@ -30,9 +30,9 @@
 
 **Independent Test**: 执行 `pnpm format && pnpm check` 与 `pnpm build` 全部通过，并在隔离 DSH Web 实例验证切换终端标签页不重连与停用回退。
 
-- [ ] T004 [P] 同步更新 `README.md`、`rows/perf-optimization/locale/zh.json`、`rows/perf-optimization/locale/en.json`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md` 与 `CHANGELOG.md`
-- [ ] T005 运行 `pnpm format && pnpm check` 与 `pnpm build`，修复全部静态检查、类型检查、单测与产物测试问题
-- [ ] T006 按 `.dsh/skills/real-device-test` 在独立隔离 DSH Web 实例加载 worktree 产物，验证终端标签页切换不重连、停用与重新启用行为及控制台无报错并保留现场
+- [X] T004 [P] 同步更新 `README.md`、`rows/perf-optimization/locale/zh.json`、`rows/perf-optimization/locale/en.json`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md` 与 `CHANGELOG.md`
+- [X] T005 运行 `pnpm format && pnpm check` 与 `pnpm build`，修复全部静态检查、类型检查、单测与产物测试问题
+- [X] T006 按 `.dsh/skills/real-device-test` 在独立隔离 DSH Web 实例加载 worktree 产物，验证终端标签页切换不重连、停用与重新启用行为及控制台无报错并保留现场
 
 ## Dependencies & Execution Order
 
