@@ -9,7 +9,6 @@
   name: 'change_workdir',
   description:
     "Change the session's current working directory to the workspace root or one of its subdirectories. " +
-    'Supports absolute paths (native or POSIX/MSYS style) and paths relative to the current working directory. ' +
     'Existing shells and running processes keep their own directories.',
   parameters: {
     path: {
@@ -17,7 +16,7 @@
       description:
         'Target directory path (absolute or relative to the current working directory; forward or backslashes). ' +
         'Must resolve to the workspace root or a subdirectory within it. ' +
-        'Omit or pass "" or "/" to reset to the workspace root.',
+        'Omit to return to the workspace root.',
     },
   },
   output: {
@@ -27,7 +26,8 @@
       properties: {
         message: {
           type: 'string',
-          description: 'Confirmation message.',
+          description:
+            '"Working directory changed" when set to a subdirectory, or "Working directory reset to workspace root" when set to the workspace root.',
         },
         cwd: {
           type: 'string',

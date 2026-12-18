@@ -25,11 +25,12 @@
 - [D-006] Q: 移除 `bash` 工具的 `workdir` 参数应由哪项开关控制？ -> A: 随 `changeWorkdir` 开关一并生效（开启 `change_workdir` 时同步移除，关闭时恢复）。
 - [D-007] Q: 移除 `bash` 的 `workdir` 时，描述文本与 `pwsh` 是否同步处理？ -> A: `bash` 与 `pwsh` 均移除 `workdir` 参数，并同步清理各自工具描述中引导传递 `workdir` 的语句。
 
-- [I-004] 依据 `issues.md` 修订 `change_workdir` 路径解析与返回规则：接受各类风格路径（正/反斜杠、MSYS `/c/...`、Windows 盘符与 POSIX 绝对路径），相对路径基于会话当前 `workingDirectory`（`ctx.workingDirectory.get(session)`）解析，目标须为 `workspaceRoot` 或其子文件夹；成功渲染 `"This session's working directory has changed"`，失败返回 `"The workspace root is <workspaceRoot>. New working directory must ..."`。
+- [I-004] 依据 `issues.md` 修订 `change_workdir` 路径解析与返回规则：接受各类风格路径（正/反斜杠、MSYS `/c/...`、Windows 盘符与 POSIX 绝对路径），相对路径基于会话当前 `workingDirectory`（`ctx.workingDirectory.get(session)`）解析，目标须为 `workspaceRoot` 或其子文件夹；失败返回 `"The workspace root is <workspaceRoot>. New working directory must ..."`。
+- [I-005] 依据 `issues.md` 修订工具与 `path` 描述、解析顺序与成功文案：仅省略 `path` 或传空串/空白串时复位至 `workspaceRoot`（`"/"` 不再作为复位别名）；其余输入先尝试按绝对路径解析，再尝试按相对当前 `workingDirectory` 解析；切到子目录返回 `"Working directory changed"`，回到工作区根目录返回 `"Working directory reset to workspace root"`。
 
 ## Review Record
 
-- 2026-12-19 | Decision: Approved | Scope: current full document (with I-004) | Open items: none | Risks: `workspace-write` 模式下切换到子目录会同步收缩可写边界；处于 `enter_worktree` 工作树中切回初始工作区后需重新进入工作树方可执行 `exit_worktree`
+- 2026-12-19 | Decision: Approved | Scope: current full document (with I-005) | Open items: none | Risks: `workspace-write` 模式下切换到子目录会同步收缩可写边界；处于 `enter_worktree` 工作树中切回初始工作区后需重新进入工作树方可执行 `exit_worktree`
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -43,23 +44,23 @@ Agent 在 monorepo 或多子项目工作区中工作时，可以调用 `change_w
 
 **Acceptance Scenarios**:
 
-1. **Given** 会话工作区根目录存在子目录 `packages/app`，**When** Agent 调用 `change_workdir` 并传入 `path: "packages/app"`（或 `"packages\\app"`、`"/packages/app"`、工作区内 Windows/POSIX/MSYS 绝对路径），**Then** 会话当前工作目录变更为 `packages/app` 的规范绝对路径，工具返回成功文本 `"This session's working directory has changed"`。
+1. **Given** 会话工作区根目录存在子目录 `packages/app`，**When** Agent 调用 `change_workdir` 并传入 `path: "packages/app"`（或 `"packages\\app"`、工作区内 Windows/POSIX/MSYS 绝对路径），**Then** 会话当前工作目录变更为 `packages/app` 的规范绝对路径，工具返回成功文本 `"Working directory changed"`。
 2. **Given** 会话当前工作目录已位于 `packages/app` 且同级存在 `packages/lib`，**When** Agent 调用 `change_workdir` 并传入相对路径 `path: "../lib"` 或工作区内绝对路径，**Then** 相对路径基于当前工作目录（`packages/app`）解析并校验仍在工作区根目录之内，成功切换至 `packages/lib`。
 
 ---
 
 ### User Story 2 - 切回工作区根目录 (Priority: P1)
 
-Agent 在子目录完成阶段性任务后，可以通过省略 `path`、传 `undefined`、传空字符串或空白字符串、或 `'/'` 将会话工作目录改回工作区根目录，或通过相对路径 `".."` 逐级返回直至工作区根目录。
+Agent 在子目录完成阶段性任务后，可以通过省略 `path`、传 `undefined` 或传空字符串（含空白字符串）将会话工作目录改回工作区根目录，或通过相对路径 `".."` / 工作区绝对路径返回工作区根目录。
 
 **Why this priority**: 切回工作区根目录与切换子目录构成完整闭环，否则会话一旦进入子目录便无法回到顶层继续全局操作。
 
-**Independent Test**: 在当前工作目录位于子目录的会话中，分别测试省略 `path`、`undefined`、`""`、`" "`、`"/"` 及 `".."`，验证正确切回对应目录或工作区根目录。
+**Independent Test**: 在当前工作目录位于子目录的会话中，分别测试省略 `path`、`undefined`、`""`、`" "`、`".."` 及工作区根目录绝对路径，验证均返回 `"Working directory reset to workspace root"` 并恢复工作区根目录。
 
 **Acceptance Scenarios**:
 
-1. **Given** 会话当前工作目录位于子目录，**When** Agent 调用 `change_workdir` 且省略 `path` 或传入 `undefined`，**Then** 会话当前工作目录改回会话初始工作区根目录。
-2. **Given** 会话当前工作目录位于子目录，**When** Agent 调用 `change_workdir` 并传入 `""`、空白字符串或 `"/"`（含重复斜杠），**Then** 会话当前工作目录改回会话初始工作区根目录。
+1. **Given** 会话当前工作目录位于子目录，**When** Agent 调用 `change_workdir` 且省略 `path` 或传入 `undefined`，**Then** 会话当前工作目录改回会话初始工作区根目录并返回 `"Working directory reset to workspace root"`。
+2. **Given** 会话当前工作目录位于子目录，**When** Agent 调用 `change_workdir` 并传入 `""` 或空白字符串，**Then** 会话当前工作目录改回会话初始工作区根目录并返回 `"Working directory reset to workspace root"`。
 3. **Given** 会话当前工作目录本就位于工作区根目录，**When** Agent 调用 `change_workdir` 请求切回根目录（或传入 `"."` 保持当前目录），**Then** 调用成功且不产生多余的目录变更记录。
 
 ---
@@ -141,13 +142,13 @@ Agent 在子目录完成阶段性任务后，可以通过省略 `path`、传 `un
 
 - **FR-001**: `agent-tools` 行 MUST 新增默认开启的 `changeWorkdir` 布尔配置选项，并在 Plugins 页 `agent-tools` 配置面板中提供对应开关，支持热切换。
 - **FR-002**: 当 `changeWorkdir` 开启时，系统 MUST 在宿主工具注册表注入名为 `change_workdir` 的工具，自动覆盖未配置工具白名单的各类预设（含 `standard`、`ptc`、`cordis`、`lite`、`minimal` 与自定义预设）；`chat` 预设维持既有白名单。
-- **FR-003**: `change_workdir` MUST 接受可选字符串参数 `path`；省略 `path`、`undefined`、`''`、空白字符串或 `'/'`（含重复斜杠）时，MUST 将目标解析为会话初始工作区根目录。
-- **FR-004**: 对其余 `path` 值，`change_workdir` MUST 接受多种路径风格（正斜杠、反斜杠、混合分隔符、Windows 盘符路径、MSYS `/c/...` 路径、POSIX 绝对路径与工作区前导 `/` 子路径），其中绝对路径直接规范化，相对路径（含 `.`、`..`）基于会话当前 `workingDirectory`（`ctx.workingDirectory.get(session)`）解析。
+- **FR-003**: `change_workdir` MUST 接受可选字符串参数 `path`；仅当省略 `path`、`undefined`、`''` 或空白字符串时，MUST 将目标解析为会话初始工作区根目录。
+- **FR-004**: 对其余非空 `path` 值，`change_workdir` MUST 先尝试解析为绝对路径（支持 Windows 盘符、UNC、MSYS `/c/...` 与 POSIX 绝对路径），再尝试基于当前 `workingDirectory`（`ctx.workingDirectory.get(session)`）解析为相对路径（支持正/反斜杠、`.`、`..`）；两者均不符合要求时报错。
 - **FR-005**: `change_workdir` MUST 校验目标目录解析后的规范真实路径等于会话初始工作区根目录或为其子文件夹，拒绝任何逃逸工作区的相对路径、工作区外绝对路径或外指符号链接，并在错误中返回 `"The workspace root is <workspaceRoot>. New working directory must ..."`。
-- **FR-006**: `change_workdir` MUST 校验目标路径存在且为目录；目标不存在或为非目录时返回以 `"The workspace root is <workspaceRoot>. New working directory must ..."` 开头（或等价提示）的错误且不修改当前工作目录。
+- **FR-006**: `change_workdir` MUST 校验目标路径存在且为目录；目标不存在或为非目录时返回以 `"The workspace root is <workspaceRoot>. New working directory must ..."` 开头的错误且不修改当前工作目录。
 - **FR-007**: 校验通过后，`change_workdir` MUST 通过宿主工作目录机制提交目录变更，使后续文件、搜索、命令工具以及会话目录观察视图同步使用新目录，并在目录实际变化时记录变更通知。
 - **FR-008**: 当解析后的目标目录与会话当前工作目录一致时，`change_workdir` MUST 成功返回且不重复记录变更。
-- **FR-009**: 工具定义与参数描述 MUST 清晰说明 `path` 支持绝对路径与相对当前工作目录的路径、支持多种路径风格、留空/`'/'` 回到工作区以及目标须为工作区根或其子目录的约束；工具渲染文本 MUST 返回 `"This session's working directory has changed"`，结构体返回值包含 `{ message, cwd, workspace }`。
+- **FR-009**: 工具与 `path` 描述 MUST 清晰简洁说明切换至工作区根或其子目录及绝对/相对当前工作目录规则；切换到工作区根目录时返回文本 `"Working directory reset to workspace root"`，切换到子目录时返回文本 `"Working directory changed"`，结构体返回值包含 `{ message, cwd, workspace }`。
 - **FR-010**: 关闭 `changeWorkdir` 开关或停用/卸载 `agent-tools` 行时，MUST 干净注销 `change_workdir` 工具注册且不影响现有会话基础功能。
 - **FR-011**: 当 `changeWorkdir` 开启时，系统 MUST 从会话可见的 `bash` 与 `pwsh` 工具参数 Schema 中移除 `workdir` 字段，兼容标准宿主 `bash`/`pwsh`、Windows Git Bash 替换后的 `bash` 以及 PTC SDK 绑定，并在 `changeWorkdir` 关闭或 `agent-tools` 行停用时恢复原有参数定义。
 - **FR-012**: 当 `changeWorkdir` 开启时，系统 MUST 同步清理 `bash`、`pwsh` 及 Windows Git Bash 替换后 `bash` 描述中引导传入 `workdir` 的语句，并保留原有命令执行与路径转换注意事项（若 Git Bash 描述提及路径差异，改为明确基于当前工作目录说明）；开关关闭或行停用时恢复原描述。
@@ -163,7 +164,7 @@ Agent 在子目录完成阶段性任务后，可以通过省略 `path`、传 `un
 
 ### Measurable Outcomes
 
-- **SC-001**: 覆盖省略 `path`、`undefined`、`''`、空白字符串、`'/'`、基于当前工作目录的相对路径（`sub`、`./sub`、`../sibling`、`packages\\app`）、Windows/POSIX/MSYS 绝对路径、越界路径、外指符号链接、不存在路径、文件路径以及成功/失败返回文案的自动化测试全部通过。
+- **SC-001**: 覆盖省略 `path`、`undefined`、`''`、空白字符串、先绝对再相对解析顺序、基于当前工作目录的相对路径（`sub`、`./sub`、`../sibling`、`packages\\app`）、Windows/POSIX/MSYS 绝对路径、越界路径（含 `"/"`）、外指符号链接、不存在路径、文件路径以及 `"Working directory changed"` / `"Working directory reset to workspace root"` / `"The workspace root is ..."` 返回文案的自动化测试全部通过。
 - **SC-002**: 原生预设与程序调用预设（`ptc`）均可正确发现并调用 `change_workdir`。
 - **SC-003**: 切换目录后，同会话后续工具调用、沙箱工作区基准与工作目录上下文提示均反映新目录，切回工作区根目录后恢复一致。
 - **SC-004**: 配置面板可切换 `changeWorkdir` 开关并热生效，关闭开关或停用 `agent-tools` 行后工具立即从可用目录中移除。
