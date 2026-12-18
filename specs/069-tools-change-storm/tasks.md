@@ -14,7 +14,7 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 **Purpose**: 准备 worktree 依赖与测试基线。
 
-- [ ] T001 在 worktree 安装依赖并运行 `pnpm exec vitest run tests/slim-tool-schema.test.ts tests/job-background-wait.test.ts tests/bash-instead-of-pwsh.test.ts` 确认基线
+- [X] T001 在 worktree 安装依赖并运行 `pnpm exec vitest run tests/slim-tool-schema.test.ts tests/job-background-wait.test.ts tests/bash-instead-of-pwsh.test.ts` 确认基线
 
 ---
 
