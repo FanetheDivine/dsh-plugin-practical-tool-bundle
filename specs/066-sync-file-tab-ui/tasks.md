@@ -16,7 +16,7 @@ description: "Task list for syncing custom file tab UI to official file tab UI"
 
 **Purpose**: 确认工作树基线与依赖环境
 
-- [ ] T001 确认工作树依赖就绪并运行 `pnpm check` 验证基线通过（`package.json`）
+- [X] T001 确认工作树依赖就绪并运行 `pnpm check` 验证基线通过（`package.json`）
 
 ---
 
