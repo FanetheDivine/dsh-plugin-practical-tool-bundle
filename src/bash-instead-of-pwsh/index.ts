@@ -5,6 +5,7 @@
  * 监听 `sandbox/mode` 事件在会话切换权限模式时动态挂载或释放。
  */
 
+import { suppressToolsChange, subscribeToolsChange } from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import {
   BASH_TOOL,
@@ -166,29 +167,34 @@ function releaseState(state: SwapState): void {
 async function mountSwap(
   agent: AgentLike,
   plugins: ShellPlugins,
+  suppress: <T>(action: () => T) => T,
 ): Promise<{ state: SwapState } | { reason: string }> {
   const fibers: FiberLike[] = [];
   let unrestrict: (() => void) | undefined;
   try {
     // 每个会话用新标签：服务仓库按标签识别领域，复用同一标签会让两个会话争同一个 shell。
     const realm = agent.ctx.isolate('shell', Symbol('bash-instead-of-pwsh'));
-    fibers.push(realm.plugin(plugins.executor, {}));
+    fibers.push(suppress(() => realm.plugin(plugins.executor, {})));
     await fibers[0];
-    fibers.push(realm.plugin(plugins.toolBash, {}));
+    fibers.push(suppress(() => realm.plugin(plugins.toolBash, {})));
     await fibers[1];
     applyBashDecoration(agent);
     // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突已在上面失败。
-    unrestrict = agent.ctx.tools.restrict({ deny: [PWSH_TOOL] });
+    unrestrict = suppress(() => agent.ctx.tools.restrict({ deny: [PWSH_TOOL] }));
   } catch (error) {
-    unrestrict?.();
-    for (const fiber of fibers.reverse()) void fiber.dispose();
+    suppress(() => {
+      unrestrict?.();
+      for (const fiber of fibers.reverse()) void fiber.dispose();
+    });
     return { reason: error instanceof Error ? error.message : String(error) };
   }
   return {
     state: {
       release(): void {
-        unrestrict?.();
-        for (const fiber of fibers.reverse()) void fiber.dispose();
+        suppress(() => {
+          unrestrict?.();
+          for (const fiber of fibers.reverse()) void fiber.dispose();
+        });
       },
     },
   };
@@ -198,6 +204,7 @@ async function mountSwap(
 interface SwapSession {
   readonly host: HostContextLike;
   readonly plugins: ShellPlugins;
+  readonly suppress: <T>(action: () => T) => T;
   readonly states: Map<AgentLike, SwapState>;
   readonly pending: Map<AgentLike, Promise<void>>;
   readonly logger: { warn(message: string): void };
@@ -236,7 +243,7 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
   if (!visiblePwsh(agent)) return Promise.resolve();
 
   const task = (async () => {
-    const result = await mountSwap(agent, session.plugins);
+    const result = await mountSwap(agent, session.plugins, session.suppress);
     if ('reason' in result) {
       session.logger.warn(
         `bash-instead-of-pwsh: cannot mount the Git Bash shell in session ${agent.id}; keeping pwsh. ${result.reason}`,
@@ -276,9 +283,11 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
     return;
   }
 
+  const suppress = <T>(action: () => T): T => suppressToolsChange(host, action);
   const session: SwapSession = {
     host,
     plugins,
+    suppress,
     states: new Map(),
     pending: new Map(),
     logger: deps.logger,
@@ -329,9 +338,9 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       unmountAgent(session, agent);
     }) as (...args: never[]) => unknown);
 
-    const offTools = onEvent('tools/change', (() => {
-      return enqueue(syncAll);
-    }) as (...args: never[]) => unknown);
+    const offTools = subscribeToolsChange(host, () => {
+      void enqueue(syncAll);
+    });
 
     const offSessionEvent = onEvent(
       'session/event',

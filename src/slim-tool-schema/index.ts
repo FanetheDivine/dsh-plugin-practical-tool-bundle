@@ -3,6 +3,7 @@
  * 注册影子定义，移除 `sandbox_permissions` 与 `justification` 参数，保留工具原有顶层描述。
  * 自动跳过 PTC 等自定义执行器预设；本行停用时随 fiber 卸载影子，恢复官方原始 Schema。
  */
+import { suppressToolsChange, subscribeToolsChange } from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import { SLIM_TOOL_NAMES, slimToolDefinition, type ToolDefinitionLike } from './transform.ts';
 
@@ -68,34 +69,42 @@ export function syncAgentShadows(
   agent: AgentLike,
   shadows: Map<AgentLike, Array<() => void>>,
 ): void {
-  const previous = shadows.get(agent);
-  if (previous !== undefined) {
-    shadows.delete(agent);
-    for (const dispose of previous) dispose();
-  }
-  if (usesCustomExecutor(host, agent)) return;
-
-  const registered: Array<() => void> = [];
-  for (const toolName of SLIM_TOOL_NAMES) {
-    const original = host.tools.get(toolName, agent);
-    if (original === undefined) continue;
-    const slimmed = slimToolDefinition(original);
-    if (slimmed === undefined) continue;
-    try {
-      registered.push(agent.ctx.tools.register(slimmed));
-    } catch {
-      // 若该会话在自身作用域已存在同名私有工具，跳过以免冲突。
+  suppressToolsChange(host, () => {
+    const previous = shadows.get(agent);
+    if (previous !== undefined) {
+      shadows.delete(agent);
+      for (const dispose of previous) dispose();
     }
-  }
-  if (registered.length > 0) shadows.set(agent, registered);
+    if (usesCustomExecutor(host, agent)) return;
+
+    const registered: Array<() => void> = [];
+    for (const toolName of SLIM_TOOL_NAMES) {
+      const original = host.tools.get(toolName, agent);
+      if (original === undefined) continue;
+      const slimmed = slimToolDefinition(original);
+      if (slimmed === undefined) continue;
+      try {
+        registered.push(agent.ctx.tools.register(slimmed));
+      } catch {
+        // 若该会话在自身作用域已存在同名私有工具，跳过以免冲突。
+      }
+    }
+    if (registered.length > 0) shadows.set(agent, registered);
+  });
 }
 
 /** 释放某个 Agent 的全部影子注册。 */
-function releaseAgentShadows(agent: AgentLike, shadows: Map<AgentLike, Array<() => void>>): void {
+function releaseAgentShadows(
+  host: HostContext,
+  agent: AgentLike,
+  shadows: Map<AgentLike, Array<() => void>>,
+): void {
   const disposers = shadows.get(agent);
   if (disposers === undefined) return;
   shadows.delete(agent);
-  for (const dispose of disposers) dispose();
+  suppressToolsChange(host, () => {
+    for (const dispose of disposers) dispose();
+  });
 }
 
 /**
@@ -138,12 +147,8 @@ export function apply(ctx: Context): void {
       const agent = payload?.agent;
       if (agent === undefined) return;
       withGuard(() => {
-        releaseAgentShadows(agent, shadows);
+        releaseAgentShadows(host, agent, shadows);
       });
-    };
-
-    const onToolsChange = (): void => {
-      syncAll();
     };
 
     const onEvent = ctx.on as unknown as (
@@ -153,7 +158,7 @@ export function apply(ctx: Context): void {
 
     const offCreated = onEvent('agent/created', onCreated as (...args: never[]) => unknown);
     const offDisposed = onEvent('agent/disposed', onDisposed as (...args: never[]) => unknown);
-    const offTools = onEvent('tools/change', onToolsChange as (...args: never[]) => unknown);
+    const offTools = subscribeToolsChange(host, syncAll);
 
     syncAll();
 
@@ -163,7 +168,7 @@ export function apply(ctx: Context): void {
       offTools();
       withGuard(() => {
         for (const agent of [...shadows.keys()]) {
-          releaseAgentShadows(agent, shadows);
+          releaseAgentShadows(host, agent, shadows);
         }
       });
     };

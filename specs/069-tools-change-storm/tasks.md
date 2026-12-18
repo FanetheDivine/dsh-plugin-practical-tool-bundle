@@ -24,10 +24,10 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 **Independent Test**: 运行 `tests/tool-change-coordinator.test.ts` 与共享宿主集成测试，确认多次同步事件只触发一次刷新、屏蔽区间内写入不触发刷新、多宿主隔离，同时启用三个能力时不再出现回环。
 
-- [ ] T002 [US2] 新增 `subscribeToolsChange` 与 `suppressToolsChange` 协调器，以宿主 `agents` 服务为键保存订阅集合、屏蔽深度、待刷新标记与微任务调度 in `src/tool-change-coordinator.ts`
-- [ ] T003 [US2] 将 `slim-tool-schema`、`job-background-wait` 与 `bash-instead-of-pwsh` 的 `tools/change` 订阅改用协调器，并将影子释放、注册、读取与 `restrict` 写入包裹在屏蔽区间内，保留各自 `syncing` 守卫 in `src/slim-tool-schema/index.ts`, `src/job-background-wait/shadow.ts`, `src/bash-instead-of-pwsh/index.ts`
-- [ ] T004 [US2] 新增协调器单测，覆盖合批、屏蔽、异常恢复屏蔽深度、订阅释放与多宿主隔离 in `tests/tool-change-coordinator.test.ts`
-- [ ] T005 [US2] 新增共享宿主集成测试并更新 slim 与 job 的 `tools/change` 热更新断言为微任务刷新，验证批量事件只同步一次、影子写入不引发额外同步且热更新后影子反映新底层定义 in `tests/slim-tool-schema.test.ts`, `tests/job-background-wait.test.ts`, `tests/agent-tools.test.ts`
+- [X] T002 [US2] 新增 `subscribeToolsChange` 与 `suppressToolsChange` 协调器，以宿主 `agents` 服务为键保存订阅集合、屏蔽深度、待刷新标记与微任务调度 in `src/tool-change-coordinator.ts`
+- [X] T003 [US2] 将 `slim-tool-schema`、`job-background-wait` 与 `bash-instead-of-pwsh` 的 `tools/change` 订阅改用协调器，并将影子释放、注册、读取与 `restrict` 写入包裹在屏蔽区间内，保留各自 `syncing` 守卫 in `src/slim-tool-schema/index.ts`, `src/job-background-wait/shadow.ts`, `src/bash-instead-of-pwsh/index.ts`
+- [X] T004 [US2] 新增协调器单测，覆盖合批、屏蔽、异常恢复屏蔽深度、订阅释放与多宿主隔离 in `tests/tool-change-coordinator.test.ts`
+- [X] T005 [US2] 新增共享宿主集成测试并更新 slim 与 job 的 `tools/change` 热更新断言为微任务刷新，验证批量事件只同步一次、影子写入不引发额外同步且热更新后影子反映新底层定义 in `tests/slim-tool-schema.test.ts`, `tests/job-background-wait.test.ts`, `tests/agent-tools.test.ts`
 
 **Checkpoint**: 事件风暴与自写入回环消除，三个能力的热更新行为保持正确。
 

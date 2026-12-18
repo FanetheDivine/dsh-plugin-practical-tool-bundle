@@ -198,7 +198,7 @@ describe('slim-tool-schema 插件生命周期', () => {
     expect(inject).toEqual(['tools', 'agents']);
   });
 
-  it('对已有与新建 native 会话注册作用域影子，跳过 PTC 会话，并在卸载时无损恢复', () => {
+  it('对已有与新建 native 会话注册作用域影子，跳过 PTC 会话，并在卸载时无损恢复', async () => {
     const host = makeHost();
     const bash = makeTool('bash', 'Original bash description', {
       command: { type: 'string' },
@@ -257,6 +257,7 @@ describe('slim-tool-schema 插件生命周期', () => {
     });
     host.baseTools.set('bash', updatedBash);
     host.ctx._emit('tools/change');
+    await Promise.resolve();
     const updatedProps = (host.getTool('bash', newNative)?.parameters.properties ?? {}) as Record<
       string,
       unknown
