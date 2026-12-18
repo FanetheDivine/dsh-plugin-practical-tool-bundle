@@ -278,6 +278,106 @@ describe('sidebar-file-tools 隐藏项默认显示与观察器收敛', () => {
     expect(calls[1]?.options.subtree).toBe(false);
     dispose();
   });
+
+  it('installViewerMenuCoordinator 初始缺失右侧栏时不监听 body 全子树，并在延迟挂载与容器重建后自动重绑', () => {
+    interface SpyCall {
+      readonly observer: SpyObserver;
+      readonly target: unknown;
+      readonly options: Record<string, unknown>;
+    }
+    const calls: SpyCall[] = [];
+    const observers: SpyObserver[] = [];
+
+    class SpyObserver {
+      readonly callback: (records: readonly unknown[]) => void;
+      disconnected = false;
+      activeTargets: unknown[] = [];
+
+      constructor(callback: (records: readonly unknown[]) => void) {
+        this.callback = callback;
+        observers.push(this);
+      }
+
+      observe(target: unknown, options: Record<string, unknown>) {
+        this.disconnected = false;
+        this.activeTargets.push(target);
+        calls.push({ observer: this, target, options });
+      }
+
+      disconnect() {
+        this.disconnected = true;
+        this.activeTargets = [];
+      }
+
+      trigger(records: readonly unknown[] = []) {
+        if (!this.disconnected) this.callback(records);
+      }
+    }
+
+    const frameA = { tagName: 'DIV', children: [] as unknown[] };
+    const rootEl = { tagName: 'DIV', children: [frameA] as unknown[] };
+    const body = { tagName: 'BODY', children: [rootEl] as unknown[] };
+    let currentRightbar: { tagName: string; parentElement: unknown; isConnected: boolean } | null =
+      null;
+    let syncQueryCount = 0;
+
+    vi.stubGlobal('MutationObserver', SpyObserver);
+    vi.stubGlobal('document', {
+      head: { appendChild: () => undefined },
+      body,
+      getElementById: () => null,
+      createElement: (tag: string) => makeFakeElement(tag),
+      querySelector: (selector: string) =>
+        selector === '[data-rightbar-col]' ? currentRightbar : null,
+      querySelectorAll: (selector: string) => {
+        if (selector === '[data-textpreview-url]') syncQueryCount += 1;
+        return [];
+      },
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+
+    const dispose = installViewerMenuCoordinator();
+
+    // 初始缺失 [data-rightbar-col]：绝不对 document.body 注册 subtree: true
+    expect(calls.some((c) => c.target === body && c.options.subtree === true)).toBe(false);
+    expect(calls.every((c) => c.options.subtree === false)).toBe(true);
+    expect(calls.some((c) => c.target === rootEl && c.options.subtree === false)).toBe(true);
+
+    // 模拟 AppFrame 首次渲染出 rightbarA，触发浅层等待回调
+    const rightbarA = { tagName: 'DIV', parentElement: frameA, isConnected: true };
+    currentRightbar = rightbarA;
+    const waitCall = calls.find((c) => c.target === rootEl);
+    expect(waitCall).toBeDefined();
+    syncQueryCount = 0;
+    waitCall!.observer.trigger([]);
+
+    // 等待观察器立即断开，rightbarObserver 绑定至 rightbarA，frameObserver 浅层绑定至 frameA
+    expect(waitCall!.observer.disconnected).toBe(true);
+    const rightbarBindA = calls.find((c) => c.target === rightbarA);
+    const frameBindA = calls.find((c) => c.target === frameA && c.observer !== waitCall!.observer);
+    expect(rightbarBindA?.options.subtree).toBe(true);
+    expect(frameBindA?.options.subtree).toBe(false);
+    expect(syncQueryCount).toBe(1);
+
+    // 模拟右侧栏销毁并重建为 rightbarB（挂在新帧 frameB 下）
+    rightbarA.isConnected = false;
+    const frameB = { tagName: 'DIV', children: [] as unknown[] };
+    const rightbarB = { tagName: 'DIV', parentElement: frameB, isConnected: true };
+    currentRightbar = rightbarB;
+    syncQueryCount = 0;
+    frameBindA!.observer.trigger([]);
+
+    // 旧观察器断连重绑至 rightbarB 与 frameB，并立即同步顶栏状态
+    const rightbarBindB = calls.find((c) => c.target === rightbarB);
+    const frameBindB = calls.find((c) => c.target === frameB);
+    expect(rightbarBindB?.observer.activeTargets).toEqual([rightbarB]);
+    expect(frameBindB?.options.subtree).toBe(false);
+    expect(syncQueryCount).toBe(1);
+
+    dispose();
+    expect(observers.every((obs) => obs.disconnected)).toBe(true);
+  });
 });
 
 describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', () => {

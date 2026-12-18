@@ -409,6 +409,9 @@ export function syncViewerMenus(root: ParentNode): void {
   }
 }
 
+/** 当前已安装的视图菜单协调器重连钩子，供编辑器挂载时自愈同步右侧栏监听。 */
+let coordinatorEnsureHook: (() => void) | undefined;
+
 /** 安装编辑器样式、顶栏渲染名称一键直切按钮与未保存切换拦截监听。 */
 export function installViewerMenuCoordinator(): () => void {
   if (typeof document === 'undefined') return () => undefined;
@@ -421,7 +424,10 @@ export function installViewerMenuCoordinator(): () => void {
   }
   style.textContent = `${EDITOR_STYLE_CSS}\n${TAB_AND_DIALOG_CSS}\n${CONFLICT_TABS_CSS}\n${DRAFT_PREVIEW_CSS}`;
 
+  let disposed = false;
   let clearSwitchTimer: ReturnType<typeof setTimeout> | undefined;
+  let ensureRightbar = (): void => undefined;
+
   const finishSilentSwitch = (): void => {
     if (clearSwitchTimer !== undefined) {
       clearTimeout(clearSwitchTimer);
@@ -467,6 +473,7 @@ export function installViewerMenuCoordinator(): () => void {
   };
 
   const onCaptureClick = (event: MouseEvent): void => {
+    ensureRightbar();
     const target = event.target;
     if (!(target instanceof Element)) return;
     const trigger = target.closest('[data-document-viewer-menu]');
@@ -497,12 +504,15 @@ export function installViewerMenuCoordinator(): () => void {
   syncViewerMenus(document);
 
   let rightbarObserver: MutationObserver | undefined;
+  let frameObserver: MutationObserver | undefined;
   let portalObserver: MutationObserver | undefined;
-  let attachObserver: MutationObserver | undefined;
+  let waitObserver: MutationObserver | undefined;
   let observedRightbar: Element | null = null;
+  let observedFrame: Element | null = null;
 
   if (typeof MutationObserver !== 'undefined') {
     let scheduled = false;
+    let waitedTargets = new WeakSet<Element>();
     const isViewerNode = (node: Node): boolean => {
       if (!(node instanceof Element)) return false;
       if (
@@ -563,11 +573,56 @@ export function installViewerMenuCoordinator(): () => void {
       if (relevant) scheduleSync();
     };
 
-    rightbarObserver = new MutationObserver(handleRecords);
+    const findRightbar = (): Element | null =>
+      typeof document.querySelector === 'function'
+        ? document.querySelector('[data-rightbar-col]')
+        : null;
+
+    const detachRightbar = (): void => {
+      rightbarObserver?.disconnect();
+      frameObserver?.disconnect();
+      observedRightbar = null;
+      observedFrame = null;
+    };
+
+    const stopShallowWait = (): void => {
+      waitObserver?.disconnect();
+      waitObserver = undefined;
+      waitedTargets = new WeakSet<Element>();
+    };
+
+    /** 浅层监听 body 直接子容器及其直接子级（最多两层且全部 subtree: false），绝不监听深层子树。 */
+    const armShallowWait = (): void => {
+      if (disposed || document.body === null) return;
+      if (waitObserver === undefined) {
+        waitObserver = new MutationObserver(() => {
+          syncRightbarBinding();
+        });
+      }
+      const watchShallow = (el: Element): void => {
+        if (waitedTargets.has(el)) return;
+        waitedTargets.add(el);
+        waitObserver?.observe(el, { childList: true, subtree: false });
+      };
+      const bodyChildren = (document.body as { readonly children?: ArrayLike<Element> }).children;
+      if (bodyChildren === undefined) return;
+      for (let i = 0; i < bodyChildren.length; i += 1) {
+        const rootChild = bodyChildren[i];
+        if (rootChild === undefined) continue;
+        watchShallow(rootChild);
+        const frameChildren = (rootChild as { readonly children?: ArrayLike<Element> }).children;
+        if (frameChildren === undefined) continue;
+        for (let j = 0; j < frameChildren.length; j += 1) {
+          const frameChild = frameChildren[j];
+          if (frameChild !== undefined) watchShallow(frameChild);
+        }
+      }
+    };
 
     const bindRightbar = (rightbar: Element): void => {
-      if (observedRightbar === rightbar) return;
-      rightbarObserver?.disconnect();
+      if (observedRightbar === rightbar && rightbar.isConnected !== false) return;
+      detachRightbar();
+      stopShallowWait();
       observedRightbar = rightbar;
       rightbarObserver?.observe(rightbar, {
         childList: true,
@@ -575,30 +630,63 @@ export function installViewerMenuCoordinator(): () => void {
         attributes: true,
         attributeFilter: ['data-textpreview-url', 'data-dsh-sft-editor', DRAFT_PREVIEW_ATTR],
       });
+      const parent =
+        (rightbar as { readonly parentElement?: Element | null }).parentElement ?? null;
+      if (parent !== null && parent !== document.body && parent !== document.documentElement) {
+        observedFrame = parent;
+        frameObserver?.observe(parent, { childList: true, subtree: false });
+      }
       syncViewerMenus(document);
     };
 
-    const initialRightbar =
-      typeof document.querySelector === 'function'
-        ? document.querySelector('[data-rightbar-col]')
-        : null;
+    const syncRightbarBinding = (): void => {
+      if (disposed) return;
+      const current = findRightbar();
+      if (current === null) {
+        if (observedRightbar !== null) detachRightbar();
+        armShallowWait();
+        return;
+      }
+      if (current !== observedRightbar || observedRightbar.isConnected === false) {
+        bindRightbar(current);
+      } else if (observedFrame === null) {
+        const parent =
+          (current as { readonly parentElement?: Element | null }).parentElement ?? null;
+        if (parent !== null && parent !== document.body && parent !== document.documentElement) {
+          observedFrame = parent;
+          frameObserver?.observe(parent, { childList: true, subtree: false });
+        }
+      }
+    };
+
+    ensureRightbar = syncRightbarBinding;
+    coordinatorEnsureHook = syncRightbarBinding;
+
+    rightbarObserver = new MutationObserver((records) => {
+      if (observedRightbar !== null && observedRightbar.isConnected === false) {
+        syncRightbarBinding();
+      }
+      handleRecords(records);
+    });
+
+    // 浅层监听 [data-rightbar-col] 父容器，仅感知右侧栏容器本身的卸载与重建
+    frameObserver = new MutationObserver(() => {
+      syncRightbarBinding();
+    });
+
+    const initialRightbar = findRightbar();
     if (initialRightbar !== null) {
       bindRightbar(initialRightbar);
-    } else if (document.body !== null && typeof document.querySelector === 'function') {
-      // 右侧栏尚未挂载时等待其出现，一旦绑定立即停止监听 document.body 全子树
-      attachObserver = new MutationObserver(() => {
-        const found = document.querySelector('[data-rightbar-col]');
-        if (found === null) return;
-        attachObserver?.disconnect();
-        attachObserver = undefined;
-        bindRightbar(found);
-      });
-      attachObserver.observe(document.body, { childList: true, subtree: true });
+    } else {
+      armShallowWait();
     }
 
     if (document.body !== null) {
-      // 仅对 body 直接子节点做浅层监听，捕获挂到顶层的文档菜单 Portal 弹层，隔离聊天区深层更新
+      // 仅对 body 直接子节点做浅层监听，捕获挂到顶层的文档菜单 Portal 弹层及顶层右栏容器出现，隔离聊天区深层更新
       portalObserver = new MutationObserver((records) => {
+        if (observedRightbar === null || observedRightbar.isConnected === false) {
+          syncRightbarBinding();
+        }
         let relevant = false;
         for (const record of records) {
           for (const node of record.addedNodes) {
@@ -623,10 +711,15 @@ export function installViewerMenuCoordinator(): () => void {
   }
 
   return () => {
+    disposed = true;
+    if (coordinatorEnsureHook === ensureRightbar) coordinatorEnsureHook = undefined;
     finishSilentSwitch();
-    attachObserver?.disconnect();
+    waitObserver?.disconnect();
+    frameObserver?.disconnect();
     rightbarObserver?.disconnect();
     portalObserver?.disconnect();
+    observedRightbar = null;
+    observedFrame = null;
     document.removeEventListener('click', onCaptureClick, true);
     document.getElementById(EDITOR_STYLE_ID)?.remove();
     for (const el of document.querySelectorAll(`[${NO_PREVIEW_ATTR}]`)) {
@@ -754,6 +847,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
 
   // 首次挂载拉取全量内容与版本；组件重挂时复用持久草稿并做防抖磁盘核验，杜绝丢稿与闪烁
   useEffect(() => {
+    coordinatorEnsureHook?.();
     const cur = sidebarDraftStore.ensureDraft(
       props.resourceAddress,
       hostTextRef.current,
