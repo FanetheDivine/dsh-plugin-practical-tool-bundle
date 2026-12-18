@@ -4,7 +4,7 @@
 // 结果写入 browser-results.json，全部通过时退出码为 0。
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -172,6 +172,54 @@ async function sendMockPrompt(text) {
     await page.waitForTimeout(200);
   }
   throw new Error('等待 mock provider 响应超时');
+}
+
+/** 读取最近一次写入的会话文件中的请求工具名；会话写入有延迟时需要轮询。 */
+function latestRequestToolNames() {
+  const base = join(root, 'test-sessions');
+  if (!existsSync(base)) return [];
+  let latest;
+  let latestTime = -1;
+  for (const slug of readdirSync(base)) {
+    const slugDir = join(base, slug);
+    if (!statSync(slugDir).isDirectory()) continue;
+    for (const sessionId of readdirSync(slugDir)) {
+      const file = join(slugDir, sessionId, 'session.v4.jsonl');
+      if (!existsSync(file)) continue;
+      const time = statSync(file).mtimeMs;
+      if (time > latestTime) {
+        latestTime = time;
+        latest = file;
+      }
+    }
+  }
+  if (latest === undefined) return [];
+  let names = [];
+  for (const line of readFileSync(latest, 'utf8').split('\n')) {
+    if (line.trim() === '') continue;
+    try {
+      const event = JSON.parse(line);
+      if (event.type !== 'request/header') continue;
+      names = (event.data?.header?.tools ?? [])
+        .map((tool) => tool.name)
+        .filter((name) => typeof name === 'string');
+    } catch {
+      // 忽略尚未写完的尾部行
+    }
+  }
+  return names;
+}
+
+/** 等待最近请求的工具名满足断言条件。 */
+async function waitForRequestTools(predicate, timeout = 15000) {
+  const deadline = Date.now() + timeout;
+  let last = [];
+  while (Date.now() < deadline) {
+    last = latestRequestToolNames();
+    if (predicate(last)) return last;
+    await page.waitForTimeout(200);
+  }
+  throw new Error(`请求工具列表未满足条件：${JSON.stringify(last)}`);
 }
 
 /** 读取后端结果并写入实机测试报告，保留结果与截图索引。 */
@@ -825,6 +873,14 @@ try {
     await dialog.waitFor({ state: 'visible', timeout: 10000 });
     await dialog.getByText('我已了解风险，并愿意继续', { exact: true }).click();
     await dialog.getByRole('button', { name: '启用完全权限', exact: true }).click();
+
+    const immediateTools = await (async () => {
+      await sendMockPrompt('full access immediate tool list');
+      return waitForRequestTools(
+        (names) => names.includes('read') && !names.includes('pwsh'),
+        15000,
+      );
+    })();
     const mounted = await waitForProbe(
       (probe) =>
         (probe.features?.bashMounts ?? 0) > beforeMounts &&
@@ -839,6 +895,13 @@ try {
       '访问模式，当前：完全权限',
       '权限未切换到完全权限',
     );
+    assert(!immediateTools.includes('pwsh'), '切到完全权限后的首次请求仍包含 pwsh');
+
+    await sendMockPrompt('full access settled tool list');
+    const fullTools = await waitForRequestTools(
+      (names) => names.includes('bash') && !names.includes('pwsh'),
+      15000,
+    );
     await page.screenshot({ path: join(shots, 'e2-full-access.png'), fullPage: true });
 
     await page
@@ -847,6 +910,11 @@ try {
       .click();
     await page.waitForTimeout(300);
     await page.getByRole('menuitem', { name: '工作区内修改', exact: true }).click();
+    await sendMockPrompt('workspace write tool list');
+    const restrictedTools = await waitForRequestTools(
+      (names) => names.includes('pwsh') && !names.includes('bash'),
+      15000,
+    );
     const released = await waitForProbe(
       (probe) => (probe.features?.bashUnmounts ?? 0) > beforeUnmounts,
       15000,
@@ -864,6 +932,9 @@ try {
       mounts: mounted.features.bashMounts,
       decorations: mounted.features.bashDecorations,
       unmounts: released.features.bashUnmounts,
+      immediateShells: immediateTools.filter((name) => name === 'pwsh' || name === 'bash'),
+      fullShells: fullTools.filter((name) => name === 'pwsh' || name === 'bash'),
+      restrictedShells: restrictedTools.filter((name) => name === 'pwsh' || name === 'bash'),
     };
   });
 

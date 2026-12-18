@@ -68,7 +68,7 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 | 编号 | 操作 | 断言 |
 | --- | --- | --- |
 | E1 | 重置探针后新建会话并发送 mock 消息，再重置并调用 `POST /agent-tools/probe` 的 `stress` 100 轮 | 新会话影子计数增长；压力响应 `ok:true`，批次安排与刷新各 1，每项启用能力同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0，刷新最大耗时 < 250ms，同步最大耗时 < 200ms，临时工具清理 |
-| E2 | 在会话中切到完全权限并确认风险，再切回工作区内修改 | 探针 `bashMounts` 与 `bashDecorations` 增长，切回后 `bashUnmounts` 增长，权限标签恢复 |
+| E2 | 在会话中切到完全权限并确认风险，立即发送一轮消息后等待挂载再发送一轮，最后切回工作区内修改并发送消息 | 探针 `bashMounts` 与 `bashDecorations` 增长，切回后 `bashUnmounts` 增长；立即发送与挂载后的请求工具列表只含 `bash`，切回后只含 `pwsh`，权限标签恢复 |
 | E3 | 打开 Plugins 页优化Agent工具配置面板，关闭再开启精简工具 Schema 并保存 | 面板有三个开关与路径输入；关闭后 `activeListeners` 减 1 且 `slimShadowsReleased` 增长；重新开启后恢复；profile 补丁持久化且不残留关闭值 |
 
 ### D 宿主漂移

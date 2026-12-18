@@ -46,6 +46,7 @@
 - Plugins 页行配置面板由 `client.agent-tools.js` 分包注册到 `plugins.row.config`，使用宿主 `props.form` 与 DSH 原生 `Switch`、`Input`、`Button` 呈现三个开关与路径输入，保存时通过 `form.mutate` 按差异写入 profile。
 - 本行把三个能力各自挂载为子插件并监听 `loader/volatile-update`：配置保存后只重建发生变化的选项，关闭时释放对应监听、影子、工具限制与子插件，重新开启对已有与后续新建 Agent 生效；`bashPath` 变化时重建 Git Bash 子插件。行停用时释放全部子插件与根级监听。
 - 根行在自身上下文绑定宿主 `tools/change` 监听，三个能力子插件共享该监听；配置热切换只重建能力订阅，宿主监听保持到整行卸载。
+- 完全权限会话切换时先同步隐藏 `pwsh`，再异步挂载本机 Git Bash 与 `bash` 工具；切回工作区内修改或只读模式时解除隐藏并卸载 bash，避免同一轮请求同时列出两个 shell 工具。
 - 根行提供认证探针路由：`GET /api/dsh-practical-tools/agent-tools/probe` 返回协调事件、屏蔽、批次、监听调用、每能力同步耗时、错误数以及三个能力的影子与挂载计数；`POST` 仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时接受 `reset` 与 `stress`，`stress` 通过活跃 Agent 作用域 `tools.register()` 与释放真实写入工具并在响应前清理临时工具。探针只保存计数、耗时、时间戳与能力名。
 
 ### 精简工具 Schema

@@ -179,19 +179,22 @@ async function mountSwap(
   const fibers: FiberLike[] = [];
   let unrestrict: (() => void) | undefined;
   try {
+    // 先同步隐藏 pwsh，再异步挂载 bash，避免切换权限后立即发送时模型同时看到两个 shell 工具。
+    // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突由挂载 bash 暴露。
+    unrestrict = suppress(() => agent.ctx.tools.restrict({ deny: [PWSH_TOOL] }));
     // 每个会话用新标签：服务仓库按标签识别领域，复用同一标签会让两个会话争同一个 shell。
     const realm = agent.ctx.isolate('shell', Symbol('bash-instead-of-pwsh'));
-    fibers.push(suppress(() => realm.plugin(plugins.executor, {})));
-    await fibers[0];
-    fibers.push(suppress(() => realm.plugin(plugins.toolBash, {})));
-    await fibers[1];
+    const executorFiber = suppress(() => realm.plugin(plugins.executor, {}));
+    fibers.push(executorFiber);
+    const toolBashFiber = suppress(() => realm.plugin(plugins.toolBash, {}));
+    fibers.push(toolBashFiber);
+    await executorFiber;
+    await toolBashFiber;
     applyBashDecoration(host, agent);
-    // 限制只作用于继承来的同名工具（预设层）；会话自有的同名工具不受影响，注册冲突已在上面失败。
-    unrestrict = suppress(() => agent.ctx.tools.restrict({ deny: [PWSH_TOOL] }));
   } catch (error) {
     suppress(() => {
-      unrestrict?.();
       for (const fiber of fibers.reverse()) void fiber.dispose();
+      unrestrict?.();
     });
     return { reason: error instanceof Error ? error.message : String(error) };
   }

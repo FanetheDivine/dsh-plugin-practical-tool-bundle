@@ -47,6 +47,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 配置面板与热切换依赖宿主 `Config` schema 的 `volatile` 字段投影、`plugins.row.config` 槽位、`props.form` 修订栅栏写入与 `loader/volatile-update` 事件；宿主调整 schema 格式、配置命名空间、volatile 更新语义或行槽位时，面板可能不可用或保存后不生效。
 - 探针路由与压力动作依赖宿主 `agents` 服务、Agent 作用域 `tools.register()` 的输出声明校验与同步 `tools/change` 语义；宿主调整工具定义契约时 `stress` 返回错误且不修改插件状态。探针只记录计数与耗时，不保存会话正文；`stress` 仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时开放，默认返回 403。
 - 宿主 `tools/change` 监听绑定在根行上下文，生命周期覆盖能力子插件热切换；根行停用期间三个能力与探针订阅一并释放。宿主调整事件作用域或 Cordis 代理原始对象符号时，需要重新核对代理身份与监听绑定。
+- 完全权限切换后的首轮请求依赖 `sandbox/mode` 事件在组装工具列表前触发，并在同步阶段隐藏 `pwsh`；若宿主在发出权限事件前已固定当轮工具列表，新工具列表从下一轮生效。受限模式下 Git Bash 与 Windows 沙箱不兼容，插件保留 `pwsh`。
 - 工具变更协调器依赖宿主 `tools.register()`、释放函数与 `tools.restrict()` 在调用栈内同步发出 `tools/change`；宿主改为异步发事件时，自写入屏蔽与合批窗口可能失配，需要同步核对。
 - 合并后不再声明旧三行的独立行 id、导出子路径与元数据，已有 profile 中残留的旧行覆写或禁用条目需用户手动清理。
 - 精简工具 Schema 在所有原生会话中无条件清理沙箱提权参数的风险说明见 [README.md](../README.md#优化agent工具)；该能力依赖 `agent/created`、`agent/disposed`、`tools/change` 与 `agent.ctx.tools.register` 的作用域覆盖语义，宿主升级调整作用域阴影或工具名时需同步核对。

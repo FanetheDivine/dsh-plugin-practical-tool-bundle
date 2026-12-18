@@ -391,6 +391,36 @@ describe('applySwap', () => {
     expect(existingBash.mounted).toEqual([]);
   });
 
+  it('先隐藏 pwsh 再异步挂载 bash，挂载期间不同时暴露两个 shell 工具', async () => {
+    const modes = new Map<object, string>();
+    const policy = makeSandboxPolicy('danger-full-access', modes);
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh', 'read'] });
+    modes.set(alice.session, 'danger-full-access');
+    const observed: boolean[] = [];
+    const executor = {
+      name: 'git-bash-executor',
+      apply: () => {
+        observed.push(alice.visible.has('pwsh'));
+      },
+    };
+    const toolBash = {
+      name: 'tool-bash',
+      apply: () => {
+        observed.push(alice.visible.has('pwsh'));
+      },
+    };
+    const host = makeHost([alice.agent], { sandboxPolicy: policy });
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({
+        plugins: { executor: executor as never, toolBash: toolBash as never },
+        logger: host.logger,
+      }),
+    );
+    expect(observed).toEqual([false, false]);
+    expect(alice.visible.has('pwsh')).toBe(false);
+  });
+
   it('无 sandboxPolicy 服务时视为无沙箱限制并正常替换', async () => {
     const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
     const host = makeHost([alice.agent]);
