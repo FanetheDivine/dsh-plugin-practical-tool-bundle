@@ -38,8 +38,8 @@ description: "Tasks for fixing hover @ position regression, editable-document ob
 
 **Independent Test**: 运行 `tests/client-sidebar-file-tools.test.ts` 验证初始无 `[data-rightbar-col]` 时 0 `document.body` `subtree: true` 监听、延迟挂载与容器销毁重建后自动绑定新容器并同步 `syncViewerMenus`，以及卸载清理完整释放。
 
-- [ ] T004 [US2] 重构 `installViewerMenuCoordinator` 观察器管理：合并浅层 `body` 与根容器等待监听（`subtree: false`）、新增对 `[data-rightbar-col]` 父容器的浅层 `frameObserver` 感知卸载重建、在交互与节点断连时自愈重绑并完整释放旧观察器 in `src/client/sidebar-file-tools/editable-document.tsx`
-- [ ] T005 [US2] 更新并扩展右侧栏观察器生命周期测试，覆盖初始缺失延迟挂载（0 `body` `subtree: true`）、`[data-rightbar-col]` 销毁重建自动重绑与旧观察器断开、门户浅层同步与清理释放 in `tests/client-sidebar-file-tools.test.ts`
+- [X] T004 [US2] 重构 `installViewerMenuCoordinator` 观察器管理：合并浅层 `body` 与根容器等待监听（`subtree: false`）、新增对 `[data-rightbar-col]` 父容器的浅层 `frameObserver` 感知卸载重建、在交互与节点断连时自愈重绑并完整释放旧观察器 in `src/client/sidebar-file-tools/editable-document.tsx`
+- [X] T005 [US2] 更新并扩展右侧栏观察器生命周期测试，覆盖初始缺失延迟挂载（0 `body` `subtree: true`）、`[data-rightbar-col]` 销毁重建自动重绑与旧观察器断开、门户浅层同步与清理释放 in `tests/client-sidebar-file-tools.test.ts`
 
 **Checkpoint**: 右侧栏协调器生命周期重构完成并通过单测。
 
