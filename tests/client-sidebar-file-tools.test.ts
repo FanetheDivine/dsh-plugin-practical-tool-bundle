@@ -317,9 +317,8 @@ describe('sidebar-file-tools 隐藏项默认显示与观察器收敛', () => {
     const frameA = { tagName: 'DIV', children: [] as unknown[] };
     const rootEl = { tagName: 'DIV', children: [frameA] as unknown[] };
     const body = { tagName: 'BODY', children: [rootEl] as unknown[] };
-    let currentRightbar:
-      | { tagName: string; parentElement: unknown; isConnected: boolean }
-      | null = null;
+    let currentRightbar: { tagName: string; parentElement: unknown; isConnected: boolean } | null =
+      null;
     let syncQueryCount = 0;
 
     vi.stubGlobal('MutationObserver', SpyObserver);

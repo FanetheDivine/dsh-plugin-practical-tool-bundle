@@ -630,12 +630,9 @@ export function installViewerMenuCoordinator(): () => void {
         attributes: true,
         attributeFilter: ['data-textpreview-url', 'data-dsh-sft-editor', DRAFT_PREVIEW_ATTR],
       });
-      const parent = (rightbar as { readonly parentElement?: Element | null }).parentElement ?? null;
-      if (
-        parent !== null &&
-        parent !== document.body &&
-        parent !== document.documentElement
-      ) {
+      const parent =
+        (rightbar as { readonly parentElement?: Element | null }).parentElement ?? null;
+      if (parent !== null && parent !== document.body && parent !== document.documentElement) {
         observedFrame = parent;
         frameObserver?.observe(parent, { childList: true, subtree: false });
       }
@@ -655,11 +652,7 @@ export function installViewerMenuCoordinator(): () => void {
       } else if (observedFrame === null) {
         const parent =
           (current as { readonly parentElement?: Element | null }).parentElement ?? null;
-        if (
-          parent !== null &&
-          parent !== document.body &&
-          parent !== document.documentElement
-        ) {
+        if (parent !== null && parent !== document.body && parent !== document.documentElement) {
           observedFrame = parent;
           frameObserver?.observe(parent, { childList: true, subtree: false });
         }
