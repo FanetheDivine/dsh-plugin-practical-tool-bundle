@@ -15,7 +15,7 @@ description: "Tasks for fixing hover @ position regression, editable-document ob
 
 **Purpose**: 确认当前分支测试基线并校验环境就绪。
 
-- [ ] T001 运行现有悬停与文件栏单元测试确认基线 in `tests/client-sidebar-hover-mention.test.ts` and `tests/client-sidebar-file-tools.test.ts`
+- [X] T001 运行现有悬停与文件栏单元测试确认基线 in `tests/client-sidebar-hover-mention.test.ts` and `tests/client-sidebar-file-tools.test.ts`
 
 ---
 
