@@ -46,8 +46,8 @@ description: "Task list for syncing custom file tab UI to official file tab UI"
 
 **Independent Test**: 分别在无插件与有插件真实宿主中打开工作区文件 Tab 与额外文件夹 Tab，通过 Playwright 校验布局指标、计算样式、截图与控制台无 error，且保留运行中进程。
 
-- [ ] T006 [US2] 搭建真实 DSH 宿主实测环境（含无插件基准场景与有插件场景），启动并验证基线可用（`.dsh/skills/real-device-test/scripts/`）
-- [ ] T007 [US3] 执行覆盖「无插件官方文件 Tab」「有插件工作区文件夹 Tab」「有插件额外打开文件夹 Tab」三场景的 Playwright 对比实测，校验计算样式、DOM 结构、截图对比与零控制台错误，并保留运行中 GUI 现场供用户验收
+- [X] T006 [US2] 搭建真实 DSH 宿主实测环境（含无插件基准场景与有插件场景），启动并验证基线可用（`.dsh/skills/real-device-test/scripts/`）
+- [X] T007 [US3] 执行覆盖「无插件官方文件 Tab」「有插件工作区文件夹 Tab」「有插件额外打开文件夹 Tab」三场景的 Playwright 对比实测，校验计算样式、DOM 结构、截图对比与零控制台错误，并保留运行中 GUI 现场供用户验收
 
 **Checkpoint**: 三类场景实测全部通过，截图与对比结论齐备，GUI 现场保持运行。
 
