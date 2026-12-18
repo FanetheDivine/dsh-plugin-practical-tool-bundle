@@ -1,4 +1,4 @@
-// 实机测试后端驱动：启动 profile，校验插件八行在 loader 中启用，已删除的行不在 loader。
+// 实机测试后端驱动：启动 profile，校验插件九行在 loader 中启用，已删除的行不在 loader。
 // 用法：在 profile 目录运行 node run-test.mjs；RDT_KEEPALIVE=1 时结束后保留运行时。
 // env：RDT_REPO 必填；RDT_PROFILE_DIR 默认脚本所在目录；RDT_PROFILE 默认目录名；RDT_DSH_PKG 默认全局宿主。
 // 结果写入 results.json，全部通过时退出码为 0。
@@ -71,7 +71,14 @@ const ROWS = [
 ];
 
 /** 已删除的行：loader 中不得出现。 */
-const REMOVED_ROWS = ['lark-super-agent', 'sa-dispatch', 'sa-worker'];
+const REMOVED_ROWS = [
+  'lark-super-agent',
+  'sa-dispatch',
+  'sa-worker',
+  'slim-tool-schema',
+  'job-background-wait',
+  'bash-instead-of-pwsh',
+];
 
 /** 运行一条用例并记录结果。 */
 async function check(label, fn) {
@@ -86,6 +93,15 @@ async function check(label, fn) {
 }
 
 try {
+  results.push({
+    label: 'ENV',
+    status: 'INFO',
+    dshVersion: JSON.parse(readFileSync(dshPkg, 'utf8')).version,
+    node: process.version,
+    platform: process.platform,
+    profile: process.env.DSH_PROFILE,
+  });
+
   /** 条目 id 带组路径前缀，例如 bundle 行落在 include:<行 id>；先按完整 id 查，再按最后一段匹配。 */
   const findEntry = (id) => {
     const entries = [...app.loader.entries()];

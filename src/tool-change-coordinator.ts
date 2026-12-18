@@ -57,6 +57,8 @@ interface ProbeCounters {
 /** 单个宿主实例的协调状态。 */
 interface CoordinatorState {
   readonly listeners: Map<() => void, string | undefined>;
+  /** 根行持有宿主监听的绑定数；大于 0 时能力子插件重建不会释放宿主监听。 */
+  hostBindings: number;
   suppressDepth: number;
   dirty: boolean;
   scheduled: boolean;
@@ -66,6 +68,20 @@ interface CoordinatorState {
 
 /** 按宿主 `agents` 服务对象隔离的协调状态。 */
 const states = new WeakMap<object, CoordinatorState>();
+
+/** Cordis 可追踪代理暴露原始对象的符号；普通对象没有该属性。 */
+const ORIGINAL_SYMBOL = Symbol.for('cordis.original');
+
+/** 取代理背后的稳定对象，避免同一服务每次访问生成新代理导致状态键漂移。 */
+function stableKey(value: object): object {
+  let current = value;
+  for (let depth = 0; depth < 4; depth += 1) {
+    const next = (current as Record<symbol, unknown>)[ORIGINAL_SYMBOL];
+    if (typeof next !== 'object' || next === null || next === current) break;
+    current = next;
+  }
+  return current;
+}
 
 /** 创建空探针计数。 */
 function emptyProbe(): ProbeCounters {
@@ -89,17 +105,19 @@ function emptyProbe(): ProbeCounters {
 
 /** 读取或创建宿主对应的协调状态。 */
 function stateFor(host: ToolsChangeHost): CoordinatorState {
-  let state = states.get(host.agents);
+  const key = stableKey(host.agents);
+  let state = states.get(key);
   if (state === undefined) {
     state = {
       listeners: new Map(),
+      hostBindings: 0,
       suppressDepth: 0,
       dirty: false,
       scheduled: false,
       offHost: undefined,
       probe: emptyProbe(),
     };
-    states.set(host.agents, state);
+    states.set(key, state);
   }
   return state;
 }
@@ -191,6 +209,41 @@ function handleChange(state: CoordinatorState): void {
   if (!state.scheduled) scheduleFlush(state);
 }
 
+/** 确保宿主 `tools/change` 监听已挂载在当前绑定上下文。 */
+function ensureHostListener(host: ToolsChangeEventHost, state: CoordinatorState): void {
+  if (state.offHost !== undefined) return;
+  const on = host.on as EventListenerRegistrar;
+  const off = on('tools/change', (() => handleChange(state)) as (...args: never[]) => unknown);
+  state.offHost = typeof off === 'function' ? (off as () => void) : () => undefined;
+}
+
+/** 在没有根行绑定且没有能力订阅时释放宿主监听。 */
+function releaseHostListenerIfIdle(state: CoordinatorState): void {
+  if (state.hostBindings > 0 || state.listeners.size > 0 || state.offHost === undefined) return;
+  const offHost = state.offHost;
+  state.offHost = undefined;
+  state.dirty = false;
+  offHost();
+}
+
+/**
+ * 在根行上下文绑定宿主 `tools/change` 监听，使其生命周期覆盖能力子插件的热切换。
+ * @param host - 根行宿主上下文。
+ * @returns 释放根行绑定的函数；最后一个能力订阅与根行绑定都释放后监听才移除。
+ */
+export function bindToolsChangeHost(host: ToolsChangeEventHost): () => void {
+  const state = stateFor(host);
+  state.hostBindings += 1;
+  ensureHostListener(host, state);
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    state.hostBindings = Math.max(0, state.hostBindings - 1);
+    releaseHostListenerIfIdle(state);
+  };
+}
+
 /**
  * 订阅宿主 `tools/change`，同一轮同步事件只在微任务刷新时回调一次。
  * @param host - 提供 `agents` 服务与事件监听的宿主上下文。
@@ -205,22 +258,13 @@ export function subscribeToolsChange(
 ): () => void {
   const state = stateFor(host);
   state.listeners.set(listener, label);
-  if (state.offHost === undefined) {
-    const on = host.on as EventListenerRegistrar;
-    const off = on('tools/change', (() => handleChange(state)) as (...args: never[]) => unknown);
-    state.offHost = typeof off === 'function' ? (off as () => void) : () => undefined;
-  }
+  ensureHostListener(host, state);
   let active = true;
   return () => {
     if (!active) return;
     active = false;
     state.listeners.delete(listener);
-    if (state.listeners.size === 0) {
-      const offHost = state.offHost;
-      state.offHost = undefined;
-      state.dirty = false;
-      offHost?.();
-    }
+    releaseHostListenerIfIdle(state);
   };
 }
 
@@ -246,7 +290,7 @@ export function suppressToolsChange<T>(host: ToolsChangeHost, action: () => T): 
  * @returns 快照；尚未创建协调状态时返回 `null`。
  */
 export function readToolsChangeProbe(agents: object): ToolChangeProbeSnapshot | null {
-  const state = states.get(agents);
+  const state = states.get(stableKey(agents));
   return state === undefined ? null : snapshot(state);
 }
 
@@ -256,7 +300,7 @@ export function readToolsChangeProbe(agents: object): ToolChangeProbeSnapshot | 
  * @returns 重置后的快照；尚未创建协调状态时返回 `null`。
  */
 export function resetToolsChangeProbe(agents: object): ToolChangeProbeSnapshot | null {
-  const state = states.get(agents);
+  const state = states.get(stableKey(agents));
   if (state === undefined) return null;
   state.probe = emptyProbe();
   return snapshot(state);

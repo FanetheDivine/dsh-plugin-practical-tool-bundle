@@ -16,7 +16,7 @@
    - 前端槽位、计算样式与页面标记。
    - 宿主服务调用，例如 `loader`、`workspaceRegistry`、`webServer`、`skills`。
 2. 按四类落用例：
-   - A 装载：根行与八行是否激活，状态路由是否如实回答。
+   - A 装载：根行与九行是否激活，状态路由与探针是否如实回答。
    - B 后端：各功能路由的回答与错误分支。
    - C 前端：侧栏按钮、悬停样式、手机断点。
    - D 漂移：宿主条目 id、`FiberState` 数值、路由认证围栏。
@@ -30,9 +30,11 @@
 
 | 编号 | 驱动 | 断言 |
 | --- | --- | --- |
-| A1 | `run-test.mjs` | 根行与八行的 loader 条目存在，入口模块名正确，`disabled === false`，`fiber.state === 2` |
+| A1 | `run-test.mjs` | 根行与九行的 loader 条目存在，入口模块名正确，`disabled === false`，`fiber.state === 2` |
 | A2 | `run-test.mjs` | 已安装版本与 `dist/index.mjs` 哈希和仓库一致 |
-| A3 | `browser-test.mjs` | `GET /api/dsh-practical-tools/status` 返回八行布尔值，`rows.sweeper === true` |
+| A2b | `run-test.mjs` | 旧三行 `slim-tool-schema`、`job-background-wait`、`bash-instead-of-pwsh` 不在 loader |
+| A3 | `browser-test.mjs` | `GET /api/dsh-practical-tools/status` 返回九行布尔值，`rows.sweeper === true`、`rows.agentTools === true` |
+| A4 | `browser-test.mjs` | `GET /api/dsh-practical-tools/agent-tools/probe` 返回 `available:true`、活跃监听、事件、批次与功能计数，错误为 0 |
 
 ### B 后端路由
 
@@ -56,6 +58,18 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 | C2 | 分别悬停两个按钮 | 静止背景透明；悬停背景的 alpha 都约为 0.12，彼此相差小于 0.01 |
 | C3 | 视口改为 390×844 | `html` 的 `data-dsh-mobile-css` 为 `link` 或 `style`；样式表含 44px 触控规则；两个按钮 `min-width` 与 `min-height` 均 ≥ 44px |
 | C4 | 前端操作全程收集控制台 | `console` 的 error 与 `pageerror` 均为零 |
+| C5 | 打开文件页，比较未悬停与悬停文件行的 `::after`，再把指针移入 @ 热区并点击 | 未悬停 `content` 为 `none`；悬停后为 `@` 且尺寸约 20px、紧邻名称、不改变布局；热区悬停变绿；点击保留选区与焦点并按顺序追加引用 |
+| C6 | 悬停 `src` 文件夹行并点击 @ 热区 | 插入 `src/` 引用，文件树行数与 `aria-expanded` 不变，主按钮仍可展开收起 |
+| C7 | 文件行右键选择「添加到对话」 | 菜单保留原生项且「添加到对话」仅一项；引用写入并保留选区与聚焦 |
+| C8 | 在搜索树与预览旁文件树悬停 @ 并点击 | 两处均显示 @ 伪元素、插入引用，当前标签不变 |
+
+### E 探针与配置
+
+| 编号 | 操作 | 断言 |
+| --- | --- | --- |
+| E1 | 重置探针后新建会话并发送 mock 消息，再重置并调用 `POST /agent-tools/probe` 的 `stress` 100 轮 | 新会话影子计数增长；压力响应 `ok:true`，批次安排与刷新各 1，每项启用能力同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0，刷新最大耗时 < 250ms，同步最大耗时 < 200ms，临时工具清理 |
+| E2 | 在会话中切到完全权限并确认风险，再切回工作区内修改 | 探针 `bashMounts` 与 `bashDecorations` 增长，切回后 `bashUnmounts` 增长，权限标签恢复 |
+| E3 | 打开 Plugins 页优化Agent工具配置面板，关闭再开启精简工具 Schema 并保存 | 面板有三个开关与路径输入；关闭后 `activeListeners` 减 1 且 `slimShadowsReleased` 增长；重新开启后恢复；profile 补丁持久化且不残留关闭值 |
 
 ### D 宿主漂移
 
@@ -78,7 +92,7 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 
 每次实机至少做一次，步骤固定：
 
-1. 记录 GUI 进程号，确认根行与八行已激活。
+1. 记录 GUI 进程号，确认根行与九行已激活。
 2. 修改 `src/client/locales.ts` 中 `action.label` 的文本。
 3. 运行 `pnpm build`，等待宿主替换与前端轮询完成。
 4. 在 GUI 中确认侧栏按钮的 `aria-label` 变为新文本。
@@ -99,6 +113,8 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 | 前端异常 | `page.on('console')` 的 error 与 `page.on('pageerror')` |
 
 ## 报告结构
+
+`browser-test.mjs` 在 profile 目录生成 `report.md`，默认保留现场。
 
 ```markdown
 # 实机测试报告 <插件版本> <commit>
@@ -126,5 +142,5 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 ## 发现的问题
 
 ## 产物
-- results.json、browser-results.json、截图路径；手动对话时另有 requests.jsonl
+- results.json、browser-results.json、report.md、截图路径、requests.jsonl、gui-run.log
 ```

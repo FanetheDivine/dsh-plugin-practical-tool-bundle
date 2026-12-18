@@ -25,6 +25,10 @@ interface ProbeToolDefinition {
   readonly name: string;
   readonly description: string;
   readonly parameters: Record<string, unknown>;
+  readonly output: {
+    readonly schema: Record<string, unknown>;
+    readonly render: () => string;
+  };
 }
 
 /** 活跃 Agent 最小结构。 */
@@ -154,6 +158,10 @@ export async function handleAgentToolsProbeRequest(
             name: 'agent_tools_probe_stress',
             description: 'Temporary tool for runtime probe stress verification',
             parameters: { type: 'object', properties: {} },
+            output: {
+              schema: { type: 'object', properties: {} },
+              render: () => '',
+            },
           });
           registered += 1;
         } finally {

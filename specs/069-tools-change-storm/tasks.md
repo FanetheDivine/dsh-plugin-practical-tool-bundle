@@ -108,11 +108,11 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 **Independent Test**: 在 DSH `0.3.0-rc.2` 真实宿主运行后端与浏览器驱动，全部用例通过，生成 `report.md` 并保留 profile、结果、截图、日志与运行中的 GUI 进程。
 
-- [ ] T021 [US5] 更新 `.dsh/skills/real-device-test/scripts/run-test.mjs` 与 `browser-test.mjs`：校验 `agent-tools` 行、九个状态键、配置面板、探针 GET 与压力动作阈值，创建真实会话与 mock 回合，保留全部既有路由与界面用例并生成 `report.md`
-- [ ] T022 [US5] 更新 `.dsh/skills/real-device-test/references/cases.md`、`SKILL.md` 与 `docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md`，记录探针路由、环境门控、压力动作、实机用例与现场保留要求
-- [ ] T023 [US5] 运行 `pnpm format && pnpm check && pnpm build` 确认新增探针与脚本无类型、lint、测试或产物问题
-- [ ] T024 [US5] 搭建 `rdt-069` profile 并在真实宿主执行探针压力与全量实机驱动，修复所有失败，保留 profile、结果文件、截图、请求日志、GUI 日志、`report.md` 与运行中 GUI 进程
-- [ ] T025 [US5] 修复实机验证发现的问题 `I-003`、`I-004`、`I-005`、`I-006`：配置字段 volatile 投影与按差异热切换、探针临时工具输出声明、根行宿主监听绑定及伪元素悬停引用的实机用例，并补充对应单元测试 in `src/agent-tools/index.ts`, `src/agent-tools/probe.ts`, `src/tool-change-coordinator.ts`, `tests/agent-tools.test.ts`, `tests/tool-change-coordinator.test.ts`, `.dsh/skills/real-device-test/scripts/browser-test.mjs`
+- [X] T021 [US5] 更新 `.dsh/skills/real-device-test/scripts/run-test.mjs` 与 `browser-test.mjs`：校验 `agent-tools` 行、九个状态键、配置面板、探针 GET 与压力动作阈值，创建真实会话与 mock 回合，保留全部既有路由与界面用例并生成 `report.md`
+- [X] T022 [US5] 更新 `.dsh/skills/real-device-test/references/cases.md`、`SKILL.md` 与 `docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md`，记录探针路由、环境门控、压力动作、实机用例与现场保留要求
+- [X] T023 [US5] 运行 `pnpm format && pnpm check && pnpm build` 确认新增探针与脚本无类型、lint、测试或产物问题
+- [X] T024 [US5] 搭建 `rdt-069` profile 并在真实宿主执行探针压力与全量实机驱动，修复所有失败，保留 profile、结果文件、截图、请求日志、GUI 日志、`report.md` 与运行中 GUI 进程
+- [X] T025 [US5] 修复实机验证发现的问题 `I-003`、`I-004`、`I-005`、`I-006`：配置字段 volatile 投影与按差异热切换、探针临时工具输出声明、根行宿主监听绑定及伪元素悬停引用的实机用例，并补充对应单元测试 in `src/agent-tools/index.ts`, `src/agent-tools/probe.ts`, `src/tool-change-coordinator.ts`, `tests/agent-tools.test.ts`, `tests/tool-change-coordinator.test.ts`, `.dsh/skills/real-device-test/scripts/browser-test.mjs`
 
 **Checkpoint**: 真实宿主端到端验证通过，性能与功能计数达到阈值，既有功能无回归，现场可供复查。
 

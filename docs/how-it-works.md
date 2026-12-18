@@ -42,9 +42,11 @@
 
 `agent-tools` 将精简工具 Schema、后台任务等待规范与 pwsh 替换为 bash 三个能力合并在一个宿主功能行中，依赖 `tools`、`agents` 与 `systemPrompt`。
 
-- 行配置由 `@deepseek-ai/schemastery` 的 `Config` schema 定义：`slimToolSchema`、`jobBackgroundWait`、`bashInsteadOfPwsh` 三个布尔选项默认开启，`bashPath` 为可选 Git Bash 路径；`resolveAgentToolsConfig` 对缺省或非法开关回落开启并忽略空白路径。
-- Plugins 页行配置面板由 `client.agent-tools.js` 分包注册到 `plugins.row.config`，使用宿主 `props.form` 与 DSH 原生 `Switch`、`Input`、`Button` 呈现三个开关与路径输入，保存时通过 `form.mutate` 按差异写入 profile 并热重载本行。
-- 关闭任一选项时不装配对应能力，不注册其监听、影子或子插件；重新开启对已有与后续新建 Agent 生效。行停用时 `ctx.effect` 释放全部监听、影子、工具限制与提示词修改。
+- 行配置由 `@deepseek-ai/schemastery` 的 `Config` schema 定义：`slimToolSchema`、`jobBackgroundWait`、`bashInsteadOfPwsh` 三个布尔选项默认开启，`bashPath` 为可选 Git Bash 路径；字段均标记 `volatile` 供宿主配置表单投影。`resolveAgentToolsConfig` 读取并解包宿主 `Volatile` 引用，对缺省或非法开关回落开启并忽略空白路径。
+- Plugins 页行配置面板由 `client.agent-tools.js` 分包注册到 `plugins.row.config`，使用宿主 `props.form` 与 DSH 原生 `Switch`、`Input`、`Button` 呈现三个开关与路径输入，保存时通过 `form.mutate` 按差异写入 profile。
+- 本行把三个能力各自挂载为子插件并监听 `loader/volatile-update`：配置保存后只重建发生变化的选项，关闭时释放对应监听、影子、工具限制与子插件，重新开启对已有与后续新建 Agent 生效；`bashPath` 变化时重建 Git Bash 子插件。行停用时释放全部子插件与根级监听。
+- 根行在自身上下文绑定宿主 `tools/change` 监听，三个能力子插件共享该监听；配置热切换只重建能力订阅，宿主监听保持到整行卸载。
+- 根行提供认证探针路由：`GET /api/dsh-practical-tools/agent-tools/probe` 返回协调事件、屏蔽、批次、监听调用、每能力同步耗时、错误数以及三个能力的影子与挂载计数；`POST` 仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时接受 `reset` 与 `stress`，`stress` 通过活跃 Agent 作用域 `tools.register()` 与释放真实写入工具并在响应前清理临时工具。探针只保存计数、耗时、时间戳与能力名。
 
 ### 精简工具 Schema
 
@@ -89,6 +91,8 @@
 | 路由 | 行 | 说明 |
 | --- | --- | --- |
 | `GET /status` | 根行 | 各功能行是否可用 |
+| `GET /agent-tools/probe` | 根行 | 读取优化Agent工具运行时探针快照 |
+| `POST /agent-tools/probe` | 根行 | 环境变量开启时重置计数或执行真实工具写入压力动作 |
 | `POST /sweep` | `session-sweeper` | 归档未置顶会话并删除已归档日志 |
 | `GET /restart/info` | `restart-button` | 当前进程标识与运行形态 |
 | `POST /restart` | `restart-button` | 重启服务或应用 |

@@ -9,7 +9,7 @@ description: 在真实 DSH 宿主上端到端测试本插件，验证插件在 D
 
 | 类别 | 验证内容 |
 | --- | --- |
-| A 宿主装载 | profile 创建、插件安装、根行与八行激活、状态路由、已安装 dist 与仓库一致 |
+| A 宿主装载 | profile 创建、插件安装、根行与九行激活、状态路由、已安装 dist 与仓库一致 |
 | B 后端路由 | 清理会话、重启 info、手机样式表、官方功能、压缩参数配置 |
 | C 前端展示 | 两个侧栏按钮、悬停样式一致、手机宽度放大 |
 | D 宿主漂移 | 宿主接口或行为与插件假设不一致 |
@@ -56,7 +56,7 @@ cd <profile目录>
 node run-test.mjs
 ```
 
-- 驱动用宿主的 `runProfile` 启动 profile，随后在 loader 中检查根行与八行。
+- 驱动用宿主的 `runProfile` 启动 profile，随后在 loader 中检查根行与九行。
 - 断言包括条目 id、入口模块名、`disabled` 与 `fiber.state`，并核对已安装版本与 dist 哈希。
 - 结果写入 `results.json`。全部通过时退出码为 0。
 - 首个用例检查装载。装载失败时中止后续用例。
@@ -66,11 +66,11 @@ node run-test.mjs
 
 | 用例 | 断言 |
 | --- | --- |
-| A1 装载 | 根行与八行在 loader 中启用，条目 id 与入口模块名正确 |
+| A1 装载 | 根行与九行在 loader 中启用，条目 id 与入口模块名正确 |
 | A2 产物一致 | 已安装版本与 `dist/index.mjs` 哈希和仓库一致 |
 | A3 已删除的行不在 loader | 已删除的行不出现在 loader 条目中 |
 
-mock provider 只完成一次模型回合，固定回复「mock：已收到」。它让 GUI 保持可用，后端对话用例已由路由用例取代。
+mock provider 固定回复「mock：已收到」。实机驱动通过真实会话发送消息触发 Agent 创建与工具装配。
 
 ## 迭代：重建后在运行实例中查看效果（A、B、C）
 
@@ -116,7 +116,8 @@ pnpm build        # 或 pnpm dev，持续监听 src
 
 | 用例 | 操作 | 断言 |
 | --- | --- | --- |
-| A3 状态路由 | 页面内 `fetch('/api/dsh-practical-tools/status')` | `rows.sweeper === true`，八行均为布尔值 |
+| A3 状态路由 | 页面内 `fetch('/api/dsh-practical-tools/status')` | `rows.sweeper === true` 与 `rows.agentTools === true`，九行均为布尔值 |
+| A4 探针读取 | `GET /api/dsh-practical-tools/agent-tools/probe` | `available:true`，活跃监听、事件、批次与功能计数齐全，错误为 0 |
 | B1 清理会话拒绝空体 | `POST /sweep`，请求体 `{}` | HTTP 400，`ok:false` |
 | B2 清理会话计数 | `POST /sweep`，`{ ids: [], keepIds: [] }` | HTTP 200，`ok:true`，五个计数为数字 |
 | B3 重启 info | `GET /restart/info` | `pid`、`startedAt` 为数字，`runtime` 为 `web` 或 `desktop` |
@@ -128,6 +129,13 @@ pnpm build        # 或 pnpm dev，持续监听 src
 | C2 悬停一致 | 分别悬停两个按钮 | 背景 alpha 均为 12%，静止时为透明 |
 | C3 手机放大 | 视口改为 390px | `html[data-dsh-mobile-css]` 为 `link` 或 `style`，两个按钮最小尺寸 44px |
 | C4 控制台 | 收集 `console` 与 `pageerror` | 没有 error |
+| C5 文件悬停 @ | 悬停文件行并点击名称右侧 @ 热区 | `::after` 显示 `@`，热区变绿，点击追加引用且保持选区 |
+| C6 文件夹 @ | 点击文件夹行 @ 热区 | 插入文件夹引用，展开状态不变 |
+| C7 原生右键 | 文件行右键选择「添加到对话」 | 保留选区与光标，只出现一项原生菜单 |
+| C8 搜索与预览树 | 搜索树、预览旁文件树悬停 @ 并点击 | 两处均插入引用，当前标签不变 |
+| E1 探针与压力 | 新建会话、发送 mock 消息，重置后执行 100 轮压力 | 影子计数增长；压力单批刷新，三项能力各同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0，耗时低于阈值 |
+| E2 权限切换 | 切到完全权限再切回工作区内修改 | `bashMounts`/`bashDecorations` 增长后 `bashUnmounts` 增长 |
+| E3 配置面板 | 打开优化Agent工具配置，关闭再开启精简工具 Schema 并保存 | 三个开关与路径输入；活跃监听数变化后恢复，profile 持久化 |
 
 `A3` 与 `B1` 到 `B4` 在页面内发起同源请求，复用 GUI 的认证。`C4` 在前端操作之后、B 路由用例之前执行。
 
@@ -147,9 +155,9 @@ pnpm build        # 或 pnpm dev，持续监听 src
 ## 阶段 5：报告与清理
 
 1. 按 [cases.md](references/cases.md) 末尾的结构写报告，保存截图与结果文件。
-2. 结束 GUI 进程：用 `netstat -ano` 找到 GUI 端口的 PID，再 `taskkill //F //T //PID <pid>`。
+2. 仅在用户明确要求清理时结束 GUI 进程：用 `netstat -ano` 找到 GUI 端口的 PID，再 `taskkill //F //T //PID <pid>`。
 3. 浏览器驱动会自行关闭浏览器，无需清理页面。
-4. 删除 profile：`rm -rf <profile目录>`。下一轮重新搭建。
+4. 保留现场：默认不删除 profile，不结束 GUI 进程；确认 `report.md`、`results.json`、`browser-results.json`、截图、`requests.jsonl` 与 `gui-run.log` 均留在 profile 目录。仅在用户明确要求清理时执行清理（结束端口进程并删除 profile）。
 
 ## 环境变量
 

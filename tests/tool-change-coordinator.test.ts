@@ -2,10 +2,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  bindToolsChangeHost,
   readToolsChangeProbe,
   resetToolsChangeProbe,
   subscribeToolsChange,
   suppressToolsChange,
+  type ToolsChangeEventHost,
   type ToolsChangeHost,
 } from '../src/tool-change-coordinator.ts';
 
@@ -215,5 +217,88 @@ describe('工具变更探针', () => {
     const probeB = readToolsChangeProbe(hostB.agents);
     expect(probeA?.toolsChangeEvents).toBe(1);
     expect(probeB?.toolsChangeEvents).toBe(0);
+  });
+});
+
+describe('可追踪服务代理身份', () => {
+  it('同一 agents 服务经不同 Cordis 代理访问时共享协调与探针状态', async () => {
+    const base = {};
+    const proxyOf = () =>
+      new Proxy(base, {
+        get(target, prop, receiver) {
+          if (prop === Symbol.for('cordis.original')) return target;
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    const listeners = new Set<(...args: never[]) => unknown>();
+    const host = (agents: object) =>
+      ({
+        agents,
+        on(event, listener) {
+          if (event !== 'tools/change') return () => undefined;
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      }) as ToolsChangeHost;
+    const hostA = host(proxyOf());
+    const hostB = host(proxyOf());
+    const calls: string[] = [];
+    subscribeToolsChange(hostA, () => calls.push('a'), 'slimToolSchema');
+    subscribeToolsChange(hostB, () => calls.push('b'), 'jobBackgroundWait');
+    const emit = () => {
+      for (const listener of [...listeners]) listener();
+    };
+    suppressToolsChange(hostA, () => emit());
+    await flushMicrotask();
+    expect(calls).toEqual([]);
+    emit();
+    await flushMicrotask();
+    expect(calls).toEqual(['a', 'b']);
+    const snapshot = readToolsChangeProbe(proxyOf());
+    expect(snapshot?.toolsChangeEvents).toBe(2);
+    expect(snapshot?.suppressedEvents).toBe(1);
+    expect(snapshot?.activeListeners).toBe(2);
+    expect(resetToolsChangeProbe(proxyOf())?.toolsChangeEvents).toBe(0);
+  });
+});
+
+describe('根行宿主监听绑定', () => {
+  it('能力订阅释放后宿主监听仍在，绑定释放后恢复按需注册', async () => {
+    let registrations = 0;
+    const listeners = new Set<(...args: never[]) => unknown>();
+    const host = {
+      agents: {},
+      on(event: string, listener: (...args: never[]) => unknown) {
+        if (event !== 'tools/change') return () => undefined;
+        registrations += 1;
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    } as unknown as ToolsChangeEventHost;
+    const emit = () => {
+      for (const listener of [...listeners]) listener();
+    };
+    const unbind = bindToolsChangeHost(host);
+    expect(registrations).toBe(1);
+    const calls: string[] = [];
+    const offA = subscribeToolsChange(host, () => calls.push('a'));
+    const offB = subscribeToolsChange(host, () => calls.push('b'));
+    expect(registrations).toBe(1);
+    offA();
+    offB();
+    expect(registrations).toBe(1);
+    const offC = subscribeToolsChange(host, () => calls.push('c'));
+    expect(registrations).toBe(1);
+    emit();
+    await flushMicrotask();
+    expect(calls).toEqual(['c']);
+    unbind();
+    offC();
+    const offD = subscribeToolsChange(host, () => calls.push('d'));
+    expect(registrations).toBe(2);
+    emit();
+    await flushMicrotask();
+    expect(calls).toEqual(['c', 'd']);
+    offD();
   });
 });

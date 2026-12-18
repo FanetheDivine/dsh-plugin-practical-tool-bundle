@@ -1,10 +1,10 @@
-// 实机测试浏览器驱动：用 Playwright 打开 GUI，校验状态路由、功能路由与侧栏界面。
+// 实机测试浏览器驱动：用 Playwright 打开 GUI，校验状态路由、探针、配置面板、权限切换与既有界面。
 // 用法：在仓库内运行 node browser-test.mjs；RDT_GUI_URL 由 gui-up.sh 导出。
 // env：RDT_HEADLESS=0 显示浏览器；RDT_SHOTS 截图目录，默认 profile 目录下的 shots。
 // 结果写入 browser-results.json，全部通过时退出码为 0。
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -81,6 +81,173 @@ const api = (path, init) =>
     { path, init },
   );
 
+/** 探针路由请求；body 为空时 GET，否则 POST JSON。 */
+async function probeRequest(body) {
+  return api(
+    '/api/dsh-practical-tools/agent-tools/probe',
+    body === undefined
+      ? undefined
+      : {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+  );
+}
+
+/** 读取探针快照；失败时抛出带响应原文的错误。 */
+async function readProbe() {
+  const answer = await probeRequest();
+  if (answer.status !== 200 || answer.body?.ok !== true || answer.body?.probe === undefined) {
+    throw new Error(`探针读取失败：HTTP ${answer.status} ${answer.text.slice(0, 200)}`);
+  }
+  return answer.body.probe;
+}
+
+/** 轮询探针直到断言条件成立。 */
+async function waitForProbe(predicate, timeout = 15000) {
+  const deadline = Date.now() + timeout;
+  let last;
+  while (Date.now() < deadline) {
+    last = await readProbe();
+    if (predicate(last)) return last;
+    await page.waitForTimeout(200);
+  }
+  throw new Error(`探针条件未满足，最后快照：${JSON.stringify(last)}`);
+}
+
+/** 新建空白会话、选择测试工作区并等待输入框可用。 */
+async function selectWorkspaceDraft() {
+  const newButton = page
+    .locator('button[aria-label="新建会话"]')
+    .filter({ hasText: '新会话' })
+    .first();
+  if (await newButton.count()) {
+    await newButton.click();
+  } else {
+    await page.keyboard.press('Control+Alt+N');
+  }
+  await page.waitForTimeout(1500);
+  const placeholder = page.getByText('描述你想要构建的内容');
+  if (!(await placeholder.isVisible().catch(() => false))) {
+    const trigger = page.getByRole('button', { name: '选择工作区' });
+    if (await trigger.count()) {
+      await trigger.first().click();
+      await page.waitForTimeout(600);
+      const item = page.getByRole('menuitem').filter({ hasText: '069-tools-change-storm' }).first();
+      if (await item.count()) await item.click();
+      await page.waitForTimeout(500);
+    }
+    if ((await page.locator('[data-composer-input]').count()) > 0) {
+      await clearComposer(page);
+    }
+  }
+  await placeholder.waitFor({ state: 'visible', timeout: 15000 });
+}
+
+/** 在输入框中发送一条消息并等待 mock provider 完成至少一次请求。 */
+async function sendMockPrompt(text) {
+  const requestsPath = join(root, 'requests.jsonl');
+  const countRequests = () =>
+    existsSync(requestsPath)
+      ? readFileSync(requestsPath, 'utf8')
+          .split('\n')
+          .filter((line) => line.trim() !== '').length
+      : 0;
+  const before = countRequests();
+  const composer = page.locator('[data-composer-input]');
+  const box = await composer.boundingBox();
+  if (box === null) throw new Error('输入框不可见');
+  await page.mouse.click(box.x + box.width - 12, box.y + box.height / 2);
+  await page.keyboard.type(text);
+  const send = page.getByRole('button', { name: '发送消息' });
+  assert.equal(await send.isEnabled(), true, '发送按钮不可用');
+  await send.click();
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    if (countRequests() > before) {
+      await page.getByText('mock：已收到').last().waitFor({ state: 'visible', timeout: 5000 });
+      return countRequests();
+    }
+    await page.waitForTimeout(200);
+  }
+  throw new Error('等待 mock provider 响应超时');
+}
+
+/** 读取后端结果并写入实机测试报告，保留结果与截图索引。 */
+function writeReport() {
+  const backendPath = join(root, 'results.json');
+  let backend = [];
+  if (existsSync(backendPath)) {
+    try {
+      backend = JSON.parse(readFileSync(backendPath, 'utf8'));
+    } catch {
+      backend = [];
+    }
+  }
+  const env = backend.find((row) => row.label === 'ENV') ?? {};
+  const cell = (value) =>
+    String(value ?? '')
+      .replaceAll('|', '\\|')
+      .replaceAll('\n', ' ');
+  const table = (rows) => {
+    if (rows.length === 0) return ['无。'];
+    const lines = ['| 用例 | 结果 | 关键断言 |', '| --- | --- | --- |'];
+    for (const row of rows) {
+      const detail =
+        row.detail !== undefined
+          ? JSON.stringify(row.detail)
+          : row.error
+            ? String(row.error).split('\n')[0]
+            : '';
+      lines.push(
+        `| ${cell(row.label)} | ${cell(row.status)} | \`${cell(detail).slice(0, 300)}\` |`,
+      );
+    }
+    return lines;
+  };
+  const backendCases = backend.filter((row) => row.status === 'PASS' || row.status === 'FAIL');
+  const shotsDir = shots;
+  const shotFiles = existsSync(shotsDir)
+    ? readdirSync(shotsDir)
+        .filter((name) => name.endsWith('.png'))
+        .sort()
+    : [];
+  const lines = [
+    '# 实机测试报告',
+    '',
+    '## 环境',
+    `- 宿主版本：${env.dshVersion ?? 'unknown'}`,
+    `- profile：${env.profile ?? process.env.RDT_PROFILE ?? root}`,
+    `- profile 目录：${root}`,
+    `- Node.js：${env.node ?? process.version}`,
+    `- 平台：${env.platform ?? process.platform}`,
+    `- 浏览器：Playwright Chrome${process.env.RDT_HEADLESS === '0' ? '（有头）' : '（无头）'}`,
+    '- GUI 访问地址：从 profile 的 `gui-run.log` 与 `gui-env.txt` 读取',
+    '',
+    '## 后端与装载',
+    ...table(backendCases),
+    '',
+    '## 浏览器与路由',
+    ...table(results),
+    '',
+    '## 发现的问题',
+    ...(results.some((row) => row.status === 'FAIL') || backend.some((row) => row.status === 'FAIL')
+      ? ['见上方 FAIL 行与结果 JSON 中的错误栈。']
+      : ['无。']),
+    '',
+    '## 产物',
+    `- ${join(root, 'results.json')}`,
+    `- ${join(root, 'browser-results.json')}`,
+    `- ${join(root, 'report.md')}`,
+    `- ${join(root, 'requests.jsonl')}`,
+    `- ${join(root, 'gui-run.log')}`,
+    ...shotFiles.map((name) => `- ${join(shotsDir, name)}`),
+    '',
+  ];
+  writeFileSync(join(root, 'report.md'), lines.join('\n'));
+}
+
 /** 计算颜色里的 alpha；兼容 rgba()、rgb() 与 color(srgb …) 三种写法。 */
 function alphaOf(color) {
   const rgb = /rgba?\(([^)]+)\)/.exec(color);
@@ -155,6 +322,59 @@ async function activeRightTab(page) {
   ).trim();
 }
 
+/** 读取文件树行悬停 @ 伪元素的样式边界与热区中心坐标。 */
+async function mentionGeometry(row) {
+  const rowDiv = row.locator(':scope > div');
+  const action = rowDiv.locator(':scope > button, :scope > span').first();
+  const geometry = await action.evaluate((el) => {
+    const after = getComputedStyle(el, '::after');
+    const actionRect = el.getBoundingClientRect();
+    const label = el.lastElementChild ?? el;
+    const labelRect = label.getBoundingClientRect();
+    const width = Number.parseFloat(after.width);
+    const height = Number.parseFloat(after.height);
+    const style = getComputedStyle(el);
+    const gap = Number.parseFloat(style.columnGap || style.gap) || 6;
+    const resolvedWidth = Number.isFinite(width) ? width : 0;
+    return {
+      content: after.content,
+      color: after.color,
+      width: resolvedWidth,
+      height: Number.isFinite(height) ? height : 0,
+      x: labelRect.right + gap + (resolvedWidth || 20) / 2,
+      y: actionRect.top + actionRect.height / 2,
+      labelRight: labelRect.right,
+      actionRight: actionRect.right,
+    };
+  });
+  return { rowDiv, action, geometry };
+}
+
+/** 悬停文件树行并把指针移到 @ 热区，返回命中状态与颜色。 */
+async function hoverMention(row) {
+  const { rowDiv, action } = await mentionGeometry(row);
+  await rowDiv.hover();
+  await page.waitForTimeout(150);
+  const { geometry } = await mentionGeometry(row);
+  await page.mouse.move(geometry.x - 16, geometry.y, { steps: 4 });
+  await page.mouse.move(geometry.x, geometry.y, { steps: 4 });
+  await page.waitForTimeout(200);
+  return {
+    action,
+    geometry,
+    hoverAttr: await action.getAttribute('data-dsh-sft-mention-hover'),
+    color: await action.evaluate((el) => getComputedStyle(el, '::after').color),
+  };
+}
+
+/** 点击文件树行名称右侧 @ 热区插入引用。 */
+async function clickMention(row) {
+  const hovered = await hoverMention(row);
+  await page.mouse.click(hovered.geometry.x, hovered.geometry.y);
+  await page.waitForTimeout(450);
+  return hovered;
+}
+
 // 截图与用例都会读取这两个按钮；文案来自插件中文字典
 const sweepButton = page.locator('button[aria-label="清理会话"]');
 const restartButton = page.locator('button[aria-label="重启 DSH"]');
@@ -172,11 +392,12 @@ try {
   const dismissed = await dismissWelcome(page);
   console.log('GUI 已加载', JSON.stringify({ welcome: dismissed }));
 
-  await check('A3 状态路由报告八行可用', async () => {
+  await check('A3 状态路由报告九行可用', async () => {
     const answer = await api('/api/dsh-practical-tools/status');
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
     assert.equal(rows.sweeper, true, `rows.sweeper 为 ${JSON.stringify(rows.sweeper)}`);
+    assert.equal(rows.agentTools, true, `rows.agentTools 为 ${JSON.stringify(rows.agentTools)}`);
     const KEYS = [
       'sweeper',
       'reasoningReset',
@@ -184,8 +405,9 @@ try {
       'restart',
       'mobile',
       'officialFeatures',
-      'slimToolSchema',
+      'agentTools',
       'sidebarFileTools',
+      'perfOptimization',
     ];
     for (const key of KEYS) assert.equal(typeof rows[key], 'boolean', `rows.${key} 应为布尔值`);
     assert.deepEqual(
@@ -194,6 +416,30 @@ try {
       `状态路由键集不符：${JSON.stringify(Object.keys(rows))}`,
     );
     return { rows };
+  });
+
+  await check('A4 探针路由返回协调与功能计数', async () => {
+    const answer = await api('/api/dsh-practical-tools/agent-tools/probe');
+    assert.equal(answer.status, 200, `探针路由返回 HTTP ${answer.status}`);
+    const body = answer.body ?? {};
+    assert.equal(body.ok, true, '探针路由应回答 ok:true');
+    assert.equal(body.available, true, '探针路由应回答 available:true');
+    const probe = body.probe ?? {};
+    assert.equal(typeof probe.activeListeners, 'number', '探针缺少 activeListeners');
+    assert(probe.activeListeners >= 2, `探针活跃监听数为 ${probe.activeListeners}`);
+    assert.equal(typeof probe.toolsChangeEvents, 'number', '探针缺少 toolsChangeEvents');
+    assert.equal(typeof probe.suppressedEvents, 'number', '探针缺少 suppressedEvents');
+    assert.equal(typeof probe.batchesFlushed, 'number', '探针缺少 batchesFlushed');
+    assert.equal(typeof probe.syncDurationMaxMs, 'number', '探针缺少 syncDurationMaxMs');
+    assert.equal(probe.errors, 0, `探针记录错误数 ${probe.errors}`);
+    assert.equal(typeof probe.syncs, 'object', '探针缺少 syncs');
+    assert.equal(typeof probe.features, 'object', '探针缺少 features');
+    return {
+      activeListeners: probe.activeListeners,
+      toolsChangeEvents: probe.toolsChangeEvents,
+      batchesFlushed: probe.batchesFlushed,
+      errors: probe.errors,
+    };
   });
 
   await check('C1 侧栏出现清理会话与重启按钮', async () => {
@@ -282,67 +528,40 @@ try {
     return { flag: mobile.html, drawer: 328, touch: 44 };
   });
 
-  await check('C5 悬停文件出现 @ 按钮并插入引用', async () => {
+  await check('C5 悬停文件出现 @ 伪元素并插入引用', async () => {
     await openFilesPanel(page);
     const fileRow = page
       .locator('li[data-files-entry="file"][data-files-path$="README.md"]')
       .first();
     await fileRow.waitFor({ state: 'attached' });
-    const button = fileRow.locator('[data-dsh-sft-mention]');
-    assert.equal(await button.count(), 1, '文件行没有悬停 @ 按钮');
-    const rowDiv = fileRow.locator(':scope > div');
-    const main = rowDiv.locator(':scope > button').first();
+    const idle = await mentionGeometry(fileRow);
+    assert.equal(idle.geometry.content, 'none', `未悬停时出现 @ 伪元素：${idle.geometry.content}`);
+    assert.equal(idle.geometry.width, 0, `未悬停时 @ 伪元素有宽度：${idle.geometry.width}`);
+    const beforeBox = await idle.action.boundingBox();
+    const beforeRowBox = await idle.rowDiv.boundingBox();
+    await idle.rowDiv.hover();
+    await page.waitForTimeout(200);
+    const hovered = await mentionGeometry(fileRow);
     assert.equal(
-      await main.locator('[data-dsh-sft-mention]').count(),
-      1,
-      '@ 按钮未位于名称主操作元素内',
+      hovered.geometry.content,
+      '"@"',
+      `悬停后没有 @ 伪元素：${hovered.geometry.content}`,
     );
-    const readStyle = () =>
-      button.evaluate((el) => {
-        const style = getComputedStyle(el);
-        return {
-          text: el.textContent?.trim() ?? '',
-          visibility: style.visibility,
-          opacity: style.opacity,
-          pointerEvents: style.pointerEvents,
-          color: style.color,
-          backgroundColor: style.backgroundColor,
-          boxShadow: style.boxShadow,
-          textShadow: style.textShadow,
-          title: el.getAttribute('title'),
-        };
-      });
-    const idle = await readStyle();
-    assert.equal(idle.visibility, 'hidden', `未悬停时按钮可见：${JSON.stringify(idle)}`);
-    assert.equal(idle.opacity, '0', `未悬停时按钮不透明：${JSON.stringify(idle)}`);
-    assert.equal(idle.pointerEvents, 'none', `未悬停时按钮可点击：${JSON.stringify(idle)}`);
-    const beforeBox = await main.boundingBox();
-    await rowDiv.hover();
-    await page.waitForTimeout(250);
-    const hovered = await readStyle();
-    assert.equal(hovered.text, '@', `按钮文案不是 @：${JSON.stringify(hovered.text)}`);
-    assert.equal(hovered.visibility, 'visible', `悬停后按钮未显示：${JSON.stringify(hovered)}`);
-    assert(Number(hovered.opacity) >= 0.95, `悬停后按钮未完全显示：${JSON.stringify(hovered)}`);
-    assert.equal(hovered.pointerEvents, 'auto', `悬停后按钮不可点击：${JSON.stringify(hovered)}`);
-    const afterBox = await main.boundingBox();
+    assert(
+      hovered.geometry.width >= 18 && hovered.geometry.height >= 18,
+      `@ 伪元素尺寸异常：${hovered.geometry.width}x${hovered.geometry.height}`,
+    );
+    const afterBox = await idle.action.boundingBox();
     assert(
       beforeBox && afterBox && Math.abs(beforeBox.x - afterBox.x) < 0.5,
-      '悬停显示按钮改变了文件行名称布局',
+      '悬停显示 @ 改变了文件行名称布局',
     );
-    const name = main.locator(':scope > span').last();
-    const nameBox = await name.boundingBox();
-    const buttonBox = await button.boundingBox();
-    const rowBox = await rowDiv.boundingBox();
-    assert(nameBox && buttonBox && rowBox, '无法读取名称、@ 按钮或文件行尺寸');
-    const nameGap = buttonBox.x - (nameBox.x + nameBox.width);
-    assert(nameGap >= 1 && nameGap <= 10, `@ 按钮未紧跟名称右侧：间距 ${nameGap}px`);
     assert(
-      buttonBox.x + buttonBox.width <= rowBox.x + rowBox.width - 20,
-      '@ 按钮仍位于文件行最右侧',
+      beforeRowBox && hovered.geometry.x < beforeRowBox.x + beforeRowBox.width - 40,
+      '@ 伪元素位于文件行最右侧',
     );
-    await button.hover();
-    await page.waitForTimeout(200);
-    const buttonHover = await readStyle();
+    const gapToName = hovered.geometry.x - hovered.geometry.width / 2 - hovered.geometry.labelRight;
+    assert(gapToName >= 1 && gapToName <= 12, `@ 伪元素未紧跟名称右侧：间距 ${gapToName}px`);
     const successColor = await page.evaluate(() => {
       const probe = document.createElement('span');
       probe.style.color = 'var(--dsw-alias-state-success-primary)';
@@ -356,30 +575,26 @@ try {
       successRgb.length >= 3 && successRgb[1] > successRgb[0] && successRgb[1] > successRgb[2],
       `宿主成功色不是绿色：${successColor}`,
     );
-    assert.notEqual(hovered.color, successColor, '仅悬停文件行时 @ 提前变绿');
+    assert.notEqual(hovered.geometry.color, successColor, '仅悬停文件行时 @ 提前变绿');
+
+    const focusedHover = await hoverMention(fileRow);
+    assert.equal(focusedHover.hoverAttr, 'true', '指针进入 @ 热区后未标记悬停状态');
     assert.equal(
-      buttonHover.color,
+      focusedHover.color,
       successColor,
-      `@ 按钮悬停未使用宿主成功色：${buttonHover.color} != ${successColor}`,
+      `@ 热区悬停未使用宿主成功色：${focusedHover.color} != ${successColor}`,
     );
-    assert.equal(buttonHover.boxShadow, 'none', `按钮悬停出现阴影：${buttonHover.boxShadow}`);
-    assert.equal(buttonHover.textShadow, 'none', `按钮悬停出现文字阴影：${buttonHover.textShadow}`);
-    assert.equal(alphaOf(buttonHover.backgroundColor), 0, '按钮悬停出现背景色块');
 
     await clearComposer(page);
     await clickComposer(page);
     await page.keyboard.type('keep me please');
     await page.keyboard.press('Control+A');
-    await rowDiv.hover();
-    await button.click();
-    await page.waitForTimeout(450);
+    await clickMention(fileRow);
     let snapshot = await composerSnapshot(page);
     assert(snapshot.text.includes('keep me please'), `点击 @ 替换了选区：${snapshot.text}`);
     assert.equal(snapshot.chips.length, 1, `首次点击引用数量为 ${snapshot.chips.length}`);
     assert.equal(snapshot.chips[0], 'README.md', `文件引用标签为 ${snapshot.chips[0]}`);
-    await rowDiv.hover();
-    await button.click();
-    await page.waitForTimeout(300);
+    await clickMention(fileRow);
     snapshot = await composerSnapshot(page);
     assert(snapshot.text.includes('keep me please'), `连续点击替换了选区：${snapshot.text}`);
     assert.equal(snapshot.chips.length, 2, `连续点击引用数量为 ${snapshot.chips.length}`);
@@ -391,11 +606,11 @@ try {
     assert.equal(await activeRightTab(page), '文件', '点击 @ 打开了文件或切换了标签');
     await page.screenshot({ path: join(shots, 'c5-hover-file.png'), fullPage: true });
     return {
-      idle: idle.visibility,
-      hovered: hovered.visibility,
-      label: hovered.text,
-      nameGap,
-      color: [hovered.color, buttonHover.color],
+      idle: idle.geometry.content,
+      hovered: hovered.geometry.content,
+      size: [hovered.geometry.width, hovered.geometry.height],
+      gapToName,
+      color: [hovered.geometry.color, focusedHover.color],
       chips: snapshot.chips,
     };
   });
@@ -411,8 +626,13 @@ try {
     const trigger = folderRow.locator(':scope > div > button').first();
     const beforeCount = await page.locator('li[data-files-entry][data-files-path]').count();
     const beforeExpanded = await trigger.getAttribute('aria-expanded');
-    await folderRow.locator(':scope > div').hover();
-    await folderRow.locator('[data-dsh-sft-mention]').click();
+    const hovered = await hoverMention(folderRow);
+    assert.equal(
+      hovered.geometry.content,
+      '"@"',
+      `悬停文件夹行没有 @ 伪元素：${hovered.geometry.content}`,
+    );
+    await page.mouse.click(hovered.geometry.x, hovered.geometry.y);
     await page.waitForTimeout(450);
     const snapshot = await composerSnapshot(page);
     assert.equal(snapshot.chips.length, 1, `文件夹点击引用数量为 ${snapshot.chips.length}`);
@@ -491,16 +711,9 @@ try {
       .locator('li[data-files-entry="file"][data-files-path$="README.md"]')
       .first();
     await resultRow.waitFor({ state: 'attached' });
-    const resultButton = resultRow.locator('[data-dsh-sft-mention]');
-    assert.equal(await resultButton.count(), 1, '搜索结果行没有悬停 @ 按钮');
-    await resultRow.locator(':scope > div').hover();
-    await page.waitForTimeout(250);
-    assert.equal(
-      await resultButton.evaluate((el) => getComputedStyle(el).visibility),
-      'visible',
-      '搜索结果行悬停未显示 @ 按钮',
-    );
-    await resultButton.click();
+    const resultHover = await hoverMention(resultRow);
+    assert.equal(resultHover.geometry.content, '"@"', '搜索结果行悬停未显示 @ 伪元素');
+    await page.mouse.click(resultHover.geometry.x, resultHover.geometry.y);
     await page.waitForTimeout(450);
     let snapshot = await composerSnapshot(page);
     assert.equal(snapshot.chips.length, 1, `搜索树点击引用数量为 ${snapshot.chips.length}`);
@@ -523,16 +736,9 @@ try {
       .locator('li[data-files-entry="file"][data-files-path$="README.md"]')
       .first();
     await navRow.waitFor({ state: 'attached' });
-    const navButton = navRow.locator('[data-dsh-sft-mention]');
-    assert.equal(await navButton.count(), 1, '预览旁文件树没有悬停 @ 按钮');
-    await navRow.locator(':scope > div').hover();
-    await page.waitForTimeout(250);
-    assert.equal(
-      await navButton.evaluate((el) => getComputedStyle(el).visibility),
-      'visible',
-      '预览旁文件树悬停未显示 @ 按钮',
-    );
-    await navButton.click();
+    const navHover = await hoverMention(navRow);
+    assert.equal(navHover.geometry.content, '"@"', '预览旁文件树悬停未显示 @ 伪元素');
+    await page.mouse.click(navHover.geometry.x, navHover.geometry.y);
     await page.waitForTimeout(450);
     snapshot = await composerSnapshot(page);
     assert.equal(snapshot.chips.length, 2, `预览旁文件树引用数量为 ${snapshot.chips.length}`);
@@ -540,6 +746,207 @@ try {
     assert.equal(await activeRightTab(page), 'README.md', '点击预览旁 @ 改变了当前标签');
     await page.screenshot({ path: join(shots, 'c8-search-preview.png'), fullPage: true });
     return { chips: snapshot.chips, tab: await activeRightTab(page) };
+  });
+
+  await check('E1 真实会话、探针快照与工具写入压力', async () => {
+    // 重新加载页面，关闭前序用例打开的文件栏与搜索态，回到新会话界面。
+    const reloaded = await page.goto(url, { waitUntil: 'domcontentloaded' });
+    if (reloaded?.status() !== 200)
+      throw new Error(`重新打开 GUI 失败：HTTP ${reloaded?.status()}`);
+    await page.waitForTimeout(2500);
+    await dismissWelcome(page);
+    await selectWorkspaceDraft();
+    const reset = await probeRequest({ action: 'reset' });
+    assert.equal(reset.status, 200, `重置探针返回 HTTP ${reset.status}`);
+    assert.equal(reset.body?.ok, true, `重置探针失败：${reset.text.slice(0, 200)}`);
+    await sendMockPrompt('prepare session');
+    await selectWorkspaceDraft();
+    await sendMockPrompt('probe stress session');
+    const afterTurn = await waitForProbe(
+      (probe) =>
+        (probe.features?.slimShadowsRegistered ?? 0) > 0 &&
+        (probe.features?.jobShadowsRegistered ?? 0) > 0,
+      15000,
+    );
+    assert.equal(afterTurn.activeListeners, 3, `活跃监听数为 ${afterTurn.activeListeners}`);
+    assert.equal(afterTurn.errors, 0, `探针错误数 ${afterTurn.errors}`);
+    assert(afterTurn.features.slimShadowsRegistered > 0, '精简工具 Schema 未注册影子');
+    assert(afterTurn.features.jobShadowsRegistered > 0, '后台任务等待规范未注册影子');
+
+    const resetAgain = await probeRequest({ action: 'reset' });
+    assert.equal(resetAgain.body?.ok, true, '第二次重置探针失败');
+    const stress = await probeRequest({ action: 'stress', iterations: 100 });
+    assert.equal(stress.status, 200, `压力动作返回 HTTP ${stress.status}`);
+    const body = stress.body ?? {};
+    assert.equal(body.ok, true, `压力动作失败：${stress.text.slice(0, 200)}`);
+    assert.equal(body.iterations, 100, '压力动作迭代次数不符');
+    assert(body.agents >= 1, `压力动作活跃 Agent 数为 ${body.agents}`);
+    assert.equal(body.registered, 100 * body.agents, '临时工具注册次数不符');
+    assert(body.durationMs < 1000, `压力动作耗时 ${body.durationMs}ms`);
+    const probe = body.probe ?? {};
+    assert.equal(probe.activeListeners, 3, `压力后活跃监听数为 ${probe.activeListeners}`);
+    assert.equal(probe.batchesScheduled, 1, `批次安排数 ${probe.batchesScheduled}`);
+    assert.equal(probe.batchesFlushed, 1, `批次刷新数 ${probe.batchesFlushed}`);
+    assert.equal(probe.listenerRuns, 3, `监听调用数 ${probe.listenerRuns}`);
+    assert.equal(probe.maxListenersPerBatch, 3, `单批最大监听数 ${probe.maxListenersPerBatch}`);
+    assert.deepEqual(probe.syncs, {
+      slimToolSchema: 1,
+      jobBackgroundWait: 1,
+      bashInsteadOfPwsh: 1,
+    });
+    assert(probe.toolsChangeEvents >= 200, `事件计数 ${probe.toolsChangeEvents} 小于 200`);
+    assert(probe.suppressedEvents > 0, '压力批次未记录屏蔽事件');
+    assert.equal(probe.errors, 0, `压力批次错误数 ${probe.errors}`);
+    assert(probe.flushDurationMaxMs < 250, `刷新耗时 ${probe.flushDurationMaxMs}ms`);
+    assert(probe.syncDurationMaxMs < 200, `同步耗时 ${probe.syncDurationMaxMs}ms`);
+    assert((probe.features?.slimShadowsRegistered ?? 0) > 0, '压力批次未重建精简工具影子');
+    assert((probe.features?.jobShadowsRegistered ?? 0) > 0, '压力批次未重建后台任务影子');
+    await page.screenshot({ path: join(shots, 'e1-probe-stress.png'), fullPage: true });
+    return {
+      agents: body.agents,
+      events: probe.toolsChangeEvents,
+      suppressed: probe.suppressedEvents,
+      flushMaxMs: probe.flushDurationMaxMs,
+      syncMaxMs: probe.syncDurationMaxMs,
+      features: probe.features,
+    };
+  });
+
+  await check('E2 完全权限挂载并释放 Git Bash 替换', async () => {
+    const baseline = await readProbe();
+    const beforeMounts = baseline.features?.bashMounts ?? 0;
+    const beforeDecorations = baseline.features?.bashDecorations ?? 0;
+    const beforeUnmounts = baseline.features?.bashUnmounts ?? 0;
+    const permission = page.getByRole('button', { name: /访问模式，当前：/ });
+    await permission.first().click();
+    await page.waitForTimeout(300);
+    await page.getByRole('menuitem', { name: '完全权限', exact: true }).click();
+    const dialog = page.locator('[role="dialog"]').last();
+    await dialog.waitFor({ state: 'visible', timeout: 10000 });
+    await dialog.getByText('我已了解风险，并愿意继续', { exact: true }).click();
+    await dialog.getByRole('button', { name: '启用完全权限', exact: true }).click();
+    const mounted = await waitForProbe(
+      (probe) =>
+        (probe.features?.bashMounts ?? 0) > beforeMounts &&
+        (probe.features?.bashDecorations ?? 0) > beforeDecorations,
+      15000,
+    );
+    assert.equal(
+      await page
+        .getByRole('button', { name: /访问模式，当前：/ })
+        .first()
+        .getAttribute('aria-label'),
+      '访问模式，当前：完全权限',
+      '权限未切换到完全权限',
+    );
+    await page.screenshot({ path: join(shots, 'e2-full-access.png'), fullPage: true });
+
+    await page
+      .getByRole('button', { name: /访问模式，当前：/ })
+      .first()
+      .click();
+    await page.waitForTimeout(300);
+    await page.getByRole('menuitem', { name: '工作区内修改', exact: true }).click();
+    const released = await waitForProbe(
+      (probe) => (probe.features?.bashUnmounts ?? 0) > beforeUnmounts,
+      15000,
+    );
+    assert.equal(
+      await page
+        .getByRole('button', { name: /访问模式，当前：/ })
+        .first()
+        .getAttribute('aria-label'),
+      '访问模式，当前：工作区内修改',
+      '权限未切回工作区内修改',
+    );
+    await page.screenshot({ path: join(shots, 'e2-workspace-write.png'), fullPage: true });
+    return {
+      mounts: mounted.features.bashMounts,
+      decorations: mounted.features.bashDecorations,
+      unmounts: released.features.bashUnmounts,
+    };
+  });
+
+  await check('E3 配置面板渲染并实时开关能力', async () => {
+    await page.getByRole('button', { name: '插件', exact: true }).click();
+    const bundle = page.getByRole('button', { name: '查看 DSH 实用工具组合包' });
+    await bundle.waitFor({ state: 'visible', timeout: 20000 });
+    await bundle.click();
+    await page.waitForTimeout(1200);
+    await page.getByRole('button', { name: '配置 优化Agent工具' }).click();
+    const panel = page.locator('[data-agent-tools-config="true"]');
+    await panel.waitFor({ state: 'visible', timeout: 20000 });
+    const switches = page.locator('[data-agent-tools-config="true"] [role="switch"]');
+    assert.equal(await switches.count(), 3, '配置面板开关数量不是 3');
+    for (const label of ['精简工具 Schema', '后台任务等待规范', 'pwsh 替换为 bash']) {
+      const control = page.getByRole('switch', { name: label });
+      assert.equal(await control.count(), 1, `缺少开关 ${label}`);
+      assert.equal(await control.getAttribute('aria-checked'), 'true', `开关 ${label} 默认未开启`);
+    }
+    assert.equal(
+      await page.locator('[data-agent-tools-config="true"] input').count(),
+      1,
+      '配置面板缺少 Git Bash 路径输入框',
+    );
+    const before = await readProbe();
+    const baselineReleased = before.features?.slimShadowsReleased ?? 0;
+    const baselineRegistered = before.features?.slimShadowsRegistered ?? 0;
+    const configPath = join(root, 'cordis.patch.yml');
+    await page.getByRole('switch', { name: '精简工具 Schema' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await panel
+      .getByText('已保存并生效。', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(
+      await page.getByRole('switch', { name: '精简工具 Schema' }).getAttribute('aria-checked'),
+      'false',
+      '关闭后精简工具 Schema 开关仍为开启',
+    );
+    const off = await waitForProbe(
+      (probe) =>
+        probe.activeListeners === before.activeListeners - 1 &&
+        (probe.features?.slimShadowsReleased ?? 0) > baselineReleased,
+      15000,
+    );
+    if (existsSync(configPath)) {
+      assert.match(
+        readFileSync(configPath, 'utf8'),
+        /slimToolSchema:\s*false/,
+        '关闭配置未持久化到 profile 补丁',
+      );
+    }
+    await page.screenshot({ path: join(shots, 'e3-config-off.png'), fullPage: true });
+
+    await page.getByRole('switch', { name: '精简工具 Schema' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await panel
+      .getByText('已保存并生效。', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(
+      await page.getByRole('switch', { name: '精简工具 Schema' }).getAttribute('aria-checked'),
+      'true',
+      '重新开启后精简工具 Schema 开关仍为关闭',
+    );
+    const restored = await waitForProbe(
+      (probe) =>
+        probe.activeListeners === before.activeListeners &&
+        (probe.features?.slimShadowsRegistered ?? 0) > baselineRegistered,
+      15000,
+    );
+    if (existsSync(configPath)) {
+      assert.doesNotMatch(
+        readFileSync(configPath, 'utf8'),
+        /slimToolSchema:\s*false/,
+        '重新开启后 profile 仍保留关闭值',
+      );
+    }
+    await page.screenshot({ path: join(shots, 'e3-config-on.png'), fullPage: true });
+    return {
+      listenersOff: off.activeListeners,
+      listenersRestored: restored.activeListeners,
+      released: restored.features.slimShadowsReleased,
+      registered: restored.features.slimShadowsRegistered,
+    };
   });
 
   await check('C4 控制台无 error', async () => {
@@ -636,6 +1043,7 @@ try {
   results.push({ label: 'FATAL', status: 'FAIL', error: e?.stack ?? String(e) });
 } finally {
   writeFileSync(join(root, 'browser-results.json'), JSON.stringify(results, null, 2));
+  writeReport();
   await context.close();
   await browser.close();
 }

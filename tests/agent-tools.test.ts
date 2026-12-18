@@ -231,14 +231,19 @@ describe('优化Agent工具行配置与装配', () => {
   it('行名、依赖与配置 schema 默认值固定', () => {
     expect(name).toBe('agent-tools');
     expect(inject).toEqual(['tools', 'agents', 'systemPrompt']);
-    expect(Config({})).toEqual({
+    expect(resolveAgentToolsConfig(Config({}))).toEqual({
       slimToolSchema: true,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
     });
-    expect(Config({ bashPath: 'C:ToolsGit\bin\bash.exe' })).toMatchObject({
+    const resolved = Config({ bashPath: 'C:ToolsGit\bin\bash.exe' });
+    expect(resolveAgentToolsConfig(resolved)).toMatchObject({
       bashPath: 'C:ToolsGit\bin\bash.exe',
     });
+    for (const field of ['slimToolSchema', 'jobBackgroundWait', 'bashInsteadOfPwsh', 'bashPath']) {
+      expect(typeof (resolved as Record<string, unknown>)[field]).toBe('object');
+      expect(typeof (resolved as Record<string, { get?: unknown }>)[field]?.get).toBe('function');
+    }
   });
 
   it('规范化配置对缺省与非法开关回落开启，空白路径视为未设置', () => {
@@ -255,6 +260,28 @@ describe('优化Agent工具行配置与装配', () => {
         bashPath: '   ',
       }),
     ).toEqual({ slimToolSchema: false, jobBackgroundWait: false, bashInsteadOfPwsh: false });
+    const volatileRef = <T>(initial: T) => {
+      let value = initial;
+      return {
+        get: () => value,
+        set: (next: T) => {
+          value = next;
+        },
+        [Symbol.for('cosmokit.volatile.write')]: () => undefined,
+      };
+    };
+    expect(
+      resolveAgentToolsConfig({
+        slimToolSchema: volatileRef(false),
+        jobBackgroundWait: volatileRef(true),
+        bashInsteadOfPwsh: volatileRef(true),
+        bashPath: volatileRef(''),
+      }),
+    ).toEqual({
+      slimToolSchema: false,
+      jobBackgroundWait: true,
+      bashInsteadOfPwsh: true,
+    });
     expect(
       resolveAgentToolsConfig({
         slimToolSchema: 'no',
@@ -425,5 +452,137 @@ describe('配置选项生命周期与交错事件', () => {
       const tools = (agent.ctx as { tools: { get(name: string): FakeTool | undefined } }).tools;
       expect(tools.get('bash')?.description).toBe('Updated bash');
     }
+  });
+});
+
+describe('volatile 配置热切换', () => {
+  it('loader/volatile-update 只重建发生变化的能力并释放关闭的能力', async () => {
+    const ref = <T>(initial: T) => {
+      let value = initial;
+      return {
+        get: () => value,
+        set: (next: T) => {
+          value = next;
+        },
+        [Symbol.for('cosmokit.volatile.write')]: () => undefined,
+      };
+    };
+    const config = {
+      slimToolSchema: ref(true),
+      jobBackgroundWait: ref(true),
+      bashInsteadOfPwsh: ref(true),
+      bashPath: ref<string | undefined>(undefined),
+    };
+    const eventListeners = new Map<string, Set<(...args: never[]) => unknown>>();
+    const rootEffects: Array<() => unknown> = [];
+    const activeFeatures: string[] = [];
+    const mountLog: string[] = [];
+    const ctx = {
+      agents: {},
+      logger: { warn: vi.fn() },
+      effect(fn: () => unknown) {
+        const disposer = fn();
+        if (typeof disposer === 'function') rootEffects.push(disposer as () => unknown);
+      },
+      on(event: string, listener: (...args: never[]) => unknown) {
+        const set = eventListeners.get(event) ?? new Set();
+        set.add(listener);
+        eventListeners.set(event, set);
+        return () => {
+          set.delete(listener);
+        };
+      },
+      plugin(plugin: { name?: string; apply?: (scope: unknown) => unknown }) {
+        const effects: Array<() => unknown> = [];
+        let disposed = false;
+        const child = {
+          logger: { warn: vi.fn() },
+          effect(fn: () => unknown) {
+            const disposer = fn();
+            if (typeof disposer === 'function') effects.push(disposer as () => unknown);
+          },
+          on() {
+            return () => undefined;
+          },
+        };
+        const applyResult = plugin.apply?.(child);
+        const fiber = {
+          await: () => Promise.resolve(applyResult).then(() => fiber),
+          dispose: async () => {
+            if (disposed) return;
+            disposed = true;
+            for (const disposer of effects.splice(0).reverse()) await disposer();
+            const key = plugin.name ?? 'unknown';
+            const index = activeFeatures.indexOf(key);
+            if (index >= 0) activeFeatures.splice(index, 1);
+          },
+        };
+        const key = plugin.name ?? 'unknown';
+        mountLog.push(key);
+        activeFeatures.push(key);
+        return fiber;
+      },
+    };
+    const disposed: string[] = [];
+    const calls: Array<{ key: string; host: unknown; bashPath?: string }> = [];
+    const makeFeature =
+      (key: string) =>
+      (scope: unknown, bash?: { bashPath?: string }): void | Promise<void> => {
+        calls.push({
+          key,
+          host: scope,
+          ...(bash !== undefined ? { bashPath: bash.bashPath } : {}),
+        });
+        const child = scope as { effect: (fn: () => () => void) => void };
+        child.effect(() => () => {
+          disposed.push(key);
+        });
+        return key === 'bash' ? Promise.resolve() : undefined;
+      };
+    const features = {
+      slimToolSchema: makeFeature('slim'),
+      jobBackgroundWait: makeFeature('job'),
+      bashInsteadOfPwsh: makeFeature('bash') as never,
+    };
+
+    await apply(ctx as unknown as Context, config, features);
+    expect(activeFeatures.sort()).toEqual([
+      'agent-tools/bashInsteadOfPwsh',
+      'agent-tools/jobBackgroundWait',
+      'agent-tools/slimToolSchema',
+    ]);
+    expect(calls.map((call) => call.key)).toEqual(['slim', 'job', 'bash']);
+
+    config.slimToolSchema.set(false);
+    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
+    await vi.waitFor(() => expect(disposed).toEqual(['slim']));
+    expect(activeFeatures.sort()).toEqual([
+      'agent-tools/bashInsteadOfPwsh',
+      'agent-tools/jobBackgroundWait',
+    ]);
+    expect(mountLog.filter((name) => name === 'agent-tools/slimToolSchema')).toHaveLength(1);
+
+    config.slimToolSchema.set(true);
+    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
+    await vi.waitFor(() => expect(activeFeatures).toHaveLength(3));
+    expect(mountLog.filter((name) => name === 'agent-tools/slimToolSchema')).toHaveLength(2);
+    expect(disposed).toEqual(['slim']);
+
+    config.bashPath.set('D:\\Git\\bin\\bash.exe');
+    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
+    await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash']));
+    expect(calls.at(-1)).toMatchObject({ key: 'bash', bashPath: 'D:\\Git\\bin\\bash.exe' });
+
+    config.jobBackgroundWait.set(false);
+    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
+    await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash', 'job']));
+    expect(activeFeatures.sort()).toEqual([
+      'agent-tools/bashInsteadOfPwsh',
+      'agent-tools/slimToolSchema',
+    ]);
+
+    for (const disposer of rootEffects.splice(0).reverse()) await disposer();
+    expect(disposed.slice(3).sort()).toEqual(['bash', 'slim']);
+    expect(activeFeatures).toEqual([]);
   });
 });
