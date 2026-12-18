@@ -49,9 +49,9 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 **Independent Test**: 运行 `pnpm vitest run tests/agent-tools.test.ts tests/client-agent-tools.test.ts`，验证 `changeWorkdir` 默认开启、volatile 热切换、原生与 PTC 预设注册/注销以及配置面板 4 个开关渲染与差异写入。
 
-- [ ] T005 [US3] 更新 `src/agent-tools/index.ts` 与 `cordis.patch.yml`：在 `AgentToolsConfig` 与 `Config`（volatile）新增默认开启的 `changeWorkdir` 字段，在 `mountFeature` 接入 `changeWorkdir` 子插件，并在 `cordis.patch.yml` 写入 `changeWorkdir: true`
-- [ ] T006 [P] [US3] 更新 `src/client/agent-tools.tsx` 与 `src/client/locales.ts`：在 `AgentToolsConfigDraft`、差异操作与表单中增加 `changeWorkdir` 原生 `Switch`，补齐中英文字典键 `agentTools.changeWorkdir.label` 与 `agentTools.changeWorkdir.hint`
-- [ ] T007 [US3] 更新 `tests/agent-tools.test.ts` 与 `tests/client-agent-tools.test.ts`：覆盖 `changeWorkdir` 默认值、热开关子插件挂载/释放、原生与 PTC 预设发现以及 4 开关配置面板渲染与 `set` 差异操作
+- [X] T005 [US3] 更新 `src/agent-tools/index.ts` 与 `cordis.patch.yml`：在 `AgentToolsConfig` 与 `Config`（volatile）新增默认开启的 `changeWorkdir` 字段，在 `mountFeature` 接入 `changeWorkdir` 子插件，并在 `cordis.patch.yml` 写入 `changeWorkdir: true`
+- [X] T006 [P] [US3] 更新 `src/client/agent-tools.tsx` 与 `src/client/locales.ts`：在 `AgentToolsConfigDraft`、差异操作与表单中增加 `changeWorkdir` 原生 `Switch`，补齐中英文字典键 `agentTools.changeWorkdir.label` 与 `agentTools.changeWorkdir.hint`
+- [X] T007 [US3] 更新 `tests/agent-tools.test.ts` 与 `tests/client-agent-tools.test.ts`：覆盖 `changeWorkdir` 默认值、热开关子插件挂载/释放、原生与 PTC 预设发现以及 4 开关配置面板渲染与 `set` 差异操作
 
 **Checkpoint**: `agent-tools` 行完整支持 `changeWorkdir` 后端热切换与前端面板配置。
 

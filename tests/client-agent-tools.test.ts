@@ -72,6 +72,8 @@ describe('字典', () => {
       'agentTools.slimToolSchema.label',
       'agentTools.jobBackgroundWait.label',
       'agentTools.bashInsteadOfPwsh.label',
+      'agentTools.changeWorkdir.label',
+      'agentTools.changeWorkdir.hint',
       'agentTools.bashPath.label',
       'agentTools.save',
       'agentTools.saveFailed',
@@ -90,12 +92,14 @@ describe('配置草稿与差异写入', () => {
         slimToolSchema: false,
         jobBackgroundWait: true,
         bashInsteadOfPwsh: false,
+        changeWorkdir: false,
         bashPath: 'C:\\Git\\bin\\bash.exe',
       }),
     ).toEqual({
       slimToolSchema: false,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: false,
+      changeWorkdir: false,
       bashPath: 'C:\\Git\\bin\\bash.exe',
     });
   });
@@ -105,6 +109,7 @@ describe('配置草稿与差异写入', () => {
       slimToolSchema: true,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
+      changeWorkdir: true,
       bashPath: 'C:\\Git\\bin\\bash.exe',
     });
     expect(agentToolsConfigOps(baseline, baseline)).toEqual([]);
@@ -114,6 +119,7 @@ describe('配置草稿与差异写入', () => {
           slimToolSchema: false,
           jobBackgroundWait: true,
           bashInsteadOfPwsh: false,
+          changeWorkdir: false,
           bashPath: '',
         },
         baseline,
@@ -121,6 +127,7 @@ describe('配置草稿与差异写入', () => {
     ).toEqual([
       { op: 'set', path: ['slimToolSchema'], value: false },
       { op: 'set', path: ['bashInsteadOfPwsh'], value: false },
+      { op: 'set', path: ['changeWorkdir'], value: false },
       { op: 'unset', path: ['bashPath'] },
     ]);
     expect(
@@ -148,13 +155,18 @@ describe('AgentToolsConfigPanel 渲染', () => {
     expect(unavailable).toContain(zh['agentTools.unavailable']);
   });
 
-  it('可写状态渲染三个开关、路径输入与保存按钮', () => {
+  it('可写状态渲染四个开关、路径输入与保存按钮', () => {
     const html = renderToStaticMarkup(
       createElement(AgentToolsConfigPanel, {
         view: 'page',
         t,
         form: makeForm(
-          { slimToolSchema: true, jobBackgroundWait: false, bashInsteadOfPwsh: true },
+          {
+            slimToolSchema: true,
+            jobBackgroundWait: false,
+            bashInsteadOfPwsh: true,
+            changeWorkdir: true,
+          },
           { writable: true },
         ),
       } as never),
@@ -163,6 +175,7 @@ describe('AgentToolsConfigPanel 渲染', () => {
     expect(html).toContain(zh['agentTools.slimToolSchema.label']);
     expect(html).toContain(zh['agentTools.jobBackgroundWait.label']);
     expect(html).toContain(zh['agentTools.bashInsteadOfPwsh.label']);
+    expect(html).toContain(zh['agentTools.changeWorkdir.label']);
     expect(html).toContain(zh['agentTools.bashPath.label']);
     expect(html).toContain('role="switch"');
     expect(html).toContain('aria-checked="true"');

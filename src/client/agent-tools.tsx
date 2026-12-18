@@ -20,6 +20,7 @@ export interface AgentToolsConfigDraft {
   readonly slimToolSchema: boolean;
   readonly jobBackgroundWait: boolean;
   readonly bashInsteadOfPwsh: boolean;
+  readonly changeWorkdir: boolean;
   readonly bashPath: string;
 }
 
@@ -28,11 +29,12 @@ export type AgentToolsConfigOp =
   | { readonly op: 'set'; readonly path: string[]; readonly value: boolean | string }
   | { readonly op: 'unset'; readonly path: string[] };
 
-/** 默认配置草稿：三个开关开启、路径为空。 */
+/** 默认配置草稿：四个开关开启、路径为空。 */
 export const DEFAULT_AGENT_TOOLS_DRAFT: AgentToolsConfigDraft = {
   slimToolSchema: true,
   jobBackgroundWait: true,
   bashInsteadOfPwsh: true,
+  changeWorkdir: true,
   bashPath: '',
 };
 
@@ -52,6 +54,7 @@ export function agentToolsDraftFromConfig(value: unknown): AgentToolsConfigDraft
     slimToolSchema: value.slimToolSchema !== false,
     jobBackgroundWait: value.jobBackgroundWait !== false,
     bashInsteadOfPwsh: value.bashInsteadOfPwsh !== false,
+    changeWorkdir: value.changeWorkdir !== false,
     bashPath: typeof value.bashPath === 'string' ? value.bashPath : '',
   };
 }
@@ -67,7 +70,12 @@ export function agentToolsConfigOps(
   baseline: AgentToolsConfigDraft,
 ): AgentToolsConfigOp[] {
   const ops: AgentToolsConfigOp[] = [];
-  for (const field of ['slimToolSchema', 'jobBackgroundWait', 'bashInsteadOfPwsh'] as const) {
+  for (const field of [
+    'slimToolSchema',
+    'jobBackgroundWait',
+    'bashInsteadOfPwsh',
+    'changeWorkdir',
+  ] as const) {
     if (draft[field] !== baseline[field]) {
       ops.push({ op: 'set', path: [field], value: draft[field] });
     }
@@ -218,6 +226,18 @@ function AgentToolsConfigForm({ form, t }: AgentToolsConfigFormProps) {
             disabled={disabled}
             label={t('agentTools.bashInsteadOfPwsh.label')}
             onChange={(next) => updateDraft({ bashInsteadOfPwsh: next })}
+          />
+        </div>
+        <div style={styles.row}>
+          <div style={styles.text}>
+            <span style={styles.label}>{t('agentTools.changeWorkdir.label')}</span>
+            <p style={styles.hint}>{t('agentTools.changeWorkdir.hint')}</p>
+          </div>
+          <Switch
+            checked={draft.changeWorkdir}
+            disabled={disabled}
+            label={t('agentTools.changeWorkdir.label')}
+            onChange={(next) => updateDraft({ changeWorkdir: next })}
           />
         </div>
       </div>

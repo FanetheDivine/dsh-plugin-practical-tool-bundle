@@ -235,7 +235,7 @@ export const zh = {
   'sidebarFileTools.ops.error.unsupportedKind': '该路径不是可打开的文件或目录。',
   'sidebarFileTools.ops.error.tooLarge': '单次粘贴内容超过大小限制。',
   'sidebarFileTools.ops.error.unknown': '文件操作失败，请稍后重试。',
-  'agentTools.summary': '配置精简工具 Schema、后台任务等待规范与 pwsh 替换',
+  'agentTools.summary': '配置精简工具 Schema、后台任务等待规范、pwsh 替换与 change_workdir',
   'agentTools.loading': '正在读取配置…',
   'agentTools.unavailable': '当前环境未提供该行配置。',
   'agentTools.readOnly': '当前环境仅支持查看配置。',
@@ -247,6 +247,9 @@ export const zh = {
   'agentTools.bashInsteadOfPwsh.label': 'pwsh 替换为 bash',
   'agentTools.bashInsteadOfPwsh.hint':
     'Windows 下在 danger-full-access 会话中用本机 Git Bash 替代 pwsh。',
+  'agentTools.changeWorkdir.label': '工作区目录切换工具',
+  'agentTools.changeWorkdir.hint':
+    '添加 change_workdir 工作区子目录切换工具并移除 bash 与 pwsh 的 workdir 参数。',
   'agentTools.bashPath.label': 'Git Bash 路径',
   'agentTools.bashPath.hint': '可选自定义 bash.exe 路径，留空时自动探测。',
   'agentTools.bashPath.placeholder': '自动探测',
@@ -501,7 +504,7 @@ export const en: Record<PracticalToolKey, string> = {
   'sidebarFileTools.ops.error.tooLarge': 'Paste payload exceeds the size limit.',
   'sidebarFileTools.ops.error.unknown': 'File operation failed. Try again later.',
   'agentTools.summary':
-    'Configure slim tool schemas, background job wait rules, and pwsh replacement with bash',
+    'Configure slim tool schemas, background job wait rules, pwsh replacement, and change_workdir',
   'agentTools.loading': 'Loading settings…',
   'agentTools.unavailable': 'This row configuration is not available here.',
   'agentTools.readOnly': 'This environment only allows viewing settings.',
@@ -514,6 +517,9 @@ export const en: Record<PracticalToolKey, string> = {
   'agentTools.bashInsteadOfPwsh.label': 'Replace pwsh with bash',
   'agentTools.bashInsteadOfPwsh.hint':
     'Uses local Git Bash instead of pwsh in danger-full-access sessions on Windows.',
+  'agentTools.changeWorkdir.label': 'Workspace change_workdir tool',
+  'agentTools.changeWorkdir.hint':
+    'Adds the change_workdir tool for workspace subdirectories and removes the workdir parameter from bash and pwsh.',
   'agentTools.bashPath.label': 'Git Bash path',
   'agentTools.bashPath.hint': 'Optional custom bash.exe path. Auto-detects when empty.',
   'agentTools.bashPath.placeholder': 'Auto-detect',

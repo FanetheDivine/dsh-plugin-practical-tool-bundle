@@ -235,12 +235,19 @@ describe('优化Agent工具行配置与装配', () => {
       slimToolSchema: true,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
+      changeWorkdir: true,
     });
     const resolved = Config({ bashPath: 'C:ToolsGit\bin\bash.exe' });
     expect(resolveAgentToolsConfig(resolved)).toMatchObject({
       bashPath: 'C:ToolsGit\bin\bash.exe',
     });
-    for (const field of ['slimToolSchema', 'jobBackgroundWait', 'bashInsteadOfPwsh', 'bashPath']) {
+    for (const field of [
+      'slimToolSchema',
+      'jobBackgroundWait',
+      'bashInsteadOfPwsh',
+      'changeWorkdir',
+      'bashPath',
+    ]) {
       expect(typeof (resolved as Record<string, unknown>)[field]).toBe('object');
       expect(typeof (resolved as Record<string, { get?: unknown }>)[field]?.get).toBe('function');
     }
@@ -251,15 +258,22 @@ describe('优化Agent工具行配置与装配', () => {
       slimToolSchema: true,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
+      changeWorkdir: true,
     });
     expect(
       resolveAgentToolsConfig({
         slimToolSchema: false,
         jobBackgroundWait: false,
         bashInsteadOfPwsh: false,
+        changeWorkdir: false,
         bashPath: '   ',
       }),
-    ).toEqual({ slimToolSchema: false, jobBackgroundWait: false, bashInsteadOfPwsh: false });
+    ).toEqual({
+      slimToolSchema: false,
+      jobBackgroundWait: false,
+      bashInsteadOfPwsh: false,
+      changeWorkdir: false,
+    });
     const volatileRef = <T>(initial: T) => {
       let value = initial;
       return {
@@ -275,12 +289,14 @@ describe('优化Agent工具行配置与装配', () => {
         slimToolSchema: volatileRef(false),
         jobBackgroundWait: volatileRef(true),
         bashInsteadOfPwsh: volatileRef(true),
+        changeWorkdir: volatileRef(false),
         bashPath: volatileRef(''),
       }),
     ).toEqual({
       slimToolSchema: false,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
+      changeWorkdir: false,
     });
     expect(
       resolveAgentToolsConfig({
@@ -291,6 +307,7 @@ describe('优化Agent工具行配置与装配', () => {
       slimToolSchema: true,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
+      changeWorkdir: true,
       bashPath: 'C:Program FilesGit\bin\bash.exe',
     });
   });
@@ -300,7 +317,13 @@ describe('优化Agent工具行配置与装配', () => {
     const slim = vi.fn();
     const job = vi.fn();
     const bash = vi.fn(async () => undefined);
-    const features = { slimToolSchema: slim, jobBackgroundWait: job, bashInsteadOfPwsh: bash };
+    const workdir = vi.fn();
+    const features = {
+      slimToolSchema: slim,
+      jobBackgroundWait: job,
+      bashInsteadOfPwsh: bash,
+      changeWorkdir: workdir,
+    };
 
     await applyAgentTools(
       host,
@@ -308,6 +331,7 @@ describe('优化Agent工具行配置与装配', () => {
         slimToolSchema: true,
         jobBackgroundWait: false,
         bashInsteadOfPwsh: true,
+        changeWorkdir: false,
         bashPath: 'C:Git\bin\bash.exe',
       },
       features,
@@ -315,18 +339,26 @@ describe('优化Agent工具行配置与装配', () => {
     expect(slim).toHaveBeenCalledWith(host);
     expect(job).not.toHaveBeenCalled();
     expect(bash).toHaveBeenCalledWith(host, { bashPath: 'C:Git\bin\bash.exe' });
+    expect(workdir).not.toHaveBeenCalled();
 
     slim.mockClear();
     job.mockClear();
     bash.mockClear();
+    workdir.mockClear();
     await applyAgentTools(
       host,
-      { slimToolSchema: false, jobBackgroundWait: true, bashInsteadOfPwsh: false },
+      {
+        slimToolSchema: false,
+        jobBackgroundWait: true,
+        bashInsteadOfPwsh: false,
+        changeWorkdir: true,
+      },
       features,
     );
     expect(slim).not.toHaveBeenCalled();
     expect(job).toHaveBeenCalledWith(host);
     expect(bash).not.toHaveBeenCalled();
+    expect(workdir).toHaveBeenCalledWith(host);
   });
 
   it('关闭全部选项时不装配任何能力', async () => {
@@ -335,15 +367,22 @@ describe('优化Agent工具行配置与装配', () => {
       slimToolSchema: vi.fn(),
       jobBackgroundWait: vi.fn(),
       bashInsteadOfPwsh: vi.fn(async () => undefined),
+      changeWorkdir: vi.fn(),
     };
     await applyAgentTools(
       host,
-      { slimToolSchema: false, jobBackgroundWait: false, bashInsteadOfPwsh: false },
+      {
+        slimToolSchema: false,
+        jobBackgroundWait: false,
+        bashInsteadOfPwsh: false,
+        changeWorkdir: false,
+      },
       features,
     );
     expect(features.slimToolSchema).not.toHaveBeenCalled();
     expect(features.jobBackgroundWait).not.toHaveBeenCalled();
     expect(features.bashInsteadOfPwsh).not.toHaveBeenCalled();
+    expect(features.changeWorkdir).not.toHaveBeenCalled();
     expect(typeof apply).toBe('function');
   });
 });
@@ -362,6 +401,7 @@ describe('配置选项生命周期与交错事件', () => {
       slimToolSchema: applySlimToolSchema,
       jobBackgroundWait: applyJobBackgroundWait,
       bashInsteadOfPwsh: bash,
+      changeWorkdir: vi.fn(),
     };
     const toolsOf = (agent: { ctx: unknown }) =>
       (
@@ -377,10 +417,16 @@ describe('配置选项生命周期与交错事件', () => {
       slimToolSchema: applySlimToolSchema,
       jobBackgroundWait: vi.fn(),
       bashInsteadOfPwsh: vi.fn(async () => undefined),
+      changeWorkdir: vi.fn(),
     };
     await applyAgentTools(
       host.ctx,
-      { slimToolSchema: true, jobBackgroundWait: false, bashInsteadOfPwsh: false },
+      {
+        slimToolSchema: true,
+        jobBackgroundWait: false,
+        bashInsteadOfPwsh: false,
+        changeWorkdir: false,
+      },
       slimOnly,
     );
     expect(toolsOf(existing).get('bash')?.description).toBe('Bash tool');
@@ -394,7 +440,12 @@ describe('配置选项生命周期与交错事件', () => {
     // 重新开启时对已有与随后创建的会话生效
     await applyAgentTools(
       host.ctx,
-      { slimToolSchema: false, jobBackgroundWait: true, bashInsteadOfPwsh: false },
+      {
+        slimToolSchema: false,
+        jobBackgroundWait: true,
+        bashInsteadOfPwsh: false,
+        changeWorkdir: false,
+      },
       { ...features, slimToolSchema: vi.fn() },
     );
     expect(toolsOf(existing).registered('job_output')?.description).not.toBe('Job tool');
@@ -471,6 +522,7 @@ describe('volatile 配置热切换', () => {
       slimToolSchema: ref(true),
       jobBackgroundWait: ref(true),
       bashInsteadOfPwsh: ref(true),
+      changeWorkdir: ref(true),
       bashPath: ref<string | undefined>(undefined),
     };
     const eventListeners = new Map<string, Set<(...args: never[]) => unknown>>();
@@ -543,28 +595,31 @@ describe('volatile 配置热切换', () => {
       slimToolSchema: makeFeature('slim'),
       jobBackgroundWait: makeFeature('job'),
       bashInsteadOfPwsh: makeFeature('bash') as never,
+      changeWorkdir: makeFeature('workdir'),
     };
 
     await apply(ctx as unknown as Context, config, features);
     expect(activeFeatures.sort()).toEqual([
       'agent-tools/bashInsteadOfPwsh',
+      'agent-tools/changeWorkdir',
       'agent-tools/jobBackgroundWait',
       'agent-tools/slimToolSchema',
     ]);
-    expect(calls.map((call) => call.key)).toEqual(['slim', 'job', 'bash']);
+    expect(calls.map((call) => call.key)).toEqual(['slim', 'job', 'bash', 'workdir']);
 
     config.slimToolSchema.set(false);
     for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
     await vi.waitFor(() => expect(disposed).toEqual(['slim']));
     expect(activeFeatures.sort()).toEqual([
       'agent-tools/bashInsteadOfPwsh',
+      'agent-tools/changeWorkdir',
       'agent-tools/jobBackgroundWait',
     ]);
     expect(mountLog.filter((name) => name === 'agent-tools/slimToolSchema')).toHaveLength(1);
 
     config.slimToolSchema.set(true);
     for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
-    await vi.waitFor(() => expect(activeFeatures).toHaveLength(3));
+    await vi.waitFor(() => expect(activeFeatures).toHaveLength(4));
     expect(mountLog.filter((name) => name === 'agent-tools/slimToolSchema')).toHaveLength(2);
     expect(disposed).toEqual(['slim']);
 
@@ -578,11 +633,20 @@ describe('volatile 配置热切换', () => {
     await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash', 'job']));
     expect(activeFeatures.sort()).toEqual([
       'agent-tools/bashInsteadOfPwsh',
+      'agent-tools/changeWorkdir',
+      'agent-tools/slimToolSchema',
+    ]);
+
+    config.changeWorkdir.set(false);
+    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
+    await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash', 'job', 'workdir']));
+    expect(activeFeatures.sort()).toEqual([
+      'agent-tools/bashInsteadOfPwsh',
       'agent-tools/slimToolSchema',
     ]);
 
     for (const disposer of rootEffects.splice(0).reverse()) await disposer();
-    expect(disposed.slice(3).sort()).toEqual(['bash', 'slim']);
+    expect(disposed.slice(4).sort()).toEqual(['bash', 'slim']);
     expect(activeFeatures).toEqual([]);
   });
 });

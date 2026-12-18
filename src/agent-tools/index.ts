@@ -5,6 +5,7 @@
 import z from '@deepseek-ai/schemastery';
 
 import { apply as applyBashInsteadOfPwsh } from '../bash-instead-of-pwsh/index.ts';
+import { apply as applyChangeWorkdir } from '../change-workdir/index.ts';
 import { apply as applyJobBackgroundWait } from '../job-background-wait/index.ts';
 import { apply as applySlimToolSchema } from '../slim-tool-schema/index.ts';
 import { bindToolsChangeHost, type ToolsChangeEventHost } from '../tool-change-coordinator.ts';
@@ -25,6 +26,8 @@ export interface AgentToolsConfig {
   readonly jobBackgroundWait?: boolean;
   /** Windows 上替换 `pwsh` 为 Git Bash，默认开启。 */
   readonly bashInsteadOfPwsh?: boolean;
+  /** 注册 `change_workdir` 工具并移除 `bash`/`pwsh` 的 `workdir` 参数，默认开启。 */
+  readonly changeWorkdir?: boolean;
   /** 可选的用户本机 Git Bash 路径。 */
   readonly bashPath?: string;
 }
@@ -34,6 +37,7 @@ export const Config = z.object({
   slimToolSchema: z.boolean().default(true).volatile(),
   jobBackgroundWait: z.boolean().default(true).volatile(),
   bashInsteadOfPwsh: z.boolean().default(true).volatile(),
+  changeWorkdir: z.boolean().default(true).volatile(),
   bashPath: z.string().volatile(),
 });
 
@@ -42,10 +46,11 @@ export interface ResolvedAgentToolsConfig {
   readonly slimToolSchema: boolean;
   readonly jobBackgroundWait: boolean;
   readonly bashInsteadOfPwsh: boolean;
+  readonly changeWorkdir: boolean;
   readonly bashPath?: string;
 }
 
-/** 三个能力的装配入口集合，测试可替换。 */
+/** 四个能力的装配入口集合，测试可替换。 */
 export interface AgentToolsFeatureSet {
   readonly slimToolSchema: (host: Context) => void;
   readonly jobBackgroundWait: (host: Context) => void;
@@ -53,6 +58,7 @@ export interface AgentToolsFeatureSet {
     host: Context,
     config?: { readonly bashPath?: string },
   ) => Promise<void>;
+  readonly changeWorkdir: (host: Context) => void;
 }
 
 /** 默认能力装配入口。 */
@@ -60,6 +66,7 @@ const DEFAULT_FEATURES: AgentToolsFeatureSet = {
   slimToolSchema: applySlimToolSchema,
   jobBackgroundWait: applyJobBackgroundWait,
   bashInsteadOfPwsh: applyBashInsteadOfPwsh,
+  changeWorkdir: applyChangeWorkdir,
 };
 
 /** 读取配置字段：宿主 volatile 字段带 `.get()`，普通配置直接使用。 */
@@ -97,12 +104,13 @@ export function resolveAgentToolsConfig(raw: unknown): ResolvedAgentToolsConfig 
     slimToolSchema: booleanOption(record.slimToolSchema),
     jobBackgroundWait: booleanOption(record.jobBackgroundWait),
     bashInsteadOfPwsh: booleanOption(record.bashInsteadOfPwsh),
+    changeWorkdir: booleanOption(record.changeWorkdir),
     ...(bashPath !== undefined ? { bashPath } : {}),
   };
 }
 
 /**
- * 按配置装配三个工具能力；关闭的能力不注册监听与影子。
+ * 按配置装配四个工具能力；关闭的能力不注册监听、工具与影子。
  * @param host - 宿主上下文。
  * @param rawConfig - 原始行配置。
  * @param features - 能力装配入口，缺省使用真实实现。
@@ -121,10 +129,11 @@ export async function applyAgentTools(
       config.bashPath !== undefined ? { bashPath: config.bashPath } : undefined,
     );
   }
+  if (config.changeWorkdir) features.changeWorkdir(host);
 }
 
 /** 能力键。 */
-type FeatureKey = 'slimToolSchema' | 'jobBackgroundWait' | 'bashInsteadOfPwsh';
+type FeatureKey = 'slimToolSchema' | 'jobBackgroundWait' | 'bashInsteadOfPwsh' | 'changeWorkdir';
 
 /** 可等待、可释放的子插件 fiber 最小结构。 */
 interface MountedFeature {
@@ -147,10 +156,13 @@ function mountFeature(
       ? ['tools', 'agents']
       : key === 'jobBackgroundWait'
         ? ['systemPrompt', 'tools', 'agents']
-        : ['agents', 'systemPrompt'];
+        : key === 'changeWorkdir'
+          ? ['tools', 'agents', 'workingDirectory']
+          : ['agents', 'systemPrompt'];
   const applyFeature = (scope: Context): void | Promise<void> => {
     if (key === 'slimToolSchema') return features.slimToolSchema(scope);
     if (key === 'jobBackgroundWait') return features.jobBackgroundWait(scope);
+    if (key === 'changeWorkdir') return features.changeWorkdir(scope);
     return features.bashInsteadOfPwsh(
       scope,
       config.bashPath !== undefined ? { bashPath: config.bashPath } : undefined,
@@ -183,7 +195,12 @@ export async function apply(
   features: AgentToolsFeatureSet = DEFAULT_FEATURES,
 ): Promise<void> {
   const mounted = new Map<FeatureKey, MountedFeature>();
-  const keys: readonly FeatureKey[] = ['slimToolSchema', 'jobBackgroundWait', 'bashInsteadOfPwsh'];
+  const keys: readonly FeatureKey[] = [
+    'slimToolSchema',
+    'jobBackgroundWait',
+    'bashInsteadOfPwsh',
+    'changeWorkdir',
+  ];
   let serial: Promise<void> = Promise.resolve();
   let disposed = false;
   // 根行绑定宿主监听，避免能力子插件热切换时把监听挂到已释放的子上下文。
