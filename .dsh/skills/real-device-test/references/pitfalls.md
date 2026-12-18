@@ -12,7 +12,7 @@
 | 启动报 `.credentials.yaml must be a string` | 旧版宿主读取了新版宿主写的凭据文件 | 隔离配置把 `credentials.path` 指向 profile 目录 |
 | 旧版宿主报 `profile does not exist` | 旧版没有 `--from-default-profile` | `setup-env.sh` 按 web 模板写 profile 的 `package.json` |
 | mock provider 加载失败 | 旧版 loader 不接受裸路径 | 插件行的 `name` 用 `file:///` 开头的 URL |
-| GUI 启动报 `EADDRINUSE`，多个插件未激活 | GUI 端口被残留进程占用 | `gui-up.sh` 启动前会结束占用端口的进程 |
+| GUI 启动报 `EADDRINUSE`，多个插件未激活 | GUI 端口被占用 | `gui-up.sh` 检测到期望端口被占用时改为 `--port 0` 由系统分配空闲端口，实际端口导出为 `RDT_GUI_PORT` |
 | 安装过程很慢 | 宿主依赖数百个包 | 首次安装需要数十分钟，之后复用 `~/.dsh-local` |
 
 ## 宿主契约
