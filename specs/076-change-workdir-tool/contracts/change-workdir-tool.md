@@ -14,8 +14,9 @@
     path: {
       type: 'string',
       description:
-        'Target directory path (absolute or relative to the current working directory; forward or backslashes). ' +
-        'Must resolve to the workspace root or a subdirectory within it. ' +
+        'Absolute path or path relative to the current working directory. ' +
+        'Forward slashes and backslashes are both accepted. ' +
+        'Must resolve to the workspace root or one of its subdirectories. ' +
         'Omit to return to the workspace root.',
     },
   },

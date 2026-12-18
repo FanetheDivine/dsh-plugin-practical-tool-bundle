@@ -120,6 +120,12 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 ---
 
+## Phase 10: 润色工具与 `path` 参数描述（I-006）
+
+- [ ] T025 [US1] [US2] （I-006）更新 `src/change-workdir/index.ts` 与 `tests/change-workdir.test.ts`：去掉 `path` 描述中的括号与破折号补充解释，并补充描述无括号破折号断言
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1 → Phase 2 → Phase 3 → Phase 4**：`change_workdir` 路径解析基座（T002）→ 核心工具与测试（T003-T004）→ `agent-tools` 行集成与前端开关（T005-T007）→ `bash`/`pwsh` `workdir` 移除及三能力影子协调（T008-T010）。
