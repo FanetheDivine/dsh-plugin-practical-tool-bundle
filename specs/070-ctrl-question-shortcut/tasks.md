@@ -25,10 +25,10 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 
 **Independent Test**: 运行 `tests/client-editor-shortcut-host.test.ts` 验证编辑器内容区目标注册/注销、宿主命令包装在编辑器内返回 `handled` 并执行切换、在编辑器外委派原 `resolve`、绑定不匹配时不包装。
 
-- [ ] T002 [US1] 新增 `src/client/sidebar-file-tools/editor-shortcut-bridge.ts`，用 `WeakMap<Element, () => boolean>` 维护 `.cm-content` 到注释切换回调的注册、注销与目标查找
-- [ ] T003 [US1] 新增 `src/client/sidebar-file-tools/host-shortcut-bridge.ts`，订阅宿主 `ctx.shortcuts.catalog`，在 `shortcuts.open` 有效绑定为 `Slash` 加主修饰键或主修饰键加 Shift 时包装 `resolve`，编辑器内容区返回 `handled` 并在 `run()` 执行切换，其余情况委派原 `resolve`，停用/绑定变化/命令替换时还原原函数
-- [ ] T004 [US1] 在 `src/client/sidebar-file-tools/editor-engine.ts` 构造时注册 `view.contentDOM` 的注释切换回调并在 `destroy()` 注销；在 `src/client/sidebar-file-tools/index.tsx` 通过 `ctx.inject(['shortcuts'], ...)` 安装宿主桥接；在 `src/client/sidebar-file-tools/shared-entry.ts` 导出桥接模块并加入 `tsdown.config.ts` 的 `SFT_SHARED_ALIASES`
-- [ ] T005 [US1] 新增 `tests/client-editor-shortcut-host.test.ts`，覆盖桥接注册/注销、内容区目标命中、宿主命令包装与 `run()` 切换、编辑区外委派原命令、非注释绑定不包装及缺失内部接口时安全降级
+- [X] T002 [US1] 新增 `src/client/sidebar-file-tools/editor-shortcut-bridge.ts`，用 `WeakMap<Element, () => boolean>` 维护 `.cm-content` 到注释切换回调的注册、注销与目标查找
+- [X] T003 [US1] 新增 `src/client/sidebar-file-tools/host-shortcut-bridge.ts`，订阅宿主 `ctx.shortcuts.catalog`，在 `shortcuts.open` 有效绑定为 `Slash` 加主修饰键或主修饰键加 Shift 时包装 `resolve`，编辑器内容区返回 `handled` 并在 `run()` 执行切换，其余情况委派原 `resolve`，停用/绑定变化/命令替换时还原原函数
+- [X] T004 [US1] 在 `src/client/sidebar-file-tools/editor-engine.ts` 构造时注册 `view.contentDOM` 的注释切换回调并在 `destroy()` 注销；在 `src/client/sidebar-file-tools/index.tsx` 通过 `ctx.inject(['shortcuts'], ...)` 安装宿主桥接；在 `src/client/sidebar-file-tools/shared-entry.ts` 导出桥接模块并加入 `tsdown.config.ts` 的 `SFT_SHARED_ALIASES`
+- [X] T005 [US1] 新增 `tests/client-editor-shortcut-host.test.ts`，覆盖桥接注册/注销、内容区目标命中、宿主命令包装与 `run()` 切换、编辑区外委派原命令、非注释绑定不包装及缺失内部接口时安全降级
 
 **Checkpoint**: 编辑器内注释快捷键在宿主分发层可被接管，编辑区外保持宿主行为。
 

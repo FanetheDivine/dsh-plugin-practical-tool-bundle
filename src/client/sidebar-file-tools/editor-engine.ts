@@ -31,7 +31,8 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight';
-import { COMMENT_KEY_BINDINGS, commentLanguageData } from './comment-toggle.ts';
+import { COMMENT_KEY_BINDINGS, commentLanguageData, toggleComment } from './comment-toggle.ts';
+import { registerEditorCommentToggle } from './editor-shortcut-bridge.ts';
 import { loadLanguageExtension } from './language-loader.ts';
 import { resolveLanguageLabel } from './language-meta.ts';
 
@@ -293,6 +294,7 @@ export class EditableCodeEditor {
   private languageEpoch = 0;
   private languageReadyPromise: Promise<void> = Promise.resolve();
   private markTimer: ReturnType<typeof setTimeout> | undefined;
+  private unregisterShortcutToggle: (() => void) | undefined;
   private destroyed = false;
 
   /**
@@ -379,6 +381,9 @@ export class EditableCodeEditor {
       }),
     });
 
+    this.unregisterShortcutToggle = registerEditorCommentToggle(this.view.contentDOM, () =>
+      toggleComment(this.view),
+    );
     this.languageReadyPromise = this.loadAndApplyLanguage(options.path);
   }
 
@@ -580,6 +585,8 @@ export class EditableCodeEditor {
       clearTimeout(this.markTimer);
       this.markTimer = undefined;
     }
+    this.unregisterShortcutToggle?.();
+    this.unregisterShortcutToggle = undefined;
     this.view.destroy();
   }
 }
