@@ -98,6 +98,12 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 ---
 
+## Phase 7: 实机缺陷修复（I-003）
+
+- [ ] T018 [US3] [US5] （I-003）修复 `src/change-workdir/shell-workdir.ts` 中 `isCustomExecutorAgent` 与 `src/change-workdir/index.ts` 对可选服务的读取：仅在 `typeof host.get !== 'function'` 时回退直接属性访问并加 `try/catch` 兜底，并在 `tests/change-workdir.test.ts` 增加 Cordis Proxy 未注入属性拦截回归测试
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1 → Phase 2 → Phase 3 → Phase 4**：`change_workdir` 路径解析基座（T002）→ 核心工具与测试（T003-T004）→ `agent-tools` 行集成与前端开关（T005-T007）→ `bash`/`pwsh` `workdir` 移除及三能力影子协调（T008-T010）。
