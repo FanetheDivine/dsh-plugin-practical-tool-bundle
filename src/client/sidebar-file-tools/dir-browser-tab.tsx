@@ -25,6 +25,7 @@ import {
   type OpsListedEntry,
   subscribeTreeChange,
 } from './file-ops-api.ts';
+import { type SessionDirectoryStateLike, selectSessionDirectory } from './session-cwd.ts';
 import {
   DIR_BROWSER_KIND,
   DIR_BROWSER_STYLE_ID,
@@ -160,9 +161,7 @@ interface DirBrowserSlotProps {
     readonly panel?: { readonly id?: string; readonly isFloating?: boolean };
     readonly navigation?: { readonly params?: Record<string, unknown> };
   };
-  readonly useSessions?: <T>(
-    selector: (state: { readonly byId?: Record<string, { readonly cwd?: string }> }) => T,
-  ) => T;
+  readonly useSessions?: <T>(selector: (state: SessionDirectoryStateLike) => T) => T;
   readonly useContextMenu?: () => {
     readonly getTriggerProps: (target: {
       readonly kind: 'file' | 'directory';
@@ -219,7 +218,7 @@ export function createDirBrowserTabComponents(
     const info = props.useTabInfo();
     const { tab, panel, navigation } = info;
     const sessionId = props.sessionId ?? sidebarRight?.mounted?.getSnapshot?.() ?? '';
-    const cwd = props.useSessions?.((s) => s.byId?.[sessionId]?.cwd);
+    const cwd = props.useSessions?.((s) => selectSessionDirectory(s, sessionId));
     const dir = resolveDirParam(tab, navigation);
     const rootKey = treeRootKeyOf(dir);
 

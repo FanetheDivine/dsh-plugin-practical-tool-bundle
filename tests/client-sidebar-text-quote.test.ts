@@ -39,6 +39,7 @@ import {
 import {
   buildFileResourceAddress,
   jumpToTextQuote,
+  resolveSessionCwd,
   TextQuoteJumpStore,
   textQuoteJumpStore,
 } from '../src/client/sidebar-file-tools/text-quote-jump.ts';
@@ -608,6 +609,33 @@ describe('text-quote-jump 与 text-quote-integration 宿主集成', () => {
     dispose();
     expect(offSlot).toHaveBeenCalledTimes(1);
     expect(offRule).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolveSessionCwd 优先读取 workingDirectory 投影并回退初始 cwd', () => {
+    const host: HostServicesLike = {
+      get: (name) =>
+        name === 'sessions'
+          ? {
+              list: {
+                getSnapshot: () => ({
+                  projectionsBySession: {
+                    'sess-1': { values: { workingDirectory: '/repo/worktrees/feature' } },
+                  },
+                  byId: { 'sess-1': { cwd: '/repo' } },
+                }),
+              },
+            }
+          : undefined,
+    };
+    expect(resolveSessionCwd(host, 'sess-1')).toBe('/repo/worktrees/feature');
+    const fallback: HostServicesLike = {
+      get: (name) =>
+        name === 'sessions'
+          ? { list: { getSnapshot: () => ({ byId: { 'sess-1': { cwd: 'D:\\Work\\Repo' } } }) } }
+          : undefined,
+    };
+    expect(resolveSessionCwd(fallback, 'sess-1')).toBe('D:\\Work\\Repo');
+    expect(resolveSessionCwd(fallback, undefined)).toBeUndefined();
   });
 
   it('双语文案与 README 无序列表保持同步', () => {
