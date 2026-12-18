@@ -26,6 +26,7 @@ import type { NS } from '../locales.ts';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
 import type { EditableCodeEditor } from './editor-engine.ts';
 import { resolveLanguageLabel } from './language-meta.ts';
+import { type SelectionSummary, summarizeSelection } from './selection-info.ts';
 import { CONFLICT_TABS_CSS, DRAFT_PREVIEW_CSS } from './sft-styles.ts';
 import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
 import { EXIT_DRAFT_PREVIEW_EVENT, textQuoteJumpStore } from './text-quote-jump.ts';
@@ -281,7 +282,9 @@ export const EDITOR_STYLE_CSS = [
   `[data-document-viewer-menu][${RENDER_ACTIVE_ATTR}="true"]::after { font-weight: 600; color: var(--dsw-alias-state-business-primary); }`,
   '.dsh-sft-editor-shell { white-space: normal; flex-direction: column; flex: auto; width: 100%; min-width: 0; height: 100%; min-height: 0; display: flex; overflow: hidden; }',
   '.dsh-sft-toolbar { font: 11px/18px var(--dsw-font-family); justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px 8px 22px; display: flex; flex-shrink: 0; }',
-  '.dsh-sft-lang { overflow-wrap: anywhere; min-width: 0; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); }',
+  '.dsh-sft-toolbar-main { flex: 1 1 auto; min-width: 0; gap: 8px; align-items: center; display: flex; }',
+  '.dsh-sft-lang { flex: none; overflow-wrap: anywhere; min-width: 0; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); }',
+  '.dsh-sft-selection-info { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); }',
   '.dsh-sft-actions { flex: none; gap: 4px; display: flex; align-items: center; }',
   '.dsh-sft-action { border-radius: var(--dsw-radius-sm); width: 24px; height: 24px; color: var(--dsw-alias-label-secondary); cursor: pointer; background: 0 0; border: 0; justify-content: center; align-items: center; padding: 0; display: inline-flex; }',
   '.dsh-sft-action:disabled { opacity: 0.4; cursor: not-allowed; }',
@@ -760,6 +763,21 @@ export function errorKeyForCode(
 /** 仅在页面可见且存在未保存编辑时运行的低频磁盘核验兜底间隔。 */
 const DIRTY_WATCH_FALLBACK_MS = 4000;
 
+/** 渲染编辑态主选区信息，文案随宿主语言切换。 */
+export function SelectionInfoBadge({
+  info,
+  t,
+}: {
+  readonly info: SelectionSummary;
+  readonly t: TranslateNS<typeof NS>;
+}) {
+  return (
+    <span className="dsh-sft-selection-info" data-dsh-sft-selection-info="true">
+      {t('sidebarFileTools.editor.selectionInfo', { count: info.count, range: info.range })}
+    </span>
+  );
+}
+
 /** 右侧文档区可编辑文本正文，覆盖宿主代码与纯文本槽位。 */
 export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const { t } = props;
@@ -792,6 +810,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
 
   const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
   const [previewDraft, setPreviewDraft] = useState(false);
+  const [selectionInfo, setSelectionInfo] = useState<SelectionSummary | null>(null);
   const [editorReadyTick, setEditorReadyTick] = useState(0);
 
   const jumpRevision = useSyncExternalStore(
@@ -996,6 +1015,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
             }
             if (selection === null) {
               suppressedJumpRangeRef.current = null;
+              setSelectionInfo(null);
               reportCodeEditorSelection(null);
               return;
             }
@@ -1016,6 +1036,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
             }
             const activeInstance = instance;
             if (activeInstance === null) return;
+            setSelectionInfo(summarizeSelection(selection));
             reportCodeEditorSelection({
               address: props.resourceAddress,
               shellEl: shell,
@@ -1156,7 +1177,10 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
         data-dsh-sft-toolbar="true"
         style={previewDraft ? { display: 'none' } : undefined}
       >
-        <span className="dsh-sft-lang">{langLabel}</span>
+        <div className="dsh-sft-toolbar-main">
+          <span className="dsh-sft-lang">{langLabel}</span>
+          {selectionInfo !== null ? <SelectionInfoBadge info={selectionInfo} t={t} /> : null}
+        </div>
         <div className="dsh-sft-actions">
           {draft.errorCode !== undefined ? (
             <span

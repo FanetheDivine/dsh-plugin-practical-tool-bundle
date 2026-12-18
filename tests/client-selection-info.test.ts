@@ -1,7 +1,13 @@
-// 编辑态选区信息测试：覆盖 Unicode 码点计数、行列格式与中英文文案。
+// 编辑态选区信息测试：覆盖 Unicode 码点计数、行列格式、中英文文案、组件输出与工具栏样式。
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { en, zh } from '../src/client/locales.ts';
+import {
+  EDITOR_STYLE_CSS,
+  SelectionInfoBadge,
+} from '../src/client/sidebar-file-tools/editable-document.tsx';
 import {
   countSelectionChars,
   formatSelectionRange,
@@ -59,5 +65,36 @@ describe('编辑态选区信息纯逻辑', () => {
     expect(makeTranslate(en)('sidebarFileTools.editor.selectionInfo', params)).toBe(
       '5 chars, L1:C3-L2:C5',
     );
+  });
+
+  it('按当前语言渲染选区信息徽标', () => {
+    const info = { count: 5, range: 'L1:C3-L2:C5' };
+    const zhHtml = renderToStaticMarkup(
+      createElement(SelectionInfoBadge, {
+        info,
+        t: makeTranslate(zh) as Parameters<typeof SelectionInfoBadge>[0]['t'],
+      }),
+    );
+    expect(zhHtml).toBe(
+      '<span class="dsh-sft-selection-info" data-dsh-sft-selection-info="true">5字， L1:C3-L2:C5</span>',
+    );
+
+    const enHtml = renderToStaticMarkup(
+      createElement(SelectionInfoBadge, {
+        info,
+        t: makeTranslate(en) as Parameters<typeof SelectionInfoBadge>[0]['t'],
+      }),
+    );
+    expect(enHtml).toBe(
+      '<span class="dsh-sft-selection-info" data-dsh-sft-selection-info="true">5 chars, L1:C3-L2:C5</span>',
+    );
+  });
+
+  it('工具栏语言标签与选区信息布局保持单行省略且操作按钮不收缩', () => {
+    expect(EDITOR_STYLE_CSS).toContain('.dsh-sft-toolbar-main');
+    expect(EDITOR_STYLE_CSS).toContain('.dsh-sft-selection-info');
+    expect(EDITOR_STYLE_CSS).toContain('text-overflow: ellipsis');
+    expect(EDITOR_STYLE_CSS).toContain('white-space: nowrap');
+    expect(EDITOR_STYLE_CSS).toContain('.dsh-sft-actions { flex: none;');
   });
 });

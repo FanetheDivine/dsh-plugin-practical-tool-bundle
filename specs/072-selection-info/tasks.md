@@ -42,9 +42,9 @@ description: "Task list for 072-selection-info"
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] Update `src/client/sidebar-file-tools/editable-document.tsx` to track `SelectionSummary | null` from `onSelectionChange` and render a `SelectionInfoBadge` span immediately after `.dsh-sft-lang` with `data-dsh-sft-selection-info="true"` and localized text via `t('sidebarFileTools.editor.selectionInfo', { count, range })`.
-- [ ] T005 [US1] Add `.dsh-sft-toolbar-main` flex container and `.dsh-sft-selection-info` single-line ellipsis styles to `EDITOR_STYLE_CSS` in `src/client/sidebar-file-tools/editable-document.tsx`, keeping `.dsh-sft-actions` non-shrinking and using DSH `--dsw-*` tokens.
-- [ ] T006 [P] [US1] Extend `tests/client-selection-info.test.ts` to assert `SelectionInfoBadge` server-rendered markup in Chinese and English, and assert the toolbar layout/ellipsis CSS rules in `EDITOR_STYLE_CSS`.
+- [X] T004 [US1] Update `src/client/sidebar-file-tools/editable-document.tsx` to track `SelectionSummary | null` from `onSelectionChange` and render a `SelectionInfoBadge` span immediately after `.dsh-sft-lang` with `data-dsh-sft-selection-info="true"` and localized text via `t('sidebarFileTools.editor.selectionInfo', { count, range })`.
+- [X] T005 [US1] Add `.dsh-sft-toolbar-main` flex container and `.dsh-sft-selection-info` single-line ellipsis styles to `EDITOR_STYLE_CSS` in `src/client/sidebar-file-tools/editable-document.tsx`, keeping `.dsh-sft-actions` non-shrinking and using DSH `--dsw-*` tokens.
+- [X] T006 [P] [US1] Extend `tests/client-selection-info.test.ts` to assert `SelectionInfoBadge` server-rendered markup in Chinese and English, and assert the toolbar layout/ellipsis CSS rules in `EDITOR_STYLE_CSS`.
 
 **Checkpoint**: User Story 1 is functional for clean editing selections and independently testable.
 
