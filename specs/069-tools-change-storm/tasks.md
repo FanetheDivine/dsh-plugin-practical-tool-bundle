@@ -39,11 +39,11 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 **Independent Test**: 运行 `tests/agent-tools.test.ts`, `tests/client-agent-tools.test.ts`, `tests/metadata.test.ts`, `tests/status-route.test.ts`, `tests/row-status.test.ts`, `tests/client-status.test.ts`, `tests/lite-preset.test.ts`, `tests/package-pack.test.ts`, `tests/client-bundle.test.ts`, `tests/dist-freshness.test.ts`，确认新行装配、配置默认值、面板渲染、导出与打包结构正确且旧三行不存在。
 
-- [ ] T006 [US1] 新增 `agent-tools` 行模块：使用 `@deepseek-ai/schemastery` 定义 `Config` schema，实现配置规范化与按选项调用三个能力入口并转发 `bashPath` in `src/agent-tools/index.ts`, `src/agent-tools.ts`
-- [ ] T007 [US1] 更新包清单、行声明与构建：移除三个旧子路径导出与入口，新增 `agent-tools` 导出与入口，添加 `schemastery` 依赖，替换 `cordis.patch.yml` 三行为单行默认配置，更新行 id 与行状态映射 in `package.json`, `cordis.patch.yml`, `tsdown.config.ts`, `src/rows.ts`, `src/row-status.ts`
-- [ ] T008 [US1] 新增新行元数据与图标，删除三个旧行元数据目录，并移除旧 `bash-instead-of-pwsh.ts` 入口桶 in `rows/agent-tools/`, `rows/bash-instead-of-pwsh/`, `rows/job-background-wait/`, `rows/slim-tool-schema/`, `src/bash-instead-of-pwsh.ts`
-- [ ] T009 [US1] 实现 Plugins 页配置面板与客户端分包：三开关与 `bashPath` 输入、加载/不可用/只读/保存状态、差异字段写入、中英文字典与行状态分包装卸 in `src/client/agent-tools.tsx`, `src/client/locales.ts`, `src/client/status.ts`
-- [ ] T010 [US1] 新增与更新测试：合并行配置与装配、配置面板与字典、元数据与打包清单、产物新鲜度、客户端分包与状态、简洁模式导出断言，更新实机测试行清单 in `tests/agent-tools.test.ts`, `tests/client-agent-tools.test.ts`, `tests/metadata.test.ts`, `tests/package-pack.test.ts`, `tests/dist-freshness.test.ts`, `tests/support/dist-freshness.ts`, `tests/client-bundle.test.ts`, `tests/client-status.test.ts`, `tests/status-route.test.ts`, `tests/row-status.test.ts`, `tests/lite-preset.test.ts`, `.dsh/skills/real-device-test/scripts/run-test.mjs`
+- [X] T006 [US1] 新增 `agent-tools` 行模块：使用 `@deepseek-ai/schemastery` 定义 `Config` schema，实现配置规范化与按选项调用三个能力入口并转发 `bashPath` in `src/agent-tools/index.ts`, `src/agent-tools.ts`
+- [X] T007 [US1] 更新包清单、行声明与构建：移除三个旧子路径导出与入口，新增 `agent-tools` 导出与入口，添加 `schemastery` 依赖，替换 `cordis.patch.yml` 三行为单行默认配置，更新行 id 与行状态映射 in `package.json`, `cordis.patch.yml`, `tsdown.config.ts`, `src/rows.ts`, `src/row-status.ts`
+- [X] T008 [US1] 新增新行元数据与图标，删除三个旧行元数据目录，并移除旧 `bash-instead-of-pwsh.ts` 入口桶 in `rows/agent-tools/`, `rows/bash-instead-of-pwsh/`, `rows/job-background-wait/`, `rows/slim-tool-schema/`, `src/bash-instead-of-pwsh.ts`
+- [X] T009 [US1] 实现 Plugins 页配置面板与客户端分包：三开关与 `bashPath` 输入、加载/不可用/只读/保存状态、差异字段写入、中英文字典与行状态分包装卸 in `src/client/agent-tools.tsx`, `src/client/locales.ts`, `src/client/status.ts`
+- [X] T010 [US1] 新增与更新测试：合并行配置与装配、配置面板与字典、元数据与打包清单、产物新鲜度、客户端分包与状态、简洁模式导出断言，更新实机测试行清单 in `tests/agent-tools.test.ts`, `tests/client-agent-tools.test.ts`, `tests/metadata.test.ts`, `tests/package-pack.test.ts`, `tests/dist-freshness.test.ts`, `tests/support/dist-freshness.ts`, `tests/client-bundle.test.ts`, `tests/client-status.test.ts`, `tests/status-route.test.ts`, `tests/row-status.test.ts`, `tests/lite-preset.test.ts`, `.dsh/skills/real-device-test/scripts/run-test.mjs`
 
 **Checkpoint**: 插件只暴露「优化Agent工具」一行，三个选项与路径配置可持久化并热重载，旧三行入口与元数据全部移除。
 

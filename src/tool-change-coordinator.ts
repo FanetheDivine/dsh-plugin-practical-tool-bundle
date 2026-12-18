@@ -14,10 +14,7 @@ export interface ToolsChangeEventHost extends ToolsChangeHost {
 }
 
 /** 宿主 `on` 方法的最小调用签名。 */
-type EventListenerRegistrar = (
-  event: string,
-  listener: (...args: never[]) => unknown,
-) => unknown;
+type EventListenerRegistrar = (event: string, listener: (...args: never[]) => unknown) => unknown;
 
 /** 单个宿主实例的协调状态。 */
 interface CoordinatorState {

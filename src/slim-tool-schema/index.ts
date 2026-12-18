@@ -3,7 +3,7 @@
  * 注册影子定义，移除 `sandbox_permissions` 与 `justification` 参数，保留工具原有顶层描述。
  * 自动跳过 PTC 等自定义执行器预设；本行停用时随 fiber 卸载影子，恢复官方原始 Schema。
  */
-import { suppressToolsChange, subscribeToolsChange } from '../tool-change-coordinator.ts';
+import { subscribeToolsChange, suppressToolsChange } from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import { SLIM_TOOL_NAMES, slimToolDefinition, type ToolDefinitionLike } from './transform.ts';
 

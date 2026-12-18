@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  suppressToolsChange,
   subscribeToolsChange,
+  suppressToolsChange,
   type ToolsChangeHost,
 } from '../src/tool-change-coordinator.ts';
 

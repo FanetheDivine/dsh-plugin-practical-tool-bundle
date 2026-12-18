@@ -80,7 +80,7 @@ describe('状态路由', () => {
       restart: false,
       mobile: false,
       officialFeatures: false,
-      slimToolSchema: false,
+      agentTools: false,
       sidebarFileTools: false,
       perfOptimization: false,
     });
@@ -99,7 +99,7 @@ describe('状态路由', () => {
       restart: null,
       mobile: null,
       officialFeatures: null,
-      slimToolSchema: null,
+      agentTools: null,
       sidebarFileTools: null,
       perfOptimization: null,
     });

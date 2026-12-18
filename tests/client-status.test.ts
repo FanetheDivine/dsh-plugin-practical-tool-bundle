@@ -168,6 +168,23 @@ describe('startRowWatch', () => {
     stop();
   });
 
+  it('按需装卸 agentTools 配置面板分包', async () => {
+    stubBrowser();
+    stubStatus({ agentTools: true });
+    const spy = vi
+      .spyOn(chunkLoader, 'loadClientChunk')
+      .mockResolvedValue({ installAgentTools: () => undefined });
+    const { ctx, mounted } = makeWatchCtx();
+    const stop = startRowWatch(ctx);
+    await vi.waitFor(() => {
+      expect(mounted.map((item) => item.name)).toEqual([
+        'dsh-plugin-practical-tool-bundle/agentTools',
+      ]);
+    });
+    expect(spy).toHaveBeenCalledWith('client.agent-tools.js', expect.any(Function));
+    stop();
+  });
+
   it('以 10 秒间隔定时轮询状态路由，并按需装卸 perfOptimization 分包', async () => {
     const { listeners } = stubBrowser();
     const intervalMock = vi.fn(() => 42);

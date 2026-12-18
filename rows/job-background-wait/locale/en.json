@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Background job wait rule",
-    "description": "Runs slow commands and delays in the background, waits for completion notices, and removes job_output blocking wait parameters."
-  }
-}

@@ -5,7 +5,7 @@
  * 监听 `sandbox/mode` 事件在会话切换权限模式时动态挂载或释放。
  */
 
-import { suppressToolsChange, subscribeToolsChange } from '../tool-change-coordinator.ts';
+import { subscribeToolsChange, suppressToolsChange } from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import {
   BASH_TOOL,

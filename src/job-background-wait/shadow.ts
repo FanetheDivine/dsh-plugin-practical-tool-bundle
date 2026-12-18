@@ -2,7 +2,7 @@
  * `job_output` 作用域影子同步：移除 `wait` 与 `timeout_ms` 参数、替换为精简描述并在执行前剥离越界等待参数。
  * 通过 `tools.registered()` 覆盖原生预设与 PTC 预设；导出纯变换函数与生命周期挂载函数供入口与测试使用。
  */
-import { suppressToolsChange, subscribeToolsChange } from '../tool-change-coordinator.ts';
+import { subscribeToolsChange, suppressToolsChange } from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import { isRecord } from '../utils.ts';
 import {

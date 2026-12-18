@@ -1,5 +1,5 @@
 /**
- * 行开关：轮询根行的状态路由，按结果按需加载并装卸六个界面块。
+ * 行开关：轮询根行的状态路由，按结果按需加载并装卸七个界面块。
  * 导出 startRowWatch；返回的函数在插件卸载时清掉定时器、取消加载中请求与已挂载的块。
  */
 import type { Context, Fiber } from '@deepseek-ai/cordis';
@@ -19,12 +19,13 @@ interface StatusPayload {
   readonly rows?: Partial<Record<ChunkKey, Availability>>;
 }
 
-/** 六个界面块的键，与状态路由一致。 */
+/** 七个界面块的键，与状态路由一致。 */
 type ChunkKey =
   | 'sweeper'
   | 'restart'
   | 'mobile'
   | 'officialFeatures'
+  | 'agentTools'
   | 'sidebarFileTools'
   | 'perfOptimization';
 
@@ -88,6 +89,17 @@ const CHUNKS: readonly Chunk[] = [
           process.env.VITEST ? () => import('./official-features.tsx') : undefined,
         )
       ).installOfficialFeatures,
+  },
+  {
+    key: 'agentTools',
+    file: 'client.agent-tools.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installAgentTools: ChunkInstaller }>(
+          'client.agent-tools.js',
+          process.env.VITEST ? () => import('./agent-tools.tsx') : undefined,
+        )
+      ).installAgentTools,
   },
   {
     key: 'sidebarFileTools',

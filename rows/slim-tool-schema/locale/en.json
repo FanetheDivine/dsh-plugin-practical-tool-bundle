@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Slim tool schemas",
-    "description": "Removes permission escalation parameters from bash, pwsh, edit, and write."
-  }
-}

@@ -59,7 +59,7 @@ export const ROW_IDS = {
   restart: 'restart-button',
   mobile: 'mobile-touch-ui',
   officialFeatures: 'official-features',
-  slimToolSchema: 'slim-tool-schema',
+  agentTools: 'agent-tools',
   sidebarFileTools: 'sidebar-file-tools',
   perfOptimization: 'perf-optimization',
 } as const;
@@ -72,7 +72,7 @@ export type RowName =
   | 'restart'
   | 'mobile'
   | 'officialFeatures'
-  | 'slimToolSchema'
+  | 'agentTools'
   | 'sidebarFileTools'
   | 'perfOptimization';
 
@@ -84,7 +84,7 @@ export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
   restart: ROW_IDS.restart,
   mobile: ROW_IDS.mobile,
   officialFeatures: ROW_IDS.officialFeatures,
-  slimToolSchema: ROW_IDS.slimToolSchema,
+  agentTools: ROW_IDS.agentTools,
   sidebarFileTools: ROW_IDS.sidebarFileTools,
   perfOptimization: ROW_IDS.perfOptimization,
 };

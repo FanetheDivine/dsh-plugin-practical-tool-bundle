@@ -1,6 +1,14 @@
 // 合并「优化Agent工具」行测试：共享宿主事件合批、配置解析与能力装配。
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import {
+  apply,
+  applyAgentTools,
+  Config,
+  inject,
+  name,
+  resolveAgentToolsConfig,
+} from '../src/agent-tools.ts';
 import { apply as applyJobBackgroundWait } from '../src/job-background-wait/index.ts';
 import { apply as applySlimToolSchema } from '../src/slim-tool-schema/index.ts';
 import type { Context } from '../src/types.ts';
@@ -72,9 +80,7 @@ function makeSharedHost() {
     get(service: string) {
       if (service === 'agentPresets') {
         return {
-          inspectCompositions: () => [
-            { modules: [{ moduleName: '@deepseek-ai/dsh-tool-bash' }] },
-          ],
+          inspectCompositions: () => [{ modules: [{ moduleName: '@deepseek-ai/dsh-tool-bash' }] }],
         };
       }
       return undefined;
@@ -167,9 +173,9 @@ describe('共享宿主 tools/change 合批与自写入屏蔽', () => {
 
     const bash = host.baseTools.get('bash');
     expect(bash?.description).toBe('Updated bash');
-    const bashShadow = (agent.ctx as { tools: { get(name: string): FakeTool | undefined } }).tools.get(
-      'bash',
-    );
+    const bashShadow = (
+      agent.ctx as { tools: { get(name: string): FakeTool | undefined } }
+    ).tools.get('bash');
     expect(bashShadow?.description).toBe('Updated bash');
     const bashProps = bashShadow?.parameters.properties as Record<string, unknown>;
     expect(bashProps.sandbox_permissions).toBeUndefined();
@@ -199,14 +205,108 @@ describe('共享宿主 tools/change 合批与自写入屏蔽', () => {
     host.ctx._emit('tools/change');
     await flushMicrotask();
 
-    const shadow = (
-      agent.ctx as { tools: { get(name: string): FakeTool | undefined } }
-    ).tools.get('bash');
+    const shadow = (agent.ctx as { tools: { get(name: string): FakeTool | undefined } }).tools.get(
+      'bash',
+    );
     expect(shadow?.description).toBe('Second bash');
     // 事件没有携带受影响能力信息，两个能力各同步一次
     expect(host.counts()).toEqual({
       register: baseline.register + 2,
       dispose: baseline.dispose + 2,
     });
+  });
+});
+
+describe('优化Agent工具行配置与装配', () => {
+  it('行名、依赖与配置 schema 默认值固定', () => {
+    expect(name).toBe('agent-tools');
+    expect(inject).toEqual(['tools', 'agents', 'systemPrompt']);
+    expect(Config({})).toEqual({
+      slimToolSchema: true,
+      jobBackgroundWait: true,
+      bashInsteadOfPwsh: true,
+    });
+    expect(Config({ bashPath: 'C:ToolsGit\bin\bash.exe' })).toMatchObject({
+      bashPath: 'C:ToolsGit\bin\bash.exe',
+    });
+  });
+
+  it('规范化配置对缺省与非法开关回落开启，空白路径视为未设置', () => {
+    expect(resolveAgentToolsConfig(undefined)).toEqual({
+      slimToolSchema: true,
+      jobBackgroundWait: true,
+      bashInsteadOfPwsh: true,
+    });
+    expect(
+      resolveAgentToolsConfig({
+        slimToolSchema: false,
+        jobBackgroundWait: false,
+        bashInsteadOfPwsh: false,
+        bashPath: '   ',
+      }),
+    ).toEqual({ slimToolSchema: false, jobBackgroundWait: false, bashInsteadOfPwsh: false });
+    expect(
+      resolveAgentToolsConfig({
+        slimToolSchema: 'no',
+        bashPath: '  C:Program FilesGit\bin\bash.exe  ',
+      }),
+    ).toEqual({
+      slimToolSchema: true,
+      jobBackgroundWait: true,
+      bashInsteadOfPwsh: true,
+      bashPath: 'C:Program FilesGit\bin\bash.exe',
+    });
+  });
+
+  it('仅装配开启的能力并按配置转发 bashPath', async () => {
+    const host = {} as Context;
+    const slim = vi.fn();
+    const job = vi.fn();
+    const bash = vi.fn(async () => undefined);
+    const features = { slimToolSchema: slim, jobBackgroundWait: job, bashInsteadOfPwsh: bash };
+
+    await applyAgentTools(
+      host,
+      {
+        slimToolSchema: true,
+        jobBackgroundWait: false,
+        bashInsteadOfPwsh: true,
+        bashPath: 'C:Git\bin\bash.exe',
+      },
+      features,
+    );
+    expect(slim).toHaveBeenCalledWith(host);
+    expect(job).not.toHaveBeenCalled();
+    expect(bash).toHaveBeenCalledWith(host, { bashPath: 'C:Git\bin\bash.exe' });
+
+    slim.mockClear();
+    job.mockClear();
+    bash.mockClear();
+    await applyAgentTools(
+      host,
+      { slimToolSchema: false, jobBackgroundWait: true, bashInsteadOfPwsh: false },
+      features,
+    );
+    expect(slim).not.toHaveBeenCalled();
+    expect(job).toHaveBeenCalledWith(host);
+    expect(bash).not.toHaveBeenCalled();
+  });
+
+  it('关闭全部选项时不装配任何能力', async () => {
+    const host = {} as Context;
+    const features = {
+      slimToolSchema: vi.fn(),
+      jobBackgroundWait: vi.fn(),
+      bashInsteadOfPwsh: vi.fn(async () => undefined),
+    };
+    await applyAgentTools(
+      host,
+      { slimToolSchema: false, jobBackgroundWait: false, bashInsteadOfPwsh: false },
+      features,
+    );
+    expect(features.slimToolSchema).not.toHaveBeenCalled();
+    expect(features.jobBackgroundWait).not.toHaveBeenCalled();
+    expect(features.bashInsteadOfPwsh).not.toHaveBeenCalled();
+    expect(typeof apply).toBe('function');
   });
 });
