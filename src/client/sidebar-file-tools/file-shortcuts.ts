@@ -15,6 +15,7 @@ import {
   extractUploadFilesFromDataTransfer,
   triggerEntryCopy,
 } from './file-clipboard.ts';
+import { openFolderInNewTab } from './folder-open.ts';
 
 /** 判断元素是否处于文本输入、代码编辑器或行内编辑态（此时快捷键必须让位给原生编辑）。 */
 export function isTextEditingTarget(target: EventTarget | null): boolean {
@@ -190,6 +191,32 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
     return undefined;
   };
 
+  const onClick = (event: MouseEvent): void => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    if (event.button !== undefined && event.button !== 0) return;
+    const target = event.target;
+    if (!(target instanceof Element) || isTextEditingTarget(target)) return;
+    if (target.closest('[data-dsh-sft-inline-host]') !== null) return;
+    const button = target.closest('button');
+    if (button === null) return;
+    const row = button.closest<HTMLElement>('li[data-files-entry="directory"][data-files-path]');
+    if (row === null || button.closest('li[data-files-entry]') !== row) return;
+    const folderPath = row.getAttribute('data-files-path');
+    if (folderPath === null || folderPath.trim() === '') return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const sessionFromDom = row
+      .closest('[data-sidebar-right-session]')
+      ?.getAttribute('data-sidebar-right-session')
+      ?.trim();
+    const sessionId =
+      sessionFromDom !== undefined && sessionFromDom !== ''
+        ? sessionFromDom
+        : bridge.getSidebarRight()?.mounted?.getSnapshot?.();
+    void openFolderInNewTab(bridge, sessionId, folderPath);
+  };
+
   const onKeyDown = (event: KeyboardEvent): void => {
     if (isTextEditingTarget(event.target) || isTextEditingTarget(document.activeElement)) return;
     const treeCtx = getActiveTreeContext();
@@ -254,6 +281,7 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
   document.addEventListener('focusin', onFocusIn, true);
   document.addEventListener('pointerdown', onPointerDown, true);
   document.addEventListener('contextmenu', onContextMenu, true);
+  document.addEventListener('click', onClick, true);
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('paste', onPaste, true);
 
@@ -261,6 +289,7 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
     document.removeEventListener('focusin', onFocusIn, true);
     document.removeEventListener('pointerdown', onPointerDown, true);
     document.removeEventListener('contextmenu', onContextMenu, true);
+    document.removeEventListener('click', onClick, true);
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('paste', onPaste, true);
     lastFocusedEntry = undefined;

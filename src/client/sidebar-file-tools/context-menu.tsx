@@ -8,10 +8,11 @@ import {
   IconFolderOpenOutlineRegular,
   IconPlusOutlineRegular,
   IconTrashOutlineRegular,
+  IconWindowOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import { NS, type PracticalToolKey } from '../locales.ts';
 import { openDeleteConfirmModal } from './delete-confirm.tsx';
-import { basenameOfPath, normalizePosixPath, pathCompareKey } from './draft-store.ts';
+import { basenameOfPath, normalizePosixPath } from './draft-store.ts';
 import { executePasteIntoDirectory, triggerEntryCopy } from './file-clipboard.ts';
 import {
   apiCreateEntry,
@@ -20,6 +21,12 @@ import {
   formatOpsError,
   notifyFileTreeChanged,
 } from './file-ops-api.ts';
+import {
+  installDirectoryRowMenuSourceTracking,
+  isDirectoryRowContextMenuSource,
+  isWorkspaceRootPath,
+  openFolderInNewTab,
+} from './folder-open.ts';
 import { startInlineCreate, startInlineRename } from './inline-tree-input.tsx';
 import { syncDeletedPath, syncRenamedPath } from './tab-sync.ts';
 import type { SidebarRightLike } from './tab-title-and-close.tsx';
@@ -66,11 +73,14 @@ export const FILE_OPS_FILE_MENU_ID = 'dsh-plugin-practical-tool-bundle.sidebar-f
 export const OPS_ICON_KEYS = {
   newFile: 'dsh-sft-new-file',
   newFolder: 'dsh-sft-new-folder',
+  openInNewTab: 'dsh-sft-open-in-new-tab',
   rename: 'dsh-sft-rename',
   copy: 'dsh-sft-copy',
   paste: 'dsh-sft-paste',
   delete: 'dsh-sft-delete',
 } as const;
+
+export { isWorkspaceRootPath };
 
 /** 宿主菜单服务读取入口。 */
 export interface FileOpsHostBridge {
@@ -78,12 +88,6 @@ export interface FileOpsHostBridge {
   readonly getSidebarRight: () => SidebarRightLike | undefined;
   readonly getContextMenus: () => ContextMenusLike | undefined;
   readonly t: (key: PracticalToolKey) => string;
-}
-
-/** 判断指定路径是否为当前会话的工作区根目录。 */
-export function isWorkspaceRootPath(targetPath: string, cwd: string | undefined): boolean {
-  if (cwd === undefined || cwd.trim() === '') return false;
-  return pathCompareKey(targetPath) === pathCompareKey(cwd);
 }
 
 /** 计算给定文件路径的父目录绝对路径。 */
@@ -223,6 +227,7 @@ function registerOpsMenuIcons(slots: ContextMenuSlotsLike | undefined): () => vo
   const icons: ReadonlyArray<readonly [string, () => unknown]> = [
     [OPS_ICON_KEYS.newFile, () => <IconPlusOutlineRegular />],
     [OPS_ICON_KEYS.newFolder, () => <IconFolderOpenOutlineRegular />],
+    [OPS_ICON_KEYS.openInNewTab, () => <IconWindowOutlineRegular />],
     [OPS_ICON_KEYS.rename, () => <IconEditOutlineRegular />],
     [OPS_ICON_KEYS.copy, () => <IconCopyOutlineRegular />],
     [OPS_ICON_KEYS.paste, () => <IconCopyOutlineRegular />],
@@ -256,6 +261,7 @@ export function installFileOpsContextMenu(
   if (contextMenus === undefined) return () => {};
   const disposers: Array<() => void> = [];
   disposers.push(registerOpsMenuIcons(slots));
+  disposers.push(installDirectoryRowMenuSourceTracking());
 
   const buildActions = (
     target: { readonly sessionId: string; readonly path: string },
@@ -264,7 +270,20 @@ export function installFileOpsContextMenu(
     const cwd = bridge.getSessionCwd(target.sessionId);
     const isRoot = entryKind === 'directory' && isWorkspaceRootPath(target.path, cwd);
     const targetDir = entryKind === 'directory' ? target.path : parentDirectoryOf(target.path);
-    const actions: ContextMenuActionLike[] = [
+    const actions: ContextMenuActionLike[] = [];
+
+    if (entryKind === 'directory' && !isRoot && isDirectoryRowContextMenuSource(target.path)) {
+      actions.push({
+        id: 'open-in-new-tab',
+        label: bridge.t('sidebarFileTools.ops.menu.openInNewTab'),
+        icon: { key: OPS_ICON_KEYS.openInNewTab },
+        run: async () => {
+          await openFolderInNewTab(bridge, target.sessionId, target.path);
+        },
+      });
+    }
+
+    actions.push(
       {
         id: 'new-file',
         label: bridge.t('sidebarFileTools.ops.menu.newFile'),
@@ -282,7 +301,7 @@ export function installFileOpsContextMenu(
           triggerEntryCreate(bridge, target.sessionId, targetDir, 'directory');
         },
       },
-    ];
+    );
 
     if (!isRoot) {
       actions.push({
