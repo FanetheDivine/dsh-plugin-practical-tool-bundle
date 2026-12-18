@@ -44,9 +44,9 @@
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T013 更新 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md` 及 `rows/`、`locale/` 中受影响的用户可见说明
-- [ ] T014 运行 `pnpm format && pnpm check && pnpm build`，修复全部失败并确认通过
-- [ ] T015 在真实 DSH 宿主按 `specs/065-folder-new-tab/quickstart.md` 完成实机验证并保留 profile 与页面现场供用户审查
+- [X] T013 更新 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md` 及 `rows/`、`locale/` 中受影响的用户可见说明
+- [X] T014 运行 `pnpm format && pnpm check && pnpm build`，修复全部失败并确认通过
+- [X] T015 在真实 DSH 宿主按 `specs/065-folder-new-tab/quickstart.md` 完成实机验证并保留 profile 与页面现场供用户审查
 
 ## Dependencies & Execution Order
 

@@ -32,18 +32,18 @@ import {
   getFileClipboard,
   setFileClipboard,
 } from '../src/client/sidebar-file-tools/file-clipboard.ts';
-import {
-  computeRenameSelection,
-  disposeInlineTreeInput,
-  INLINE_INPUT_CSS,
-} from '../src/client/sidebar-file-tools/inline-tree-input.tsx';
+import { installFileShortcuts } from '../src/client/sidebar-file-tools/file-shortcuts.ts';
 import {
   findExistingDirBrowserTab,
   installDirectoryRowMenuSourceTracking,
   isDirectoryRowContextMenuSource,
   openFolderInNewTab,
 } from '../src/client/sidebar-file-tools/folder-open.ts';
-import { installFileShortcuts } from '../src/client/sidebar-file-tools/file-shortcuts.ts';
+import {
+  computeRenameSelection,
+  disposeInlineTreeInput,
+  INLINE_INPUT_CSS,
+} from '../src/client/sidebar-file-tools/inline-tree-input.tsx';
 import {
   PATH_BAR_CSS,
   submitPathBarNavigation,
