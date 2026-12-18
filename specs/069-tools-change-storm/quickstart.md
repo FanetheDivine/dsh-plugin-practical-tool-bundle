@@ -38,8 +38,13 @@ pnpm exec vitest run tests/metadata.test.ts tests/status-route.test.ts tests/row
    - `tests/metadata.test.ts`、`tests/package-pack.test.ts`、`tests/client-bundle.test.ts`、`tests/dist-freshness.test.ts` 验证 `agent-tools` 入口、元数据与 `client.agent-tools.js` 分包，且旧三行入口与元数据不再存在。
    - `tests/bash-instead-of-pwsh.test.ts`、`tests/lite-preset.test.ts`、`tests/status-route.test.ts`、`tests/row-status.test.ts`、`tests/client-status.test.ts` 验证能力行为、导出与行状态。
 
-## 3. 实机核对
+## 3. 探针路由与压力验证
 
-- 启动加载当前构建产物的 DSH 宿主，确认 Plugins 页只出现「优化Agent工具」一行。
-- 打开行配置页，切换三个开关并保存，确认配置写入 profile、热重载生效，关闭后对应能力释放、重新开启后恢复。
-- 创建简洁模式会话并挂载一批工具，确认 Host 事件循环不再长时间阻塞。
+在构建并运行真实宿主后，在已登录页面内请求：
+
+- `GET /api/dsh-practical-tools/agent-tools/probe` 返回 `{ ok: true, available: true, probe }`，快照包含事件、屏蔽、批次、监听、耗时、错误与能力副作用计数。
+- 以 `DSH_PRACTICAL_TOOLS_PROBE=1` 启动 GUI 后，`POST` 同路由调用 `{ "action": "reset" }` 清空计数，再调用 `{ "action": "stress", "iterations": 100 }` 触发真实 Agent 作用域工具注册与释放批次；确认批次数增加 1、每项启用能力同步次数增加 1、错误为 0 且耗时低于阈值。
+
+## 4. 实机测试与现场保留
+
+使用 `.dsh/skills/real-device-test/scripts/setup-env.sh` 创建专用 profile，设置 `DSH_PRACTICAL_TOOLS_PROBE=1` 启动 GUI，依次运行 `run-test.mjs` 与 `browser-test.mjs`。完成后不删除 profile，不结束 GUI 进程，保留 `results.json`、`browser-results.json`、`report.md`、`shots/`、`requests.jsonl` 与 `gui-run.log`，并在最终回复中给出 profile 路径、GUI 进程号与日志中的复查地址来源。

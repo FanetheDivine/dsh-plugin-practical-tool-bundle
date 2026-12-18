@@ -51,3 +51,21 @@
 | `readOnly` | `state.writable === false` | 仅查看当前配置 |
 | `draft` | 本地草稿 | 三个开关值与 `bashPath` 文本 |
 | `saving` / `failed` | 保存过程 | 保存中禁用控件并阻止重复提交，失败显示提示 |
+
+## 5. 工具变更探针
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `activeListeners` | `number` | 当前有效订阅数量 |
+| `toolsChangeEvents` | `number` | 宿主传入协调器的 `tools/change` 总数 |
+| `suppressedEvents` | `number` | 屏蔽区间内忽略的事件数 |
+| `batchesScheduled` / `batchesFlushed` | `number` | 已安排与已执行的微任务批次数 |
+| `listenerRuns` / `maxListenersPerBatch` | `number` | 监听调用总数与单批最大调用数 |
+| `flushDurationTotalMs` / `flushDurationMaxMs` | `number` | 单批监听回调总耗时与最大耗时 |
+| `syncDurationTotalMs` / `syncDurationMaxMs` | `number` | 单能力同步累计与最大耗时 |
+| `syncs` | `Record<string, number>` | 按能力标签统计的同步次数 |
+| `features` | `Record<string, number>` | 精简工具影子注册释放、`job_output` 影子注册释放与 pwsh 替换挂载卸载装饰计数 |
+| `errors` | `number` | 监听回调抛错次数 |
+| `lastFlushAt` | `number \| null` | 最近一次批刷新完成时刻，毫秒时间戳 |
+
+探针按宿主 `agents` 服务对象隔离，仅保存计数、耗时、时间戳与能力名；GET 返回快照副本，POST `reset` 清空计数，POST `stress` 仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时通过活跃 Agent 作用域 `tools.register()` 与释放函数执行 N 轮真实写入，并在响应前清理临时工具与等待批刷新完成。

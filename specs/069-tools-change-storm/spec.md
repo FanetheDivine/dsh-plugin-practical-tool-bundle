@@ -24,10 +24,13 @@
 - [D-006] Q: README 改为无序列表的范围是什么？ -> A: 把原三节合并为「优化Agent工具」一节，并以无序列表列出三个选项，其余功能章节保持不变。
 - [D-007] Q: 原三行的独立行声明、导出子路径、行元数据与构建入口是否全部移除？ -> A: 全部移除。
 - [D-008] Q: 是否批准当前完整规格？ -> A: 批准。
+- [D-009] Q: 插件内探针以什么形式暴露给实机测试？ -> A: 协调器与三个能力记录有界计数器，经根行认证路由 `GET /api/dsh-practical-tools/agent-tools/probe` 返回快照；重置与真实工具写入压力动作仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时开放 POST。
+- [D-010] Q: 实机测试结束后是否清理现场？ -> A: 保留 profile 目录、结果文件、截图、请求日志与运行中的 GUI 进程，便于直接复查。
 
 ## Review Record
 
 - 2026-12-18 | Decision: Approved | Scope: current full document | Open items: none | Risks: 依赖宿主 `tools.register`/释放函数与 `tools.restrict` 同步发出 `tools/change`；配置面板依赖宿主 `configForms`、`SettingsFormModel` 与 `Switch` 组件；合并后旧三行入口全部移除，已有 profile 中旧行条目需由用户停用或清理。
+- 2026-12-18 | Decision: Approved | Scope: appended real-device probe story | Open items: none | Risks: 探针路由与压力动作依赖宿主 Agent 作用域工具注册接口；实机结果依赖本机 Git Bash 探针与 profile 配置。
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -98,6 +101,24 @@
 
 ---
 
+
+---
+
+### User Story 5 - 真实宿主探针与实机回归验证 (Priority: P1)
+
+维护者在真实 DSH 宿主中开启探针后，可以读取协调器合批、屏蔽、各能力同步次数与耗时，以及三个能力真实副作用计数。实机驱动通过真实会话与 Agent 作用域工具注册批次复现事件风暴场景，确认批次只刷新一次、没有跨能力回环、既有路由与界面功能全部通过，并保留现场供复查。
+
+**Why this priority**: 单元测试使用模拟上下文，需要在真实宿主上证明性能修复与合并行行为成立，同时保证原有功能没有回归。
+
+**Independent Test**: 在真实宿主安装当前检出，启动 profile，运行后端与浏览器实机驱动；读取探针快照并执行真实工具注册压力动作，确认刷新次数、同步次数、耗时阈值与功能计数满足断言，同时既有的 A、B、C 类用例全部通过。
+
+**Acceptance Scenarios**:
+
+1. **Given** 插件在真实宿主激活且存在活跃 Agent，**When** 读取探针快照，**Then** 返回活跃监听数、收到与屏蔽的 `tools/change` 次数、批次数、每能力同步次数、刷新与同步耗时、错误数以及三个能力的副作用计数。
+2. **Given** `DSH_PRACTICAL_TOOLS_PROBE=1` 且 profile 中存在活跃 Agent，**When** 执行真实工具注册与释放压力动作 N 轮，**Then** 同一轮事件只触发一次合批刷新，每项启用能力只同步一次，错误数为零，耗时低于阈值。
+3. **Given** 使用 mock provider 的实机 profile，**When** 运行后端与浏览器驱动，**Then** 根行与九行启用、旧三行不存在、状态路由返回九个布尔值且 `agentTools` 为 true、所有既有路由与界面用例通过、配置面板可打开并显示三个开关与路径输入。
+4. **Given** 实机测试完成，**When** 检查现场，**Then** profile 目录、`results.json`、`browser-results.json`、截图、请求日志、GUI 日志与运行中的 GUI 进程全部保留。
+
 ### Edge Cases
 
 - 一批同步 `tools/change` 中夹杂能力自身的影子写入事件时，自身写入被忽略，其余变更在批次结束后统一刷新一次。
@@ -108,6 +129,9 @@
 - 一次全量同步遍历多个 Agent 时，某个 Agent 跳过或失败不影响其余 Agent 的同步。
 - 配置中只设置部分开关或 `bashPath` 时，缺失字段按默认值处理；非法字段类型不破坏其余已启用能力。
 - 非 Windows 平台开启 pwsh 替换开关时保持原有直接返回不挂载行为。
+- 探针 GET 路由在宿主尚不可用或无协调状态时返回 `available: false` 与 `probe: null`，不影响插件状态。
+- 压力动作在没有活跃 Agent、参数非法或已有压力动作运行时返回明确错误且不残留临时工具。
+- 探针动作开关未开启时 POST 被拒绝，插件计数与协调状态不受影响。
 
 ## Requirements *(mandatory)*
 
@@ -131,6 +155,12 @@
 - **FR-016**: Plugins 页的新行配置页 MUST 使用 DSH 原生表单与开关控件呈现三个选项与自定义路径输入，并显示保存状态与只读或不可用提示。
 - **FR-017**: `README.md` MUST 用「优化Agent工具」一节与无序列表说明三个选项，移除原三节的独立描述；行元数据、开发文档与测试清单 MUST 同步到新结构与包导出。
 - **FR-018**: 新行的本地化元数据 MUST 提供中英文标题与描述，中文标题为「优化Agent工具」，英文标题符合英文 sentence case 规范。
+- **FR-019**: 插件 MUST 在协调器中维护有界运行时探针，记录收到的 `tools/change` 次数、屏蔽次数、安排与完成的批次数、活跃监听数、监听调用次数、每能力同步次数、刷新与同步总耗时及最大耗时、错误数与最近刷新时间；记录三个能力的真实副作用计数，包括精简工具影子注册与释放、`job_output` 影子注册与释放以及 pwsh 替换挂载、卸载与装饰；探针不得保存无界集合或会话正文。
+- **FR-020**: 根行 MUST 注册 `GET /api/dsh-practical-tools/agent-tools/probe`，返回 `ok`、`available` 与只读探针快照；GET 请求不改变任何计数或协调状态。
+- **FR-021**: 当环境变量 `DSH_PRACTICAL_TOOLS_PROBE` 为 `1` 时，`POST /api/dsh-practical-tools/agent-tools/probe` MUST 支持 `reset` 与 `stress` 动作；`stress` 在接受 `iterations` 参数后通过活跃 Agent 作用域工具注册与释放执行真实 `tools/change` 批次并在响应前清理临时工具；开关未开启时 MUST 返回 403，无活跃 Agent 或并发压力动作时 MUST 返回 409，参数非法时 MUST 返回 400。
+- **FR-022**: 实机测试驱动 MUST 更新为校验 `agent-tools` 行、九个状态路由键、配置面板、探针快照与压力动作结果，同时保留全部既有 A、B、C 类用例；压力断言 MUST 覆盖单次合批刷新、每开启能力一次同步、屏蔽事件存在、零错误、耗时阈值与三个能力真实副作用计数。
+- **FR-023**: 实机测试 MUST 使用真实 DSH 宿主与 mock provider 完成一次会话创建与模型回合，以触发真实 Agent 创建和工具装配；驱动 MUST 把报告写入 profile 目录。
+- **FR-024**: 实机测试完成后 MUST 保留 profile 目录、`results.json`、`browser-results.json`、截图、请求日志、GUI 日志与运行中的 GUI 进程，并在最终报告给出路径、进程号与访问地址来源。
 
 ### Key Entities
 
@@ -138,6 +168,7 @@
 - **工具变更协调状态**：按宿主隔离的订阅集合、合批待刷新标记与自写入屏蔽深度。
 - **三个工具能力**：精简工具 Schema、后台任务等待规范与 pwsh 替换为 bash，各自持有影子或装饰状态并参与共用协调。
 - **影子工具**：三个能力在 Agent 作用域注册或释放的覆盖定义，其写入会同步产生 `tools/change`。
+- **工具变更探针**：按宿主 `agents` 服务隔离的有界计数快照，包含协调事件、刷新耗时、每能力同步与真实副作用计数。
 
 ## Success Criteria *(mandatory)*
 
@@ -149,10 +180,14 @@
 - **SC-004**: 外部工具热更新、Agent 创建与销毁、沙箱模式切换、开关切换与行停用恢复相关测试全部通过，行为无回归。
 - **SC-005**: 新增测试可复现并验证批量注册场景下不出现事件风暴与重复同步，并覆盖合并后行配置的默认值与开关语义。
 - **SC-006**: 仓库中不再存在三个旧独立行的构建入口、导出声明与元数据目录，README 与文档描述新行。
+- **SC-007**: 真实宿主压力动作执行 N 轮注册与释放后，批次数增加 1，每项启用能力同步次数各增加 1，收到的 `tools/change` 至少为 2N，屏蔽事件大于 0，错误数为 0，单次刷新最大耗时低于 250ms，单次同步最大耗时低于 200ms。
+- **SC-008**: 在 DSH `0.3.0-rc.2` 真实宿主中，后端驱动与浏览器驱动全部通过，根行与九行激活，状态路由九个键均为布尔值且 `agentTools` 为 true，旧三行不在 loader，既有路由、悬停、手机、文件栏与配置面板用例无回归。
+- **SC-009**: 实机测试现场保留在 profile 目录，含 `results.json`、`browser-results.json`、`report.md`、截图、`requests.jsonl` 与 GUI 日志，GUI 进程保持运行并可据日志中的地址与 token 复查。
+- **SC-010**: 探针动作开关未开启时 POST 被拒绝且不改变探针计数，GET 快照只包含计数、耗时、时间戳与能力名。
 
 ## Assumptions
 
 - 宿主 `tools.register()` 与释放函数在调用栈内同步发出 `tools/change`，三个能力依赖该语义完成工具可见性更新。
 - 宿主其他组件仍可在 `tools/change` 事件中同步读取最新工具定义；协调机制只影响本行三个能力自身的监听与重同步时机。
-- 只在测试环境验证协调行为与回归，真实宿主端到端验证由发布前流程覆盖。
+- 真实宿主端到端验证使用仓库内 `real-device-test` 脚本，探针压力动作只在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时开放。
 - 合并后的新行由同一模块装配三个能力，默认配置保持三个能力全部开启。

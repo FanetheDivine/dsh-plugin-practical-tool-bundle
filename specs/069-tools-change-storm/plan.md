@@ -17,10 +17,13 @@
 - 沿用规格阶段确认的 `D-001` 至 `D-008`：三个能力共用宿主级协调机制，新行 id 为 `agent-tools`，配置键为 `slimToolSchema`、`jobBackgroundWait`、`bashInsteadOfPwsh` 并保留可选 `bashPath`，Plugins 页配置面板保存后持久化并热重载，README 合并原三节为无序列表，旧三行入口与元数据全部移除。
 - 实现路径通过读取本地宿主与仓库源码收敛：宿主 `tools.register()`、释放函数与 `tools.restrict()` 同步发出 `tools/change`；配置面板复用 `plugins.row.config` 槽位与 `props.form` 宿主配置表单；新行导出 `Config` schema 使宿主设置服务投影配置命名空间；配置面板作为 `client.agent-tools.js` 按需分包随行状态装卸。
 - [D-009] Q: 是否批准当前完整实现计划？ -> A: 批准。
+- 2026-12-18 用户追加真实宿主探针与实机验证要求，沿用规格 `D-009` 与 `D-010`：协调器内嵌有界计数与三个能力副作用计数，根行提供认证探针路由，POST 压力动作受 `DSH_PRACTICAL_TOOLS_PROBE=1` 门控并通过真实 Agent 作用域工具注册与释放触发事件；实机驱动覆盖新旧功能并保留 profile、产物与运行中的 GUI。
+- [D-010] Q: 是否批准补充后的完整实现计划？ -> A: 批准。
 
 ## Review Record
 
 - 2026-12-18 | Decision: Approved | Scope: current full document | Open items: none | Risks: 依赖宿主 `tools/change` 同步发出语义、`Config` schema 投影与 `plugins.row.config` 的 `props.form`；合并后旧三行入口移除，已有 profile 旧行条目需用户清理。
+- 2026-12-18 | Decision: Approved | Scope: appended real-device probe verification | Open items: none | Risks: 探针压力动作依赖宿主 Agent 作用域工具注册接口与本机 Git Bash；实机现场需保留运行中的 GUI。
 
 ## Summary
 
@@ -34,17 +37,17 @@
 
 **Storage**: profile `cordis.patch.yml` 行配置，经宿主 `configForms` 与 `configEditor` 持久化并热重载
 
-**Testing**: Vitest 代码测试与产物测试；`pnpm format && pnpm check`；`pnpm build` 产物测试
+**Testing**: Vitest 代码测试与产物测试；`pnpm format && pnpm check`；`pnpm build` 产物测试；`real-device-test` 在 DSH `0.3.0-rc.2` 真实宿主运行后端与浏览器驱动
 
 **Target Platform**: DSH 宿主 `@deepseek-ai/dsh@0.3.0-rc.2` 与 Web/桌面客户端
 
 **Project Type**: DSH 插件（宿主功能行 + 浏览器配置分包）
 
-**Performance Goals**: 一次同步 `tools/change` 批次包含 M 次事件、N 个活跃 Agent 时，三个能力合计最多 3 次全量同步；影子写入不再触发任何能力重同步，跨功能回环为 0
+**Performance Goals**: 一次同步 `tools/change` 批次包含 M 次事件、N 个活跃 Agent 时，三个能力合计最多 3 次全量同步；影子写入不再触发任何能力重同步，跨功能回环为 0；真实宿主压力批次刷新最大耗时低于 250ms、单能力同步最大耗时低于 200ms
 
 **Constraints**: 不修改宿主包；保留三行原有行为与异步挂载回滚语义；旧三行入口与元数据全部移除
 
-**Scale/Scope**: 新增 `src/tool-change-coordinator.ts`、`src/agent-tools.ts`、`src/agent-tools/index.ts`、`src/client/agent-tools.tsx` 与 `rows/agent-tools/`；修改三个能力模块、客户端状态与字典、`cordis.patch.yml`、`package.json`、`tsdown.config.ts`、测试与文档；删除三行旧入口、元数据与构建项
+**Scale/Scope**: 新增 `src/tool-change-coordinator.ts`、`src/agent-tools.ts`、`src/agent-tools/index.ts`、`src/agent-tools/probe.ts`、`src/client/agent-tools.tsx` 与 `rows/agent-tools/`；修改三个能力模块、根行探针路由、客户端状态与字典、`cordis.patch.yml`、`package.json`、`tsdown.config.ts`、测试、实机驱动与文档；删除三行旧入口、元数据与构建项
 
 ## Constitution Check
 
@@ -77,6 +80,7 @@ specs/069-tools-change-storm/
 src/
 ├── agent-tools.ts                 # 新行入口桶
 ├── agent-tools/index.ts           # 新行 schema、配置解析与按配置装配
+├── agent-tools/probe.ts           # 探针路由与压力动作处理
 ├── tool-change-coordinator.ts     # 宿主级 tools/change 合批与自写入屏蔽
 ├── bash-instead-of-pwsh/index.ts  # 订阅与写入改用协调器
 ├── slim-tool-schema/index.ts      # 订阅与写入改用协调器
@@ -93,6 +97,7 @@ cordis.patch.yml                   # 单行声明与默认配置
 tests/
 ├── tool-change-coordinator.test.ts
 ├── agent-tools.test.ts
+├── agent-tools-probe.test.ts
 ├── client-agent-tools.test.ts
 └── 既有测试与元数据、打包、产物测试更新
 docs/

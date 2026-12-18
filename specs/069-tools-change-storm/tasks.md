@@ -84,6 +84,39 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 ---
 
+
+---
+
+## Phase 7: User Story 5 - 运行时探针与压力动作 (Priority: P1)
+
+**Goal**: 协调器记录有界性能探针与三个能力真实副作用计数，根行提供认证探针路由与受环境变量门控的压力动作，并补充单元测试。
+
+**Independent Test**: 运行 `tests/tool-change-coordinator.test.ts`, `tests/agent-tools.test.ts`, `tests/agent-tools-probe.test.ts`, `tests/status-route.test.ts`，确认探针计数、屏蔽、耗时、副作用计数、路由门控、压力动作清理与结算正确。
+
+- [ ] T017 [US5] 在 `src/tool-change-coordinator.ts` 增加按宿主 `agents` 隔离的有界探针，记录事件、屏蔽、批次、监听调用、每能力同步耗时、错误与最近刷新时间，并导出快照读取、重置与能力副作用计数接口
+- [ ] T018 [US5] 在 `src/slim-tool-schema/index.ts`, `src/job-background-wait/shadow.ts`, `src/bash-instead-of-pwsh/index.ts` 为订阅传入能力标签并记录影子注册释放与 pwsh 替换挂载卸载装饰计数
+- [ ] T019 [US5] 新增 `src/agent-tools/probe.ts` 实现 `GET /api/dsh-practical-tools/agent-tools/probe` 快照与受 `DSH_PRACTICAL_TOOLS_PROBE=1` 门控的 `reset`、`stress` 动作，并接入 `src/index.ts` 与 `src/rows.ts`
+- [ ] T020 [US5] 新增探针测试：`tests/agent-tools-probe.test.ts` 覆盖 GET 无副作用、环境门控 403、参数非法 400、无 Agent 或并发 409、reset、stress 真实注册释放批次与响应快照；扩展 `tests/tool-change-coordinator.test.ts` 与 `tests/agent-tools.test.ts` 断言探针计数、耗时与副作用计数，并更新 `tests/status-route.test.ts`
+
+**Checkpoint**: 真实宿主可以通过认证探针路由读取性能与功能计数，压力动作只在测试环境开放并清理临时工具。
+
+---
+
+## Phase 8: 实机回归与现场保留 (Priority: P1)
+
+**Goal**: 更新实机驱动覆盖新行、探针、压力场景与既有功能，构建并运行真实 DSH 宿主测试，保留完整现场和报告。
+
+**Independent Test**: 在 DSH `0.3.0-rc.2` 真实宿主运行后端与浏览器驱动，全部用例通过，生成 `report.md` 并保留 profile、结果、截图、日志与运行中的 GUI 进程。
+
+- [ ] T021 [US5] 更新 `.dsh/skills/real-device-test/scripts/run-test.mjs` 与 `browser-test.mjs`：校验 `agent-tools` 行、九个状态键、配置面板、探针 GET 与压力动作阈值，创建真实会话与 mock 回合，保留全部既有路由与界面用例并生成 `report.md`
+- [ ] T022 [US5] 更新 `.dsh/skills/real-device-test/references/cases.md`、`SKILL.md` 与 `docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md`，记录探针路由、环境门控、压力动作、实机用例与现场保留要求
+- [ ] T023 [US5] 运行 `pnpm format && pnpm check && pnpm build` 确认新增探针与脚本无类型、lint、测试或产物问题
+- [ ] T024 [US5] 搭建 `rdt-069` profile 并在真实宿主执行探针压力与全量实机驱动，修复所有失败，保留 profile、结果文件、截图、请求日志、GUI 日志、`report.md` 与运行中 GUI 进程
+
+**Checkpoint**: 真实宿主端到端验证通过，性能与功能计数达到阈值，既有功能无回归，现场可供复查。
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1** (`T001`) → 准备依赖与基线。
