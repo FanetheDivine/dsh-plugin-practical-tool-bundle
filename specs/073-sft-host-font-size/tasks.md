@@ -40,8 +40,8 @@ description: "Task list for 073-sft-host-font-size"
 
 **Independent Test**: `cordis.patch.yml` 行序为 `dsh-plugin-practical-tool-bundle` → `official-features` → `sidebar-file-tools` → `preset-lite` → 其余行，且 `tests/metadata.test.ts` 通过。
 
-- [ ] T006 [P] [US2] 调整 `cordis.patch.yml` 中 `sidebar-file-tools` 行至 `official-features` 之后、`preset-lite` 之前并更新相关注释
-- [ ] T007 [P] [US2] 更新 `tests/metadata.test.ts` 中 `cordis.patch.yml` 预期行顺序断言
+- [X] T006 [P] [US2] 调整 `cordis.patch.yml` 中 `sidebar-file-tools` 行至 `official-features` 之后、`preset-lite` 之前并更新相关注释
+- [X] T007 [P] [US2] 更新 `tests/metadata.test.ts` 中 `cordis.patch.yml` 预期行顺序断言
 
 **Checkpoint**: User Story 2 可独立测试并提交。
 

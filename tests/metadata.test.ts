@@ -126,8 +126,8 @@ describe('功能行元数据资源', () => {
     ).flatMap((entry) => entry.insert ?? []);
     expect(rows.map((row) => row['id'])).toEqual([
       'dsh-plugin-practical-tool-bundle',
-      'sidebar-file-tools',
       'official-features',
+      'sidebar-file-tools',
       'preset-lite',
       'perf-optimization',
       'claude-skills',

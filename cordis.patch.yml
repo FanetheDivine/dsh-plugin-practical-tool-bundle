@@ -1,5 +1,5 @@
 # 本包由一行根行与若干功能行组成：根行提供前端产物与聚合状态路由，功能行分别提供
-# 文件能力增强、官方插件配置、简洁模式预设、性能优化、加载项目 Claude 技能、重启按钮、
+# 官方插件配置、文件能力增强、简洁模式预设、性能优化、加载项目 Claude 技能、重启按钮、
 # 一键清理会话、推理报错自动重试、手机大按钮、精简工具 Schema、后台任务等待规范与 pwsh→bash 替换。
 # 停用任一行只下线该行的路由或 provider，其余行照常运行；前端从根行的状态路由得知哪些行可用。
 # Declaration only; no global/host configuration is touched.
@@ -7,9 +7,6 @@
     # 根行：携带浏览器半部与 GET /api/dsh-practical-tools/status。
     - id: dsh-plugin-practical-tool-bundle
       name: dsh-plugin-practical-tool-bundle
-    # 文件能力增强：默认显示隐藏项、文本直接编辑、字号配置与悬停引用。
-    - id: sidebar-file-tools
-      name: dsh-plugin-practical-tool-bundle/sidebar-file-tools
     # 官方插件配置：上下文压缩参数、Worktree 目录配置与官方宿主行开关。
     - id: official-features
       name: dsh-plugin-practical-tool-bundle/official-features
@@ -19,6 +16,9 @@
           retainRatio: 0.05
         worktree:
           directory: worktrees
+    # 文件能力增强：默认显示隐藏项、文本直接编辑、正文跟随宿主字号与悬停引用。
+    - id: sidebar-file-tools
+      name: dsh-plugin-practical-tool-bundle/sidebar-file-tools
     # 简洁模式预设：声明与标准模式一致，shell 由平台的 bash/pwsh 行提供。
     - id: preset-lite
       name: dsh-plugin-practical-tool-bundle/lite-preset
