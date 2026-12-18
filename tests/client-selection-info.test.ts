@@ -95,12 +95,12 @@ describe('编辑态选区信息纯逻辑', () => {
   });
 
   it('格式化为 1-based L行:C列-L行:C列 范围', () => {
-    expect(
-      formatSelectionRange({ startLine: 1, startCol: 3, endLine: 2, endCol: 5 }),
-    ).toBe('L1:C3-L2:C5');
-    expect(
-      formatSelectionRange({ startLine: 10, startCol: 1, endLine: 10, endCol: 12 }),
-    ).toBe('L10:C1-L10:C12');
+    expect(formatSelectionRange({ startLine: 1, startCol: 3, endLine: 2, endCol: 5 })).toBe(
+      'L1:C3-L2:C5',
+    );
+    expect(formatSelectionRange({ startLine: 10, startCol: 1, endLine: 10, endCol: 12 })).toBe(
+      'L10:C1-L10:C12',
+    );
   });
 
   it('汇总选区文本与起止行列并支持以换行结尾的终点', () => {

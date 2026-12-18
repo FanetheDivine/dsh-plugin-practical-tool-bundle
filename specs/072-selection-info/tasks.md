@@ -85,9 +85,9 @@ description: "Task list for 072-selection-info"
 
 **Purpose**: 全量质量门禁与构建验证，确保主分包不引入 CodeMirror 且产物正常。
 
-- [ ] T012 Run `pnpm format && pnpm check` and fix any format, type, lint or test issues.
-- [ ] T013 Run `pnpm build` and verify build plus `test:dist` pass.
-- [ ] T014 Review final diff against `quickstart.md` scenarios, confirm every task checkbox is updated, and ensure no local absolute paths were introduced.
+- [X] T012 Run `pnpm format && pnpm check` and fix any format, type, lint or test issues.
+- [X] T013 Run `pnpm build` and verify build plus `test:dist` pass.
+- [X] T014 Review final diff against `quickstart.md` scenarios, confirm every task checkbox is updated, and ensure no local absolute paths were introduced.
 
 ---
 
