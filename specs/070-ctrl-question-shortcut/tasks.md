@@ -105,4 +105,4 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 
 **Goal**: 关闭 `issues.md` 中记录的 `I-002` 安装方式文档偏差，使快速验证与调研文档反映当前 desktop profile 的实际链接安装方式。
 
-- [ ] T015 更新 `specs/070-ctrl-question-shortcut/quickstart.md` 与 `specs/070-ctrl-question-shortcut/research.md`，说明 Desktop profile 由 Electron 独占管理需使用 DSH Desktop 自带 pnpm 在 profile 目录链接安装本地测试插件 (I-002)
+- [X] T015 更新 `specs/070-ctrl-question-shortcut/quickstart.md` 与 `specs/070-ctrl-question-shortcut/research.md`，说明 Desktop profile 由 Electron 独占管理需使用 DSH Desktop 自带 pnpm 在 profile 目录链接安装本地测试插件 (I-002)

@@ -31,10 +31,10 @@ pnpm build
         fontSize: 16
 ```
 
-将本地插件链接安装到当前 desktop profile：
+当前 desktop profile 由 DSH Desktop 独占管理，`dsh plugin --profile desktop ...` 会被 CLI 拒绝。使用 DSH Desktop 安装目录 `resources/runtime/primary-runtime/dependencies/pnpm/bin/pnpm.cjs` 自带的 pnpm，在 `<desktop-profile-dir>` 执行：
 
 ```sh
-dsh plugin --profile desktop add <local-plugin-dir>
+node <bundled-pnpm> --dir <desktop-profile-dir> add <local-plugin-dir> --offline
 ```
 
 在当前 desktop profile 的 `cordis.patch.yml` 中移除 `sidebar-file-tools` 行的 `disabled: true`，保留原有 `config.fontSize`，重启 DSH 桌面端后验证。

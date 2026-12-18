@@ -77,7 +77,7 @@
 
 ## R6. 本地单功能测试插件
 
-**Decision**: 实现与构建完成后，在仓库外的本地目录生成测试插件包：沿用包名与 `dist`、`rows`、`locale`、`assets`、`icon.svg`、`README.md`，仅写入包含根行与「右侧文件栏增强」一行的 `cordis.patch.yml`。用 `dsh plugin --profile desktop add <本地目录>` 链接安装到当前 desktop profile，并在当前 profile 的 `cordis.patch.yml` 中移除 `sidebar-file-tools` 的 `disabled: true` 覆盖、保留原字号配置。
+**Decision**: 实现与构建完成后，在仓库外的本地目录生成测试插件包：沿用包名与 `dist`、`rows`、`locale`、`assets`、`icon.svg`、`README.md`，仅写入包含根行与「右侧文件栏增强」一行的 `cordis.patch.yml`。当前 desktop profile 由 DSH Desktop 独占管理，`dsh plugin --profile desktop` 会被 CLI 拒绝，改用 DSH Desktop 自带 pnpm 在 profile 目录执行 `add <本地目录> --offline` 链接安装，并在当前 profile 的 `cordis.patch.yml` 中移除 `sidebar-file-tools` 的 `disabled: true` 覆盖、保留原字号配置。
 
 **Rationale**:
 
