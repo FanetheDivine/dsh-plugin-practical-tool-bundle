@@ -71,8 +71,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 
 ## 右侧文件栏增强
 
-- 隐藏项默认开启优先通过 `ctx.slots.entries('sidebar.right.pane.tab')` 读取宿主 `ui-sidebar-files` 注册项并调用 `setSearchPreferences` 直接同步内存与本地存储；宿主调整内部注册项结构时自动降级为写入 `localStorage['dsh.sidebar-files.workspace-search.v1']` 并在搜索栏展开时同步可见开关。
-- 半透明隐藏文件夹依赖 `data-files-entry="directory"`、`data-files-path` 与 `[data-rightbar-col]` 容器约定；观察器收敛于 `[data-rightbar-col]` 内部，宿主调整容器属性时需同步核对。
+- 隐藏项默认开启通过 `ctx.slots.entries('sidebar.right.pane.tab')` 读取宿主 `ui-sidebar-files` 注册项并调用 `setSearchPreferences` 直接同步；宿主调整内部注册项结构时静默跳过，不做 DOM 兜底同步。
 - 文本直接编辑通过 `sidebar.right.tab.document` 槽位以 `priority: -2` 覆盖宿主的 `code` 与 `text` 两个正文键，并借助 `[data-document-viewer-menu]` 与 `[role="menu"]` 收敛为二态；观察器分别收敛于 `[data-rightbar-col]` 与 `document.body` 直接子节点，宿主调整正文键名或更高优先级时需同步核对。
 - 单文件编辑上限固定为 `4 MiB`，二进制文件与非普通文件拒绝编辑；外部同时修改同一文件时返回 `409` 冲突由用户选择重新加载或覆盖保存。
 - 字号持久化依赖宿主 `configEditor.edit()` 写入当前 profile；无 `configEditor` 的只读运行环境仅支持查看当前配置。

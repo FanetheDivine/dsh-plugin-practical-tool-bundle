@@ -7,7 +7,7 @@
     # 根行：携带浏览器半部与 GET /api/dsh-practical-tools/status。
     - id: dsh-plugin-practical-tool-bundle
       name: dsh-plugin-practical-tool-bundle
-    # 文件能力增强：默认显示隐藏项、隐藏文件夹半透明、文本直接编辑、字号配置与悬停引用。
+    # 文件能力增强：默认显示隐藏项、文本直接编辑、字号配置与悬停引用。
     - id: sidebar-file-tools
       name: dsh-plugin-practical-tool-bundle/sidebar-file-tools
     # 官方插件配置：上下文压缩参数、Worktree 目录配置与官方宿主行开关。
