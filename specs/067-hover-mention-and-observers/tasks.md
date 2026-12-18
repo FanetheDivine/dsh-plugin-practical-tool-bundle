@@ -51,8 +51,8 @@ description: "Tasks for fixing hover @ position regression, editable-document ob
 
 **Independent Test**: 核对 `docs/how-it-works.md`「文件能力增强」一节与 `docs/known-risks.md`「右侧文件栏增强」一节，确认无隐藏目录透明度、`MutationObserver` 按钮注入或 `.accessory::after` 等过时表述。
 
-- [ ] T006 [P] [US3] 更新 `docs/how-it-works.md`「文件能力增强」一节中隐藏项默认开启与悬停引用的实现机制描述 in `docs/how-it-works.md`
-- [ ] T007 [P] [US3] 同步更新 `docs/known-risks.md`「右侧文件栏增强」一节中的观察器收敛范围与悬停 `@` 主操作按钮伪元素约定 in `docs/known-risks.md`
+- [X] T006 [P] [US3] 更新 `docs/how-it-works.md`「文件能力增强」一节中隐藏项默认开启与悬停引用的实现机制描述 in `docs/how-it-works.md`
+- [X] T007 [P] [US3] 同步更新 `docs/known-risks.md`「右侧文件栏增强」一节中的观察器收敛范围与悬停 `@` 主操作按钮伪元素约定 in `docs/known-risks.md`
 
 **Checkpoint**: 技术文档与当前代码实现完全对齐。
 

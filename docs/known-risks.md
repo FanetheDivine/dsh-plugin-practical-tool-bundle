@@ -75,10 +75,10 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 ## 右侧文件栏增强
 
 - 隐藏项默认开启通过 `ctx.slots.entries('sidebar.right.pane.tab')` 读取宿主 `ui-sidebar-files` 注册项并调用 `setSearchPreferences` 直接同步；宿主调整内部注册项结构时静默跳过，不做 DOM 兜底同步。
-- 文本直接编辑通过 `sidebar.right.tab.document` 槽位以 `priority: -2` 覆盖宿主的 `code` 与 `text` 两个正文键，并借助 `[data-document-viewer-menu]` 与 `[role="menu"]` 收敛为二态；观察器分别收敛于 `[data-rightbar-col]` 与 `document.body` 直接子节点，宿主调整正文键名或更高优先级时需同步核对。
+- 文本直接编辑通过 `sidebar.right.tab.document` 槽位以 `priority: -2` 覆盖宿主的 `code` 与 `text` 两个正文键，并借助 `[data-document-viewer-menu]` 与 `[role="menu"]` 收敛为二态；观察器收敛于 `[data-rightbar-col]`、其父容器浅层及 `document.body` 直接子节点浅层，宿主调整正文键名或更高优先级时需同步核对。
 - 单文件编辑上限固定为 `4 MiB`，二进制文件与非普通文件拒绝编辑；外部同时修改同一文件时返回 `409` 冲突由用户选择重新加载或覆盖保存。
 - 字号持久化依赖宿主 `configEditor.edit()` 写入当前 profile；无 `configEditor` 的只读运行环境仅支持查看当前配置。
-- 悬停 `@` 引用通过纯 CSS 伪元素挂载于宿主文件树每行尾部空的 `.accessory` 容器（`li[data-files-entry][data-files-path] > div > div:last-child::after`），不向文件树注入按钮 DOM 也不注册 `MutationObserver`；点击时在文档捕获阶段拦截并校验宿主输入框能力，依赖宿主文件树 `data-files-entry`、`data-files-path`、`[data-sidebar-right-session]` 与 `--dsw-*` 主题令牌。
+- 悬停 `@` 引用通过纯 CSS 伪元素挂载于宿主文件树行主操作元素末尾（`li[data-files-entry][data-files-path] > div:not([data-dsh-sft-inline-host]):hover > button|span:first-child::after`），不向文件树注入按钮 DOM 也不注册 `MutationObserver`；悬停变绿与点击拦截基于名称末尾元素几何坐标计算，依赖宿主文件树 `data-files-entry`、`data-files-path`、主操作元素内部末子节点为名称容器、`[data-sidebar-right-session]` 与 `--dsw-*` 主题令牌。
 - 悬停 `@` 伪元素仅在支持鼠标悬停时显示，无原生 tooltip 与悬停禁用态，点击时按输入框状态提示结果；引用芯片的提及拼写与宿主 `formatFileMention` 保持一致，文件夹带闭合引号与结尾斜杠。
 - 选中文本引用与点击跳转依赖宿主 `inputTriggers.registerSource`、`uiConversation.userText.register`、`conversation.user.text.node` 槽位、`sidebarRight.openResource` 及 `[data-document-markdown]` 结构；文件存在未保存修改时不弹出浮窗；Markdown 渲染态通过源码匹配反查 1-based 行列，在复杂嵌套语法或大段重复文本处可能存在定位偏差，点击跳转严格按原行列号定位并在越界时钳制到有效范围。
 - 文件树右键操作、行内编辑、上方路径栏编辑与目录浏览依赖宿主 `ctx.contextMenus`、`sidebar.files.tree` 工厂、`[data-files-path]`、`[data-textpreview-path]`、`[data-files-body]` 与 `[data-files-reload]` 约定；宿主调整这些扩展点或属性时需同步核对。
