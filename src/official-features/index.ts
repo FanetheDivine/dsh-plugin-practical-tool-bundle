@@ -1,6 +1,6 @@
 /**
- * 官方插件配置行：整合上下文压缩配置、Worktree 目录配置与官方宿主行开关三条服务路由，
- * 并在启用时按当前压缩参数挂载宿主 `@deepseek-ai/dsh-compaction-basic` 及自动应用 Worktree 默认目录 `worktrees`。
+ * 官方插件配置行：整合上下文压缩配置与官方宿主行开关两条服务路由，
+ * 并在启用时按当前压缩参数挂载宿主 `@deepseek-ai/dsh-compaction-basic`。
  */
 import {
   type CompactionLoaderLike,
@@ -18,7 +18,6 @@ import { findEntry, type LoaderLike, readLoader } from './loader.ts';
 import { clearProfileDisableOverride, readProfileDisabledIds } from './patch.ts';
 import { createSerialQueue } from './queue.ts';
 import { type FeaturesSnapshot, readFeaturesSnapshot } from './state.ts';
-import { createWorktreeConfigService, registerWorktreeConfigRoutes } from './worktree-config.ts';
 
 /** 插件名，也是 profile 中该行的 id。 */
 export const name = 'official-features';
@@ -307,8 +306,7 @@ function mountCompactionSubplugin(ctx: Context, rawConfig: unknown): () => void 
 }
 
 /**
- * 插件启用时注册官方功能开关、压缩参数与 Worktree 目录三条配置路由，
- * 并挂载宿主压缩子插件及为未显式配置的 Worktree 行写入默认目录 `worktrees`。
+ * 插件启用时注册官方功能开关与压缩参数两条配置路由，并挂载宿主压缩子插件。
  * @param ctx - 宿主上下文。
  * @param config - 当前行在 profile 中的初始配置。
  */
@@ -316,16 +314,7 @@ export function apply(ctx: Context, config?: unknown): void {
   const readCompactionLoader = (target: Context): CompactionLoaderLike | undefined =>
     readLoader(target) as CompactionLoaderLike | undefined;
 
-  const worktreeService = createWorktreeConfigService({
-    loader: () => readCompactionLoader(ctx),
-    configEditor: () => readConfigEditor(ctx),
-    initialConfig: config,
-  });
-
   ctx.effect(() => mountCompactionSubplugin(ctx, config), 'official-features: compaction engine');
-
-  // 若宿主已挂载未配置自定义目录的 worktree 行，自动将默认值设为 worktrees。
-  void worktreeService.ensureDefaultApplied().catch(() => undefined);
 
   ctx.inject(['connection'], (injected) => {
     const webCtx = injected as WebContext;
@@ -348,10 +337,6 @@ export function apply(ctx: Context, config?: unknown): void {
     scoped.effect(
       () => registerCompactionConfigRoutes(webCtx.connection, compactionService),
       'official-features: compaction config route',
-    );
-    scoped.effect(
-      () => registerWorktreeConfigRoutes(webCtx.connection, worktreeService),
-      'official-features: worktree config route',
     );
   });
 }

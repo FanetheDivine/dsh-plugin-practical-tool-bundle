@@ -4,12 +4,19 @@
  * 自动跳过 PTC 等自定义执行器预设；本行停用时随 fiber 卸载影子，恢复官方原始 Schema。
  */
 import {
+  readShadowCapabilities,
   recordAgentToolsProbe,
+  registerShadowCapability,
   subscribeToolsChange,
   suppressToolsChange,
 } from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
-import { SLIM_TOOL_NAMES, slimToolDefinition, type ToolDefinitionLike } from './transform.ts';
+import {
+  SLIM_NON_SHELL_TOOL_NAMES,
+  SLIM_TOOL_NAMES,
+  slimToolDefinition,
+  type ToolDefinitionLike,
+} from './transform.ts';
 
 /** 插件名，与 cordis.patch.yml 中的行 id 一致。 */
 export const name = 'slim-tool-schema';
@@ -71,32 +78,37 @@ export function usesCustomExecutor(ctx: Context, agent: AgentLike): boolean {
 export function syncAgentShadows(
   host: HostContext,
   agent: AgentLike,
-  shadows: Map<AgentLike, Array<() => void>>,
+  shadows: Map<AgentLike, Map<string, () => void>>,
 ): void {
   suppressToolsChange(host, () => {
     const previous = shadows.get(agent);
     if (previous !== undefined) {
       shadows.delete(agent);
-      recordAgentToolsProbe(host, 'slimShadowsReleased', previous.length);
-      for (const dispose of previous) dispose();
+      recordAgentToolsProbe(host, 'slimShadowsReleased', previous.size);
+      for (const dispose of previous.values()) dispose();
     }
     if (usesCustomExecutor(host, agent)) return;
 
-    const registered: Array<() => void> = [];
-    for (const toolName of SLIM_TOOL_NAMES) {
+    // 当 changeWorkdir 同时启用时，`bash` 与 `pwsh` 影子由合并影子协调注册，避免同作用域重名冲突。
+    const targets = readShadowCapabilities(host).changeWorkdir
+      ? SLIM_NON_SHELL_TOOL_NAMES
+      : SLIM_TOOL_NAMES;
+
+    const registered = new Map<string, () => void>();
+    for (const toolName of targets) {
       const original = host.tools.get(toolName, agent);
       if (original === undefined) continue;
       const slimmed = slimToolDefinition(original);
       if (slimmed === undefined) continue;
       try {
-        registered.push(agent.ctx.tools.register(slimmed));
+        registered.set(toolName, agent.ctx.tools.register(slimmed));
       } catch {
         // 若该会话在自身作用域已存在同名私有工具，跳过以免冲突。
       }
     }
-    if (registered.length > 0) {
+    if (registered.size > 0) {
       shadows.set(agent, registered);
-      recordAgentToolsProbe(host, 'slimShadowsRegistered', registered.length);
+      recordAgentToolsProbe(host, 'slimShadowsRegistered', registered.size);
     }
   });
 }
@@ -105,14 +117,32 @@ export function syncAgentShadows(
 function releaseAgentShadows(
   host: HostContext,
   agent: AgentLike,
-  shadows: Map<AgentLike, Array<() => void>>,
+  shadows: Map<AgentLike, Map<string, () => void>>,
 ): void {
   const disposers = shadows.get(agent);
   if (disposers === undefined) return;
   shadows.delete(agent);
-  recordAgentToolsProbe(host, 'slimShadowsReleased', disposers.length);
+  recordAgentToolsProbe(host, 'slimShadowsReleased', disposers.size);
   suppressToolsChange(host, () => {
-    for (const dispose of disposers) dispose();
+    for (const dispose of disposers.values()) dispose();
+  });
+}
+
+/** 释放某个 Agent 指定工具名的影子注册。 */
+function releaseSingleShadow(
+  host: HostContext,
+  agent: AgentLike,
+  toolName: string,
+  shadows: Map<AgentLike, Map<string, () => void>>,
+): void {
+  const disposers = shadows.get(agent);
+  const dispose = disposers?.get(toolName);
+  if (disposers === undefined || dispose === undefined) return;
+  disposers.delete(toolName);
+  if (disposers.size === 0) shadows.delete(agent);
+  recordAgentToolsProbe(host, 'slimShadowsReleased', 1);
+  suppressToolsChange(host, () => {
+    dispose();
   });
 }
 
@@ -123,7 +153,7 @@ function releaseAgentShadows(
 export function apply(ctx: Context): void {
   const host = ctx as HostContext;
   ctx.effect(() => {
-    const shadows = new Map<AgentLike, Array<() => void>>();
+    const shadows = new Map<AgentLike, Map<string, () => void>>();
     let syncing = false;
 
     const withGuard = (fn: () => void): void => {
@@ -165,6 +195,22 @@ export function apply(ctx: Context): void {
       listener: (...args: never[]) => unknown,
     ) => () => void;
 
+    const offCapability = registerShadowCapability(host, 'slimToolSchema', {
+      onSync: (targetAgent) => {
+        if (targetAgent === undefined) {
+          syncAll();
+          return;
+        }
+        withGuard(() => {
+          syncAgentShadows(host, targetAgent as AgentLike, shadows);
+        });
+      },
+      onReleaseTool: (targetAgent, toolName) => {
+        withGuard(() => {
+          releaseSingleShadow(host, targetAgent as AgentLike, toolName, shadows);
+        });
+      },
+    });
     const offCreated = onEvent('agent/created', onCreated as (...args: never[]) => unknown);
     const offDisposed = onEvent('agent/disposed', onDisposed as (...args: never[]) => unknown);
     const offTools = subscribeToolsChange(host, syncAll, 'slimToolSchema');
@@ -180,6 +226,7 @@ export function apply(ctx: Context): void {
           releaseAgentShadows(host, agent, shadows);
         }
       });
+      offCapability();
     };
   }, 'slim-tool-schema: scoped tool shadows');
 }

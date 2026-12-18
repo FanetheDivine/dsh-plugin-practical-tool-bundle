@@ -1,6 +1,6 @@
 /**
  * 「官方插件配置」重型表单面板（按需分包 `client.official-config.js`）：
- * 按固定顺序整合「上下文压缩配置」、「Worktree 配置」与「关闭的插件配置」三个区块，
+ * 按固定顺序整合「上下文压缩配置」与「关闭的插件配置」两个区块，
  * 全部采用 DSH 原生前端组件（`Switch`、`Tag`、`Button`、`Input`）与 `--dsw-*` 设计令牌。
  */
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client';
@@ -22,11 +22,6 @@ import {
   defaultCompactionConfigApi,
 } from './compaction-config.tsx';
 import type { NS, PracticalToolKey } from './locales.ts';
-import {
-  defaultWorktreeConfigApi,
-  type WorktreeConfigApi,
-  WorktreeConfigSection,
-} from './worktree-config.tsx';
 
 /** 路由相对页面基路径的写法。 */
 const FEATURES_API = OFFICIAL_FEATURES_PATH.replace(/^\//, '');
@@ -167,7 +162,6 @@ export interface OfficialFeaturesPanelProps extends PluginConfigViewProps {
   readonly t: TranslateNS<typeof NS>;
   readonly api?: FeaturesApi;
   readonly compactionApi?: CompactionConfigApi;
-  readonly worktreeApi?: WorktreeConfigApi;
 }
 
 /** 同源请求：读状态或切换。 */
@@ -344,20 +338,18 @@ function FeatureSwitch({
 
 /**
  * 「官方插件配置」完整配置页。
- * 区块固定顺序：上下文压缩配置 → Worktree 配置 → 关闭的插件配置。
+ * 区块固定顺序：上下文压缩配置 → 关闭的插件配置。
  */
 export function OfficialFeaturesPanel({
   t,
   view,
   api = defaultFeaturesApi,
   compactionApi = defaultCompactionConfigApi,
-  worktreeApi = defaultWorktreeConfigApi,
 }: OfficialFeaturesPanelProps) {
   if (view === 'summary') return <span>{t('officialFeatures.summary')}</span>;
   return (
     <div style={styles.page} data-official-plugin-config-page="true">
       <CompactionConfigSection t={t} api={compactionApi} />
-      <WorktreeConfigSection t={t} api={worktreeApi} />
       <FeaturesBody t={t} api={api} />
     </div>
   );

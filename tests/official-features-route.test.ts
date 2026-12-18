@@ -9,11 +9,7 @@ import {
   type PluginManagerLike,
   registerOfficialFeatureRoutes,
 } from '../src/official-features/index.ts';
-import {
-  COMPACTION_CONFIG_PATH,
-  OFFICIAL_FEATURES_PATH,
-  WORKTREE_CONFIG_PATH,
-} from '../src/rows.ts';
+import { COMPACTION_CONFIG_PATH, OFFICIAL_FEATURES_PATH } from '../src/rows.ts';
 import { makeCtx, makeLoader } from './helpers.ts';
 
 /** 造一套假 connection。 */
@@ -212,7 +208,7 @@ describe('official-features 路由与 profile 写入', () => {
     expect((await h.post({ id: 'schedule', enabled: 'no' })).status).toBe(400);
   });
 
-  it('停用 official-features 行只注销三条配置路由，不回滚 profile 禁用配置', () => {
+  it('停用 official-features 行只注销两条配置路由，不回滚 profile 禁用配置', () => {
     const ctx = makeCtx();
     const { connection, routes, unregistered } = makeConnection();
     const setPluginEnabled = vi.fn();
@@ -232,10 +228,9 @@ describe('official-features 路由与 profile 写入', () => {
     expect(routes.map((route) => route.path)).toEqual([
       OFFICIAL_FEATURES_PATH,
       COMPACTION_CONFIG_PATH,
-      WORKTREE_CONFIG_PATH,
     ]);
     ctx._dispose();
-    expect(unregistered()).toBe(3);
+    expect(unregistered()).toBe(2);
     expect(setPluginEnabled).not.toHaveBeenCalled();
   });
 });

@@ -258,7 +258,7 @@ describe('FeaturesView 与 OfficialFeaturesPanel 渲染', () => {
     expect(html).toContain(zh['officialFeatures.summary']);
   });
 
-  it('page 视图严格按「上下文压缩配置 → Worktree 配置 → 关闭的插件配置」顺序渲染且无恢复默认', () => {
+  it('page 视图严格按「上下文压缩配置 → 关闭的插件配置」顺序渲染且无 Worktree 区块与恢复默认', () => {
     const html = renderToStaticMarkup(
       createElement(OfficialFeaturesPanel, {
         t,
@@ -273,24 +273,13 @@ describe('FeaturesView 与 OfficialFeaturesPanel 渲染', () => {
           }),
           save: async () => ({ ok: true }),
         },
-        worktreeApi: {
-          read: async () => ({
-            ok: true,
-            available: true,
-            hostRowActive: true,
-            writable: true,
-            config: { directory: 'worktrees' },
-          }),
-          save: async () => ({ ok: true }),
-        },
       } as OfficialFeaturesPanelProps),
     );
     const compactionIdx = html.indexOf('data-compaction-config-panel="true"');
-    const worktreeIdx = html.indexOf('data-worktree-config-panel="true"');
     const featuresIdx = html.indexOf('data-official-features-panel="true"');
     expect(compactionIdx).toBeGreaterThan(-1);
-    expect(worktreeIdx).toBeGreaterThan(compactionIdx);
-    expect(featuresIdx).toBeGreaterThan(worktreeIdx);
+    expect(featuresIdx).toBeGreaterThan(compactionIdx);
+    expect(html).not.toContain('data-worktree-config-panel');
     expect(html).not.toContain('恢复默认');
   });
 
