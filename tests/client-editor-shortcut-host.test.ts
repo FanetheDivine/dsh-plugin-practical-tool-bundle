@@ -133,6 +133,18 @@ describe('编辑器正文桥接', () => {
 
     unregister();
   });
+
+  it('回调返回 false 时仍视为已消费且内容不变', () => {
+    vi.stubGlobal('Element', FakeElement);
+    const content = makeEl(['cm-content']);
+    const toggle = vi.fn(() => false);
+    const unregister = registerEditorCommentToggle(content, toggle);
+
+    expect(triggerEditorCommentToggle(content)).toBe(true);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    unregister();
+    expect(triggerEditorCommentToggle(content)).toBe(false);
+  });
 });
 
 describe('宿主注释快捷键绑定识别', () => {
@@ -205,6 +217,30 @@ describe('宿主 shortcuts.open 命令包装', () => {
 
       const modalResult = store.command.resolve({ target: content, modal: 'settings' });
       expect(modalResult.status).toBe('pass');
+      expect(store.originalResolve).toHaveBeenCalledTimes(2);
+      expect(toggle).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+      unregister();
+    }
+  });
+
+  it('编辑器查找输入框与外部输入框目标不命中正文桥接并保持宿主默认', () => {
+    vi.stubGlobal('Element', FakeElement);
+    const editor = makeEl(['cm-editor']);
+    const content = makeEl(['cm-content'], editor);
+    const search = makeEl(['cm-search'], editor);
+    const searchInput = makeEl([], search);
+    const externalInput = makeEl(['dsh-input']);
+    const toggle = vi.fn(() => true);
+    const unregister = registerEditorCommentToggle(content, toggle);
+    const store = createHostStore({ code: 'Slash', modifiers: ['control'] });
+    const dispose = installHostShortcutBridge(store.service);
+    try {
+      expect(isPluginEditorContentTarget(searchInput)).toBe(false);
+      expect(store.command.resolve({ target: searchInput, modal: null }).status).toBe('pass');
+      expect(isPluginEditorContentTarget(externalInput)).toBe(false);
+      expect(store.command.resolve({ target: externalInput, modal: null }).status).toBe('pass');
       expect(store.originalResolve).toHaveBeenCalledTimes(2);
       expect(toggle).not.toHaveBeenCalled();
     } finally {

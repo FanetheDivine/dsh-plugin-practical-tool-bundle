@@ -40,7 +40,7 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 
 **Independent Test**: 运行 `tests/client-editor-shortcut-host.test.ts` 中只读回调返回 `false` 仍消费按键、`.cm-search` 输入框目标不命中注册表并委派原命令、点击其他输入框目标保持宿主默认的用例。
 
-- [ ] T006 [US2] 在 `tests/client-editor-shortcut-host.test.ts` 补充只读/无注释回调返回 `false` 仍返回 `handled` 且不弹宿主弹窗、编辑器查找输入框与外部输入框目标不被编辑器桥接接管的测试
+- [X] T006 [US2] 在 `tests/client-editor-shortcut-host.test.ts` 补充只读/无注释回调返回 `false` 仍返回 `handled` 且不弹宿主弹窗、编辑器查找输入框与外部输入框目标不被编辑器桥接接管的测试
 
 **Checkpoint**: 边界目标与只读场景验证完成。
 
