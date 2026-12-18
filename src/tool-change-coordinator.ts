@@ -54,6 +54,15 @@ interface ProbeCounters {
   features: Record<string, number>;
 }
 
+/** 支持共享 `bash`/`pwsh` 影子协调的能力名。 */
+export type ShellShadowCapability = 'slimToolSchema' | 'changeWorkdir';
+
+/** 共享工具影子同步与释放回调。 */
+export interface ShellShadowCallbacks {
+  readonly onSync?: (agent?: object) => void;
+  readonly onReleaseTool?: (agent: object, toolName: string) => void;
+}
+
 /** 单个宿主实例的协调状态。 */
 interface CoordinatorState {
   readonly listeners: Map<() => void, string | undefined>;
@@ -63,6 +72,8 @@ interface CoordinatorState {
   dirty: boolean;
   scheduled: boolean;
   offHost: (() => void) | undefined;
+  readonly shadowCapabilities: Record<ShellShadowCapability, boolean>;
+  readonly shadowHandlers: Map<ShellShadowCapability, ShellShadowCallbacks>;
   probe: ProbeCounters;
 }
 
@@ -115,6 +126,11 @@ function stateFor(host: ToolsChangeHost): CoordinatorState {
       dirty: false,
       scheduled: false,
       offHost: undefined,
+      shadowCapabilities: {
+        slimToolSchema: false,
+        changeWorkdir: false,
+      },
+      shadowHandlers: new Map(),
       probe: emptyProbe(),
     };
     states.set(key, state);
@@ -315,4 +331,76 @@ export function resetToolsChangeProbe(agents: object): ToolChangeProbeSnapshot |
 export function recordAgentToolsProbe(host: ToolsChangeHost, name: string, delta = 1): void {
   const state = stateFor(host);
   state.probe.features[name] = (state.probe.features[name] ?? 0) + delta;
+}
+
+/** 读取宿主 `agents` 实例上活跃的 `bash`/`pwsh` 影子能力开关。 */
+export function readShadowCapabilities(
+  host: ToolsChangeHost,
+): Readonly<Record<ShellShadowCapability, boolean>> {
+  const state = stateFor(host);
+  return { ...state.shadowCapabilities };
+}
+
+/**
+ * 登记一个作用域影子能力的启用状态与同步/释放回调，并在状态变化时通知互补能力重算影子。
+ * @param host - 提供 `agents` 服务的宿主上下文。
+ * @param capability - 能力标识。
+ * @param callbacks - 该能力的同步与单项释放回调。
+ * @returns 注销该能力登记的清理函数。
+ */
+export function registerShadowCapability(
+  host: ToolsChangeHost,
+  capability: ShellShadowCapability,
+  callbacks: ShellShadowCallbacks,
+): () => void {
+  const state = stateFor(host);
+  state.shadowCapabilities[capability] = true;
+  state.shadowHandlers.set(capability, callbacks);
+  const peer: ShellShadowCapability =
+    capability === 'slimToolSchema' ? 'changeWorkdir' : 'slimToolSchema';
+  state.shadowHandlers.get(peer)?.onSync?.();
+
+  let active = true;
+  return () => {
+    if (!active) return;
+    active = false;
+    state.shadowCapabilities[capability] = false;
+    if (state.shadowHandlers.get(capability) === callbacks) {
+      state.shadowHandlers.delete(capability);
+    }
+    state.shadowHandlers.get(peer)?.onSync?.();
+  };
+}
+
+/**
+ * 通知当前负责 `bash`/`pwsh` 影子的能力同步指定会话（或全部会话）。
+ * @param host - 提供 `agents` 服务的宿主上下文。
+ * @param agent - 可选目标会话。
+ */
+export function notifyShellToolsChanged(host: ToolsChangeHost, agent?: object): void {
+  const state = stateFor(host);
+  if (state.shadowCapabilities.changeWorkdir) {
+    state.shadowHandlers.get('changeWorkdir')?.onSync?.(agent);
+    return;
+  }
+  if (state.shadowCapabilities.slimToolSchema) {
+    state.shadowHandlers.get('slimToolSchema')?.onSync?.(agent);
+  }
+}
+
+/**
+ * 释放指定会话某个工具名上的已有作用域影子，防止私有工具挂载时同作用域重名冲突。
+ * @param host - 提供 `agents` 服务的宿主上下文。
+ * @param agent - 目标会话。
+ * @param toolName - 待释放的工具名。
+ */
+export function releaseScopedShellShadow(
+  host: ToolsChangeHost,
+  agent: object,
+  toolName: string,
+): void {
+  const state = stateFor(host);
+  for (const handler of state.shadowHandlers.values()) {
+    handler.onReleaseTool?.(agent, toolName);
+  }
 }

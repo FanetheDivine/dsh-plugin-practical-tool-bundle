@@ -6,7 +6,9 @@
  */
 
 import {
+  notifyShellToolsChanged,
   recordAgentToolsProbe,
+  releaseScopedShellShadow,
   subscribeToolsChange,
   suppressToolsChange,
 } from '../tool-change-coordinator.ts';
@@ -184,6 +186,10 @@ async function mountSwap(
     unrestrict = suppress(() => agent.ctx.tools.restrict({ deny: [PWSH_TOOL] }));
     // 每个会话用新标签：服务仓库按标签识别领域，复用同一标签会让两个会话争同一个 shell。
     const realm = agent.ctx.isolate('shell', Symbol('bash-instead-of-pwsh'));
+    // 挂载前释放已有同名作用域影子，避免私有工具注册与协调影子冲突。
+    suppress(() => {
+      releaseScopedShellShadow(host, agent, BASH_TOOL);
+    });
     const executorFiber = suppress(() => realm.plugin(plugins.executor, {}));
     fibers.push(executorFiber);
     const toolBashFiber = suppress(() => realm.plugin(plugins.toolBash, {}));
@@ -191,6 +197,7 @@ async function mountSwap(
     await executorFiber;
     await toolBashFiber;
     applyBashDecoration(host, agent);
+    notifyShellToolsChanged(host, agent);
   } catch (error) {
     suppress(() => {
       for (const fiber of fibers.reverse()) void fiber.dispose();
@@ -227,6 +234,7 @@ function unmountAgent(session: SwapSession, agent: AgentLike): void {
   session.states.delete(agent);
   releaseState(state);
   recordAgentToolsProbe(session.host, 'bashUnmounts', 1);
+  notifyShellToolsChanged(session.host, agent);
 }
 
 /**
@@ -249,6 +257,7 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
 
   if (session.states.has(agent)) {
     applyBashDecoration(session.host, agent);
+    notifyShellToolsChanged(session.host, agent);
     return Promise.resolve();
   }
   if (!visiblePwsh(agent)) return Promise.resolve();
@@ -396,6 +405,7 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
         recordAgentToolsProbe(host, 'bashUnmounts', 1);
       }
       session.states.clear();
+      notifyShellToolsChanged(host);
     };
   }, 'bash-instead-of-pwsh: session shells');
 

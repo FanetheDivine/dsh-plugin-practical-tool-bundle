@@ -12,6 +12,7 @@ import {
   type ChangeWorkdirFsLike,
   resolveWorkspaceTarget,
 } from './path.ts';
+import { installShellWorkdirSync, type ShellHostContext } from './shell-workdir.ts';
 
 /** 插件名，与能力标识一致。 */
 export const name = 'change-workdir';
@@ -209,4 +210,8 @@ export function apply(ctx: Context): void {
     fs: host.get?.('fs' as never) as ChangeWorkdirFsLike | undefined,
   }));
   ctx.effect(() => host.tools.register(tool), 'change-workdir: host tool registration');
+  ctx.effect(
+    () => installShellWorkdirSync(host as unknown as ShellHostContext),
+    'change-workdir: strip bash/pwsh workdir',
+  );
 }

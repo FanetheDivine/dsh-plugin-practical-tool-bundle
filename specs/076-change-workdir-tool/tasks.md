@@ -63,9 +63,9 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 **Independent Test**: 运行 `pnpm vitest run tests/change-workdir.test.ts tests/slim-tool-schema.test.ts tests/agent-tools.test.ts tests/bash-instead-of-pwsh.test.ts`，验证 `workdir` 移除与恢复、描述清理及多能力协调零冲突。
 
-- [ ] T008 [US5] 扩展 `src/tool-change-coordinator.ts` 与 `src/slim-tool-schema/transform.ts` / `src/slim-tool-schema/index.ts`：按 `host.agents` 维护 `slimToolSchema` 与 `changeWorkdir` 裁剪意愿状态，对继承层 `bash`/`pwsh` 合成单一 `agent.ctx.tools.register()` 影子，避免同名重复注册冲突
-- [ ] T009 [US5] 实现 `src/change-workdir/shell-workdir.ts` 并在 `src/change-workdir/index.ts`、`src/bash-instead-of-pwsh/description.ts`、`src/bash-instead-of-pwsh/index.ts` 接入：移除 `bash`/`pwsh` 的 `workdir` 参数、清理描述中的 `workdir` 引导句（含 Git Bash `BASH_DESCRIPTION`）、包装 `execute`/`presentCall` 剥离 `workdir`，并对 `agent.ctx` 自有层（`bashInsteadOfPwsh`）提供 `WeakMap` 可逆原地补丁与精确恢复
-- [ ] T010 [US5] 在 `tests/change-workdir.test.ts`、`tests/agent-tools.test.ts`、`tests/slim-tool-schema.test.ts` 补充测试：覆盖 `bash`/`pwsh` 参数与描述清理、运行时 `workdir` 入参剥离、PTC SDK 绑定同步、`slimToolSchema` + `changeWorkdir` + `bashInsteadOfPwsh` 共存及开关独立关闭/恢复
+- [X] T008 [US5] 扩展 `src/tool-change-coordinator.ts` 与 `src/slim-tool-schema/transform.ts` / `src/slim-tool-schema/index.ts`：按 `host.agents` 维护 `slimToolSchema` 与 `changeWorkdir` 裁剪意愿状态，对继承层 `bash`/`pwsh` 合成单一 `agent.ctx.tools.register()` 影子，避免同名重复注册冲突
+- [X] T009 [US5] 实现 `src/change-workdir/shell-workdir.ts` 并在 `src/change-workdir/index.ts`、`src/bash-instead-of-pwsh/description.ts`、`src/bash-instead-of-pwsh/index.ts` 接入：移除 `bash`/`pwsh` 的 `workdir` 参数、清理描述中的 `workdir` 引导句（含 Git Bash `BASH_DESCRIPTION`）、包装 `execute`/`presentCall` 剥离 `workdir`，并对 `agent.ctx` 自有层（`bashInsteadOfPwsh`）提供 `WeakMap` 可逆原地补丁与精确恢复
+- [X] T010 [US5] 在 `tests/change-workdir.test.ts`、`tests/agent-tools.test.ts`、`tests/slim-tool-schema.test.ts` 补充测试：覆盖 `bash`/`pwsh` 参数与描述清理、运行时 `workdir` 入参剥离、PTC SDK 绑定同步、`slimToolSchema` + `changeWorkdir` + `bashInsteadOfPwsh` 共存及开关独立关闭/恢复
 
 **Checkpoint**: `I-001` 全部需求与边界场景验证通过。
 

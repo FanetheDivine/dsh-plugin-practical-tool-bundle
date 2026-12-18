@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { BASH_DESCRIPTION, decorateBashTool } from '../src/bash-instead-of-pwsh/description.ts';
 import {
   apply,
   CHANGE_WORKDIR_TOOL_NAME,
@@ -11,6 +12,12 @@ import {
   type WorkingDirectoryAgentLike,
   type WorkingDirectoryServiceLike,
 } from '../src/change-workdir/index.ts';
+import { stripWorkdirFromDescription } from '../src/change-workdir/shell-workdir.ts';
+import { apply as applySlimToolSchema } from '../src/slim-tool-schema/index.ts';
+import {
+  notifyShellToolsChanged,
+  releaseScopedShellShadow,
+} from '../src/tool-change-coordinator.ts';
 import { makeCtx } from './helpers.ts';
 
 /** 待清理的临时测试目录列表。 */
@@ -294,5 +301,286 @@ describe('change_workdir 工具与路径解析', () => {
       code: 'INVALID_ARGS',
     });
     expect(host.currentCwd()).toBe(ws);
+  });
+});
+
+interface MockShellTool {
+  name: string;
+  description: string;
+  parameters: {
+    type: string;
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
+  execute: (args: unknown, exec?: unknown) => Promise<unknown>;
+  presentCall?: (args: unknown) => unknown;
+}
+
+/** 构造模拟的原生/PTC 多会话宿主，用于验证 `bash`/`pwsh` `workdir` 移除与三能力协调。 */
+function makeShellShadowHost(options: { readonly presetModule?: string } = {}) {
+  const ctx = makeCtx();
+  const baseTools = new Map<string, MockShellTool>();
+  const executeCalls: Array<{ name: string; args: unknown }> = [];
+  const presentCalls: Array<{ name: string; args: unknown }> = [];
+  const liveAgents: Array<{
+    id: string;
+    ctx: ReturnType<typeof makeCtx> & {
+      tools: {
+        get(name: string): MockShellTool | undefined;
+        registered(name: string): MockShellTool | undefined;
+        register(def: MockShellTool): () => void;
+      };
+    };
+    ownTools: Map<string, MockShellTool>;
+  }> = [];
+
+  const isPtc = options.presetModule !== undefined && !options.presetModule.includes('native');
+
+  const tools = {
+    get(name: string, scope?: { ownTools?: Map<string, MockShellTool> }) {
+      if (isPtc) return undefined;
+      return scope?.ownTools?.get(name) ?? baseTools.get(name);
+    },
+    registered(name: string, scope?: { ownTools?: Map<string, MockShellTool> }) {
+      return scope?.ownTools?.get(name) ?? baseTools.get(name);
+    },
+    register(def: MockShellTool) {
+      baseTools.set(def.name, def);
+      return () => {
+        if (baseTools.get(def.name) === def) baseTools.delete(def.name);
+      };
+    },
+  };
+
+  const agents = { list: () => liveAgents };
+  const presetModule = options.presetModule;
+  const agentPresets =
+    presetModule === undefined
+      ? undefined
+      : {
+          inspectCompositions: () => [{ modules: [{ moduleName: presetModule }] }],
+        };
+
+  Object.assign(ctx as unknown as Record<string, unknown>, {
+    tools,
+    agents,
+    agentPresets,
+    workingDirectory: {
+      defaultDirectory: '/ws',
+      get: () => '/ws',
+      set: async (_agent: unknown, p: string) => p,
+    },
+    get(service: string) {
+      if (service === 'agentPresets') return agentPresets;
+      return undefined;
+    },
+  });
+
+  const makeShellTool = (name: 'bash' | 'pwsh'): MockShellTool => ({
+    name,
+    description:
+      name === 'bash'
+        ? 'Execute a bash command (`bash -c`) and return its stdout/stderr. Each call runs in a fresh shell; pass `workdir` instead of using `cd`. Managed `$DSH_*` variables.'
+        : 'Execute a PowerShell command (`pwsh -Command`) and return its stdout/stderr. Each call runs in a fresh pwsh process; pass `workdir` instead of using `cd`. Paths use native Windows form.',
+    parameters: {
+      type: 'object',
+      properties: {
+        command: { type: 'string' },
+        workdir: { type: 'string' },
+        sandbox_permissions: { type: 'string' },
+        justification: { type: 'string' },
+      },
+      required: ['command', 'workdir'],
+    },
+    execute: async (args) => {
+      executeCalls.push({ name, args });
+      return args;
+    },
+    presentCall: (args) => {
+      presentCalls.push({ name, args });
+      return args;
+    },
+  });
+
+  const makeAgent = (id: string) => {
+    const ownTools = new Map<string, MockShellTool>();
+    const agentCtx = makeCtx();
+    const scopedTools = {
+      get: (name: string) => (isPtc ? undefined : (ownTools.get(name) ?? baseTools.get(name))),
+      registered: (name: string) => ownTools.get(name) ?? baseTools.get(name),
+      register: (def: MockShellTool) => {
+        if (ownTools.has(def.name)) {
+          throw new Error(`tool "${def.name}" is already registered in this scope`);
+        }
+        ownTools.set(def.name, def);
+        ctx._emit('tools/change');
+        return () => {
+          if (ownTools.get(def.name) === def) {
+            ownTools.delete(def.name);
+            ctx._emit('tools/change');
+          }
+        };
+      },
+    };
+    Object.assign(agentCtx as unknown as Record<string, unknown>, { tools: scopedTools });
+    const agent = {
+      id,
+      ownTools,
+      ctx: agentCtx as ReturnType<typeof makeCtx> & { tools: typeof scopedTools },
+    };
+    liveAgents.push(agent);
+    return agent;
+  };
+
+  return {
+    ctx,
+    baseTools,
+    liveAgents,
+    executeCalls,
+    presentCalls,
+    makeShellTool,
+    makeAgent,
+  };
+}
+
+describe('bash 与 pwsh 的 workdir 移除及多能力协调', () => {
+  it('原生与 PTC 会话均移除 bash 与 pwsh 的 workdir 参数、引导语并剥离运行时入参', async () => {
+    const nativeHost = makeShellShadowHost({
+      presetModule: '@deepseek-ai/dsh-tool-registry-native',
+    });
+    nativeHost.baseTools.set('bash', nativeHost.makeShellTool('bash'));
+    nativeHost.baseTools.set('pwsh', nativeHost.makeShellTool('pwsh'));
+    const nativeAgent = nativeHost.makeAgent('native-1');
+
+    apply(nativeHost.ctx);
+    for (const toolName of ['bash', 'pwsh'] as const) {
+      const shadowed = nativeAgent.ctx.tools.get(toolName);
+      expect(shadowed?.parameters.properties.workdir).toBeUndefined();
+      expect(shadowed?.parameters.required).toEqual(['command']);
+      expect(shadowed?.description).not.toContain('pass `workdir` instead of using `cd`');
+      await shadowed?.execute({ command: 'pwd', workdir: '/outside' });
+      shadowed?.presentCall?.({ command: 'pwd', workdir: '/outside' });
+    }
+    expect(nativeHost.executeCalls).toEqual([
+      { name: 'bash', args: { command: 'pwd' } },
+      { name: 'pwsh', args: { command: 'pwd' } },
+    ]);
+    expect(nativeHost.presentCalls).toEqual([
+      { name: 'bash', args: { command: 'pwd' } },
+      { name: 'pwsh', args: { command: 'pwd' } },
+    ]);
+
+    nativeHost.ctx._dispose();
+    expect(nativeAgent.ctx.tools.get('bash')?.parameters.properties.workdir).toBeDefined();
+    expect(nativeAgent.ctx.tools.get('pwsh')?.description).toContain(
+      'pass `workdir` instead of using `cd`',
+    );
+
+    const ptcHost = makeShellShadowHost({ presetModule: '@deepseek-ai/dsh-tool-registry-ptc' });
+    ptcHost.baseTools.set('bash', ptcHost.makeShellTool('bash'));
+    ptcHost.baseTools.set('pwsh', ptcHost.makeShellTool('pwsh'));
+    const ptcAgent = ptcHost.makeAgent('ptc-1');
+
+    apply(ptcHost.ctx);
+    applySlimToolSchema(ptcHost.ctx);
+    const ptcBash = ptcAgent.ctx.tools.registered('bash');
+    expect(ptcBash?.parameters.properties.workdir).toBeUndefined();
+    expect(ptcBash?.parameters.properties.sandbox_permissions).toBeDefined();
+    expect(ptcBash?.description).not.toContain('pass `workdir`');
+  });
+
+  it('slimToolSchema 与 changeWorkdir 任意启用或关闭顺序均可无冲突协同并精确恢复', async () => {
+    const host = makeShellShadowHost({ presetModule: '@deepseek-ai/dsh-tool-registry-native' });
+    host.baseTools.set('bash', host.makeShellTool('bash'));
+    host.baseTools.set('pwsh', host.makeShellTool('pwsh'));
+    host.baseTools.set('edit', {
+      name: 'edit',
+      description: 'Edit file',
+      parameters: {
+        type: 'object',
+        properties: { path: { type: 'string' }, sandbox_permissions: { type: 'string' } },
+      },
+      execute: async (a) => a,
+    });
+    const agent = host.makeAgent('combo-1');
+
+    const slimScope = makeCtx();
+    Object.assign(slimScope as unknown as Record<string, unknown>, {
+      tools: (host.ctx as unknown as { tools: unknown }).tools,
+      agents: (host.ctx as unknown as { agents: unknown }).agents,
+      get: (host.ctx as unknown as { get: unknown }).get,
+      on: host.ctx.on.bind(host.ctx),
+    });
+    const workdirScope = makeCtx();
+    Object.assign(workdirScope as unknown as Record<string, unknown>, {
+      tools: (host.ctx as unknown as { tools: unknown }).tools,
+      agents: (host.ctx as unknown as { agents: unknown }).agents,
+      get: (host.ctx as unknown as { get: unknown }).get,
+      on: host.ctx.on.bind(host.ctx),
+    });
+
+    applySlimToolSchema(slimScope);
+    apply(workdirScope);
+
+    const combinedBash = agent.ctx.tools.get('bash');
+    expect(combinedBash?.parameters.properties.workdir).toBeUndefined();
+    expect(combinedBash?.parameters.properties.sandbox_permissions).toBeUndefined();
+    expect(combinedBash?.parameters.properties.justification).toBeUndefined();
+    expect(agent.ctx.tools.get('edit')?.parameters.properties.sandbox_permissions).toBeUndefined();
+
+    // 关闭 changeWorkdir 后，workdir 恢复而 slimToolSchema 保持生效
+    workdirScope._dispose();
+    const slimOnlyBash = agent.ctx.tools.get('bash');
+    expect(slimOnlyBash?.parameters.properties.workdir).toBeDefined();
+    expect(slimOnlyBash?.parameters.properties.sandbox_permissions).toBeUndefined();
+
+    // 重新启用 changeWorkdir 后再关闭 slimToolSchema，workdir 保持移除而沙箱参数恢复
+    const workdirScope2 = makeCtx();
+    Object.assign(workdirScope2 as unknown as Record<string, unknown>, {
+      tools: (host.ctx as unknown as { tools: unknown }).tools,
+      agents: (host.ctx as unknown as { agents: unknown }).agents,
+      get: (host.ctx as unknown as { get: unknown }).get,
+      on: host.ctx.on.bind(host.ctx),
+    });
+    apply(workdirScope2);
+    slimScope._dispose();
+    const workdirOnlyBash = agent.ctx.tools.get('bash');
+    expect(workdirOnlyBash?.parameters.properties.workdir).toBeUndefined();
+    expect(workdirOnlyBash?.parameters.properties.sandbox_permissions).toBeDefined();
+    workdirScope2._dispose();
+  });
+
+  it('bashInsteadOfPwsh 在会话自有层挂载 Git Bash 时使用可逆原地补丁清理 workdir 与描述并可精确恢复', async () => {
+    const host = makeShellShadowHost({ presetModule: '@deepseek-ai/dsh-tool-registry-native' });
+    const agent = host.makeAgent('gitbash-1');
+
+    // 先启用 changeWorkdir（模拟预设层已有原生 bash/pwsh，随后被 bashInsteadOfPwsh 挂载私有 bash）
+    host.baseTools.set('bash', host.makeShellTool('bash'));
+    apply(host.ctx);
+
+    // 模拟 bashInsteadOfPwsh 挂载前释放已有影子并注册私有 bash + 装饰 BASH_DESCRIPTION
+    releaseScopedShellShadow(host.ctx as never, agent, 'bash');
+    const ownBash = host.makeShellTool('bash');
+    agent.ctx.tools.register(ownBash);
+    decorateBashTool(ownBash);
+    notifyShellToolsChanged(host.ctx as never, agent);
+
+    expect(ownBash.parameters.properties.workdir).toBeUndefined();
+    expect(ownBash.description).toBe(stripWorkdirFromDescription(BASH_DESCRIPTION));
+    expect(ownBash.description).not.toContain('pass `workdir`');
+    expect(ownBash.description).not.toContain('`workdir` takes a native Windows path');
+
+    await ownBash.execute({ command: 'ls', workdir: 'C:\\temp' });
+    expect(host.executeCalls.at(-1)).toEqual({ name: 'bash', args: { command: 'ls' } });
+
+    // 停用 changeWorkdir 后精确恢复 BASH_DESCRIPTION、workdir 参数与原始 execute
+    host.ctx._dispose();
+    expect(ownBash.description).toBe(BASH_DESCRIPTION);
+    expect(ownBash.parameters.properties.workdir).toBeDefined();
+    await ownBash.execute({ command: 'ls', workdir: 'C:\\temp' });
+    expect(host.executeCalls.at(-1)).toEqual({
+      name: 'bash',
+      args: { command: 'ls', workdir: 'C:\\temp' },
+    });
   });
 });

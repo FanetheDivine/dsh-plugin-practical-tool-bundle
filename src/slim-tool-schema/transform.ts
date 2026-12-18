@@ -4,8 +4,14 @@
  */
 import { isRecord } from '../utils.ts';
 
+/** 非 shell 类的裁剪目标工具名。 */
+export const SLIM_NON_SHELL_TOOL_NAMES = ['edit', 'write'] as const;
+
+/** shell 类的裁剪目标工具名。 */
+export const SLIM_SHELL_TOOL_NAMES = ['bash', 'pwsh'] as const;
+
 /** 参与参数裁剪的目标工具名。 */
-export const SLIM_TOOL_NAMES = ['bash', 'pwsh', 'edit', 'write'] as const;
+export const SLIM_TOOL_NAMES = [...SLIM_SHELL_TOOL_NAMES, ...SLIM_NON_SHELL_TOOL_NAMES] as const;
 
 /** 目标工具名联合类型。 */
 export type SlimToolName = (typeof SLIM_TOOL_NAMES)[number];
@@ -27,22 +33,23 @@ export function isSlimTarget(name: string): name is SlimToolName {
 }
 
 /**
- * 裁剪参数对象的 `properties` 与 `required`，移除沙箱提权字段。
+ * 裁剪参数对象的 `properties` 与 `required`，移除指定参数字段集合。
  * 无变更时返回原引用，便于调用方判断是否需要注册影子定义。
  */
-export function stripSandboxParameters(
+export function stripParameters(
   parameters: Record<string, unknown>,
+  removedKeys: readonly string[],
 ): Record<string, unknown> {
+  if (removedKeys.length === 0) return parameters;
   let changed = false;
   let nextProperties = parameters.properties;
   if (isRecord(parameters.properties)) {
-    const hasRemoved = REMOVED_PARAMETERS.some((key) =>
-      Object.hasOwn(parameters.properties as Record<string, unknown>, key),
-    );
+    const props = parameters.properties;
+    const hasRemoved = removedKeys.some((key) => Object.hasOwn(props, key));
     if (hasRemoved) {
       const cloned: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(parameters.properties)) {
-        if ((REMOVED_PARAMETERS as readonly string[]).includes(key)) continue;
+      for (const [key, value] of Object.entries(props)) {
+        if (removedKeys.includes(key)) continue;
         cloned[key] = value;
       }
       nextProperties = cloned;
@@ -53,8 +60,7 @@ export function stripSandboxParameters(
   let nextRequired = parameters.required;
   if (Array.isArray(parameters.required)) {
     const filtered = parameters.required.filter(
-      (item) =>
-        typeof item !== 'string' || !(REMOVED_PARAMETERS as readonly string[]).includes(item),
+      (item) => typeof item !== 'string' || !removedKeys.includes(item),
     );
     if (filtered.length !== parameters.required.length) {
       nextRequired = filtered;
@@ -68,6 +74,16 @@ export function stripSandboxParameters(
     ...(nextProperties !== undefined ? { properties: nextProperties } : {}),
     ...(nextRequired !== undefined ? { required: nextRequired } : {}),
   };
+}
+
+/**
+ * 裁剪参数对象的 `properties` 与 `required`，移除沙箱提权字段。
+ * 无变更时返回原引用，便于调用方判断是否需要注册影子定义。
+ */
+export function stripSandboxParameters(
+  parameters: Record<string, unknown>,
+): Record<string, unknown> {
+  return stripParameters(parameters, REMOVED_PARAMETERS);
 }
 
 /**
