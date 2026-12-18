@@ -116,12 +116,12 @@ describe('编辑态选区信息纯逻辑', () => {
   });
 
   it('中英文文案模板使用约定格式', () => {
-    expect(zh['sidebarFileTools.editor.selectionInfo']).toBe('{count}字， {range}');
+    expect(zh['sidebarFileTools.editor.selectionInfo']).toBe('{count}字, {range}');
     expect(en['sidebarFileTools.editor.selectionInfo']).toBe('{count} chars, {range}');
 
     const params = { count: 5, range: 'L1:C3-L2:C5' };
     expect(makeTranslate(zh)('sidebarFileTools.editor.selectionInfo', params)).toBe(
-      '5字， L1:C3-L2:C5',
+      '5字, L1:C3-L2:C5',
     );
     expect(makeTranslate(en)('sidebarFileTools.editor.selectionInfo', params)).toBe(
       '5 chars, L1:C3-L2:C5',
@@ -137,7 +137,7 @@ describe('编辑态选区信息纯逻辑', () => {
       }),
     );
     expect(zhHtml).toBe(
-      '<span class="dsh-sft-selection-info" data-dsh-sft-selection-info="true">5字， L1:C3-L2:C5</span>',
+      '<span class="dsh-sft-selection-info" data-dsh-sft-selection-info="true">5字, L1:C3-L2:C5</span>',
     );
 
     const enHtml = renderToStaticMarkup(
@@ -151,11 +151,13 @@ describe('编辑态选区信息纯逻辑', () => {
     );
   });
 
-  it('工具栏语言标签与选区信息布局保持单行省略且操作按钮不收缩', () => {
+  it('工具栏语言标签与选区信息布局保持单行省略、样式醒目且操作按钮不收缩', () => {
     expect(EDITOR_STYLE_CSS).toContain('.dsh-sft-toolbar-main');
-    expect(EDITOR_STYLE_CSS).toContain('.dsh-sft-selection-info');
-    expect(EDITOR_STYLE_CSS).toContain('text-overflow: ellipsis');
-    expect(EDITOR_STYLE_CSS).toContain('white-space: nowrap');
+    const infoRule = /\.dsh-sft-selection-info \{[^}]*\}/.exec(EDITOR_STYLE_CSS)?.[0] ?? '';
+    expect(infoRule).toContain('text-overflow: ellipsis');
+    expect(infoRule).toContain('white-space: nowrap');
+    expect(infoRule).toContain('color: var(--dsw-alias-label-primary)');
+    expect(infoRule).toContain('font-weight: 600');
     expect(EDITOR_STYLE_CSS).toContain('.dsh-sft-actions { flex: none;');
   });
 

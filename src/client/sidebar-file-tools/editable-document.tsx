@@ -284,7 +284,7 @@ export const EDITOR_STYLE_CSS = [
   '.dsh-sft-toolbar { font: 11px/18px var(--dsw-font-family); justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px 8px 22px; display: flex; flex-shrink: 0; }',
   '.dsh-sft-toolbar-main { flex: 1 1 auto; min-width: 0; gap: 8px; align-items: center; display: flex; }',
   '.dsh-sft-lang { flex: none; overflow-wrap: anywhere; min-width: 0; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); }',
-  '.dsh-sft-selection-info { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); }',
+  '.dsh-sft-selection-info { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-primary); font-weight: 600; font-family: var(--ds-font-family-code); }',
   '.dsh-sft-actions { flex: none; gap: 4px; display: flex; align-items: center; }',
   '.dsh-sft-action { border-radius: var(--dsw-radius-sm); width: 24px; height: 24px; color: var(--dsw-alias-label-secondary); cursor: pointer; background: 0 0; border: 0; justify-content: center; align-items: center; padding: 0; display: inline-flex; }',
   '.dsh-sft-action:disabled { opacity: 0.4; cursor: not-allowed; }',

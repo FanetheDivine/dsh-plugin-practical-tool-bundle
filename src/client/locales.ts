@@ -148,7 +148,7 @@ export const zh = {
   'sidebarFileTools.editor.dismiss': '关闭',
   'sidebarFileTools.editor.externalChanged': '磁盘文件已被外部修改，已保留当前草稿。',
   'sidebarFileTools.editor.conflict': '保存冲突：磁盘文件已被外部修改。',
-  'sidebarFileTools.editor.selectionInfo': '{count}字， {range}',
+  'sidebarFileTools.editor.selectionInfo': '{count}字, {range}',
   'sidebarFileTools.closeConfirm.title': '保存更改',
   'sidebarFileTools.closeConfirm.description': '关闭前是否保存对 {name} 的更改？',
   'sidebarFileTools.closeConfirm.saveAndClose': '保存并关闭',

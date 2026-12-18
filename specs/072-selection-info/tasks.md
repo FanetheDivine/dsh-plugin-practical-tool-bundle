@@ -95,10 +95,10 @@ description: "Task list for 072-selection-info"
 
 **Purpose**: 根据实机验收反馈 [I-001]，中文分隔符改用英文逗号，并提高选区信息的视觉醒目度。
 
-- [ ] T015 [I-001] Change `sidebarFileTools.editor.selectionInfo` Chinese template in `src/client/locales.ts` to `{count}字, {range}` (ASCII comma plus one space) while keeping English `{count} chars, {range}`.
-- [ ] T016 [I-001] Update `.dsh-sft-selection-info` in `EDITOR_STYLE_CSS` in `src/client/sidebar-file-tools/editable-document.tsx` to use `var(--dsw-alias-label-primary)` and `font-weight: 600` for a more prominent label while keeping single-line ellipsis.
-- [ ] T017 [I-001] Update `tests/client-selection-info.test.ts` expected Chinese output/markup and CSS assertions for the ASCII comma and prominent styles; update `docs/how-it-works.md` wording to `N字, L行:C列-L行:C列` and note the prominent style.
-- [ ] T018 [I-001] Run `pnpm format && pnpm check && pnpm build`, verify the live real-device GUI reflects the updated format/style, and mark I-001 `Resolved` in `specs/072-selection-info/issues.md`.
+- [X] T015 [I-001] Change `sidebarFileTools.editor.selectionInfo` Chinese template in `src/client/locales.ts` to `{count}字, {range}` (ASCII comma plus one space) while keeping English `{count} chars, {range}`.
+- [X] T016 [I-001] Update `.dsh-sft-selection-info` in `EDITOR_STYLE_CSS` in `src/client/sidebar-file-tools/editable-document.tsx` to use `var(--dsw-alias-label-primary)` and `font-weight: 600` for a more prominent label while keeping single-line ellipsis.
+- [X] T017 [I-001] Update `tests/client-selection-info.test.ts` expected Chinese output/markup and CSS assertions for the ASCII comma and prominent styles; update `docs/how-it-works.md` wording to `N字, L行:C列-L行:C列` and note the prominent style.
+- [X] T018 [I-001] Run `pnpm format && pnpm check && pnpm build`, verify the live real-device GUI reflects the updated format/style, and mark I-001 `Resolved` in `specs/072-selection-info/issues.md`.
 
 ---
 
