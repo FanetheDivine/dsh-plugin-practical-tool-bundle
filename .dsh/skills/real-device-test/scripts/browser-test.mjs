@@ -134,7 +134,7 @@ async function selectWorkspaceDraft() {
     if (await trigger.count()) {
       await trigger.first().click();
       await page.waitForTimeout(600);
-      const item = page.getByRole('menuitem').filter({ hasText: '069-tools-change-storm' }).first();
+      const item = page.getByRole('menuitem').first();
       if (await item.count()) await item.click();
       await page.waitForTimeout(500);
     }
