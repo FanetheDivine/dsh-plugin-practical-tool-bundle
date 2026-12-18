@@ -174,8 +174,8 @@ async function sendMockPrompt(text) {
   throw new Error('等待 mock provider 响应超时');
 }
 
-/** 读取最近一次写入的会话文件中的请求工具名；会话写入有延迟时需要轮询。 */
-function latestRequestToolNames() {
+/** 读取最近一次写入的会话文件中的请求工具定义列表；会话写入有延迟时需要轮询。 */
+function latestRequestTools() {
   const base = join(root, 'test-sessions');
   if (!existsSync(base)) return [];
   let latest;
@@ -194,20 +194,23 @@ function latestRequestToolNames() {
     }
   }
   if (latest === undefined) return [];
-  let names = [];
+  let tools = [];
   for (const line of readFileSync(latest, 'utf8').split('\n')) {
     if (line.trim() === '') continue;
     try {
       const event = JSON.parse(line);
       if (event.type !== 'request/header') continue;
-      names = (event.data?.header?.tools ?? [])
-        .map((tool) => tool.name)
-        .filter((name) => typeof name === 'string');
+      tools = (event.data?.header?.tools ?? []).filter((tool) => typeof tool?.name === 'string');
     } catch {
       // 忽略尚未写完的尾部行
     }
   }
-  return names;
+  return tools;
+}
+
+/** 读取最近一次写入的会话文件中的请求工具名。 */
+function latestRequestToolNames() {
+  return latestRequestTools().map((tool) => tool.name);
 }
 
 /** 等待最近请求的工具名满足断言条件。 */
@@ -813,13 +816,15 @@ try {
     const afterTurn = await waitForProbe(
       (probe) =>
         (probe.features?.slimShadowsRegistered ?? 0) > 0 &&
-        (probe.features?.jobShadowsRegistered ?? 0) > 0,
+        (probe.features?.jobShadowsRegistered ?? 0) > 0 &&
+        (probe.features?.workdirShadowsRegistered ?? 0) > 0,
       15000,
     );
-    assert.equal(afterTurn.activeListeners, 3, `活跃监听数为 ${afterTurn.activeListeners}`);
+    assert.equal(afterTurn.activeListeners, 4, `活跃监听数为 ${afterTurn.activeListeners}`);
     assert.equal(afterTurn.errors, 0, `探针错误数 ${afterTurn.errors}`);
     assert(afterTurn.features.slimShadowsRegistered > 0, '精简工具 Schema 未注册影子');
     assert(afterTurn.features.jobShadowsRegistered > 0, '后台任务等待规范未注册影子');
+    assert(afterTurn.features.workdirShadowsRegistered > 0, 'changeWorkdir 未注册影子');
 
     const resetAgain = await probeRequest({ action: 'reset' });
     assert.equal(resetAgain.body?.ok, true, '第二次重置探针失败');
@@ -832,15 +837,16 @@ try {
     assert.equal(body.registered, 100 * body.agents, '临时工具注册次数不符');
     assert(body.durationMs < 1000, `压力动作耗时 ${body.durationMs}ms`);
     const probe = body.probe ?? {};
-    assert.equal(probe.activeListeners, 3, `压力后活跃监听数为 ${probe.activeListeners}`);
+    assert.equal(probe.activeListeners, 4, `压力后活跃监听数为 ${probe.activeListeners}`);
     assert.equal(probe.batchesScheduled, 1, `批次安排数 ${probe.batchesScheduled}`);
     assert.equal(probe.batchesFlushed, 1, `批次刷新数 ${probe.batchesFlushed}`);
-    assert.equal(probe.listenerRuns, 3, `监听调用数 ${probe.listenerRuns}`);
-    assert.equal(probe.maxListenersPerBatch, 3, `单批最大监听数 ${probe.maxListenersPerBatch}`);
+    assert.equal(probe.listenerRuns, 4, `监听调用数 ${probe.listenerRuns}`);
+    assert.equal(probe.maxListenersPerBatch, 4, `单批最大监听数 ${probe.maxListenersPerBatch}`);
     assert.deepEqual(probe.syncs, {
       slimToolSchema: 1,
       jobBackgroundWait: 1,
       bashInsteadOfPwsh: 1,
+      changeWorkdir: 1,
     });
     assert(probe.toolsChangeEvents >= 200, `事件计数 ${probe.toolsChangeEvents} 小于 200`);
     assert(probe.suppressedEvents > 0, '压力批次未记录屏蔽事件');
@@ -849,6 +855,7 @@ try {
     assert(probe.syncDurationMaxMs < 200, `同步耗时 ${probe.syncDurationMaxMs}ms`);
     assert((probe.features?.slimShadowsRegistered ?? 0) > 0, '压力批次未重建精简工具影子');
     assert((probe.features?.jobShadowsRegistered ?? 0) > 0, '压力批次未重建后台任务影子');
+    assert((probe.features?.workdirShadowsRegistered ?? 0) > 0, '压力批次未重建 workdir 影子');
     await page.screenshot({ path: join(shots, 'e1-probe-stress.png'), fullPage: true });
     return {
       agents: body.agents,
@@ -902,6 +909,15 @@ try {
       (names) => names.includes('bash') && !names.includes('pwsh'),
       15000,
     );
+    const fullToolDefs = latestRequestTools();
+    const fullBash = fullToolDefs.find((t) => t.name === 'bash');
+    const fullChangeWorkdir = fullToolDefs.find((t) => t.name === 'change_workdir');
+    assert(fullChangeWorkdir, '完全权限请求工具列表缺少 change_workdir');
+    assert.equal(fullBash?.parameters?.properties?.workdir, undefined, 'bash Schema 仍含 workdir');
+    assert(
+      !String(fullBash?.description ?? '').includes('pass `workdir`'),
+      'bash 描述仍含 pass workdir 引导',
+    );
     await page.screenshot({ path: join(shots, 'e2-full-access.png'), fullPage: true });
 
     await page
@@ -914,6 +930,19 @@ try {
     const restrictedTools = await waitForRequestTools(
       (names) => names.includes('pwsh') && !names.includes('bash'),
       15000,
+    );
+    const restrictedToolDefs = latestRequestTools();
+    const restrictedPwsh = restrictedToolDefs.find((t) => t.name === 'pwsh');
+    const restrictedChangeWorkdir = restrictedToolDefs.find((t) => t.name === 'change_workdir');
+    assert(restrictedChangeWorkdir, '工作区内修改请求工具列表缺少 change_workdir');
+    assert.equal(
+      restrictedPwsh?.parameters?.properties?.workdir,
+      undefined,
+      'pwsh Schema 仍含 workdir',
+    );
+    assert(
+      !String(restrictedPwsh?.description ?? '').includes('pass `workdir`'),
+      'pwsh 描述仍含 pass workdir 引导',
     );
     const released = await waitForProbe(
       (probe) => (probe.features?.bashUnmounts ?? 0) > beforeUnmounts,
@@ -948,8 +977,13 @@ try {
     const panel = page.locator('[data-agent-tools-config="true"]');
     await panel.waitFor({ state: 'visible', timeout: 20000 });
     const switches = page.locator('[data-agent-tools-config="true"] [role="switch"]');
-    assert.equal(await switches.count(), 3, '配置面板开关数量不是 3');
-    for (const label of ['精简工具 Schema', '后台任务等待规范', 'pwsh 替换为 bash']) {
+    assert.equal(await switches.count(), 4, '配置面板开关数量不是 4');
+    for (const label of [
+      '精简工具 Schema',
+      '后台任务等待规范',
+      'pwsh 替换为 bash',
+      '工作区目录切换工具',
+    ]) {
       const control = page.getByRole('switch', { name: label });
       assert.equal(await control.count(), 1, `缺少开关 ${label}`);
       assert.equal(await control.getAttribute('aria-checked'), 'true', `开关 ${label} 默认未开启`);
@@ -1108,6 +1142,37 @@ try {
       thresholdRatio: answer.body.config.thresholdRatio,
       retainRatio: answer.body.config.retainRatio,
     };
+  });
+
+  await check('B8 已移除的 Worktree 配置路由返回 404 且官方配置页仅含两区块', async () => {
+    const answer = await api('/api/dsh-practical-tools/worktree-config');
+    assert.equal(answer.status, 404, `worktree-config 路由应返回 404，实际 ${answer.status}`);
+    await page.getByRole('button', { name: '插件', exact: true }).click();
+    const bundle = page.getByRole('button', { name: '查看 DSH 实用工具组合包' });
+    if (await bundle.count()) {
+      await bundle.first().click();
+      await page.waitForTimeout(800);
+    }
+    await page.getByRole('button', { name: '配置 官方插件配置' }).click();
+    const officialPage = page.locator('[data-official-plugin-config-page="true"]');
+    await officialPage.waitFor({ state: 'visible', timeout: 20000 });
+    assert.equal(
+      await page.locator('[data-compaction-config-panel="true"]').count(),
+      1,
+      '官方插件配置页缺少上下文压缩配置区块',
+    );
+    assert.equal(
+      await page.locator('[data-official-features-panel="true"]').count(),
+      1,
+      '官方插件配置页缺少关闭的插件配置区块',
+    );
+    assert.equal(
+      await page.locator('[data-worktree-config-panel]').count(),
+      0,
+      '官方插件配置页仍存在 Worktree 配置区块',
+    );
+    await page.screenshot({ path: join(shots, 'b8-official-config.png'), fullPage: true });
+    return { worktreeStatus: answer.status, sections: 2 };
   });
 } catch (e) {
   console.error(e);

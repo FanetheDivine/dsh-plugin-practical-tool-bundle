@@ -127,6 +127,7 @@ pnpm build        # 或 pnpm dev，持续监听 src
 | B5 已删除路由 | `GET /lark-super-agent/status` | HTTP 404 |
 | B6 官方功能 | `GET /official-features` | HTTP 200，`ok:true`，六项功能明细与 `writable` 布尔值 |
 | B7 压缩参数配置 | `GET /compaction-config` | HTTP 200，`ok:true`，`available:true`，含阈值与保留比例 |
+| B8 已移除 Worktree | `GET /worktree-config` 与官方配置页 | HTTP 404；面板仅含上下文压缩配置与关闭的插件配置两区块 |
 | C1 侧栏按钮 | 查看侧栏底部 | 存在 `button[aria-label="清理会话"]` 与 `button[aria-label="重启 DSH"]` |
 | C2 悬停一致 | 分别悬停两个按钮 | 背景 alpha 均为 12%，静止时为透明 |
 | C3 手机放大 | 视口改为 390px | `html[data-dsh-mobile-css]` 为 `link` 或 `style`，两个按钮最小尺寸 44px |
@@ -135,9 +136,9 @@ pnpm build        # 或 pnpm dev，持续监听 src
 | C6 文件夹 @ | 点击文件夹行 @ 热区 | 插入文件夹引用，展开状态不变 |
 | C7 原生右键 | 文件行右键选择「添加到对话」 | 保留选区与光标，只出现一项原生菜单 |
 | C8 搜索与预览树 | 搜索树、预览旁文件树悬停 @ 并点击 | 两处均插入引用，当前标签不变 |
-| E1 探针与压力 | 新建会话、发送 mock 消息，重置后执行 100 轮压力 | 影子计数增长；压力单批刷新，三项能力各同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0，耗时低于阈值 |
-| E2 权限切换 | 切到完全权限立即发送、等待挂载后再发送，再切回工作区内修改 | 探针挂载与卸载计数增长；完全权限请求工具列表只含 `bash`，切回后只含 `pwsh` |
-| E3 配置面板 | 打开优化Agent工具配置，关闭再开启精简工具 Schema 并保存 | 三个开关与路径输入；活跃监听数变化后恢复，profile 持久化 |
+| E1 探针与压力 | 新建会话、发送 mock 消息，重置后执行 100 轮压力 | 影子计数增长；压力单批刷新，四项能力各同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0，耗时低于阈值 |
+| E2 权限切换 | 切到完全权限立即发送、等待挂载后再发送，再切回工作区内修改 | 探针挂载与卸载计数增长；请求包含 `change_workdir`；完全权限只含 `bash` 且无 `workdir`，切回后只含 `pwsh` 且无 `workdir` |
+| E3 配置面板 | 打开优化Agent工具配置，关闭再开启精简工具 Schema 并保存 | 四个开关与路径输入；活跃监听数变化后恢复，profile 持久化 |
 
 `A3` 与 `B1` 到 `B4` 在页面内发起同源请求，复用 GUI 的认证。`C4` 在前端操作之后、B 路由用例之前执行。
 
