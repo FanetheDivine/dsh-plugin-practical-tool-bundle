@@ -32,6 +32,13 @@ import {
   getFileClipboard,
   setFileClipboard,
 } from '../src/client/sidebar-file-tools/file-clipboard.ts';
+import { installFileShortcuts } from '../src/client/sidebar-file-tools/file-shortcuts.ts';
+import {
+  findExistingDirBrowserTab,
+  installDirectoryRowMenuSourceTracking,
+  isDirectoryRowContextMenuSource,
+  openFolderInNewTab,
+} from '../src/client/sidebar-file-tools/folder-open.ts';
 import {
   computeRenameSelection,
   disposeInlineTreeInput,
@@ -780,6 +787,597 @@ describe('Phase 10–11 回归：实机验收修复（I-003..I-013）', () => {
       expect(prevented).toBe(true);
       const pasteCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/ops/paste'));
       expect(JSON.parse(String(pasteCall?.[1]?.body))).toMatchObject({ targetDir: '/repo' });
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+/** 伪 DOM 元素基类，供 `instanceof Element` 与 `instanceof HTMLElement` 判定。 */
+class FakeDomElement {}
+
+/** 伪 DOM 元素节点，支持测试所需的 `closest` 选择器子集。 */
+interface FakeDomNode {
+  readonly tagName: string;
+  readonly attrs: Record<string, string>;
+  readonly parentElement: FakeDomNode | null;
+  isContentEditable: boolean;
+  getAttribute(name: string): string | null;
+  closest(selector: string): FakeDomNode | null;
+}
+
+/** 判断单个简单选择器是否匹配节点。 */
+function matchesSimpleSelector(el: FakeDomNode, selector: string): boolean {
+  const withoutNot = selector.replace(/:not\(([^)]+)\)/g, (_, inner: string) =>
+    matchesSimpleSelector(el, inner.trim()) ? ' [never]' : '',
+  );
+  if (withoutNot.includes('[never]')) return false;
+  const tagMatch = /^([a-zA-Z][a-zA-Z0-9-]*)/.exec(withoutNot);
+  if (tagMatch !== null && el.tagName.toLowerCase() !== tagMatch[1]?.toLowerCase()) return false;
+  if (/\.cm-editor(?![\w-])/.test(withoutNot)) return false;
+  for (const match of withoutNot.matchAll(/\[([^\]=]+)(?:="([^"]*)")?\]/g)) {
+    const name = match[1] ?? '';
+    const expected = match[2];
+    const actual = el.getAttribute(name);
+    if (actual === null) return false;
+    if (expected !== undefined && actual !== expected) return false;
+  }
+  return true;
+}
+
+/** 构造伪 DOM 节点并绑定父节点。 */
+function makeDomNode(
+  tag: string,
+  attrs: Record<string, string> = {},
+  parentElement: FakeDomNode | null = null,
+): FakeDomNode {
+  const node: FakeDomNode = {
+    tagName: tag.toUpperCase(),
+    attrs,
+    parentElement,
+    isContentEditable: false,
+    getAttribute: (name: string) => attrs[name] ?? null,
+    closest(selector: string) {
+      for (
+        let current: FakeDomNode | null = node;
+        current !== null;
+        current = current.parentElement
+      ) {
+        const parts = selector.split(',').map((part) => part.trim());
+        if (parts.some((part) => matchesSimpleSelector(current as FakeDomNode, part)))
+          return current;
+      }
+      return null;
+    },
+  };
+  Object.setPrototypeOf(node, FakeDomElement.prototype);
+  return node;
+}
+
+/** 伪文档对象，记录事件监听并在测试中手动派发。 */
+function makeFakeDocument(activeElement: FakeDomNode | null = null) {
+  const listeners = new Map<string, Array<{ fn: (event: unknown) => void; capture: boolean }>>();
+  return {
+    activeElement,
+    body: {},
+    documentElement: {},
+    contains: () => true,
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    addEventListener(type: string, fn: (event: unknown) => void, capture = false) {
+      const list = listeners.get(type) ?? [];
+      list.push({ fn, capture });
+      listeners.set(type, list);
+    },
+    removeEventListener(type: string, fn: (event: unknown) => void, capture = false) {
+      const list = listeners.get(type) ?? [];
+      listeners.set(
+        type,
+        list.filter((item) => item.fn !== fn || item.capture !== capture),
+      );
+    },
+    dispatch(type: string, event: unknown) {
+      for (const item of [...(listeners.get(type) ?? [])]) item.fn(event);
+    },
+    listenerCount(type: string) {
+      return listeners.get(type)?.length ?? 0;
+    },
+  };
+}
+
+/** 安装伪 DOM 全局并返回文档实例。 */
+function stubDom(activeElement: FakeDomNode | null = null) {
+  const doc = makeFakeDocument(activeElement);
+  vi.stubGlobal('Element', FakeDomElement);
+  vi.stubGlobal('HTMLElement', FakeDomElement);
+  vi.stubGlobal('document', doc);
+  return doc;
+}
+
+/** 构造右击菜单测试用的目录行点击目标（span > button > li > holder）。 */
+function makeFolderRowTarget(options: {
+  readonly kind?: 'file' | 'directory';
+  readonly path: string;
+  readonly sessionId?: string;
+  readonly inlineHost?: boolean;
+}): { readonly target: FakeDomNode; readonly row: FakeDomNode } {
+  const holder = makeDomNode(
+    'DIV',
+    options.sessionId === undefined ? {} : { 'data-sidebar-right-session': options.sessionId },
+  );
+  const inlineHost =
+    options.inlineHost === true
+      ? makeDomNode('DIV', { 'data-dsh-sft-inline-host': '' }, holder)
+      : holder;
+  const row = makeDomNode(
+    'LI',
+    {
+      'data-files-entry': options.kind ?? 'directory',
+      'data-files-path': options.path,
+    },
+    inlineHost,
+  );
+  const button = makeDomNode('BUTTON', {}, row);
+  const target = makeDomNode('SPAN', {}, button);
+  return { target, row };
+}
+
+/** 构造菜单来源跟踪测试用的事件目标。 */
+function makeFolderRowMenuTarget(path: string): FakeDomNode {
+  const row = makeDomNode('LI', {
+    'data-files-entry': 'directory',
+    'data-files-path': path,
+  });
+  return makeDomNode('SPAN', {}, row);
+}
+
+describe('US1/US2: 文件夹在新 Tab 打开共享逻辑与来源跟踪', () => {
+  it('已有目录浏览 Tab 时通过 tabDomain 导航参数识别并聚焦，不发校验请求', async () => {
+    const focus = vi.fn();
+    const openTabIn = vi.fn();
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabDomain: {
+        occurrence: () => ({
+          navigation: {
+            getSnapshot: () => ({ params: { dir: 'D:/work/proj/src' } }),
+          },
+        }),
+      },
+      tabsIn: () => [{ id: 't-src', kind: DIR_BROWSER_KIND, contentId: 'ext-1', title: 'src' }],
+      focus,
+      openTabIn,
+    };
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await openFolderInNewTab(
+      {
+        getSessionCwd: () => 'D:/work/proj',
+        getSidebarRight: () => sidebarRight,
+        getContextMenus: () => ({ register: () => () => {}, notify: vi.fn() }),
+        t: translate,
+      },
+      's1',
+      'D:/work/proj/src',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(focus).toHaveBeenCalledWith('t-src');
+    expect(openTabIn).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      findExistingDirBrowserTab(
+        {
+          mounted: { getSnapshot: () => 's1' },
+          tabsIn: () => [
+            {
+              id: 't-params',
+              kind: DIR_BROWSER_KIND,
+              contentId: 'ext-2',
+              title: 'src',
+              params: { dir: 'D:/work/proj/src' },
+            },
+          ],
+        },
+        's1',
+        'D:/work/proj/src',
+      )?.id,
+    ).toBe('t-params');
+  });
+
+  it('未命中已有 Tab 时校验目标目录并打开新的目录浏览 Tab', async () => {
+    const focus = vi.fn();
+    const openTabIn = vi.fn();
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => [],
+      focus,
+      openTabIn,
+    };
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          absolutePath: 'D:/work/proj/new-dir',
+          kind: 'directory',
+          insideWorkspace: true,
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await openFolderInNewTab(
+      {
+        getSessionCwd: () => 'D:/work/proj',
+        getSidebarRight: () => sidebarRight,
+        getContextMenus: () => ({ register: () => () => {}, notify: vi.fn() }),
+        t: translate,
+      },
+      's1',
+      'D:/work/proj/new-dir',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/ops/resolve'),
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
+      params: { dir: 'D:/work/proj/new-dir' },
+    });
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('目标无效、不是目录或为工作区根目录时提示错误且不打开新 Tab', async () => {
+    const notify = vi.fn();
+    const openTabIn = vi.fn();
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => [],
+      openTabIn,
+    };
+    const bridge = {
+      getSessionCwd: () => 'D:/work/proj',
+      getSidebarRight: () => sidebarRight,
+      getContextMenus: () => ({ register: () => () => {}, notify }),
+      t: translate,
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, error: 'not-found', message: 'ENOENT' }), {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            absolutePath: 'D:/work/proj/src/a.txt',
+            kind: 'file',
+            insideWorkspace: true,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const missing = await openFolderInNewTab(bridge, 's1', 'D:/work/proj/missing');
+    expect(missing.ok).toBe(false);
+    expect(notify).toHaveBeenCalledWith(zh['sidebarFileTools.ops.error.notFound'], false);
+
+    const file = await openFolderInNewTab(bridge, 's1', 'D:/work/proj/src/a.txt');
+    expect(file.ok).toBe(false);
+    expect(notify).toHaveBeenCalledWith(zh['sidebarFileTools.ops.error.unsupportedKind'], false);
+
+    const root = await openFolderInNewTab(bridge, 's1', 'D:/work/proj');
+    expect(root.ok).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(openTabIn).not.toHaveBeenCalled();
+  });
+
+  it('菜单来源跟踪只识别目录行，清理时移除监听并清空状态', () => {
+    const doc = stubDom();
+    const dispose = installDirectoryRowMenuSourceTracking(doc as unknown as Document);
+    try {
+      doc.dispatch('contextmenu', { target: makeFolderRowMenuTarget('D:/work/proj/src') });
+      expect(isDirectoryRowContextMenuSource('D:/work/proj/src')).toBe(true);
+      expect(isDirectoryRowContextMenuSource('D:/work/proj/docs')).toBe(false);
+
+      doc.dispatch('contextmenu', {
+        target: makeDomNode('DIV', { 'data-files-path': 'D:/work/proj/src' }),
+      });
+      expect(isDirectoryRowContextMenuSource('D:/work/proj/src')).toBe(false);
+
+      const row = makeDomNode('LI', {
+        'data-files-entry': 'directory',
+        'data-files-path': 'D:/work/proj/docs',
+      });
+      const button = makeDomNode('BUTTON', {}, row);
+      const active = makeDomNode('SPAN', {}, button);
+      const keyDoc = makeFakeDocument(active);
+      const keyDispose = installDirectoryRowMenuSourceTracking(keyDoc as unknown as Document);
+      keyDoc.dispatch('keydown', { key: 'F10', shiftKey: true });
+      expect(isDirectoryRowContextMenuSource('D:/work/proj/docs')).toBe(true);
+      keyDispose();
+      expect(isDirectoryRowContextMenuSource('D:/work/proj/docs')).toBe(false);
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+    }
+    expect(doc.listenerCount('contextmenu')).toBe(0);
+    expect(doc.listenerCount('keydown')).toBe(0);
+  });
+});
+
+describe('US1: 右键菜单「在新tab打开」与清理', () => {
+  it('目录行显示菜单项并触发打开，文件行、根目录与路径标签不显示', async () => {
+    const doc = stubDom();
+    const openTabIn = vi.fn();
+    const notify = vi.fn();
+    const contributions: Array<{
+      id: string;
+      target: 'file' | 'directory';
+      resolve: (
+        target: { sessionId: string; path: string },
+        signal: AbortSignal,
+      ) => readonly ContextMenuActionLike[];
+    }> = [];
+    const contextMenus: ContextMenusLike = {
+      register(c) {
+        contributions.push(c);
+        return () => {};
+      },
+      notify,
+    };
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => [],
+      openTabIn,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { input: string };
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            absolutePath: body.input,
+            kind: 'directory',
+            insideWorkspace: true,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }),
+    );
+
+    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
+      getSessionCwd: () => 'D:/work/proj',
+      getSidebarRight: () => sidebarRight,
+      getContextMenus: () => contextMenus,
+      t: translate,
+    });
+    const ac = new AbortController();
+    const dirContrib = contributions.find((c) => c.target === 'directory');
+    const fileContrib = contributions.find((c) => c.target === 'file');
+    try {
+      doc.dispatch('contextmenu', {
+        target: makeFolderRowMenuTarget('D:/work/proj/src'),
+      });
+      const rowActions =
+        dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal) ?? [];
+      const openAction = rowActions.find((a) => a.id === 'open-in-new-tab');
+      expect(openAction?.label).toBe(zh['sidebarFileTools.ops.menu.openInNewTab']);
+      expect(openAction).toBeDefined();
+
+      const fileActions =
+        fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal) ?? [];
+      expect(fileActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
+
+      const rootRowActions =
+        dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal) ?? [];
+      doc.dispatch('contextmenu', {
+        target: makeFolderRowMenuTarget('D:/work/proj'),
+      });
+      const rootRowSourceActions =
+        dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal) ?? [];
+      expect(rootRowActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
+      expect(rootRowSourceActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
+
+      doc.dispatch('contextmenu', {
+        target: makeDomNode('DIV', { 'data-files-path': 'D:/work/proj/src' }),
+      });
+      const headerActions =
+        dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal) ?? [];
+      expect(headerActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
+
+      doc.dispatch('contextmenu', {
+        target: makeFolderRowMenuTarget('D:/work/proj/src'),
+      });
+      const action =
+        dirContrib
+          ?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal)
+          .find((a) => a.id === 'open-in-new-tab') ?? openAction;
+      await action?.run?.();
+      expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
+        params: { dir: 'D:/work/proj/src' },
+      });
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+    }
+    expect(doc.listenerCount('contextmenu')).toBe(0);
+    expect(doc.listenerCount('keydown')).toBe(0);
+    expect(isDirectoryRowContextMenuSource('D:/work/proj/src')).toBe(false);
+  });
+});
+
+describe('US2/US3: Ctrl/Cmd+左键打开文件夹与任意文件树视图', () => {
+  it('Ctrl 或 Cmd 点击目录行主按钮打开或聚焦目录 Tab 并阻止展开切换，普通点击与文件行保持宿主默认', async () => {
+    const doc = stubDom();
+    const openTabIn = vi.fn();
+    const notify = vi.fn();
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => [],
+      openTabIn,
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as { input: string };
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            absolutePath: body.input,
+            kind: 'directory',
+            insideWorkspace: true,
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }),
+    );
+
+    const dispose = installFileShortcuts({
+      getSessionCwd: () => 'D:/work/proj',
+      getSidebarRight: () => sidebarRight,
+      getContextMenus: () => ({ register: () => () => {}, notify }),
+      t: translate,
+    });
+    try {
+      let prevented = false;
+      let stopped = false;
+      const ctrlTarget = makeFolderRowTarget({
+        path: 'D:/work/proj/docs',
+        sessionId: 's1',
+      });
+      doc.dispatch('click', {
+        target: ctrlTarget.target,
+        ctrlKey: true,
+        metaKey: false,
+        button: 0,
+        preventDefault: () => {
+          prevented = true;
+        },
+        stopPropagation: () => {
+          stopped = true;
+        },
+      });
+      await vi.waitFor(() => {
+        expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
+          params: { dir: 'D:/work/proj/docs' },
+        });
+      });
+      expect(prevented).toBe(true);
+      expect(stopped).toBe(true);
+
+      const cmdTarget = makeFolderRowTarget({
+        path: 'D:/work/proj/src',
+        sessionId: 's1',
+      });
+      doc.dispatch('click', {
+        target: cmdTarget.target,
+        ctrlKey: false,
+        metaKey: true,
+        button: 0,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      });
+      await vi.waitFor(() => {
+        expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
+          params: { dir: 'D:/work/proj/src' },
+        });
+      });
+
+      const plainPrevented = vi.fn();
+      doc.dispatch('click', {
+        target: makeFolderRowTarget({ path: 'D:/work/proj/docs', sessionId: 's1' }).target,
+        ctrlKey: false,
+        metaKey: false,
+        button: 0,
+        preventDefault: plainPrevented,
+        stopPropagation: vi.fn(),
+      });
+      const filePrevented = vi.fn();
+      doc.dispatch('click', {
+        target: makeFolderRowTarget({
+          kind: 'file',
+          path: 'D:/work/proj/src/a.ts',
+          sessionId: 's1',
+        }).target,
+        ctrlKey: true,
+        metaKey: false,
+        button: 0,
+        preventDefault: filePrevented,
+        stopPropagation: vi.fn(),
+      });
+      const inlinePrevented = vi.fn();
+      doc.dispatch('click', {
+        target: makeFolderRowTarget({
+          path: 'D:/work/proj/inline',
+          sessionId: 's1',
+          inlineHost: true,
+        }).target,
+        ctrlKey: true,
+        metaKey: false,
+        button: 0,
+        preventDefault: inlinePrevented,
+        stopPropagation: vi.fn(),
+      });
+      expect(plainPrevented).not.toHaveBeenCalled();
+      expect(filePrevented).not.toHaveBeenCalled();
+      expect(inlinePrevented).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+    }
+    expect(doc.listenerCount('click')).toBe(0);
+  });
+
+  it('已存在同名目录浏览 Tab 时点击聚焦已有 Tab 不新建', async () => {
+    const doc = stubDom();
+    const focus = vi.fn();
+    const openTabIn = vi.fn();
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabDomain: {
+        occurrence: () => ({
+          navigation: { getSnapshot: () => ({ params: { dir: 'D:/work/proj/docs' } }) },
+        }),
+      },
+      tabsIn: () => [
+        { id: 't-docs', kind: DIR_BROWSER_KIND, contentId: 'ext-docs', title: 'docs' },
+      ],
+      focus,
+      openTabIn,
+    };
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const dispose = installFileShortcuts({
+      getSessionCwd: () => 'D:/work/proj',
+      getSidebarRight: () => sidebarRight,
+      getContextMenus: () => ({ register: () => () => {}, notify: vi.fn() }),
+      t: translate,
+    });
+    try {
+      doc.dispatch('click', {
+        target: makeFolderRowTarget({ path: 'D:/work/proj/docs', sessionId: 's1' }).target,
+        ctrlKey: true,
+        metaKey: false,
+        button: 0,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      });
+      await vi.waitFor(() => {
+        expect(focus).toHaveBeenCalledWith('t-docs');
+      });
+      expect(openTabIn).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       dispose();
       vi.unstubAllGlobals();

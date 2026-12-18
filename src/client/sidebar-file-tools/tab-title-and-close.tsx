@@ -30,6 +30,16 @@ export interface SidebarTabRecordLike {
 /** 宿主 `ctx.sidebarRight` 运行时最小接口。 */
 export interface SidebarRightLike {
   readonly mounted?: { getSnapshot(): string | undefined };
+  readonly tabDomain?: {
+    occurrence?(
+      sessionId: string,
+      tab: { readonly id: string },
+    ): {
+      readonly navigation?: {
+        getSnapshot?: () => { readonly params?: unknown };
+      };
+    };
+  };
   tabsIn?(sessionId: string): readonly SidebarTabRecordLike[];
   openTab?(
     kind: string,
