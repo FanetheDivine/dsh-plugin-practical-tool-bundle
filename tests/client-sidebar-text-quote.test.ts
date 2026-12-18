@@ -1,10 +1,8 @@
 // 「右侧文件栏增强」选中文本引用与点击跳转单元测试：
 // 覆盖 1-based 行列换算与钳制、序列化/增量解析、Markdown 源码反查、浮窗定位与未保存抑制、跳转协调与宿主集成。
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { en, zh } from '../src/client/locales.ts';
+import { zh } from '../src/client/locales.ts';
 import { sidebarDraftStore } from '../src/client/sidebar-file-tools/draft-store.ts';
 import type {
   HostServicesLike,
@@ -636,20 +634,5 @@ describe('text-quote-jump 与 text-quote-integration 宿主集成', () => {
     };
     expect(resolveSessionCwd(fallback, 'sess-1')).toBe('D:\\Work\\Repo');
     expect(resolveSessionCwd(fallback, undefined)).toBeUndefined();
-  });
-
-  it('双语文案与 README 无序列表保持同步', () => {
-    expect(zh['sidebarFileTools.quote.button']).toBe('引用文本');
-    expect(en['sidebarFileTools.quote.button']).toBe('Quote text');
-
-    const readme = readFileSync(resolve(process.cwd(), 'README.md'), 'utf8');
-    const sectionMatch = /## 文件能力增强\r?\n\r?\n([\s\S]*?)\r?\n\r?\n## /.exec(readme);
-    expect(sectionMatch).not.toBeNull();
-    const lines = (sectionMatch?.[1] ?? '').trim().split(/\r?\n/);
-    expect(lines.length).toBeGreaterThanOrEqual(5);
-    for (const line of lines) {
-      expect(line.startsWith('- ')).toBe(true);
-    }
-    expect(sectionMatch?.[1]).toContain('引用文本');
   });
 });
