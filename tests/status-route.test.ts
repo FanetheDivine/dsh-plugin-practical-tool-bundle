@@ -93,7 +93,9 @@ describe('状态路由', () => {
     expect(probeRoute).toBeDefined();
     expect(probeRoute?.methods).toEqual(['GET', 'POST']);
     expect(probeRoute?.requestBody).toBe('buffered');
-    const response = await probeRoute?.fetch(new Request(`http://test${AGENT_OPTIMIZATION_PROBE_PATH}`));
+    const response = await probeRoute?.fetch(
+      new Request(`http://test${AGENT_OPTIMIZATION_PROBE_PATH}`),
+    );
     expect(response?.status).toBe(200);
     expect(await response?.json()).toEqual({ ok: true, available: false, probe: null });
   });

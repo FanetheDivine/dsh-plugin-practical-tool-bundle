@@ -448,7 +448,11 @@ try {
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
     assert.equal(rows.sweeper, true, `rows.sweeper 为 ${JSON.stringify(rows.sweeper)}`);
-    assert.equal(rows.agentOptimization, true, `rows.agentOptimization 为 ${JSON.stringify(rows.agentOptimization)}`);
+    assert.equal(
+      rows.agentOptimization,
+      true,
+      `rows.agentOptimization 为 ${JSON.stringify(rows.agentOptimization)}`,
+    );
     const KEYS = [
       'sweeper',
       'reasoningReset',

@@ -38,8 +38,8 @@
 
 **Purpose**: 确认旧标识无残留并通过全量质量门禁。
 
-- [ ] T009 全仓库搜索 `agent-tools`、`agentTools`、`AgentTools`、`优化Agent工具`，确认除 `specs/` 与 `changelogs/` 外无残留
-- [ ] T010 运行 `pnpm format && pnpm check` 并修复失败项
+- [X] T009 全仓库搜索 `agent-tools`、`agentTools`、`AgentTools`、`优化Agent工具`，确认除 `specs/` 与 `changelogs/` 外无残留
+- [X] T010 运行 `pnpm format && pnpm check` 并修复失败项
 
 ---
 
