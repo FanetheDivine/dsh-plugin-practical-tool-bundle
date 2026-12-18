@@ -6,6 +6,7 @@
 export * from '../../rows.ts';
 export * from '../locales.ts';
 export * from './draft-store.ts';
+export * from './editor-shortcut-bridge.ts';
 export * from './file-clipboard.ts';
 export * from './file-ops-api.ts';
 export * from './font-size.ts';
