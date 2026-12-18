@@ -9,8 +9,8 @@
 
 **Independent Test**: 运行 `tests/client-perf-optimization.test.ts` 验证安装后 `terminal` 定义 `keepMounted` 为 `true`、晚注册补写、冻结定义与注册表接口缺失安全跳过并记录警告，且原有样式注入与清理测试保持通过。
 
-- [ ] T001 [US1] 在 `src/client/perf-optimization.ts` 中新增终端标签页保留安装逻辑：通过 `ctx.inject(['sidebarRightTabs' as never], ...)` 获取宿主注册表，校验 `get`/`subscribe`，为 `terminal` 定义写入可配置的 `keepMounted: true`，订阅注册变化补写，接口缺失、定义冻结或写入失败时跳过并记录警告，并在 `ctx.effect` 清理时取消订阅与恢复原属性描述符
-- [ ] T002 [US1] 更新 `tests/client-perf-optimization.test.ts`：覆盖启用后写入 `keepMounted: true`、终端类型晚注册补写、接口缺失/冻结/不可写跳过并告警，保留现有样式注入与清理断言
+- [X] T001 [US1] 在 `src/client/perf-optimization.ts` 中新增终端标签页保留安装逻辑：通过 `ctx.inject(['sidebarRightTabs' as never], ...)` 获取宿主注册表，校验 `get`/`subscribe`，为 `terminal` 定义写入可配置的 `keepMounted: true`，订阅注册变化补写，接口缺失、定义冻结或写入失败时跳过并记录警告，并在 `ctx.effect` 清理时取消订阅与恢复原属性描述符
+- [X] T002 [US1] 更新 `tests/client-perf-optimization.test.ts`：覆盖启用后写入 `keepMounted: true`、终端类型晚注册补写、接口缺失/冻结/不可写跳过并告警，保留现有样式注入与清理断言
 
 ---
 
