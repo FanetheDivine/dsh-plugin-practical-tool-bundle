@@ -77,10 +77,10 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 **Independent Test**: 运行 `pnpm vitest run tests/official-features-route.test.ts tests/client-official-features.test.ts tests/metadata.test.ts`，确认 `official-features` 仅保留两条路由与两区块面板且无 Worktree 残留引用。
 
-- [ ] T011 [US6] 删除 `src/official-features/worktree-config.ts`、`src/client/worktree-config.tsx`、`tests/worktree-config.test.ts` 与 `tests/client-worktree-config.test.ts`
-- [ ] T012 [US6] 更新 `src/rows.ts`、`src/official-features/index.ts`、`cordis.patch.yml`：移除 `WORKTREE_CONFIG_PATH`、`worktreeService` 初始化、启动自动写入宿主 `worktree` 行逻辑、`/worktree-config` 路由注册与 `official-features.config.worktree` 默认字段
-- [ ] T013 [P] [US6] 更新 `src/client/official-config-panel.tsx`、`src/client/locales.ts`、`rows/official-features/locale/zh.json` 与 `rows/official-features/locale/en.json`：移除 `WorktreeConfigSection`、`worktreeApi`、`worktreeConfig.*` 字典键及「Worktree 目录」描述
-- [ ] T014 [US6] 更新 `tests/official-features-route.test.ts` 与 `tests/client-official-features.test.ts`：路由断言由 3 条改为 2 条，面板顺序验证改为「上下文压缩配置 → 关闭的插件配置」
+- [X] T011 [US6] 删除 `src/official-features/worktree-config.ts`、`src/client/worktree-config.tsx`、`tests/worktree-config.test.ts` 与 `tests/client-worktree-config.test.ts`
+- [X] T012 [US6] 更新 `src/rows.ts`、`src/official-features/index.ts`、`cordis.patch.yml`：移除 `WORKTREE_CONFIG_PATH`、`worktreeService` 初始化、启动自动写入宿主 `worktree` 行逻辑、`/worktree-config` 路由注册与 `official-features.config.worktree` 默认字段
+- [X] T013 [P] [US6] 更新 `src/client/official-config-panel.tsx`、`src/client/locales.ts`、`rows/official-features/locale/zh.json` 与 `rows/official-features/locale/en.json`：移除 `WorktreeConfigSection`、`worktreeApi`、`worktreeConfig.*` 字典键及「Worktree 目录」描述
+- [X] T014 [US6] 更新 `tests/official-features-route.test.ts` 与 `tests/client-official-features.test.ts`：路由断言由 3 条改为 2 条，面板顺序验证改为「上下文压缩配置 → 关闭的插件配置」
 
 **Checkpoint**: `I-002` 全部清理与测试更新完成。
 

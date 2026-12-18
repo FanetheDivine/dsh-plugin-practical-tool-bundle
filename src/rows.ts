@@ -30,9 +30,6 @@ export const OFFICIAL_FEATURES_PATH = `${API_BASE}/official-features`;
 /** 压缩参数配置路由：读取或更新上下文压缩阈值参数。 */
 export const COMPACTION_CONFIG_PATH = `${API_BASE}/compaction-config`;
 
-/** Worktree 目录配置路由：读取或更新 `@deepseek-ai/dsh-experimental-worktree` 的 `directory`。 */
-export const WORKTREE_CONFIG_PATH = `${API_BASE}/worktree-config`;
-
 /** 文件能力增强文件读写路由：读取全量文本或手动保存。 */
 export const SIDEBAR_FILE_TOOLS_FILE_PATH = `${API_BASE}/sidebar-file-tools/file`;
 

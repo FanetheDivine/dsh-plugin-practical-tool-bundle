@@ -54,7 +54,7 @@ export const zh = {
   'restart.desktopStale': '重启按钮将在下次启动后生效，请先手动重启应用。',
   'officialFeatures.title': '关闭的插件配置',
   'officialFeatures.hint': '直接修改当前 profile 配置并持久生效。',
-  'officialFeatures.summary': '统一配置上下文压缩阈值、Worktree 目录与官方宿主功能开关',
+  'officialFeatures.summary': '统一配置上下文压缩阈值与官方宿主功能开关',
   'officialFeatures.loading': '正在读取…',
   'officialFeatures.loadFailed': '读取功能状态失败',
   'officialFeatures.busy': '正在保存配置…',
@@ -112,28 +112,6 @@ export const zh = {
   'compactionConfig.error.unavailable': '保存失败：当前环境不支持修改该配置。',
   'compactionConfig.error.apply': '保存失败：DSH 没有接受这次配置更改。',
   'compactionConfig.error.unknown': '保存失败，请稍后重试。',
-  'worktreeConfig.title': 'Worktree 配置',
-  'worktreeConfig.hint':
-    '配置 @deepseek-ai/dsh-experimental-worktree 创建分支工作树的相对目录，默认值为 worktrees。',
-  'worktreeConfig.directoryLabel': '工作树目录 directory',
-  'worktreeConfig.directoryHint':
-    '仓库内相对路径，使用正斜杠分隔且不可含 ..、反斜杠或冒号，默认 worktrees。',
-  'worktreeConfig.placeholder': 'worktrees',
-  'worktreeConfig.hostInactiveTag': '未检测到运行中的 Worktree 行',
-  'worktreeConfig.hostInactiveHint':
-    '当前未检测到运行中的 @deepseek-ai/dsh-experimental-worktree 行，保存的配置会在启用后自动应用。',
-  'worktreeConfig.save': '保存',
-  'worktreeConfig.saving': '保存中…',
-  'worktreeConfig.saved': '已保存并生效。',
-  'worktreeConfig.loading': '正在读取…',
-  'worktreeConfig.loadFailed': '读取 Worktree 配置失败',
-  'worktreeConfig.retry': '重试',
-  'worktreeConfig.readOnly': '当前运行环境不支持写入 profile，仅可查看当前配置。',
-  'worktreeConfig.unavailable': '当前配置行未运行，暂时无法修改。',
-  'worktreeConfig.error.invalid': '目录无效：请输入合法的仓库相对路径，例如 worktrees。',
-  'worktreeConfig.error.unavailable': '保存失败：当前环境不支持修改该配置。',
-  'worktreeConfig.error.apply': '保存失败：DSH 没有接受这次配置更改。',
-  'worktreeConfig.error.unknown': '保存失败，请稍后重试。',
   'sidebarFileTools.editor.save': '保存',
   'sidebarFileTools.editor.saving': '保存中…',
   'sidebarFileTools.editor.saved': '已保存',
@@ -310,7 +288,7 @@ export const en: Record<PracticalToolKey, string> = {
   'officialFeatures.hint':
     'Updates the active profile config directly and persists across reloads.',
   'officialFeatures.summary':
-    'Configure context compaction ratios, Worktree directory, and built-in host feature switches',
+    'Configure context compaction ratios and built-in host feature switches',
   'officialFeatures.loading': 'Loading…',
   'officialFeatures.loadFailed': "Couldn't load feature status",
   'officialFeatures.busy': 'Saving config…',
@@ -372,31 +350,6 @@ export const en: Record<PracticalToolKey, string> = {
     'Save failed: this environment cannot modify the configuration.',
   'compactionConfig.error.apply': "Save failed: DSH didn't accept the configuration change.",
   'compactionConfig.error.unknown': 'Save failed. Try again later.',
-  'worktreeConfig.title': 'Worktree settings',
-  'worktreeConfig.hint':
-    'Set the relative checkout directory for @deepseek-ai/dsh-experimental-worktree. Default is worktrees.',
-  'worktreeConfig.directoryLabel': 'Worktree directory',
-  'worktreeConfig.directoryHint':
-    'Repository-relative path using forward slashes without .., backslashes, or colons. Default is worktrees.',
-  'worktreeConfig.placeholder': 'worktrees',
-  'worktreeConfig.hostInactiveTag': 'Worktree row inactive',
-  'worktreeConfig.hostInactiveHint':
-    'No active @deepseek-ai/dsh-experimental-worktree row detected. Saved value applies once enabled.',
-  'worktreeConfig.save': 'Save',
-  'worktreeConfig.saving': 'Saving…',
-  'worktreeConfig.saved': 'Saved and applied.',
-  'worktreeConfig.loading': 'Loading…',
-  'worktreeConfig.loadFailed': "Couldn't load Worktree settings",
-  'worktreeConfig.retry': 'Retry',
-  'worktreeConfig.readOnly':
-    'This host does not expose profile config editing; values are read-only.',
-  'worktreeConfig.unavailable': 'The configuration row is not running right now.',
-  'worktreeConfig.error.invalid':
-    'Invalid path: enter a repository-relative directory such as worktrees.',
-  'worktreeConfig.error.unavailable':
-    'Save failed: this environment cannot modify the configuration.',
-  'worktreeConfig.error.apply': "Save failed: DSH didn't accept the configuration change.",
-  'worktreeConfig.error.unknown': 'Save failed. Try again later.',
   'sidebarFileTools.editor.save': 'Save',
   'sidebarFileTools.editor.saving': 'Saving…',
   'sidebarFileTools.editor.saved': 'Saved',
