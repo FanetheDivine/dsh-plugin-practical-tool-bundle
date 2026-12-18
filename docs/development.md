@@ -101,8 +101,8 @@
 | `tests/mobile.test.ts` | 宽度替换、响应头、读取失败 |
 | `tests/official-features-*.test.ts` | 官方宿主功能状态、profile 补丁覆写、条件行保护与路由 |
 | `tests/compaction-config.test.ts` | 压缩参数校验、快照读取、configEditor 热重载与路由 |
-| `tests/worktree-config.test.ts` | Worktree 目录路径校验、默认 `worktrees` 同步、持久化与路由 |
 | `tests/slim-tool-schema.test.ts` | 工具 Schema 参数裁剪、原描述保留、PTC 跳过与热卸载恢复 |
+| `tests/change-workdir.test.ts` | `change_workdir` 路径解析、工作区边界校验、`bash`/`pwsh` `workdir` 移除与三能力协调 |
 | `tests/agent-tools.test.ts` | 合并行配置默认值与 volatile 解包、能力装配、事件合批、配置热切换与生命周期 |
 | `tests/tool-change-coordinator.test.ts` | `tools/change` 微任务合批、自写入屏蔽、异常恢复、根行监听绑定、Cordis 代理身份与探针计数 |
 | `tests/agent-tools-probe.test.ts` | 探针 GET 快照、环境门控、参数校验、并发冲突、重置与压力批次 |
@@ -111,9 +111,8 @@
 | `tests/lite-preset.test.ts` | 简洁模式预设声明、原样注册、`readLimit: 300` 与已裁模块 |
 | `tests/bash-instead-of-pwsh.test.ts` | 本机 Git Bash 执行器、沙箱模式分流、动态切换、描述与报错排查提示 |
 | `tests/bash-instead-of-pwsh-probe.test.ts` | 本机 Git Bash 探针：配置/环境变量/注册表/PATH/常见目录发现、WSL 与 rubash 排除及版本校验 |
-| `tests/client-official-features.test.ts` | 官方插件配置面板三区块顺序、字典、DSH 原生控件与已禁用行汇总 |
+| `tests/client-official-features.test.ts` | 官方插件配置面板两区块顺序、字典、DSH 原生控件与已禁用行汇总 |
 | `tests/client-compaction-config.test.ts` | 上下文压缩配置区块、字典与输入校验 |
-| `tests/client-worktree-config.test.ts` | Worktree 配置区块、路径校验与未运行状态提示 |
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
 | `tests/client-mobile.test.ts` | 本地 link 与远程 fetch 注入 |
@@ -225,6 +224,7 @@ src/
 ├── slim-tool-schema/       # 原生工具 Schema 作用域影子裁剪
 ├── job-background-wait/    # 后台任务提示词替换与 job_output 影子
 ├── bash-instead-of-pwsh/   # 本机 Git Bash 探针、执行器、沙箱模式门禁与报错提示装饰
+├── change-workdir/         # change_workdir 工具、工作区路径校验与 bash/pwsh workdir 移除
 ├── codex-behavior/         # 简洁模式五段通用行为约束提示词
 ├── lite-send-message/      # 简洁模式 send_message 子行
 └── client/

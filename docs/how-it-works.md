@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由，并拥有浏览器半部 |
 | `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 任意文本文件全量读写与文件操作路由 |
-| `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、Worktree 目录配置、官方宿主功能开关 |
+| `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、官方宿主功能开关 |
 | `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
 | `dist/perf-optimization.mjs` | `perf-optimization` | 性能优化：启用时通过前端分包禁用右侧栏宽度过渡动画并保持终端标签页挂载 |
 | `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源（有界并发读取） |
@@ -16,7 +16,7 @@
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
 | `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
-| `dist/agent-tools.mjs` | `agent-tools` | 优化Agent工具：精简工具 Schema、后台任务等待规范与 pwsh 替换三个可配置能力 |
+| `dist/agent-tools.mjs` | `agent-tools` | 优化Agent工具：精简工具 Schema、后台任务等待规范、pwsh 替换与 `change_workdir` 四个可配置能力 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
@@ -40,12 +40,12 @@
 
 ## 优化Agent工具行
 
-`agent-tools` 将精简工具 Schema、后台任务等待规范与 pwsh 替换为 bash 三个能力合并在一个宿主功能行中，依赖 `tools`、`agents` 与 `systemPrompt`。
+`agent-tools` 将精简工具 Schema、后台任务等待规范、pwsh 替换为 bash 与 `change_workdir` 工作区切换四个能力合并在一个宿主功能行中，依赖 `tools`、`agents` 与 `systemPrompt`。
 
-- 行配置由 `@deepseek-ai/schemastery` 的 `Config` schema 定义：`slimToolSchema`、`jobBackgroundWait`、`bashInsteadOfPwsh` 三个布尔选项默认开启，`bashPath` 为可选 Git Bash 路径；字段均标记 `volatile` 供宿主配置表单投影。`resolveAgentToolsConfig` 读取并解包宿主 `Volatile` 引用，对缺省或非法开关回落开启并忽略空白路径。
-- Plugins 页行配置面板由 `client.agent-tools.js` 分包注册到 `plugins.row.config`，使用宿主 `props.form` 与 DSH 原生 `Switch`、`Input`、`Button` 呈现三个开关与路径输入，保存时通过 `form.mutate` 按差异写入 profile。
-- 本行把三个能力各自挂载为子插件并监听 `loader/volatile-update`：配置保存后只重建发生变化的选项，关闭时释放对应监听、影子、工具限制与子插件，重新开启对已有与后续新建 Agent 生效；`bashPath` 变化时重建 Git Bash 子插件。行停用时释放全部子插件与根级监听。
-- 根行在自身上下文绑定宿主 `tools/change` 监听，三个能力子插件共享该监听；配置热切换只重建能力订阅，宿主监听保持到整行卸载。
+- 行配置由 `@deepseek-ai/schemastery` 的 `Config` schema 定义：`slimToolSchema`、`jobBackgroundWait`、`bashInsteadOfPwsh`、`changeWorkdir` 四个布尔选项默认开启，`bashPath` 为可选 Git Bash 路径；字段均标记 `volatile` 供宿主配置表单投影。`resolveAgentToolsConfig` 读取并解包宿主 `Volatile` 引用，对缺省或非法开关回落开启并忽略空白路径。
+- Plugins 页行配置面板由 `client.agent-tools.js` 分包注册到 `plugins.row.config`，使用宿主 `props.form` 与 DSH 原生 `Switch`、`Input`、`Button` 呈现四个开关与路径输入，保存时通过 `form.mutate` 按差异写入 profile。
+- 本行把四个能力各自挂载为子插件并监听 `loader/volatile-update`：配置保存后只重建发生变化的选项，关闭时释放对应监听、影子、工具限制、补丁与子插件，重新开启对已有与后续新建 Agent 生效；`bashPath` 变化时重建 Git Bash 子插件。行停用时释放全部子插件与根级监听。
+- 根行在自身上下文绑定宿主 `tools/change` 监听，各能力子插件共享该监听；配置热切换只重建能力订阅，宿主监听保持到整行卸载。
 - 完全权限会话切换时先同步隐藏 `pwsh`，再异步挂载本机 Git Bash 与 `bash` 工具；切回工作区内修改或只读模式时解除隐藏并卸载 bash，避免同一轮请求同时列出两个 shell 工具。
 - 根行提供认证探针路由：`GET /api/dsh-practical-tools/agent-tools/probe` 返回协调事件、屏蔽、批次、监听调用、每能力同步耗时、错误数以及三个能力的影子与挂载计数；`POST` 仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时接受 `reset` 与 `stress`，`stress` 通过活跃 Agent 作用域 `tools.register()` 与释放真实写入工具并在响应前清理临时工具。探针只保存计数、耗时、时间戳与能力名。
 
@@ -77,6 +77,13 @@
 - 生效与同步时点：`agent/created` 串行 await 完成初始替换；启用时清扫已有会话；监听全局 `session/event` 的 `sandbox/mode` 事件实时挂载或释放；`tools/change` 经共享协调器刷新补挂与补装饰。
 - 任一步失败只记录 warning，`pwsh` 保持可用，不阻断会话创建；会话释放或能力停用时解除隐藏并卸载子插件，`pwsh` 立即恢复。
 
+### 工作区目录切换工具
+
+- 在宿主 `ctx.tools.register()` 注册 `change_workdir`，除显式收紧工具白名单的 `chat` 预设外，对 `standard`、`ptc`、`cordis`、`lite`、`minimal` 与自定义预设均可用。
+- 目标目录始终以会话初始工作区根目录（`agent.session.header.cwd ?? workingDirectory.defaultDirectory`）解析：`undefined`、空串、空白串、`.`、`./` 与纯 `/` 段复位至工作区根目录，其余非 `\0` 字符串按工作区子目录或工作区内绝对路径解析，经规范真实路径校验拦截相对穿越、工作区外绝对路径、外指符号链接与非目录目标，再由 `workingDirectory.set()` 提交并返回 `{ cwd, workspace }`。
+- 启用时同时同步清理所有预设中 `bash` 与 `pwsh` 的 `workdir` 参数、描述中的 `workdir` 引导句以及 `execute`/`presentCall` 残留 `workdir` 入参。
+- 通过 `src/tool-change-coordinator.ts` 与 `slimToolSchema` 协调共享 `bash`/`pwsh` 作用域影子，避免同作用域重名注册冲突；对 `bashInsteadOfPwsh` 在 `agent.ctx` 自有层挂载的 Git Bash `bash`，使用 `WeakMap` 可逆原地补丁清理并支持关闭后无损恢复。
+
 ### 工具变更协调
 
 - 三个能力经 `src/tool-change-coordinator.ts` 共享按宿主 `agents` 服务隔离的协调状态：同一轮同步代码中的多次外部 `tools/change` 合批为微任务刷新，每项能力每批最多全量同步一次。
@@ -102,8 +109,6 @@
 | `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
 | `GET /compaction-config` | `official-features` | 读取上下文压缩当前阈值与默认值 |
 | `POST /compaction-config` | `official-features` | 通过宿主 `configEditor` 更新并热重载 `official-features` 行的压缩参数 |
-| `GET /worktree-config` | `official-features` | 读取 `@deepseek-ai/dsh-experimental-worktree` 的 `directory` 当前值、宿主运行状态与默认值 `worktrees` |
-| `POST /worktree-config` | `official-features` | 校验相对路径并通过宿主 `configEditor` 同步更新宿主 `worktree` 行与本行配置 |
 | `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
 | `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
 | `POST /sidebar-file-tools/ops/rename` | `sidebar-file-tools` | 同目录重命名文件、文件夹或软链接，含工作区根保护与大小写重命名 |
@@ -130,10 +135,9 @@
 
 ## 官方插件配置
 
-本行在 `plugins.row.config` 面板内按顺序展示上下文压缩配置、Worktree 配置与关闭的插件配置三个区块，均采用 `@deepseek-ai/dsh-client-ui-primitives` 原生控件。
+本行在 `plugins.row.config` 面板内按顺序展示上下文压缩配置与关闭的插件配置两个区块，均采用 `@deepseek-ai/dsh-client-ui-primitives` 原生控件。
 
 - 上下文压缩：启用时按本行 `config.compaction`（默认 `thresholdRatio: 0.4`、`retainRatio: 0.05`）动态挂载宿主 `@deepseek-ai/dsh-compaction-basic`，保存后经 `configEditor.edit` 持久化并热重载。
-- Worktree 目录：默认配置为 `worktrees`；启用时若宿主存在运行中且未显式配置目录的 `@deepseek-ai/dsh-experimental-worktree` 行，自动写入 `worktrees`；面板保存时同步更新宿主 `worktree` 行与本行配置。
 - 官方宿主行开关：采用声明式宿主行配置表（`src/official-features/catalog.ts`），只管理直接引入 DSH 宿主层的安全行，不改写预设声明。
 
 ### 受管宿主行

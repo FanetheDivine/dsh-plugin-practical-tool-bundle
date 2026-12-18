@@ -90,9 +90,9 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 **Purpose**: 同步用户文档、开发者文档与 `issues.md` 状态，运行全量代码与产物检查。
 
-- [ ] T015 [P] 更新 `rows/agent-tools/locale/zh.json`、`rows/agent-tools/locale/en.json`、`README.md`、`docs/how-it-works.md`、`docs/development.md` 与 `docs/i18n.md`：补充 `changeWorkdir` 与 `bash`/`pwsh` `workdir` 移除说明，移除「Worktree 配置」路由/字典/测试/文件地图条目
-- [ ] T016 [P] 在 `specs/076-change-workdir-tool/issues.md` 将 `I-001` 与 `I-002` 状态更新为 `Resolved` 并补充产物链接
-- [ ] T017 运行 `pnpm format && pnpm check` 与 `pnpm run full-check`，确认源码检查、构建与 `dist` 产物测试全部通过
+- [X] T015 [P] 更新 `rows/agent-tools/locale/zh.json`、`rows/agent-tools/locale/en.json`、`README.md`、`docs/how-it-works.md`、`docs/development.md` 与 `docs/i18n.md`：补充 `changeWorkdir` 与 `bash`/`pwsh` `workdir` 移除说明，移除「Worktree 配置」路由/字典/测试/文件地图条目
+- [X] T016 [P] 在 `specs/076-change-workdir-tool/issues.md` 将 `I-001` 与 `I-002` 状态更新为 `Resolved` 并补充产物链接
+- [X] T017 运行 `pnpm format && pnpm check` 与 `pnpm run full-check`，确认源码检查、构建与 `dist` 产物测试全部通过
 
 **Checkpoint**: 全部代码、测试、文档与产物检查通过，准备进入实机验证。
 

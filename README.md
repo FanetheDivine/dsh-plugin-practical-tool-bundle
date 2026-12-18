@@ -49,3 +49,4 @@
 - 精简工具 Schema：移除 `bash`、`pwsh`、`edit`、`write` 的权限申请参数。
 - 后台任务等待规范：让慢命令与定时延后在后台运行并等待完成通知，移除 `job_output` 的阻塞等待参数。
 - pwsh 替换为 bash：Windows 下在 `danger-full-access` 模式用本机 Git Bash 替代 `pwsh`。
+- 工作区目录切换工具：提供 `change_workdir` 切换到工作区子目录或复位回工作区根目录，并移除 `bash` 与 `pwsh` 的 `workdir` 参数。
