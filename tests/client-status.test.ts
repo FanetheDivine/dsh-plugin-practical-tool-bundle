@@ -168,20 +168,20 @@ describe('startRowWatch', () => {
     stop();
   });
 
-  it('按需装卸 agentTools 配置面板分包', async () => {
+  it('按需装卸 agentOptimization 配置面板分包', async () => {
     stubBrowser();
-    stubStatus({ agentTools: true });
+    stubStatus({ agentOptimization: true });
     const spy = vi
       .spyOn(chunkLoader, 'loadClientChunk')
-      .mockResolvedValue({ installAgentTools: () => undefined });
+      .mockResolvedValue({ installAgentOptimization: () => undefined });
     const { ctx, mounted } = makeWatchCtx();
     const stop = startRowWatch(ctx);
     await vi.waitFor(() => {
       expect(mounted.map((item) => item.name)).toEqual([
-        'dsh-plugin-practical-tool-bundle/agentTools',
+        'dsh-plugin-practical-tool-bundle/agentOptimization',
       ]);
     });
-    expect(spy).toHaveBeenCalledWith('client.agent-tools.js', expect.any(Function));
+    expect(spy).toHaveBeenCalledWith('client.agent-optimization.js', expect.any(Function));
     stop();
   });
 

@@ -95,7 +95,7 @@ const ROW_SUBPATHS = [
   'restart',
   'mobile',
   'official-features',
-  'agent-tools',
+  'agent-optimization',
   'lite-preset',
   'sidebar-file-tools',
   'perf-optimization',
@@ -125,7 +125,7 @@ describe('功能行元数据资源', () => {
     expect(rows.map((row) => row['id'])).toEqual([
       'dsh-plugin-practical-tool-bundle',
       'official-features',
-      'agent-tools',
+      'agent-optimization',
       'sidebar-file-tools',
       'preset-lite',
       'perf-optimization',
@@ -143,7 +143,7 @@ describe('功能行元数据资源', () => {
     expect(names.sort()).toEqual([...ROW_SUBPATHS].sort());
     expect(readRowLocale('sidebar-file-tools', 'zh').meta['title']).toBe('文件能力增强');
     expect(readRowLocale('official-features', 'zh').meta['title']).toBe('官方插件配置');
-    expect(readRowLocale('agent-tools', 'zh').meta['title']).toBe('优化Agent工具');
+    expect(readRowLocale('agent-optimization', 'zh').meta['title']).toBe('Agent优化');
   });
 
   it.each(ROW_SUBPATHS)('%s 的每种基线语言含单行标题与非空描述', (subpath) => {

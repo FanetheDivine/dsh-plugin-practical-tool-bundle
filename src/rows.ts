@@ -11,8 +11,8 @@ export const API_BASE = '/api/dsh-practical-tools';
 /** 根行提供的状态路由。 */
 export const STATUS_PATH = `${API_BASE}/status`;
 
-/** 优化Agent工具行提供的探针路由。 */
-export const AGENT_TOOLS_PROBE_PATH = `${API_BASE}/agent-tools/probe`;
+/** Agent优化行提供的探针路由。 */
+export const AGENT_OPTIMIZATION_PROBE_PATH = `${API_BASE}/agent-optimization/probe`;
 
 /** 清理会话路由。 */
 export const SWEEP_PATH = `${API_BASE}/sweep`;
@@ -56,7 +56,7 @@ export const ROW_IDS = {
   restart: 'restart-button',
   mobile: 'mobile-touch-ui',
   officialFeatures: 'official-features',
-  agentTools: 'agent-tools',
+  agentOptimization: 'agent-optimization',
   sidebarFileTools: 'sidebar-file-tools',
   perfOptimization: 'perf-optimization',
 } as const;
@@ -69,7 +69,7 @@ export type RowName =
   | 'restart'
   | 'mobile'
   | 'officialFeatures'
-  | 'agentTools'
+  | 'agentOptimization'
   | 'sidebarFileTools'
   | 'perfOptimization';
 
@@ -81,7 +81,7 @@ export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
   restart: ROW_IDS.restart,
   mobile: ROW_IDS.mobile,
   officialFeatures: ROW_IDS.officialFeatures,
-  agentTools: ROW_IDS.agentTools,
+  agentOptimization: ROW_IDS.agentOptimization,
   sidebarFileTools: ROW_IDS.sidebarFileTools,
   perfOptimization: ROW_IDS.perfOptimization,
 };

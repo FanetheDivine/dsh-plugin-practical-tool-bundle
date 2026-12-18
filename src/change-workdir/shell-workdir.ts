@@ -10,7 +10,7 @@ import {
 } from '../slim-tool-schema/transform.ts';
 import {
   readShadowCapabilities,
-  recordAgentToolsProbe,
+  recordAgentOptimizationProbe,
   registerShadowCapability,
   subscribeToolsChange,
   suppressToolsChange,
@@ -296,7 +296,7 @@ export function installShellWorkdirSync(host: ShellHostContext): () => void {
     const disposers = shadows.get(agent);
     if (disposers !== undefined) {
       shadows.delete(agent);
-      recordAgentToolsProbe(host, 'workdirShadowsReleased', disposers.size);
+      recordAgentOptimizationProbe(host, 'workdirShadowsReleased', disposers.size);
       suppressToolsChange(host, () => {
         for (const dispose of disposers.values()) dispose();
       });
@@ -319,7 +319,7 @@ export function installShellWorkdirSync(host: ShellHostContext): () => void {
     if (disposers === undefined || dispose === undefined) return;
     disposers.delete(toolName);
     if (disposers.size === 0) shadows.delete(agent);
-    recordAgentToolsProbe(host, 'workdirShadowsReleased', 1);
+    recordAgentOptimizationProbe(host, 'workdirShadowsReleased', 1);
     suppressToolsChange(host, () => {
       dispose();
     });
@@ -354,7 +354,7 @@ export function installShellWorkdirSync(host: ShellHostContext): () => void {
 
       if (registered.size > 0) {
         shadows.set(agent, registered);
-        recordAgentToolsProbe(host, 'workdirShadowsRegistered', registered.size);
+        recordAgentOptimizationProbe(host, 'workdirShadowsRegistered', registered.size);
       }
       if (patched.size > 0) {
         inPlaceByAgent.set(agent, patched);

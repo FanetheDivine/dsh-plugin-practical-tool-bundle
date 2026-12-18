@@ -16,7 +16,7 @@
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
 | `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
-| `dist/agent-tools.mjs` | `agent-tools` | 优化Agent工具：精简工具 Schema、后台任务等待规范、pwsh 替换与 `change_workdir` 四个可配置能力 |
+| `dist/agent-optimization.mjs` | `agent-optimization` | Agent优化：精简工具 Schema、后台任务等待规范、pwsh 替换与 `change_workdir` 四个可配置能力 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
@@ -30,7 +30,7 @@
 
 - `plugins` 为保留模块清单：persona、项目指令、时间、bash/pwsh、文件（`applyPatch: false`、`readLimit: 300`）、搜索、后台任务、技能、工具技能、`tool-subagent`、`lite-send-message`、网络与压缩组。
 - 注册模块把清单原样交给 `agentPresets.register`，不探测引擎、不组合 shell 行；`tool-bash` 与 `tool-pwsh` 按 `!!js` 平台条件各自启用。
-- Windows 上的 `pwsh` 由 `agent-tools` 行的 `bashInsteadOfPwsh` 选项统一替换为 `bash`，简洁模式不再自带该逻辑。
+- Windows 上的 `pwsh` 由 `agent-optimization` 行的 `bashInsteadOfPwsh` 选项统一替换为 `bash`，简洁模式不再自带该逻辑。
 - 注册模块在 `apply` 上设置 `Symbol.for('cordis.group')`，让 Loader 保留 `plugins` 中的 `!!js` 节点，由预设注册表挂载时求值。
 - persona 前缀为空串，系统提示词保留宿主身份句与保留模块的官方工具指引段。
 - `codex-behavior` 注册五段通用行为约束提示词：`codex:scope-changes`（100）、`codex:actions-risk`（110）、`codex:execution-decisions`（120）、`codex:verification-honesty`（130）、`codex:communication`（140），位于工具规则之前。
@@ -38,16 +38,16 @@
 - 预设贡献 15 个工具名；会话工具目录另含宿主全局行提供的工具。
 - 预设改动只影响新建会话；热替换出现重复 id 时保留旧注册并记录 warning。
 
-## 优化Agent工具行
+## Agent优化行
 
-`agent-tools` 将精简工具 Schema、后台任务等待规范、pwsh 替换为 bash 与 `change_workdir` 工作区切换四个能力合并在一个宿主功能行中，依赖 `tools`、`agents` 与 `systemPrompt`。
+`agent-optimization` 将精简工具 Schema、后台任务等待规范、pwsh 替换为 bash 与 `change_workdir` 工作区切换四个能力合并在一个宿主功能行中，依赖 `tools`、`agents` 与 `systemPrompt`。
 
-- 行配置由 `@deepseek-ai/schemastery` 的 `Config` schema 定义：`slimToolSchema`、`jobBackgroundWait`、`bashInsteadOfPwsh`、`changeWorkdir` 四个布尔选项默认开启，`bashPath` 为可选 Git Bash 路径；字段均标记 `volatile` 供宿主配置表单投影。`resolveAgentToolsConfig` 读取并解包宿主 `Volatile` 引用，对缺省或非法开关回落开启并忽略空白路径。
-- Plugins 页行配置面板由 `client.agent-tools.js` 分包注册到 `plugins.row.config`，使用宿主 `props.form` 与 DSH 原生 `Switch`、`Input`、`Button` 呈现四个开关与路径输入，保存时通过 `form.mutate` 按差异写入 profile。
+- 行配置由 `@deepseek-ai/schemastery` 的 `Config` schema 定义：`slimToolSchema`、`jobBackgroundWait`、`bashInsteadOfPwsh`、`changeWorkdir` 四个布尔选项默认开启，`bashPath` 为可选 Git Bash 路径；字段均标记 `volatile` 供宿主配置表单投影。`resolveAgentOptimizationConfig` 读取并解包宿主 `Volatile` 引用，对缺省或非法开关回落开启并忽略空白路径。
+- Plugins 页行配置面板由 `client.agent-optimization.js` 分包注册到 `plugins.row.config`，使用宿主 `props.form` 与 DSH 原生 `Switch`、`Input`、`Button` 呈现四个开关与路径输入，保存时通过 `form.mutate` 按差异写入 profile。
 - 本行把四个能力各自挂载为子插件并监听 `loader/volatile-update`：配置保存后只重建发生变化的选项，关闭时释放对应监听、影子、工具限制、补丁与子插件，重新开启对已有与后续新建 Agent 生效；`bashPath` 变化时重建 Git Bash 子插件。行停用时释放全部子插件与根级监听。
 - 根行在自身上下文绑定宿主 `tools/change` 监听，各能力子插件共享该监听；配置热切换只重建能力订阅，宿主监听保持到整行卸载。
 - 完全权限会话切换时先同步隐藏 `pwsh`，再异步挂载本机 Git Bash 与 `bash` 工具；切回工作区内修改或只读模式时解除隐藏并卸载 bash，避免同一轮请求同时列出两个 shell 工具。
-- 根行提供认证探针路由：`GET /api/dsh-practical-tools/agent-tools/probe` 返回协调事件、屏蔽、批次、监听调用、每能力同步耗时、错误数以及三个能力的影子与挂载计数；`POST` 仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时接受 `reset` 与 `stress`，`stress` 通过活跃 Agent 作用域 `tools.register()` 与释放真实写入工具并在响应前清理临时工具。探针只保存计数、耗时、时间戳与能力名。
+- 根行提供认证探针路由：`GET /api/dsh-practical-tools/agent-optimization/probe` 返回协调事件、屏蔽、批次、监听调用、每能力同步耗时、错误数以及三个能力的影子与挂载计数；`POST` 仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时接受 `reset` 与 `stress`，`stress` 通过活跃 Agent 作用域 `tools.register()` 与释放真实写入工具并在响应前清理临时工具。探针只保存计数、耗时、时间戳与能力名。
 
 ### 精简工具 Schema
 
@@ -90,7 +90,7 @@
 - 影子释放、注册、底层读取与 `tools.restrict` 写入包裹在屏蔽区间内；写入期间宿主同步发出的 `tools/change` 被三个能力共同忽略，跨能力事件回环为 0。
 - 宿主其他 `tools/change` 监听者保持原有同步通知语义；`agent/created`、`agent/disposed` 与沙箱模式切换保持原有立即生效流程。
 - 每个能力保留自身 `syncing` 防重入守卫，订阅释放时移除对应监听与回调；待执行微任务在行卸载后不再调用已释放的能力。
-- 本行通过状态路由 `agentTools` 判断可用性并装卸 `client.agent-tools.js` 配置面板分包，无其他前端界面。
+- 本行通过状态路由 `agentOptimization` 判断可用性并装卸 `client.agent-optimization.js` 配置面板分包，无其他前端界面。
 
 ## 行与路由
 
@@ -99,8 +99,8 @@
 | 路由 | 行 | 说明 |
 | --- | --- | --- |
 | `GET /status` | 根行 | 各功能行是否可用 |
-| `GET /agent-tools/probe` | 根行 | 读取优化Agent工具运行时探针快照 |
-| `POST /agent-tools/probe` | 根行 | 环境变量开启时重置计数或执行真实工具写入压力动作 |
+| `GET /agent-optimization/probe` | 根行 | 读取Agent优化运行时探针快照 |
+| `POST /agent-optimization/probe` | 根行 | 环境变量开启时重置计数或执行真实工具写入压力动作 |
 | `POST /sweep` | `session-sweeper` | 归档未置顶会话并删除已归档日志 |
 | `GET /restart/info` | `restart-button` | 当前进程标识与运行形态 |
 | `POST /restart` | `restart-button` | 重启服务或应用 |

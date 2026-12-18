@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "优化Agent工具",
+    "title": "Agent优化",
     "description": "统一配置精简工具 Schema、后台任务等待规范、pwsh 替换与 change_workdir 工具。"
   }
 }

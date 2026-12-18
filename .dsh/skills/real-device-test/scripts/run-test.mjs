@@ -67,7 +67,7 @@ const ROWS = [
   { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
   { key: 'sidebarFileTools', id: 'sidebar-file-tools', name: `${PLUGIN}/sidebar-file-tools` },
   { key: 'presetLite', id: 'preset-lite', name: `${PLUGIN}/lite-preset` },
-  { key: 'agentTools', id: 'agent-tools', name: `${PLUGIN}/agent-tools` },
+  { key: 'agentOptimization', id: 'agent-optimization', name: `${PLUGIN}/agent-optimization` },
 ];
 
 /** 已删除的行：loader 中不得出现。 */

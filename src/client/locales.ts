@@ -213,28 +213,28 @@ export const zh = {
   'sidebarFileTools.ops.error.unsupportedKind': '该路径不是可打开的文件或目录。',
   'sidebarFileTools.ops.error.tooLarge': '单次粘贴内容超过大小限制。',
   'sidebarFileTools.ops.error.unknown': '文件操作失败，请稍后重试。',
-  'agentTools.summary': '配置精简工具 Schema、后台任务等待规范、pwsh 替换与 change_workdir',
-  'agentTools.loading': '正在读取配置…',
-  'agentTools.unavailable': '当前环境未提供该行配置。',
-  'agentTools.readOnly': '当前环境仅支持查看配置。',
-  'agentTools.slimToolSchema.label': '精简工具 Schema',
-  'agentTools.slimToolSchema.hint': '移除 bash、pwsh、edit、write 的权限申请参数。',
-  'agentTools.jobBackgroundWait.label': '后台任务等待规范',
-  'agentTools.jobBackgroundWait.hint':
+  'agentOptimization.summary': '配置精简工具 Schema、后台任务等待规范、pwsh 替换与 change_workdir',
+  'agentOptimization.loading': '正在读取配置…',
+  'agentOptimization.unavailable': '当前环境未提供该行配置。',
+  'agentOptimization.readOnly': '当前环境仅支持查看配置。',
+  'agentOptimization.slimToolSchema.label': '精简工具 Schema',
+  'agentOptimization.slimToolSchema.hint': '移除 bash、pwsh、edit、write 的权限申请参数。',
+  'agentOptimization.jobBackgroundWait.label': '后台任务等待规范',
+  'agentOptimization.jobBackgroundWait.hint':
     '让慢命令在后台运行并等待完成通知，移除 job_output 的阻塞等待参数。',
-  'agentTools.bashInsteadOfPwsh.label': 'pwsh 替换为 bash',
-  'agentTools.bashInsteadOfPwsh.hint':
+  'agentOptimization.bashInsteadOfPwsh.label': 'pwsh 替换为 bash',
+  'agentOptimization.bashInsteadOfPwsh.hint':
     'Windows 下在 danger-full-access 会话中用本机 Git Bash 替代 pwsh。',
-  'agentTools.changeWorkdir.label': '工作区目录切换工具',
-  'agentTools.changeWorkdir.hint':
+  'agentOptimization.changeWorkdir.label': '工作区目录切换工具',
+  'agentOptimization.changeWorkdir.hint':
     '添加 change_workdir 工作区子目录切换工具并移除 bash 与 pwsh 的 workdir 参数。',
-  'agentTools.bashPath.label': 'Git Bash 路径',
-  'agentTools.bashPath.hint': '可选自定义 bash.exe 路径，留空时自动探测。',
-  'agentTools.bashPath.placeholder': '自动探测',
-  'agentTools.save': '保存',
-  'agentTools.saving': '保存中…',
-  'agentTools.saved': '已保存并生效。',
-  'agentTools.saveFailed': '保存失败，请稍后重试。',
+  'agentOptimization.bashPath.label': 'Git Bash 路径',
+  'agentOptimization.bashPath.hint': '可选自定义 bash.exe 路径，留空时自动探测。',
+  'agentOptimization.bashPath.placeholder': '自动探测',
+  'agentOptimization.save': '保存',
+  'agentOptimization.saving': '保存中…',
+  'agentOptimization.saved': '已保存并生效。',
+  'agentOptimization.saveFailed': '保存失败，请稍后重试。',
 } as const;
 
 /** 英文字典，键集与中文一致。 */
@@ -456,30 +456,30 @@ export const en: Record<PracticalToolKey, string> = {
   'sidebarFileTools.ops.error.unsupportedKind': 'Path is neither a regular file nor a folder.',
   'sidebarFileTools.ops.error.tooLarge': 'Paste payload exceeds the size limit.',
   'sidebarFileTools.ops.error.unknown': 'File operation failed. Try again later.',
-  'agentTools.summary':
+  'agentOptimization.summary':
     'Configure slim tool schemas, background job wait rules, pwsh replacement, and change_workdir',
-  'agentTools.loading': 'Loading settings…',
-  'agentTools.unavailable': 'This row configuration is not available here.',
-  'agentTools.readOnly': 'This environment only allows viewing settings.',
-  'agentTools.slimToolSchema.label': 'Slim tool schemas',
-  'agentTools.slimToolSchema.hint':
+  'agentOptimization.loading': 'Loading settings…',
+  'agentOptimization.unavailable': 'This row configuration is not available here.',
+  'agentOptimization.readOnly': 'This environment only allows viewing settings.',
+  'agentOptimization.slimToolSchema.label': 'Slim tool schemas',
+  'agentOptimization.slimToolSchema.hint':
     'Removes permission escalation parameters from bash, pwsh, edit, and write.',
-  'agentTools.jobBackgroundWait.label': 'Background job wait rule',
-  'agentTools.jobBackgroundWait.hint':
+  'agentOptimization.jobBackgroundWait.label': 'Background job wait rule',
+  'agentOptimization.jobBackgroundWait.hint':
     'Runs slow commands in the background, waits for completion notices, and removes job_output blocking wait parameters.',
-  'agentTools.bashInsteadOfPwsh.label': 'Replace pwsh with bash',
-  'agentTools.bashInsteadOfPwsh.hint':
+  'agentOptimization.bashInsteadOfPwsh.label': 'Replace pwsh with bash',
+  'agentOptimization.bashInsteadOfPwsh.hint':
     'Uses local Git Bash instead of pwsh in danger-full-access sessions on Windows.',
-  'agentTools.changeWorkdir.label': 'Workspace change_workdir tool',
-  'agentTools.changeWorkdir.hint':
+  'agentOptimization.changeWorkdir.label': 'Workspace change_workdir tool',
+  'agentOptimization.changeWorkdir.hint':
     'Adds the change_workdir tool for workspace subdirectories and removes the workdir parameter from bash and pwsh.',
-  'agentTools.bashPath.label': 'Git Bash path',
-  'agentTools.bashPath.hint': 'Optional custom bash.exe path. Auto-detects when empty.',
-  'agentTools.bashPath.placeholder': 'Auto-detect',
-  'agentTools.save': 'Save',
-  'agentTools.saving': 'Saving…',
-  'agentTools.saved': 'Saved and applied.',
-  'agentTools.saveFailed': 'Save failed. Try again later.',
+  'agentOptimization.bashPath.label': 'Git Bash path',
+  'agentOptimization.bashPath.hint': 'Optional custom bash.exe path. Auto-detects when empty.',
+  'agentOptimization.bashPath.placeholder': 'Auto-detect',
+  'agentOptimization.save': 'Save',
+  'agentOptimization.saving': 'Saving…',
+  'agentOptimization.saved': 'Saved and applied.',
+  'agentOptimization.saveFailed': 'Save failed. Try again later.',
 };
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

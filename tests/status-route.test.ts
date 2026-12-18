@@ -1,7 +1,7 @@
 // 状态路由测试：注册路径、方法、请求体模式与响应形状。
 import { describe, expect, it } from 'vitest';
 import { apply } from '../src/index.ts';
-import { AGENT_TOOLS_PROBE_PATH, STATUS_PATH } from '../src/rows.ts';
+import { AGENT_OPTIMIZATION_PROBE_PATH, STATUS_PATH } from '../src/rows.ts';
 
 /** 一条注册记录。 */
 interface Registration {
@@ -80,7 +80,7 @@ describe('状态路由', () => {
       restart: false,
       mobile: false,
       officialFeatures: false,
-      agentTools: false,
+      agentOptimization: false,
       sidebarFileTools: false,
       perfOptimization: false,
     });
@@ -89,11 +89,13 @@ describe('状态路由', () => {
   it('注册探针 GET/POST 路由并在缺少 agents 时回答 available:false', async () => {
     const { ctx, registrations } = makeWebCtx({ withLoader: false });
     apply(ctx as never);
-    const probeRoute = registrations.find((item) => item.path === AGENT_TOOLS_PROBE_PATH);
+    const probeRoute = registrations.find((item) => item.path === AGENT_OPTIMIZATION_PROBE_PATH);
     expect(probeRoute).toBeDefined();
     expect(probeRoute?.methods).toEqual(['GET', 'POST']);
     expect(probeRoute?.requestBody).toBe('buffered');
-    const response = await probeRoute?.fetch(new Request(`http://test${AGENT_TOOLS_PROBE_PATH}`));
+    const response = await probeRoute?.fetch(
+      new Request(`http://test${AGENT_OPTIMIZATION_PROBE_PATH}`),
+    );
     expect(response?.status).toBe(200);
     expect(await response?.json()).toEqual({ ok: true, available: false, probe: null });
   });
@@ -111,7 +113,7 @@ describe('状态路由', () => {
       restart: null,
       mobile: null,
       officialFeatures: null,
-      agentTools: null,
+      agentOptimization: null,
       sidebarFileTools: null,
       perfOptimization: null,
     });

@@ -297,8 +297,8 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
     entry: 'src/client/official-config-panel.tsx',
   },
   {
-    fileName: 'client.agent-tools.js',
-    entry: 'src/client/agent-tools.tsx',
+    fileName: 'client.agent-optimization.js',
+    entry: 'src/client/agent-optimization.tsx',
   },
   {
     fileName: 'client.sft-shared.js',
@@ -420,7 +420,7 @@ export default defineConfig([
       'codex-behavior': 'src/codex-behavior/index.ts',
       'lite-send-message': 'src/lite-send-message/index.ts',
       'lite-preset': 'src/lite-preset.ts',
-      'agent-tools': 'src/agent-tools.ts',
+      'agent-optimization': 'src/agent-optimization.ts',
       'sidebar-file-tools': 'src/sidebar-file-tools/index.ts',
       'perf-optimization': 'src/perf-optimization/index.ts',
     },
