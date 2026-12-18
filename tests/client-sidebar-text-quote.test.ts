@@ -281,6 +281,56 @@ describe('resolveMarkdownSourceRange Markdown 渲染文本反查源码', () => {
     expect(hit?.text).toContain('`Ctrl+S`');
   });
 
+  it('定位跨普通正文与行内代码的选区', () => {
+    const md =
+      '   - Change the session working directory to `WORKTREE_PATH` if you can; otherwise ensure every\n';
+    const hit = resolveMarkdownSourceRange(md, 'y to WORKTREE_PATH if');
+    expect(hit).toEqual({
+      startLine: 1,
+      startCol: 41,
+      endLine: 1,
+      endCol: 64,
+      text: 'y to `WORKTREE_PATH` if',
+    });
+  });
+
+  it('行内代码内的字面符号与类链接文本按字面反查', () => {
+    const md = 'Use `snake_case *star* ~tilde~ [x](y)` now.\n';
+    const hit = resolveMarkdownSourceRange(md, 'Use snake_case *star* ~tilde~ [x](y) now.');
+    expect(hit).toEqual({
+      startLine: 1,
+      startCol: 1,
+      endLine: 1,
+      endCol: md.length,
+      text: 'Use `snake_case *star* ~tilde~ [x](y)` now.',
+    });
+  });
+
+  it('多反引号行内代码保留内部反引号', () => {
+    const md = 'Run ``code `with` _under_`` now.\n';
+    const hit = resolveMarkdownSourceRange(md, 'Run code `with` _under_ now.');
+    expect(hit?.text).toBe('Run ``code `with` _under_`` now.');
+  });
+
+  it('普通正文词内下划线与未配对星号保持字面', () => {
+    const md = '- **bold** snake_case a*b and ~~del~~ done\n';
+    const hit = resolveMarkdownSourceRange(md, 'bold snake_case a*b and del done');
+    expect(hit?.startLine).toBe(1);
+    expect(hit?.startCol).toBe(5);
+    expect(hit?.text).toBe('bold** snake_case a*b and ~~del~~ done');
+  });
+
+  it('含行内代码的重复文本借助前后文选择正确候选', () => {
+    const md = '## 第一节\n\n值 `a_b` 尾\n\n## 第二节\n\n前文 值 `a_b` 尾 后文\n';
+    const hit = resolveMarkdownSourceRange(md, '值 a_b 尾', {
+      prefix: '第二节 前文 ',
+      suffix: ' 后文',
+      ratio: 0.85,
+    });
+    expect(hit?.startLine).toBe(7);
+    expect(hit?.text).toBe('值 `a_b` 尾');
+  });
+
   it('空白或无法匹配的内容返回 undefined', () => {
     expect(resolveMarkdownSourceRange('# hello', '   ')).toBeUndefined();
     expect(resolveMarkdownSourceRange('# hello', '完全不存在的句子')).toBeUndefined();

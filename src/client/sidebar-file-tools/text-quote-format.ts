@@ -351,29 +351,100 @@ function findAllOccurrences(
   return hits;
 }
 
+/** 强调与删除线分隔符运行。 */
+interface EmphasisDelimiterRun {
+  readonly char: '*' | '_' | '~';
+  readonly start: number;
+  readonly end: number;
+  readonly canOpen: boolean;
+  readonly canClose: boolean;
+  matched: boolean;
+}
+
+/** 可见文本投影片段。 */
+type ProjectionSegment =
+  | { readonly kind: 'literal'; readonly start: number; readonly end: number }
+  | { readonly kind: 'syntax'; readonly start: number; readonly end: number }
+  | { readonly kind: 'delimiter'; readonly run: EmphasisDelimiterRun };
+
+/** 链接标签闭合位置与目标地址结束位置。 */
+interface LinkLabelClosure {
+  readonly closeIndex: number;
+  readonly urlEnd: number;
+}
+
+/** 投影主循环需要单独处理的行内特殊字符。 */
+const MARKDOWN_SPECIAL_CHAR_RE = /[\n\\`*_~[\]!]/;
+
+/** 判断字符是否为 Unicode 字母或数字。 */
+function isAlphanumericChar(ch: string | undefined): boolean {
+  return ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
+}
+
+/** 判断字符是否不存在或为空白。 */
+function isWhitespaceChar(ch: string | undefined): boolean {
+  return ch === undefined || /\s/.test(ch);
+}
+
 /** 构建去除常见 Markdown 标记后的可见文本流及每个字符回指源码偏移的映射表。 */
 function projectMarkdownVisibleText(source: string): {
   readonly text: string;
   readonly offsets: readonly number[];
 } {
-  const chars: string[] = [];
-  const offsets: number[] = [];
+  const segments: ProjectionSegment[] = [];
+  const delimiterRuns: EmphasisDelimiterRun[] = [];
+  const linkClosures: LinkLabelClosure[] = [];
   let i = 0;
   let atLineStart = true;
 
-  const pushChar = (ch: string, offset: number): void => {
-    const isWs = /\s/.test(ch);
-    if (isWs) {
-      if (chars.length === 0 || chars[chars.length - 1] === ' ') return;
-      chars.push(' ');
-      offsets.push(offset);
+  const addLiteral = (start: number, end: number): void => {
+    if (start >= end) return;
+    const last = segments[segments.length - 1];
+    if (last !== undefined && last.kind === 'literal' && last.end === start) {
+      segments[segments.length - 1] = { kind: 'literal', start: last.start, end };
       return;
     }
-    chars.push(ch);
-    offsets.push(offset);
+    segments.push({ kind: 'literal', start, end });
+  };
+
+  const addSyntax = (start: number, end: number): void => {
+    if (start >= end) return;
+    const last = segments[segments.length - 1];
+    if (last !== undefined && last.kind === 'syntax' && last.end === start) {
+      segments[segments.length - 1] = { kind: 'syntax', start: last.start, end };
+      return;
+    }
+    segments.push({ kind: 'syntax', start, end });
+  };
+
+  const addDelimiterRun = (start: number, end: number): void => {
+    const ch = source[start] as '*' | '_' | '~';
+    const prev = start > 0 ? source[start - 1] : undefined;
+    const next = end < source.length ? source[end] : undefined;
+    const underscore = ch === '_';
+    const canOpen = !isWhitespaceChar(next) && (!underscore || !isAlphanumericChar(prev));
+    const canClose = !isWhitespaceChar(prev) && (!underscore || !isAlphanumericChar(next));
+    const run: EmphasisDelimiterRun = {
+      char: ch,
+      start,
+      end,
+      canOpen,
+      canClose,
+      matched: false,
+    };
+    delimiterRuns.push(run);
+    segments.push({ kind: 'delimiter', run });
   };
 
   while (i < source.length) {
+    const linkClosure = linkClosures[linkClosures.length - 1];
+    if (linkClosure !== undefined && linkClosure.closeIndex === i) {
+      addSyntax(i, linkClosure.urlEnd);
+      linkClosures.pop();
+      i = linkClosure.urlEnd;
+      continue;
+    }
+
     if (atLineStart) {
       // 跳过缩进、标题 `#`、引用 `>` 与列表符号 `- ` / `* ` / `+ ` / `1. `
       const slice = source.slice(i);
@@ -382,7 +453,9 @@ function projectMarkdownVisibleText(source: string): {
           slice,
         );
       if (blockPrefix !== null) {
-        i += blockPrefix[0].length;
+        const prefixLen = blockPrefix[0].length;
+        addSyntax(i, i + prefixLen);
+        i += prefixLen;
         atLineStart = false;
         continue;
       }
@@ -391,7 +464,7 @@ function projectMarkdownVisibleText(source: string): {
 
     const ch = source[i] ?? '';
     if (ch === '\n') {
-      pushChar(' ', i);
+      addLiteral(i, i + 1);
       i += 1;
       atLineStart = true;
       continue;
@@ -402,8 +475,40 @@ function projectMarkdownVisibleText(source: string): {
       i + 1 < source.length &&
       /[\\`*_{}[\]()#+\-.!~|]/.test(source[i + 1] ?? '')
     ) {
-      pushChar(source[i + 1] ?? '', i + 1);
+      addSyntax(i, i + 1);
+      addLiteral(i + 1, i + 2);
       i += 2;
+      continue;
+    }
+    // 行内代码按等长反引号运行成对包裹，内容原样进入可见文本
+    if (ch === '`') {
+      let runEnd = i + 1;
+      while (runEnd < source.length && source[runEnd] === '`') runEnd += 1;
+      const runLen = runEnd - i;
+      let closeStart = -1;
+      let cursor = runEnd;
+      while (cursor < source.length) {
+        if (source[cursor] === '`') {
+          let closeEnd = cursor + 1;
+          while (closeEnd < source.length && source[closeEnd] === '`') closeEnd += 1;
+          if (closeEnd - cursor === runLen) {
+            closeStart = cursor;
+            break;
+          }
+          cursor = closeEnd;
+        } else {
+          cursor += 1;
+        }
+      }
+      if (closeStart >= 0) {
+        addSyntax(i, runEnd);
+        addLiteral(runEnd, closeStart);
+        addSyntax(closeStart, closeStart + runLen);
+        i = closeStart + runLen;
+        continue;
+      }
+      addLiteral(i, runEnd);
+      i = runEnd;
       continue;
     }
     // 处理 Markdown 链接/图片 `[label](url)`：保留可见标签，跳过语法定界符与目标地址
@@ -423,24 +528,77 @@ function projectMarkdownVisibleText(source: string): {
             urlEnd += 1;
           }
           if (depth === 0) {
-            for (let k = bracketOpen + 1; k < bracketClose; k += 1) {
-              const inner = source[k] ?? '';
-              if (inner === '*' || inner === '_' || inner === '`' || inner === '~') continue;
-              pushChar(inner, k);
-            }
-            i = urlEnd;
+            addSyntax(i, bracketOpen + 1);
+            linkClosures.push({ closeIndex: bracketClose, urlEnd });
+            i = bracketOpen + 1;
             continue;
           }
         }
       }
     }
-    // 跳过常见行内修饰符
-    if (ch === '*' || ch === '_' || ch === '`' || ch === '~') {
-      i += 1;
+    // 收集强调与删除线分隔符运行，配对成功后才从可见文本剥除
+    if (ch === '*' || ch === '_' || ch === '~') {
+      let runEnd = i + 1;
+      while (runEnd < source.length && source[runEnd] === ch) runEnd += 1;
+      if (ch === '~' && runEnd - i < 2) {
+        addLiteral(i, runEnd);
+      } else {
+        addDelimiterRun(i, runEnd);
+      }
+      i = runEnd;
       continue;
     }
-    pushChar(ch, i);
-    i += 1;
+    let next = i + 1;
+    while (next < source.length && !MARKDOWN_SPECIAL_CHAR_RE.test(source[next] ?? '')) {
+      next += 1;
+    }
+    addLiteral(i, next);
+    i = next;
+  }
+
+  const openRuns: EmphasisDelimiterRun[] = [];
+  for (const run of delimiterRuns) {
+    if (run.canClose) {
+      for (let k = openRuns.length - 1; k >= 0; k -= 1) {
+        const opener = openRuns[k];
+        if (opener === undefined || opener.char !== run.char) continue;
+        opener.matched = true;
+        run.matched = true;
+        openRuns.length = k;
+        break;
+      }
+    }
+    if (!run.matched && run.canOpen) {
+      openRuns.push(run);
+    }
+  }
+
+  const chars: string[] = [];
+  const offsets: number[] = [];
+  const pushChar = (ch: string, offset: number): void => {
+    const isWs = /\s/.test(ch);
+    if (isWs) {
+      if (chars.length === 0 || chars[chars.length - 1] === ' ') return;
+      chars.push(' ');
+      offsets.push(offset);
+      return;
+    }
+    chars.push(ch);
+    offsets.push(offset);
+  };
+
+  for (const segment of segments) {
+    if (segment.kind === 'syntax') continue;
+    if (segment.kind === 'delimiter') {
+      if (segment.run.matched) continue;
+      for (let k = segment.run.start; k < segment.run.end; k += 1) {
+        pushChar(source[k] ?? '', k);
+      }
+      continue;
+    }
+    for (let k = segment.start; k < segment.end; k += 1) {
+      pushChar(source[k] ?? '', k);
+    }
   }
 
   return { text: chars.join(''), offsets };

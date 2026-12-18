@@ -23,9 +23,9 @@ description: "Task list for 075-quote-inline-code implementation"
 
 **Independent Test**: 运行 `pnpm vitest run tests/client-sidebar-text-quote.test.ts`，用户报告的跨行内代码选区、行内代码字面符号、多反引号代码、普通正文词内下划线与多候选消歧用例全部通过。
 
-- [ ] T001 [US1] 重写 `src/client/sidebar-file-tools/text-quote-format.ts` 的 `projectMarkdownVisibleText`：优先识别等长反引号包裹的行内代码跨度并原样保留内容字符与源码偏移，未闭合反引号按字面保留；非代码区间按运行与配对规则剥除强调/删除线分隔符，词内下划线、未配对符号按字面保留；保持链接标签、反斜杠转义、块级前缀跳过与空白折叠的既有行为
-- [ ] T002 [US1] 在 `tests/client-sidebar-text-quote.test.ts` 的 `resolveMarkdownSourceRange` 用例组补充回归用例：跨普通正文与行内代码 `` `WORKTREE_PATH` `` 选中 `y to WORKTREE_PATH if` 映射到包含反引号的源码区间；行内代码内 `_`、`*`、`~`、类链接文本与多反引号代码；普通正文 `snake_case` 与未配对星号；选中文中包含重复文本时结合前后文选中正确候选
-- [ ] T003 [US1] 运行 `pnpm format && pnpm check`，确认新增反查用例与既有门禁通过
+- [X] T001 [US1] 重写 `src/client/sidebar-file-tools/text-quote-format.ts` 的 `projectMarkdownVisibleText`：优先识别等长反引号包裹的行内代码跨度并原样保留内容字符与源码偏移，未闭合反引号按字面保留；非代码区间按运行与配对规则剥除强调/删除线分隔符，词内下划线、未配对符号按字面保留；保持链接标签、反斜杠转义、块级前缀跳过与空白折叠的既有行为
+- [X] T002 [US1] 在 `tests/client-sidebar-text-quote.test.ts` 的 `resolveMarkdownSourceRange` 用例组补充回归用例：跨普通正文与行内代码 `` `WORKTREE_PATH` `` 选中 `y to WORKTREE_PATH if` 映射到包含反引号的源码区间；行内代码内 `_`、`*`、`~`、类链接文本与多反引号代码；普通正文 `snake_case` 与未配对星号；选中文中包含重复文本时结合前后文选中正确候选
+- [X] T003 [US1] 运行 `pnpm format && pnpm check`，确认新增反查用例与既有门禁通过
 
 **Checkpoint**: 渲染文本反查修复由自动化测试验证；本阶段形成 1 个实施 commit。
 
