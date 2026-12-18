@@ -24,11 +24,13 @@
 
 - [D-001] Q: 字数口径？ -> A: 按 Unicode 码点统计主选区全部文本，包含空格与换行。
 - [D-002] Q: 行列格式？ -> A: 1-based `L<起始行>:C<起始列>-L<结束行>:C<结束列>`，例如 `L1:C3-L2:C5`。
-- [D-003] Q: 文案与语言？ -> A: 中文 `N字， L1:C3-L2:C5`；英文 `N chars, L1:C3-L2:C5`，随宿主语言切换。
+- [D-003] Q: 文案与语言？ -> A: 中文 `N字， L1:C3-L2:C5`；英文 `N chars, L1:C3-L2:C5`，随宿主语言切换。（分隔符与样式按 [I-001] 修订）
+- [I-001] 2026-12-18 实机验收修订（影响 FR-004、FR-007、SC-004）：中文分隔符改为英文逗号 `,` 并保留一个空格；选区信息使用 `--dsw-alias-label-primary` 与较重字重，视觉上比语言标签更醒目。
 
 ## Review Record
 
 - 2026-12-18 | Decision: Approved | Scope: current full plan | Open items: none | Risks: 窄侧栏下选区信息需省略截断且不挤占操作按钮；Unicode 码点计数与用户对组合 Emoji 的感知计数可能不同。 | 依据：用户指示「自行推进」。
+- 2026-12-18 | Decision: Approved | Scope: I-001 revision (FR-004, FR-007, SC-004) | Open items: none | Risks: 醒目样式需保持明暗主题适配与窄宽度单行省略。 | 依据：用户实机验收反馈「英文逗号 更醒目的字」。
 
 ## Summary
 

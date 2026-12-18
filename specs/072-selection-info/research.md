@@ -23,7 +23,7 @@
 
 ## Decision 3: 文案与语言切换
 
-**Decision**: 在 `src/client/locales.ts` 增加 `sidebarFileTools.editor.selectionInfo` 键：中文 `'{count}字， {range}'`，英文 `'{count} chars, {range}'`。组件状态保存 `SelectionSummary`，渲染时调用 `t('sidebarFileTools.editor.selectionInfo', { count, range })`。
+**Decision**: 在 `src/client/locales.ts` 增加 `sidebarFileTools.editor.selectionInfo` 键：中文 `'{count}字, {range}'`，英文 `'{count} chars, {range}'`（[I-001] 将中文分隔符改为英文逗号并保留一个空格）。组件状态保存 `SelectionSummary`，渲染时调用 `t('sidebarFileTools.editor.selectionInfo', { count, range })`。
 
 **Rationale**: 沿用宿主 `t(key, params)` 插值机制，避免手写字符串拼接；保存结构化状态而非最终字符串，宿主语言切换时组件重渲染自动更新文案。
 
@@ -33,9 +33,9 @@
 
 ## Decision 4: 布局与样式
 
-**Decision**: 在 `.dsh-sft-toolbar` 内增加 `.dsh-sft-toolbar-main` 容器包裹 `.dsh-sft-lang` 与新增 `.dsh-sft-selection-info`；`.dsh-sft-toolbar-main` 占据剩余空间并允许收缩，`.dsh-sft-lang` 不收缩，`.dsh-sft-selection-info` 单行省略溢出，`.dsh-sft-actions` 保持不收缩。
+**Decision**: 在 `.dsh-sft-toolbar` 内增加 `.dsh-sft-toolbar-main` 容器包裹 `.dsh-sft-lang` 与新增 `.dsh-sft-selection-info`；`.dsh-sft-toolbar-main` 占据剩余空间并允许收缩，`.dsh-sft-lang` 不收缩，`.dsh-sft-selection-info` 使用 `--dsw-alias-label-primary` 与 `font-weight: 600` 并单行省略溢出，`.dsh-sft-actions` 保持不收缩。
 
-**Rationale**: 选区信息紧邻语言标签右侧并位于操作按钮左侧，符合用户指定位置；窄宽度下优先保留语言标签与操作按钮，选区信息以省略号截断，不挤压或遮挡其他控件。样式复用现有 `--dsw-alias-label-tertiary` 与 `--ds-font-family-code`。
+**Rationale**: 选区信息紧邻语言标签右侧并位于操作按钮左侧，符合用户指定位置；窄宽度下优先保留语言标签与操作按钮，选区信息以省略号截断，不挤压或遮挡其他控件。主文本颜色与较重字重使选区信息比语言标签更醒目，且继续使用宿主主题令牌适配明暗主题。
 
 **Alternatives considered**:
 - 绝对定位或悬浮层：会遮挡正文或操作按钮，且脱离工具栏布局。

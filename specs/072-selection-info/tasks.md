@@ -91,6 +91,17 @@ description: "Task list for 072-selection-info"
 
 ---
 
+## Phase 6: I-001 选区信息分隔符与醒目样式修订
+
+**Purpose**: 根据实机验收反馈 [I-001]，中文分隔符改用英文逗号，并提高选区信息的视觉醒目度。
+
+- [ ] T015 [I-001] Change `sidebarFileTools.editor.selectionInfo` Chinese template in `src/client/locales.ts` to `{count}字, {range}` (ASCII comma plus one space) while keeping English `{count} chars, {range}`.
+- [ ] T016 [I-001] Update `.dsh-sft-selection-info` in `EDITOR_STYLE_CSS` in `src/client/sidebar-file-tools/editable-document.tsx` to use `var(--dsw-alias-label-primary)` and `font-weight: 600` for a more prominent label while keeping single-line ellipsis.
+- [ ] T017 [I-001] Update `tests/client-selection-info.test.ts` expected Chinese output/markup and CSS assertions for the ASCII comma and prominent styles; update `docs/how-it-works.md` wording to `N字, L行:C列-L行:C列` and note the prominent style.
+- [ ] T018 [I-001] Run `pnpm format && pnpm check && pnpm build`, verify the live real-device GUI reflects the updated format/style, and mark I-001 `Resolved` in `specs/072-selection-info/issues.md`.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -100,6 +111,7 @@ description: "Task list for 072-selection-info"
 - **User Story 2 (Phase 3)**: Depends on Phase 1 and Phase 2 component wiring.
 - **User Story 3 (Phase 4)**: Depends on Phase 1 and can proceed after implementation details are settled.
 - **Polish (Phase 5)**: Depends on Phases 1-4.
+- **Revision (Phase 6)**: Depends on Phases 1-5 and issue I-001; revises locale, style, tests and docs.
 
 ### User Story Dependencies
 
@@ -141,6 +153,7 @@ Task: "Update docs/how-it-works.md and docs/development.md"
 3. Phase 3 hardens update/hide lifecycle across dirty drafts, jumps, file switches and previews.
 4. Phase 4 updates README, metadata and technical docs.
 5. Phase 5 runs format, check, build and final review.
+6. Phase 6 applies I-001: ASCII comma separator and more prominent selection info styling, then reruns format, check, build and real-device verification.
 
 ---
 

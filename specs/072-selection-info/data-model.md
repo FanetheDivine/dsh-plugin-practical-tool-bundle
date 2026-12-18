@@ -36,5 +36,5 @@
 
 - 字典键：`sidebarFileTools.editor.selectionInfo`。
 - 占位符：`{count}`、`{range}`。
-- 中文模板：`{count}字， {range}`。
+- 中文模板：`{count}字, {range}`。
 - 英文模板：`{count} chars, {range}`。
