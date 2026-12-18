@@ -36,8 +36,8 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 **Independent Test**: 运行 `pnpm vitest run tests/change-workdir.test.ts`，验证子目录切换、根目录复位、越界与外指符号链接拒绝、重复切同目录不冗余提交以及 `{ cwd, workspace }` 返回值。
 
-- [ ] T003 [US1] [US2] [US4] 实现 `src/change-workdir/index.ts` 中的 `change_workdir` 工具注册与执行器：校验 `exec.agent` 与 `ctx.workingDirectory`，调用 `path.ts` 解析与校验目标，经 `ctx.workingDirectory.set()` 提交变更并返回 `{ cwd, workspace }`（`render` 输出 `JSON.stringify(value)`），同时遵循 `contracts/change-workdir-tool.md` 错误语义
-- [ ] T004 [US1] [US2] [US4] 新建 `tests/change-workdir.test.ts` 覆盖：省略/`undefined`/`""`/空白/`"/"`/`"///"`/`"."`/`"./"` 复位、相对子路径与 `/sub` 切换、二次切换基于初始工作区、处于 worktree 时基准不变、`../` 与外指符号链接拒绝、不存在目录与普通文件拒绝、`\0` 与无 Agent 报错、同目录无重复提交
+- [X] T003 [US1] [US2] [US4] 实现 `src/change-workdir/index.ts` 中的 `change_workdir` 工具注册与执行器：校验 `exec.agent` 与 `ctx.workingDirectory`，调用 `path.ts` 解析与校验目标，经 `ctx.workingDirectory.set()` 提交变更并返回 `{ cwd, workspace }`（`render` 输出 `JSON.stringify(value)`），同时遵循 `contracts/change-workdir-tool.md` 错误语义
+- [X] T004 [US1] [US2] [US4] 新建 `tests/change-workdir.test.ts` 覆盖：省略/`undefined`/`""`/空白/`"/"`/`"///"`/`"."`/`"./"` 复位、相对子路径与 `/sub` 切换、二次切换基于初始工作区、处于 worktree 时基准不变、`../` 与外指符号链接拒绝、不存在目录与普通文件拒绝、`\0` 与无 Agent 报错、同目录无重复提交
 
 **Checkpoint**: `change_workdir` 核心工具行为与测试全部通过。
 

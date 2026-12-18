@@ -175,7 +175,7 @@ export async function resolveWorkspaceTarget(
   if (rawPath !== undefined && typeof rawPath !== 'string') {
     throw invalidArgsError('change_workdir: path must be a string when provided');
   }
-  if (rawPath !== undefined && rawPath.includes('\0')) {
+  if (rawPath?.includes('\0')) {
     throw invalidArgsError('change_workdir: path must not contain NUL bytes');
   }
 
