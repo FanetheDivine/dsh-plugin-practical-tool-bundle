@@ -75,10 +75,10 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 
 **Purpose**: 同步技术文档与变更日志并执行最终质量门禁。
 
-- [ ] T010 [P] 更新 `docs/how-it-works.md`「文件能力增强」注释切换说明，补充桌面端宿主快捷键优先分发时的编辑器接管与只读静默行为
-- [ ] T011 [P] 更新 `docs/known-risks.md`「右侧文件栏增强」部分，记录对宿主 `ctx.shortcuts` 服务、`shortcuts.open` 命令与 `catalog` 绑定的内部接口依赖及降级行为
-- [ ] T012 在 `CHANGELOG.md` 的 `## Unreleased` 下新增本次桌面端注释快捷键修复条目
-- [ ] T013 运行 `pnpm format && pnpm check && pnpm build` 完成质量门禁并修复任何问题
+- [X] T010 [P] 更新 `docs/how-it-works.md`「文件能力增强」注释切换说明，补充桌面端宿主快捷键优先分发时的编辑器接管与只读静默行为
+- [X] T011 [P] 更新 `docs/known-risks.md`「右侧文件栏增强」部分，记录对宿主 `ctx.shortcuts` 服务、`shortcuts.open` 命令与 `catalog` 绑定的内部接口依赖及降级行为
+- [X] T012 在 `CHANGELOG.md` 的 `## Unreleased` 下新增本次桌面端注释快捷键修复条目
+- [X] T013 运行 `pnpm format && pnpm check && pnpm build` 完成质量门禁并修复任何问题
 
 ---
 
