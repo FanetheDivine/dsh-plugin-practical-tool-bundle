@@ -1,14 +1,14 @@
-// 合并「优化Agent工具」行测试：共享宿主事件合批、配置解析与能力装配。
+// 合并「Agent优化」行测试：共享宿主事件合批、配置解析与能力装配。
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   apply,
-  applyAgentTools,
+  applyAgentOptimization,
   Config,
   inject,
   name,
-  resolveAgentToolsConfig,
-} from '../src/agent-tools.ts';
+  resolveAgentOptimizationConfig,
+} from '../src/agent-optimization.ts';
 import { apply as applyJobBackgroundWait } from '../src/job-background-wait/index.ts';
 import { apply as applySlimToolSchema } from '../src/slim-tool-schema/index.ts';
 import { readToolsChangeProbe } from '../src/tool-change-coordinator.ts';
@@ -227,18 +227,18 @@ describe('共享宿主 tools/change 合批与自写入屏蔽', () => {
   });
 });
 
-describe('优化Agent工具行配置与装配', () => {
+describe('Agent优化行配置与装配', () => {
   it('行名、依赖与配置 schema 默认值固定', () => {
-    expect(name).toBe('agent-tools');
+    expect(name).toBe('agent-optimization');
     expect(inject).toEqual(['tools', 'agents', 'systemPrompt']);
-    expect(resolveAgentToolsConfig(Config({}))).toEqual({
+    expect(resolveAgentOptimizationConfig(Config({}))).toEqual({
       slimToolSchema: true,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
       changeWorkdir: true,
     });
     const resolved = Config({ bashPath: 'C:ToolsGit\bin\bash.exe' });
-    expect(resolveAgentToolsConfig(resolved)).toMatchObject({
+    expect(resolveAgentOptimizationConfig(resolved)).toMatchObject({
       bashPath: 'C:ToolsGit\bin\bash.exe',
     });
     for (const field of [
@@ -254,14 +254,14 @@ describe('优化Agent工具行配置与装配', () => {
   });
 
   it('规范化配置对缺省与非法开关回落开启，空白路径视为未设置', () => {
-    expect(resolveAgentToolsConfig(undefined)).toEqual({
+    expect(resolveAgentOptimizationConfig(undefined)).toEqual({
       slimToolSchema: true,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
       changeWorkdir: true,
     });
     expect(
-      resolveAgentToolsConfig({
+      resolveAgentOptimizationConfig({
         slimToolSchema: false,
         jobBackgroundWait: false,
         bashInsteadOfPwsh: false,
@@ -285,7 +285,7 @@ describe('优化Agent工具行配置与装配', () => {
       };
     };
     expect(
-      resolveAgentToolsConfig({
+      resolveAgentOptimizationConfig({
         slimToolSchema: volatileRef(false),
         jobBackgroundWait: volatileRef(true),
         bashInsteadOfPwsh: volatileRef(true),
@@ -299,7 +299,7 @@ describe('优化Agent工具行配置与装配', () => {
       changeWorkdir: false,
     });
     expect(
-      resolveAgentToolsConfig({
+      resolveAgentOptimizationConfig({
         slimToolSchema: 'no',
         bashPath: '  C:Program FilesGit\bin\bash.exe  ',
       }),
@@ -325,7 +325,7 @@ describe('优化Agent工具行配置与装配', () => {
       changeWorkdir: workdir,
     };
 
-    await applyAgentTools(
+    await applyAgentOptimization(
       host,
       {
         slimToolSchema: true,
@@ -345,7 +345,7 @@ describe('优化Agent工具行配置与装配', () => {
     job.mockClear();
     bash.mockClear();
     workdir.mockClear();
-    await applyAgentTools(
+    await applyAgentOptimization(
       host,
       {
         slimToolSchema: false,
@@ -369,7 +369,7 @@ describe('优化Agent工具行配置与装配', () => {
       bashInsteadOfPwsh: vi.fn(async () => undefined),
       changeWorkdir: vi.fn(),
     };
-    await applyAgentTools(
+    await applyAgentOptimization(
       host,
       {
         slimToolSchema: false,
@@ -419,7 +419,7 @@ describe('配置选项生命周期与交错事件', () => {
       bashInsteadOfPwsh: vi.fn(async () => undefined),
       changeWorkdir: vi.fn(),
     };
-    await applyAgentTools(
+    await applyAgentOptimization(
       host.ctx,
       {
         slimToolSchema: true,
@@ -438,7 +438,7 @@ describe('配置选项生命周期与交错事件', () => {
     expect(host.counts()).toEqual({ register: 1, dispose: 1 });
 
     // 重新开启时对已有与随后创建的会话生效
-    await applyAgentTools(
+    await applyAgentOptimization(
       host.ctx,
       {
         slimToolSchema: false,
@@ -600,10 +600,10 @@ describe('volatile 配置热切换', () => {
 
     await apply(ctx as unknown as Context, config, features);
     expect(activeFeatures.sort()).toEqual([
-      'agent-tools/bashInsteadOfPwsh',
-      'agent-tools/changeWorkdir',
-      'agent-tools/jobBackgroundWait',
-      'agent-tools/slimToolSchema',
+      'agent-optimization/bashInsteadOfPwsh',
+      'agent-optimization/changeWorkdir',
+      'agent-optimization/jobBackgroundWait',
+      'agent-optimization/slimToolSchema',
     ]);
     expect(calls.map((call) => call.key)).toEqual(['slim', 'job', 'bash', 'workdir']);
 
@@ -611,16 +611,16 @@ describe('volatile 配置热切换', () => {
     for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
     await vi.waitFor(() => expect(disposed).toEqual(['slim']));
     expect(activeFeatures.sort()).toEqual([
-      'agent-tools/bashInsteadOfPwsh',
-      'agent-tools/changeWorkdir',
-      'agent-tools/jobBackgroundWait',
+      'agent-optimization/bashInsteadOfPwsh',
+      'agent-optimization/changeWorkdir',
+      'agent-optimization/jobBackgroundWait',
     ]);
-    expect(mountLog.filter((name) => name === 'agent-tools/slimToolSchema')).toHaveLength(1);
+    expect(mountLog.filter((name) => name === 'agent-optimization/slimToolSchema')).toHaveLength(1);
 
     config.slimToolSchema.set(true);
     for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
     await vi.waitFor(() => expect(activeFeatures).toHaveLength(4));
-    expect(mountLog.filter((name) => name === 'agent-tools/slimToolSchema')).toHaveLength(2);
+    expect(mountLog.filter((name) => name === 'agent-optimization/slimToolSchema')).toHaveLength(2);
     expect(disposed).toEqual(['slim']);
 
     config.bashPath.set('D:\\Git\\bin\\bash.exe');
@@ -632,17 +632,17 @@ describe('volatile 配置热切换', () => {
     for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
     await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash', 'job']));
     expect(activeFeatures.sort()).toEqual([
-      'agent-tools/bashInsteadOfPwsh',
-      'agent-tools/changeWorkdir',
-      'agent-tools/slimToolSchema',
+      'agent-optimization/bashInsteadOfPwsh',
+      'agent-optimization/changeWorkdir',
+      'agent-optimization/slimToolSchema',
     ]);
 
     config.changeWorkdir.set(false);
     for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
     await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash', 'job', 'workdir']));
     expect(activeFeatures.sort()).toEqual([
-      'agent-tools/bashInsteadOfPwsh',
-      'agent-tools/slimToolSchema',
+      'agent-optimization/bashInsteadOfPwsh',
+      'agent-optimization/slimToolSchema',
     ]);
 
     for (const disposer of rootEffects.splice(0).reverse()) await disposer();

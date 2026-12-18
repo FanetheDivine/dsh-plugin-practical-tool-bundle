@@ -3,7 +3,7 @@
  * 通过 `tools.registered()` 覆盖原生预设与 PTC 预设；导出纯变换函数与生命周期挂载函数供入口与测试使用。
  */
 import {
-  recordAgentToolsProbe,
+  recordAgentOptimizationProbe,
   subscribeToolsChange,
   suppressToolsChange,
 } from '../tool-change-coordinator.ts';
@@ -145,7 +145,7 @@ function releaseAgentShadow(
   const dispose = shadows.get(agent);
   if (dispose === undefined) return;
   shadows.delete(agent);
-  recordAgentToolsProbe(host, 'jobShadowsReleased', 1);
+  recordAgentOptimizationProbe(host, 'jobShadowsReleased', 1);
   suppressToolsChange(host, () => {
     dispose();
   });
@@ -165,7 +165,7 @@ export function syncAgentJobOutput(
     if (slimmed === undefined) return;
     try {
       shadows.set(agent, agent.ctx.tools.register(slimmed));
-      recordAgentToolsProbe(host, 'jobShadowsRegistered', 1);
+      recordAgentOptimizationProbe(host, 'jobShadowsRegistered', 1);
     } catch {
       // 会话作用域已存在同名私有工具时跳过，避免注册冲突。
     }

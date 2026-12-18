@@ -118,8 +118,8 @@ pnpm build        # 或 pnpm dev，持续监听 src
 
 | 用例 | 操作 | 断言 |
 | --- | --- | --- |
-| A3 状态路由 | 页面内 `fetch('/api/dsh-practical-tools/status')` | `rows.sweeper === true` 与 `rows.agentTools === true`，九行均为布尔值 |
-| A4 探针读取 | `GET /api/dsh-practical-tools/agent-tools/probe` | `available:true`，活跃监听、事件、批次与功能计数齐全，错误为 0 |
+| A3 状态路由 | 页面内 `fetch('/api/dsh-practical-tools/status')` | `rows.sweeper === true` 与 `rows.agentOptimization === true`，九行均为布尔值 |
+| A4 探针读取 | `GET /api/dsh-practical-tools/agent-optimization/probe` | `available:true`，活跃监听、事件、批次与功能计数齐全，错误为 0 |
 | B1 清理会话拒绝空体 | `POST /sweep`，请求体 `{}` | HTTP 400，`ok:false` |
 | B2 清理会话计数 | `POST /sweep`，`{ ids: [], keepIds: [] }` | HTTP 200，`ok:true`，五个计数为数字 |
 | B3 重启 info | `GET /restart/info` | `pid`、`startedAt` 为数字，`runtime` 为 `web` 或 `desktop` |
@@ -138,7 +138,7 @@ pnpm build        # 或 pnpm dev，持续监听 src
 | C8 搜索与预览树 | 搜索树、预览旁文件树悬停 @ 并点击 | 两处均插入引用，当前标签不变 |
 | E1 探针与压力 | 新建会话、发送 mock 消息，重置后执行 100 轮压力 | 影子计数增长；压力单批刷新，四项能力各同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0，耗时低于阈值 |
 | E2 权限切换 | 切到完全权限立即发送、等待挂载后再发送，再切回工作区内修改 | 探针挂载与卸载计数增长；请求包含 `change_workdir`；完全权限只含 `bash` 且无 `workdir`，切回后只含 `pwsh` 且无 `workdir` |
-| E3 配置面板 | 打开优化Agent工具配置，关闭再开启精简工具 Schema 并保存 | 四个开关与路径输入；活跃监听数变化后恢复，profile 持久化 |
+| E3 配置面板 | 打开Agent优化配置，关闭再开启精简工具 Schema 并保存 | 四个开关与路径输入；活跃监听数变化后恢复，profile 持久化 |
 
 `A3` 与 `B1` 到 `B4` 在页面内发起同源请求，复用 GUI 的认证。`C4` 在前端操作之后、B 路由用例之前执行。
 

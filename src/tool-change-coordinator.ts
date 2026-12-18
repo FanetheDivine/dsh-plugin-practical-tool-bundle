@@ -328,7 +328,7 @@ export function resetToolsChangeProbe(agents: object): ToolChangeProbeSnapshot |
  * @param name - 计数名称。
  * @param delta - 增量，默认 1。
  */
-export function recordAgentToolsProbe(host: ToolsChangeHost, name: string, delta = 1): void {
+export function recordAgentOptimizationProbe(host: ToolsChangeHost, name: string, delta = 1): void {
   const state = stateFor(host);
   state.probe.features[name] = (state.probe.features[name] ?? 0) + delta;
 }

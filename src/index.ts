@@ -3,9 +3,9 @@
  * 各功能行各自是一个 loader 行，本行不实现它们。
  */
 
-import { handleAgentToolsProbeRequest } from './agent-tools/probe.ts';
+import { handleAgentOptimizationProbeRequest } from './agent-optimization/probe.ts';
 import { type LoaderLike, readRowStatus } from './row-status.ts';
-import { AGENT_TOOLS_PROBE_PATH, STATUS_PATH } from './rows.ts';
+import { AGENT_OPTIMIZATION_PROBE_PATH, STATUS_PATH } from './rows.ts';
 import type { Context } from './types.ts';
 import { jsonResponse } from './utils.ts';
 
@@ -45,10 +45,10 @@ export function apply(ctx: Context): void {
         fetch: () => jsonResponse({ ok: true, rows: readRowStatus(loaderOf(webCtx)) }),
       });
       const offProbe = webCtx.connection.fetch.register({
-        path: AGENT_TOOLS_PROBE_PATH,
+        path: AGENT_OPTIMIZATION_PROBE_PATH,
         methods: ['GET', 'POST'],
         requestBody: 'buffered',
-        fetch: (request) => handleAgentToolsProbeRequest(request, webCtx),
+        fetch: (request) => handleAgentOptimizationProbeRequest(request, webCtx),
       });
       return () => {
         offStatus();

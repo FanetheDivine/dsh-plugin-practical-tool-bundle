@@ -1,8 +1,8 @@
 // 探针路由测试：GET 快照无副作用、环境变量门控、参数校验、并发冲突、重置与真实工具写入压力批次。
 import { describe, expect, it } from 'vitest';
 
-import { handleAgentToolsProbeRequest } from '../src/agent-tools/probe.ts';
-import { AGENT_TOOLS_PROBE_PATH } from '../src/rows.ts';
+import { handleAgentOptimizationProbeRequest } from '../src/agent-optimization/probe.ts';
+import { AGENT_OPTIMIZATION_PROBE_PATH } from '../src/rows.ts';
 import {
   subscribeToolsChange,
   suppressToolsChange,
@@ -82,7 +82,7 @@ function probeRequest(method: 'GET' | 'POST', body?: unknown): Request {
     init.headers = { 'content-type': 'application/json' };
     init.body = typeof body === 'string' ? body : JSON.stringify(body);
   }
-  return new Request(`http://127.0.0.1${AGENT_TOOLS_PROBE_PATH}`, init);
+  return new Request(`http://127.0.0.1${AGENT_OPTIMIZATION_PROBE_PATH}`, init);
 }
 
 /** 测试用环境变量。 */
@@ -95,7 +95,7 @@ async function flushMicrotask(): Promise<void> {
 
 describe('GET 探针快照', () => {
   it('没有 agents 服务时回答 available:false 与 null', async () => {
-    const response = await handleAgentToolsProbeRequest(probeRequest('GET'), {}, {});
+    const response = await handleAgentOptimizationProbeRequest(probeRequest('GET'), {}, {});
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, available: false, probe: null });
   });
@@ -108,7 +108,7 @@ describe('GET 探针快照', () => {
     await flushMicrotask();
 
     const before = await (
-      await handleAgentToolsProbeRequest(probeRequest('GET'), requestHost, {})
+      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
     ).json();
     expect(before.ok).toBe(true);
     expect(before.available).toBe(true);
@@ -123,7 +123,7 @@ describe('GET 探针快照', () => {
     expect(typeof before.probe.lastFlushAt).toBe('number');
 
     const after = await (
-      await handleAgentToolsProbeRequest(probeRequest('GET'), requestHost, {})
+      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
     ).json();
     expect(after).toEqual(before);
   });
@@ -136,10 +136,10 @@ describe('POST 门控与校验', () => {
     emit();
     await flushMicrotask();
     const before = await (
-      await handleAgentToolsProbeRequest(probeRequest('GET'), requestHost, {})
+      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
     ).json();
     for (const body of [{ action: 'reset' }, { action: 'stress', iterations: 1 }]) {
-      const response = await handleAgentToolsProbeRequest(
+      const response = await handleAgentOptimizationProbeRequest(
         probeRequest('POST', body),
         requestHost,
         {},
@@ -148,14 +148,14 @@ describe('POST 门控与校验', () => {
       expect((await response.json()).ok).toBe(false);
     }
     const after = await (
-      await handleAgentToolsProbeRequest(probeRequest('GET'), requestHost, {})
+      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
     ).json();
     expect(after).toEqual(before);
   });
 
   it('拒绝非法 JSON、未知动作与非法迭代次数', async () => {
     const { requestHost } = makeProbeHost();
-    const invalidJson = await handleAgentToolsProbeRequest(
+    const invalidJson = await handleAgentOptimizationProbeRequest(
       probeRequest('POST', '{bad'),
       requestHost,
       PROBE_ENV,
@@ -169,7 +169,7 @@ describe('POST 门控与校验', () => {
       { action: 'stress', iterations: 1.5 },
       { action: 'stress', iterations: '10' },
     ]) {
-      const response = await handleAgentToolsProbeRequest(
+      const response = await handleAgentOptimizationProbeRequest(
         probeRequest('POST', body),
         requestHost,
         PROBE_ENV,
@@ -183,7 +183,7 @@ describe('POST 门控与校验', () => {
     subscribeToolsChange(host, () => undefined, 'slimToolSchema');
     emit();
     await flushMicrotask();
-    const response = await handleAgentToolsProbeRequest(
+    const response = await handleAgentOptimizationProbeRequest(
       probeRequest('POST', { action: 'stress', iterations: 1 }),
       requestHost,
       PROBE_ENV,
@@ -194,12 +194,12 @@ describe('POST 门控与校验', () => {
 
   it('同一宿主并发压力动作返回 409', async () => {
     const { requestHost } = makeProbeHost();
-    const first = handleAgentToolsProbeRequest(
+    const first = handleAgentOptimizationProbeRequest(
       probeRequest('POST', { action: 'stress', iterations: 200 }),
       requestHost,
       PROBE_ENV,
     );
-    const second = handleAgentToolsProbeRequest(
+    const second = handleAgentOptimizationProbeRequest(
       probeRequest('POST', { action: 'stress', iterations: 1 }),
       requestHost,
       PROBE_ENV,
@@ -215,7 +215,7 @@ describe('reset 与 stress', () => {
     subscribeToolsChange(host, () => undefined, 'slimToolSchema');
     emit();
     await flushMicrotask();
-    const response = await handleAgentToolsProbeRequest(
+    const response = await handleAgentOptimizationProbeRequest(
       probeRequest('POST', { action: 'reset' }),
       requestHost,
       PROBE_ENV,
@@ -234,7 +234,7 @@ describe('reset 与 stress', () => {
     emit();
     await flushMicrotask();
     const next = await (
-      await handleAgentToolsProbeRequest(probeRequest('GET'), requestHost, {})
+      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
     ).json();
     expect(next.probe.toolsChangeEvents).toBe(1);
     expect(next.probe.batchesFlushed).toBe(1);
@@ -249,12 +249,12 @@ describe('reset 与 stress', () => {
     await flushMicrotask();
     calls.length = 0;
 
-    await handleAgentToolsProbeRequest(
+    await handleAgentOptimizationProbeRequest(
       probeRequest('POST', { action: 'reset' }),
       requestHost,
       PROBE_ENV,
     );
-    const response = await handleAgentToolsProbeRequest(
+    const response = await handleAgentOptimizationProbeRequest(
       probeRequest('POST', { action: 'stress', iterations: 50 }),
       requestHost,
       PROBE_ENV,
@@ -289,7 +289,7 @@ describe('reset 与 stress', () => {
     subscribeToolsChange(host, () => undefined, 'slimToolSchema');
     emit();
     await flushMicrotask();
-    await handleAgentToolsProbeRequest(
+    await handleAgentOptimizationProbeRequest(
       probeRequest('POST', { action: 'reset' }),
       requestHost,
       PROBE_ENV,
@@ -297,7 +297,7 @@ describe('reset 与 stress', () => {
     suppressToolsChange(host, () => emit());
     await flushMicrotask();
     const snapshot = await (
-      await handleAgentToolsProbeRequest(probeRequest('GET'), requestHost, {})
+      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
     ).json();
     expect(snapshot.probe.toolsChangeEvents).toBe(1);
     expect(snapshot.probe.suppressedEvents).toBe(1);

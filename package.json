@@ -68,12 +68,12 @@
     },
     "./official-features/locale/*.json": "./rows/official-features/locale/*.json",
     "./official-features/icon": "./rows/official-features/icon.svg",
-    "./agent-tools": {
-      "types": "./dist/agent-tools.d.ts",
-      "import": "./dist/agent-tools.mjs"
+    "./agent-optimization": {
+      "types": "./dist/agent-optimization.d.ts",
+      "import": "./dist/agent-optimization.mjs"
     },
-    "./agent-tools/locale/*.json": "./rows/agent-tools/locale/*.json",
-    "./agent-tools/icon": "./rows/agent-tools/icon.svg",
+    "./agent-optimization/locale/*.json": "./rows/agent-optimization/locale/*.json",
+    "./agent-optimization/icon": "./rows/agent-optimization/icon.svg",
     "./codex-behavior": {
       "types": "./dist/codex-behavior.d.ts",
       "import": "./dist/codex-behavior.mjs"

@@ -1,8 +1,8 @@
 /**
- * 「优化Agent工具」探针路由：读取协调器与三个能力的运行时计数，
+ * 「Agent优化」探针路由：读取协调器与三个能力的运行时计数，
  * 并在测试环境变量开启时提供计数重置与真实 Agent 作用域工具写入压力动作。
  */
-import { AGENT_TOOLS_PROBE_PATH } from '../rows.ts';
+import { AGENT_OPTIMIZATION_PROBE_PATH } from '../rows.ts';
 import {
   readToolsChangeProbe,
   resetToolsChangeProbe,
@@ -11,7 +11,7 @@ import {
 import { isRecord, jsonResponse } from '../utils.ts';
 
 /** 探针路由需要的宿主上下文子集。 */
-export interface AgentToolsProbeHost {
+export interface AgentOptimizationProbeHost {
   get?(name: string): unknown;
 }
 
@@ -50,7 +50,7 @@ const MAX_STRESS_ITERATIONS = 200;
 const stressRunning = new WeakSet<object>();
 
 /** 读取宿主 `agents` 服务；缺失或结构不符时返回 `undefined`。 */
-function agentsOf(host: AgentToolsProbeHost): ProbeAgentsLike | undefined {
+function agentsOf(host: AgentOptimizationProbeHost): ProbeAgentsLike | undefined {
   const service = host.get?.('agents');
   if (typeof service !== 'object' || service === null) return undefined;
   const agents = service as Partial<ProbeAgentsLike>;
@@ -86,9 +86,9 @@ function probeResponse(body: Record<string, unknown>, status = 200): Response {
  * @param host - 根行宿主上下文。
  * @param env - 环境变量，用于门控 POST 动作。
  */
-export async function handleAgentToolsProbeRequest(
+export async function handleAgentOptimizationProbeRequest(
   request: Request,
-  host: AgentToolsProbeHost,
+  host: AgentOptimizationProbeHost,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<Response> {
   const agents = agentsOf(host);
@@ -195,4 +195,4 @@ export async function handleAgentToolsProbeRequest(
   }
 }
 
-export { AGENT_TOOLS_PROBE_PATH };
+export { AGENT_OPTIMIZATION_PROBE_PATH };
