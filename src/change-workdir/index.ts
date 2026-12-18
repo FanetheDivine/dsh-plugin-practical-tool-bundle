@@ -25,14 +25,18 @@ export const CHANGE_WORKDIR_TOOL_NAME = 'change_workdir';
 
 /** 工具顶层描述。 */
 export const CHANGE_WORKDIR_DESCRIPTION =
-  "Change the session's current working directory to a subdirectory of the workspace, or reset it to the workspace root. " +
-  'Relative paths resolve from the workspace root. ' +
+  "Change the session's current working directory to the workspace root or one of its subdirectories. " +
+  'Supports absolute paths (native, POSIX, or MSYS style) and paths relative to the current working directory. ' +
   'Existing shells and running processes keep their own directories.';
 
 /** `path` 参数描述。 */
 export const CHANGE_WORKDIR_PATH_DESCRIPTION =
-  'Subdirectory path relative to the workspace root. ' +
-  'Omit or pass "", ".", "./", or "/" to return to the workspace root.';
+  'Target directory path (absolute or relative to the current working directory; forward or backslashes). ' +
+  'Must resolve to the workspace root or a subdirectory within it. ' +
+  'Omit or pass "" or "/" to return to the workspace root.';
+
+/** 成功切换工作目录时返回的消息文案。 */
+export const CHANGE_WORKDIR_SUCCESS_MESSAGE = "This session's working directory has changed";
 
 /** `change_workdir` 工具参数。 */
 export interface ChangeWorkdirArgs {
@@ -41,6 +45,7 @@ export interface ChangeWorkdirArgs {
 
 /** `change_workdir` 工具返回载荷。 */
 export interface ChangeWorkdirResult {
+  readonly message: string;
   readonly cwd: string;
   readonly workspace: string;
 }
@@ -150,6 +155,10 @@ export function createChangeWorkdirTool(
         type: 'object',
         additionalProperties: false,
         properties: {
+          message: {
+            type: 'string',
+            description: 'Confirmation message.',
+          },
           cwd: {
             type: 'string',
             description: 'Current absolute working directory.',
@@ -159,9 +168,9 @@ export function createChangeWorkdirTool(
             description: 'Workspace root absolute directory.',
           },
         },
-        required: ['cwd', 'workspace'],
+        required: ['message', 'cwd', 'workspace'],
       },
-      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+      render: (_args, value) => [{ type: 'text', text: value.message }],
     },
     async execute(rawArgs, exec) {
       const agent = exec?.agent;
@@ -186,13 +195,19 @@ export function createChangeWorkdirTool(
       }
 
       const workspaceRoot = resolveSessionWorkspaceRoot(workingDirectory, agent);
+      const currentDirectory = workingDirectory.get(agent.session);
       const rawPath = isRecord(rawArgs) ? rawArgs.path : undefined;
       const { targetPath, workspacePath } = await resolveWorkspaceTarget(rawPath, workspaceRoot, {
+        currentDirectory,
         ...(fs !== undefined ? { fs } : {}),
         ...(exec.signal !== undefined ? { signal: exec.signal } : {}),
       });
       const cwd = await workingDirectory.set(agent, targetPath, exec.signal);
-      return { cwd, workspace: workspacePath };
+      return {
+        message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+        cwd,
+        workspace: workspacePath,
+      };
     },
   };
 }

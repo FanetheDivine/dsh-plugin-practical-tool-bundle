@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BASH_DESCRIPTION, decorateBashTool } from '../src/bash-instead-of-pwsh/description.ts';
 import {
   apply,
+  CHANGE_WORKDIR_SUCCESS_MESSAGE,
   CHANGE_WORKDIR_TOOL_NAME,
   type ChangeWorkdirToolDefinition,
   type WorkingDirectoryAgentLike,
@@ -122,44 +123,90 @@ describe('change_workdir 工具与路径解析', () => {
     expect(tool?.output.schema).toMatchObject({
       type: 'object',
       additionalProperties: false,
-      required: ['cwd', 'workspace'],
+      required: ['message', 'cwd', 'workspace'],
     });
-    expect(tool?.output.render({}, { cwd: ws, workspace: ws })).toEqual([
-      { type: 'text', text: JSON.stringify({ cwd: ws, workspace: ws }) },
-    ]);
+    expect(
+      tool?.output.render({}, { message: CHANGE_WORKDIR_SUCCESS_MESSAGE, cwd: ws, workspace: ws }),
+    ).toEqual([{ type: 'text', text: CHANGE_WORKDIR_SUCCESS_MESSAGE }]);
 
     host.ctx._dispose();
     expect(host.registered.has(CHANGE_WORKDIR_TOOL_NAME)).toBe(false);
   });
 
-  it('相对子路径、带前导斜杠子路径与工作区内绝对路径均可切换，且二次切换仍基于初始工作区', async () => {
+  it('支持多种路径风格，相对路径基于当前 workingDirectory 解析且目标须在 workspaceRoot 内', async () => {
     const ws = createTempDir('dsh-cwd-ws-');
     const appDir = join(ws, 'packages', 'app');
+    const nestedDir = join(appDir, 'src');
     const libDir = join(ws, 'packages', 'lib');
-    mkdirSync(appDir, { recursive: true });
+    mkdirSync(nestedDir, { recursive: true });
     mkdirSync(libDir, { recursive: true });
     const host = makeWorkdirHost(ws);
     apply(host.ctx);
     const tool = requireTool(host.registered);
 
-    const r1 = await tool.execute({ path: 'packages/app' }, { agent: host.agent });
-    expect(r1).toEqual({ cwd: realpathSync(appDir), workspace: ws });
+    // 支持反斜杠相对路径
+    const r1 = await tool.execute({ path: 'packages\\app' }, { agent: host.agent });
+    expect(r1).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: realpathSync(appDir),
+      workspace: ws,
+    });
     expect(host.currentCwd()).toBe(realpathSync(appDir));
 
-    // 已处于 packages/app 时再传 packages/lib，仍按工作区根目录解析。
-    const r2 = await tool.execute({ path: 'packages/lib' }, { agent: host.agent });
-    expect(r2).toEqual({ cwd: realpathSync(libDir), workspace: ws });
+    // 已处于 packages/app 时传入相对子路径 src，基于当前 workingDirectory 解析
+    const r2 = await tool.execute({ path: './src' }, { agent: host.agent });
+    expect(r2).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: realpathSync(nestedDir),
+      workspace: ws,
+    });
 
-    // 支持带前导斜杠的宽松子路径。
-    const r3 = await tool.execute({ path: '/packages/app/' }, { agent: host.agent });
-    expect(r3).toEqual({ cwd: realpathSync(appDir), workspace: ws });
+    // 基于当前 workingDirectory（packages/app/src）使用 ../../lib 切到同级目录
+    const r3 = await tool.execute({ path: '..\\..\\lib' }, { agent: host.agent });
+    expect(r3).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: realpathSync(libDir),
+      workspace: ws,
+    });
 
-    // 支持位于工作区内的显式绝对路径。
-    const r4 = await tool.execute({ path: libDir }, { agent: host.agent });
-    expect(r4).toEqual({ cwd: realpathSync(libDir), workspace: ws });
+    // 传入 "." 保持当前目录
+    const rDot = await tool.execute({ path: '.' }, { agent: host.agent });
+    expect(rDot).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: realpathSync(libDir),
+      workspace: ws,
+    });
+
+    // 支持带前导斜杠工作区子路径与显式正斜杠绝对路径
+    const r4 = await tool.execute({ path: '/packages/app/' }, { agent: host.agent });
+    expect(r4).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: realpathSync(appDir),
+      workspace: ws,
+    });
+
+    const forwardAbs = libDir.replace(/\\/g, '/');
+    const r5 = await tool.execute({ path: forwardAbs }, { agent: host.agent });
+    expect(r5).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: realpathSync(libDir),
+      workspace: ws,
+    });
+
+    // Windows 下支持 MSYS `/c/...` 风格绝对路径
+    const driveMatch = /^([A-Za-z]):[\\/](.*)$/.exec(appDir);
+    if (driveMatch !== null && driveMatch[1] !== undefined && driveMatch[2] !== undefined) {
+      const msysPath = `/${driveMatch[1].toLowerCase()}/${driveMatch[2].replace(/\\/g, '/')}`;
+      const r6 = await tool.execute({ path: msysPath }, { agent: host.agent });
+      expect(r6).toEqual({
+        message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+        cwd: realpathSync(appDir),
+        workspace: ws,
+      });
+    }
   });
 
-  it('省略、undefined、空串、空白串、"/"、"///"、"." 与 "./" 均改回初始工作区根目录', async () => {
+  it('省略、undefined、空串、空白串、"/"、"///" 均改回初始工作区根目录', async () => {
     const ws = createTempDir('dsh-cwd-ws-');
     const subDir = join(ws, 'sub');
     mkdirSync(subDir, { recursive: true });
@@ -175,32 +222,50 @@ describe('change_workdir 工具与路径解析', () => {
       { path: '   ' },
       { path: '/' },
       { path: '///' },
-      { path: '.' },
-      { path: './' },
     ]) {
       host.setCurrentCwd(realpathSync(subDir));
       const res = await tool.execute(resetArg, { agent: host.agent });
-      expect(res).toEqual({ cwd: ws, workspace: ws });
+      expect(res).toEqual({
+        message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+        cwd: ws,
+        workspace: ws,
+      });
       expect(host.currentCwd()).toBe(ws);
     }
   });
 
-  it('会话处于 worktree 目录时仍以 session.header.cwd 为工作区基准', async () => {
+  it('会话处于 worktree 目录时仍以 session.header.cwd 为工作区边界，相对路径基于当前 worktree 解析', async () => {
     const ws = createTempDir('dsh-cwd-ws-');
     const wtDir = join(ws, 'worktrees', 'feat-1');
+    const wtSub = join(wtDir, 'src');
     const subDir = join(ws, 'packages', 'core');
-    mkdirSync(wtDir, { recursive: true });
+    mkdirSync(wtSub, { recursive: true });
     mkdirSync(subDir, { recursive: true });
     const host = makeWorkdirHost(ws);
     host.setCurrentCwd(wtDir);
     apply(host.ctx);
     const tool = requireTool(host.registered);
 
-    const r1 = await tool.execute({ path: 'packages/core' }, { agent: host.agent });
-    expect(r1).toEqual({ cwd: realpathSync(subDir), workspace: ws });
+    const r1 = await tool.execute({ path: 'src' }, { agent: host.agent });
+    expect(r1).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: realpathSync(wtSub),
+      workspace: ws,
+    });
 
-    const r2 = await tool.execute({ path: '/' }, { agent: host.agent });
-    expect(r2).toEqual({ cwd: ws, workspace: ws });
+    const r2 = await tool.execute({ path: subDir }, { agent: host.agent });
+    expect(r2).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: realpathSync(subDir),
+      workspace: ws,
+    });
+
+    const r3 = await tool.execute({ path: '/' }, { agent: host.agent });
+    expect(r3).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: ws,
+      workspace: ws,
+    });
   });
 
   it('重复切换到当前所在目录不产生冗余事件或通知', async () => {
@@ -210,12 +275,16 @@ describe('change_workdir 工具与路径解析', () => {
     const tool = requireTool(host.registered);
 
     const res = await tool.execute({ path: '/' }, { agent: host.agent });
-    expect(res).toEqual({ cwd: ws, workspace: ws });
+    expect(res).toEqual({
+      message: CHANGE_WORKDIR_SUCCESS_MESSAGE,
+      cwd: ws,
+      workspace: ws,
+    });
     expect(host.events).toHaveLength(0);
     expect(host.notices).toHaveLength(0);
   });
 
-  it('拒绝越界相对路径、工作区外绝对路径、普通文件、不存在目录、NUL 字节与无 Agent 调用', async () => {
+  it('拒绝越界相对路径、工作区外绝对路径、普通文件、不存在目录并输出含 workspaceRoot 的错误信息', async () => {
     const ws = createTempDir('dsh-cwd-ws-');
     const outside = createTempDir('dsh-cwd-out-');
     const subDir = join(ws, 'packages');
@@ -228,27 +297,23 @@ describe('change_workdir 工具与路径解析', () => {
     apply(host.ctx);
     const tool = requireTool(host.registered);
 
-    await expect(tool.execute({ path: '../outside' }, { agent: host.agent })).rejects.toMatchObject(
-      {
-        code: 'INVALID_ARGS',
-      },
-    );
-    await expect(
-      tool.execute({ path: 'packages/../../outside' }, { agent: host.agent }),
-    ).rejects.toMatchObject({
-      code: 'INVALID_ARGS',
-    });
-    await expect(tool.execute({ path: outside }, { agent: host.agent })).rejects.toMatchObject({
-      code: 'INVALID_ARGS',
-    });
-    await expect(tool.execute({ path: 'README.md' }, { agent: host.agent })).rejects.toMatchObject({
-      code: 'WORKING_DIRECTORY_NOT_FOUND',
-    });
-    await expect(
-      tool.execute({ path: 'does-not-exist' }, { agent: host.agent }),
-    ).rejects.toMatchObject({
-      code: 'WORKING_DIRECTORY_NOT_FOUND',
-    });
+    const expectedPrefix = `The workspace root is ${ws}. New working directory must`;
+    for (const invalidInput of [
+      { path: '../../outside' },
+      { path: 'nested/../../../outside' },
+      { path: outside },
+    ]) {
+      const rejected = await tool.execute(invalidInput, { agent: host.agent }).catch((e) => e);
+      expect(rejected).toMatchObject({ code: 'INVALID_ARGS' });
+      expect(String(rejected.message)).toContain(expectedPrefix);
+    }
+
+    for (const missingInput of [{ path: '../README.md' }, { path: 'does-not-exist' }]) {
+      const rejected = await tool.execute(missingInput, { agent: host.agent }).catch((e) => e);
+      expect(rejected).toMatchObject({ code: 'WORKING_DIRECTORY_NOT_FOUND' });
+      expect(String(rejected.message)).toContain(expectedPrefix);
+    }
+
     await expect(tool.execute({ path: 'bad\0path' }, { agent: host.agent })).rejects.toMatchObject({
       code: 'INVALID_ARGS',
     });

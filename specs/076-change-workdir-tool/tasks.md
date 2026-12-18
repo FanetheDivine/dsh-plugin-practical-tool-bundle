@@ -106,9 +106,9 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 ## Phase 8: 路径解析基准与返回文案修订（I-004）
 
-- [ ] T019 [US1] [US2] [US4] （I-004）更新 `src/change-workdir/path.ts`：支持多风格路径（正/反斜杠、MSYS `/c/...`、Windows/POSIX 绝对路径与前导 `/` 工作区子路径），相对路径改为基于会话当前 `workingDirectory`（`currentDirectory`）解析，目标须为 `workspaceRoot` 或其子目录，并在越界或无效目录错误中返回 `"The workspace root is <workspaceRoot>. New working directory must ..."`
-- [ ] T020 [US1] [US2] [US4] （I-004）更新 `src/change-workdir/index.ts` 与 `docs/how-it-works.md`：传入当前 `workingDirectory.get(agent.session)` 作为相对解析基准，工具成功返回 `{ message: "This session's working directory has changed", cwd, workspace }` 且 `output.render` 输出 `"This session's working directory has changed"`
-- [ ] T021 [US1] [US2] [US4] （I-004）更新 `tests/change-workdir.test.ts`：覆盖相对当前 `workingDirectory`（`../sibling`、`.`、`packages\\app`）、MSYS `/c/...` 与多风格路径、错误消息含 `The workspace root is ...` 与成功渲染文本 `"This session's working directory has changed"`
+- [X] T019 [US1] [US2] [US4] （I-004）更新 `src/change-workdir/path.ts`：支持多风格路径（正/反斜杠、MSYS `/c/...`、Windows/POSIX 绝对路径与前导 `/` 工作区子路径），相对路径改为基于会话当前 `workingDirectory`（`currentDirectory`）解析，目标须为 `workspaceRoot` 或其子目录，并在越界或无效目录错误中返回 `"The workspace root is <workspaceRoot>. New working directory must ..."`
+- [X] T020 [US1] [US2] [US4] （I-004）更新 `src/change-workdir/index.ts` 与 `docs/how-it-works.md`：传入当前 `workingDirectory.get(agent.session)` 作为相对解析基准，工具成功返回 `{ message: "This session's working directory has changed", cwd, workspace }` 且 `output.render` 输出 `"This session's working directory has changed"`
+- [X] T021 [US1] [US2] [US4] （I-004）更新 `tests/change-workdir.test.ts`：覆盖相对当前 `workingDirectory`（`../sibling`、`.`、`packages\\app`）、MSYS `/c/...` 与多风格路径、错误消息含 `The workspace root is ...` 与成功渲染文本 `"This session's working directory has changed"`
 
 ---
 

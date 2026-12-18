@@ -1,7 +1,7 @@
 /**
  * 工作区路径解析与边界校验：
- * 始终以会话初始工作区根目录为基准，宽松解析复位值与子目录路径，
- * 并通过规范真实路径校验拦截相对穿越、工作区外绝对路径与外指符号链接。
+ * 接受多种风格路径（正/反斜杠、混合分隔符、MSYS `/c/...`、Windows/POSIX 绝对路径与工作区前导 `/` 子路径）；
+ * 绝对路径直接校验，相对路径基于当前 `workingDirectory` 解析，且目标必须为 `workspaceRoot` 或其子文件夹。
  */
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
@@ -56,23 +56,29 @@ function stripTrailingSeparators(value: string): string {
   return value.replace(/[/\\]+$/, '');
 }
 
-/** 判断输入是否为回到工作区根目录的复位写法。 */
+/** 判断输入是否为回到工作区根目录的复位写法（省略、空白或纯斜杠）。 */
 export function isWorkspaceResetInput(trimmed: string): boolean {
   if (trimmed === '') return true;
-  if (/^\/+$/.test(trimmed)) return true;
-  if (trimmed === '.' || trimmed === './' || trimmed === '.\\') return true;
-  return /^\.(?:\/+\.?)*\/?$/.test(trimmed);
+  return /^[/\\]+$/.test(trimmed);
 }
 
-/** 构造参数校验失败错误（`INVALID_ARGS`）。 */
+/** 构造参数格式错误（`INVALID_ARGS`）。 */
 function invalidArgsError(message: string): HarnessError {
   return new HarnessError(message, CHANGE_WORKDIR_ERROR_CODES.INVALID_ARGS);
 }
 
-/** 构造目录不存在或非目录错误（`WORKING_DIRECTORY_NOT_FOUND`）。 */
-function notFoundError(rawPath: string): HarnessError {
+/** 构造目标越界错误（`INVALID_ARGS`），明确提示 `workspaceRoot` 与合法范围。 */
+function outOfWorkspaceError(workspacePath: string): HarnessError {
   return new HarnessError(
-    `change_workdir: directory does not exist or is not a directory: ${JSON.stringify(rawPath)}`,
+    `The workspace root is ${workspacePath}. New working directory must be the workspace root or a subdirectory within it.`,
+    CHANGE_WORKDIR_ERROR_CODES.INVALID_ARGS,
+  );
+}
+
+/** 构造目录不存在或非目录错误（`WORKING_DIRECTORY_NOT_FOUND`）。 */
+function notFoundError(rawPath: string, workspacePath: string): HarnessError {
+  return new HarnessError(
+    `The workspace root is ${workspacePath}. New working directory must be an existing directory within the workspace root (got ${JSON.stringify(rawPath)}).`,
     CHANGE_WORKDIR_ERROR_CODES.WORKING_DIRECTORY_NOT_FOUND,
   );
 }
@@ -158,18 +164,51 @@ function targetWithinWorkspace(
   return isWithinDirectory(workspace.path, candidate.path);
 }
 
+/** 把 MSYS `/c/...` 形式转换为 Windows `C:/...`；非 MSYS 形式返回 `undefined`。 */
+function toWindowsDrivePath(value: string, workspacePath: string): string | undefined {
+  const isWindowsWorkspace = process.platform === 'win32' || /^[A-Za-z]:[/\\]/.test(workspacePath);
+  if (!isWindowsWorkspace) return undefined;
+  const slashNormalized = value.replace(/\\/g, '/');
+  const match = /^\/([A-Za-z])(?:\/(.*))?$/.exec(slashNormalized);
+  if (match === null) return undefined;
+  const drive = match[1]?.toUpperCase() ?? '';
+  const rest = match[2] ?? '';
+  return `${drive}:/${rest}`;
+}
+
+/** 解析当前会话工作目录基准（必须位于工作区之内，否则回退工作区根目录）。 */
+async function resolveRelativeBase(
+  currentDirectory: string | undefined,
+  workspace: { target: unknown; path: string },
+  fs: ChangeWorkdirFsLike | undefined,
+  signal: AbortSignal | undefined,
+): Promise<string> {
+  if (currentDirectory === undefined || currentDirectory.trim() === '') {
+    return workspace.path;
+  }
+  const inspected = await tryInspectDirectory(currentDirectory, workspace.path, fs, signal);
+  if (inspected === undefined || !targetWithinWorkspace(fs, workspace, inspected)) {
+    return workspace.path;
+  }
+  return inspected.path;
+}
+
 /**
  * 解析并校验 `change_workdir` 的 `path` 参数，返回目标目录与工作区根的规范绝对路径。
  * @param rawPath - 模型传入的 `path` 参数。
  * @param workspaceRoot - 会话初始工作区根目录（`session.header.cwd ?? defaultDirectory`）。
- * @param options - 可选宿主 `fs` 服务与中止信号。
+ * @param options - 当前会话工作目录基准、可选宿主 `fs` 服务与中止信号。
  */
 export async function resolveWorkspaceTarget(
   rawPath: unknown,
   workspaceRoot: string,
-  options: { readonly fs?: ChangeWorkdirFsLike; readonly signal?: AbortSignal } = {},
+  options: {
+    readonly currentDirectory?: string;
+    readonly fs?: ChangeWorkdirFsLike;
+    readonly signal?: AbortSignal;
+  } = {},
 ): Promise<ResolvedWorkspaceTarget> {
-  const { fs, signal } = options;
+  const { currentDirectory, fs, signal } = options;
   signal?.throwIfAborted();
 
   if (rawPath !== undefined && typeof rawPath !== 'string') {
@@ -186,65 +225,90 @@ export async function resolveWorkspaceTarget(
     return { targetPath: workspace.path, workspacePath: workspace.path };
   }
 
-  // 带前导 `/` 的路径优先判断是否原本就在工作区内；否则剥离前导 `/` 按工作区相对子路径解析。
-  if (trimmed.startsWith('/')) {
-    const directLexical = resolve(workspace.path, trimmed);
+  // 1. MSYS / Git Bash 风格盘符路径（例如 `/e/Git/repo/src`）
+  const msysDrivePath = toWindowsDrivePath(trimmed, workspace.path);
+  if (msysDrivePath !== undefined) {
+    const lexicalDrive = resolve(workspace.path, msysDrivePath);
+    if (isWithinDirectory(workspace.path, lexicalDrive)) {
+      const candidate = await tryInspectDirectory(msysDrivePath, workspace.path, fs, signal);
+      if (candidate === undefined) throw notFoundError(trimmed, workspace.path);
+      if (!targetWithinWorkspace(fs, workspace, candidate)) {
+        throw outOfWorkspaceError(workspace.path);
+      }
+      return { targetPath: candidate.path, workspacePath: workspace.path };
+    }
+    const stripped = trimmed.replace(/^[/\\]+/, '');
+    const nested = await tryInspectDirectory(stripped, workspace.path, fs, signal);
+    if (nested !== undefined && targetWithinWorkspace(fs, workspace, nested)) {
+      return { targetPath: nested.path, workspacePath: workspace.path };
+    }
+    throw outOfWorkspaceError(workspace.path);
+  }
+
+  // 2. UNC 或 Windows 盘符绝对路径（例如 `E:\repo\src`、`E:/repo/src`）
+  if (trimmed.startsWith('\\\\') || /^[A-Za-z]:/.test(trimmed)) {
+    const normalizedDrive = trimmed.replace(/\\/g, sep);
+    const lexicalTarget = resolve(workspace.path, normalizedDrive);
+    if (!isWithinDirectory(workspace.path, lexicalTarget)) {
+      throw outOfWorkspaceError(workspace.path);
+    }
+    const candidate = await tryInspectDirectory(normalizedDrive, workspace.path, fs, signal);
+    if (candidate === undefined) throw notFoundError(trimmed, workspace.path);
+    if (!targetWithinWorkspace(fs, workspace, candidate)) {
+      throw outOfWorkspaceError(workspace.path);
+    }
+    return { targetPath: candidate.path, workspacePath: workspace.path };
+  }
+
+  // 3. 以 `/` 或单个 `\` 开头：优先按 OS 绝对路径判断是否在工作区内，否则尝试剥离前导斜杠作为工作区子路径
+  if (trimmed.startsWith('/') || trimmed.startsWith('\\')) {
+    const slashInput = trimmed.replace(/\\/g, '/');
+    const directLexical = resolve(workspace.path, slashInput);
     if (isWithinDirectory(workspace.path, directLexical)) {
-      const direct = await tryInspectDirectory(trimmed, workspace.path, fs, signal);
-      if (direct === undefined) throw notFoundError(trimmed);
+      const direct = await tryInspectDirectory(slashInput, workspace.path, fs, signal);
+      if (direct === undefined) throw notFoundError(trimmed, workspace.path);
       if (!targetWithinWorkspace(fs, workspace, direct)) {
-        throw invalidArgsError(
-          `change_workdir: path ${JSON.stringify(trimmed)} resolves outside the workspace root`,
-        );
+        throw outOfWorkspaceError(workspace.path);
       }
       return { targetPath: direct.path, workspacePath: workspace.path };
     }
 
-    const stripped = trimmed.replace(/^\/+/, '');
+    const stripped = slashInput.replace(/^\/+/, '');
     if (isWorkspaceResetInput(stripped)) {
       return { targetPath: workspace.path, workspacePath: workspace.path };
     }
     const relativeLexical = resolve(workspace.path, stripped);
     if (!isWithinDirectory(workspace.path, relativeLexical)) {
-      throw invalidArgsError(
-        `change_workdir: path ${JSON.stringify(trimmed)} must be a subdirectory of the workspace root`,
-      );
+      throw outOfWorkspaceError(workspace.path);
     }
     const nested = await tryInspectDirectory(stripped, workspace.path, fs, signal);
     if (nested !== undefined) {
       if (!targetWithinWorkspace(fs, workspace, nested)) {
-        throw invalidArgsError(
-          `change_workdir: path ${JSON.stringify(trimmed)} resolves outside the workspace root`,
-        );
+        throw outOfWorkspaceError(workspace.path);
       }
       return { targetPath: nested.path, workspacePath: workspace.path };
     }
-    // 若对应真实 OS 绝对路径位于工作区外，显式按越界拒绝。
-    const directOutside = await tryInspectDirectory(trimmed, workspace.path, fs, signal);
+    const directOutside = await tryInspectDirectory(slashInput, workspace.path, fs, signal);
     if (directOutside !== undefined && !targetWithinWorkspace(fs, workspace, directOutside)) {
-      throw invalidArgsError(
-        `change_workdir: path ${JSON.stringify(trimmed)} must be a subdirectory of the workspace root`,
-      );
+      throw outOfWorkspaceError(workspace.path);
     }
-    throw notFoundError(trimmed);
+    throw notFoundError(trimmed, workspace.path);
   }
 
-  // 非 `/` 开头（普通相对路径或 Windows 盘符绝对路径）：先做词法边界拦截，再查真实目录与符号链接边界。
-  const lexicalTarget = resolve(workspace.path, trimmed);
+  // 4. 相对路径：基于当前 workingDirectory 解析（支持正/反斜杠、`.`、`..` 与混合段）
+  const relativeBase = await resolveRelativeBase(currentDirectory, workspace, fs, signal);
+  const normalizedRelative = process.platform === 'win32' ? trimmed : trimmed.replace(/\\/g, '/');
+  const lexicalTarget = resolve(relativeBase, normalizedRelative);
   if (!isWithinDirectory(workspace.path, lexicalTarget)) {
-    throw invalidArgsError(
-      `change_workdir: path ${JSON.stringify(trimmed)} must be a subdirectory of the workspace root`,
-    );
+    throw outOfWorkspaceError(workspace.path);
   }
 
-  const candidate = await tryInspectDirectory(trimmed, workspace.path, fs, signal);
+  const candidate = await tryInspectDirectory(normalizedRelative, relativeBase, fs, signal);
   if (candidate === undefined) {
-    throw notFoundError(trimmed);
+    throw notFoundError(trimmed, workspace.path);
   }
   if (!targetWithinWorkspace(fs, workspace, candidate)) {
-    throw invalidArgsError(
-      `change_workdir: path ${JSON.stringify(trimmed)} resolves outside the workspace root`,
-    );
+    throw outOfWorkspaceError(workspace.path);
   }
 
   return { targetPath: candidate.path, workspacePath: workspace.path };
