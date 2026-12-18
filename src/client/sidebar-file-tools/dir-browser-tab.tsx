@@ -1,12 +1,12 @@
 /**
  * 任意目录浏览扩展 Tab（US3 / P-001）：
- * 复用 DSH 原生 `PathLabel`、`Tooltip`、`IconRefreshOutlineRegular`、`IconFolderCloseRegular`
+ * 复用 DSH 原生 `FileTypeIcon`、`PathLabel`、`Tooltip`、`IconRefreshOutlineRegular`、`IconFolderCloseRegular`
  * 与 `renderFactorySlot('sidebar.files.tree', ...)` 原生文件树工厂，
- * 零自建文件树组件，支持浏览工作区内子目录与工作区外任意可读目录。
+ * 外观与布局对齐官方 `files` Tab，支持浏览工作区内子目录与工作区外任意可读目录。
  */
 import {
+  FileTypeIcon,
   IconFolderCloseRegular,
-  IconFolderOpenOutlineRegular,
   IconRefreshOutlineRegular,
   PathLabel,
   Tooltip,
@@ -36,53 +36,91 @@ import type { SidebarRightLike, SidebarTabRecordLike } from './tab-title-and-clo
 
 export { DIR_BROWSER_KIND, disposeDirBrowserStyle };
 
-/** 复刻宿主 `FilesBody` 顶栏与滚动区的最小布局样式（全部引用 DSH CSS 变量）。 */
-const DIR_BROWSER_CSS = `
+/** 复刻宿主 `FilesBody` 与 `FileNavigator` 的布局与文件树样式（全部引用 DSH CSS 变量）。 */
+export const DIR_BROWSER_CSS = `
 [data-dsh-sft-dir-page] {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  min-width: 0;
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.5;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-header {
   box-sizing: border-box;
   display: flex;
-  align-items: center;
+  flex: 0 0 auto;
   gap: 4px;
+  align-items: center;
   height: 38px;
   padding: 0 6px 0 16px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.08));
-  flex: 0 0 auto;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-path {
-  flex: 1 1 auto;
-  min-width: 0;
   margin-right: 12px;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-tool {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  color: var(--dsw-alias-label-secondary);
+  line-height: 1;
   background: transparent;
-  color: var(--dsw-alias-label-secondary, currentColor);
+  border: none;
+  border-radius: var(--dsw-radius-sm, 6px);
   cursor: pointer;
-  flex: 0 0 auto;
 }
-[data-dsh-sft-dir-page] .dsh-sft-dir-tool:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.05));
-  color: var(--dsw-alias-label-primary, currentColor);
+[data-dsh-sft-dir-page] .dsh-sft-dir-tool svg {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  [data-dsh-sft-dir-page] .dsh-sft-dir-tool:hover {
+    color: var(--dsw-alias-label-primary);
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-content {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-navigator {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: 1.5;
+  background: var(--dsw-alias-bg-base);
+  border-left: 0;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-body {
   flex: 1 1 auto;
   min-height: 0;
+  margin-right: 2px;
+  padding: 8px 0 8px 8px;
   overflow: auto;
-  padding: 4px 0;
+  scrollbar-gutter: stable;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-body::-webkit-scrollbar-track {
+  margin: 2px;
 }
 `;
 
@@ -205,12 +243,10 @@ export function createDirBrowserTabComponents(
     const label =
       dir === '' ? t('sidebarFileTools.ops.dirBrowser.title') : basenameOfPath(dir) || dir;
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-        <IconFolderOpenOutlineRegular />
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {label}
-        </span>
-      </span>
+      <>
+        <FileTypeIcon kind="folder" size={16} className="dsh-sft-dir-title-icon" />
+        {label}
+      </>
     );
   }
 
@@ -352,6 +388,10 @@ export function createDirBrowserTabComponents(
       const entries: NativeTreeEntry[] = [];
       const directories: Record<string, NativeTreeDirState> = {};
 
+      if (dir !== '' && !(dir in levels)) {
+        directories[rootKey] = { loading: true };
+      }
+
       for (const exp of expanded) {
         directories[exp] = { loading: true };
       }
@@ -418,7 +458,11 @@ export function createDirBrowserTabComponents(
             {...rootTriggerProps}
           />
           {showBackHome && (
-            <Tooltip label={t('sidebarFileTools.ops.dirBrowser.backToWorkspace')} side="bottom">
+            <Tooltip
+              label={t('sidebarFileTools.ops.dirBrowser.backToWorkspace')}
+              side="bottom"
+              delayMs={500}
+            >
               <button
                 type="button"
                 className="dsh-sft-dir-tool"
@@ -430,7 +474,7 @@ export function createDirBrowserTabComponents(
               </button>
             </Tooltip>
           )}
-          <Tooltip label={t('sidebarFileTools.ops.dirBrowser.reload')} side="bottom">
+          <Tooltip label={t('sidebarFileTools.ops.dirBrowser.reload')} side="bottom" delayMs={500}>
             <button
               type="button"
               className="dsh-sft-dir-tool"
@@ -442,16 +486,20 @@ export function createDirBrowserTabComponents(
             </button>
           </Tooltip>
         </div>
-        <div className="dsh-sft-dir-body" data-files-body="" tabIndex={-1}>
-          {props.renderFactorySlot?.('sidebar.files.tree', {
-            root: rootKey,
-            entries: treeEntries,
-            expanded,
-            directories: treeDirectories,
-            onToggle,
-            onOpen,
-            rowTriggerProps,
-          })}
+        <div className="dsh-sft-dir-content" data-files-content="">
+          <aside className="dsh-sft-dir-navigator" data-files-state="tree" data-files-root={dir}>
+            <div className="dsh-sft-dir-body" data-files-body="" tabIndex={-1}>
+              {props.renderFactorySlot?.('sidebar.files.tree', {
+                root: rootKey,
+                entries: treeEntries,
+                expanded,
+                directories: treeDirectories,
+                onToggle,
+                onOpen,
+                rowTriggerProps,
+              })}
+            </div>
+          </aside>
         </div>
       </div>
     );
