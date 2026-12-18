@@ -157,17 +157,47 @@ function stubIcon(): null {
 
 export const IconCheckOutlineRegular = stubIcon;
 export const IconCopyOutlineRegular = stubIcon;
+export const IconFolderCloseRegular = stubIcon;
+export const IconFolderOpenOutlineRegular = stubIcon;
 export const IconRefreshOutlineRegular = stubIcon;
 export const IconSaveOutlineRegular = stubIcon;
 export const IconSearchOutlineRegular = stubIcon;
+
+/** 单元测试用的路径标签桩，保留路径文本与透传属性。 */
+export function PathLabel({
+  path,
+  className,
+  ...rest
+}: {
+  readonly path: string;
+  readonly className?: string;
+  readonly [key: string]: unknown;
+}): ReactNode {
+  return createElement('span', { ...rest, className, title: path, 'data-path-label': '' }, path);
+}
 
 /** 单元测试用的文件类型分类桩。 */
 export function classifyFileType(_name: string): string {
   return 'text';
 }
 
-/** 单元测试用的文件类型图标桩。 */
-export const FileTypeIcon = stubIcon;
+/** 单元测试用的文件类型图标桩，标出 kind 以便核验图标类型。 */
+export function FileTypeIcon({
+  kind,
+  size,
+  className,
+}: {
+  readonly kind: string;
+  readonly size?: number;
+  readonly className?: string;
+}): ReactNode {
+  return createElement('span', {
+    className,
+    'data-dsh-primitive': 'file-type-icon',
+    'data-kind': kind,
+    'data-size': size,
+  });
+}
 
 /** 单元测试用的 MarkdownText 渲染桩。 */
 export function MarkdownText({ text }: { readonly text: string }): string {

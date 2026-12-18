@@ -7,7 +7,7 @@ import type { Context } from '@deepseek-ai/cordis';
 // Type-only：拉取 plugins.row.config 槽位声明。
 // Type-only：拉取 ctx.slots 服务类型声明。
 import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client';
-import { IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives';
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
 import { type ComponentType, useEffect, useState } from 'react';
@@ -240,12 +240,10 @@ function createLazyDirBrowserTabComponents(
     const label =
       dir === '' ? t('sidebarFileTools.ops.dirBrowser.title') : basenameOfPath(dir) || dir;
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-        <IconFolderOpenOutlineRegular />
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {label}
-        </span>
-      </span>
+      <>
+        <FileTypeIcon kind="folder" size={16} className="dsh-sft-dir-title-icon" />
+        {label}
+      </>
     );
   }
 

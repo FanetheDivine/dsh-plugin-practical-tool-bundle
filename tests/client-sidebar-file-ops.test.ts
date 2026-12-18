@@ -2,6 +2,8 @@
  * 右侧文件栏增强前端文件操作单测：覆盖右键菜单根目录过滤、草稿前缀迁移、
  * Tab 原地替换与关闭保护、多级新建、路径栏编辑、剪贴板仲裁与快捷键门禁。
  */
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { zh } from '../src/client/locales.ts';
 import {
@@ -15,6 +17,8 @@ import {
 import { formatDeleteWarning } from '../src/client/sidebar-file-tools/delete-confirm.tsx';
 import {
   clearDirBrowserStateCache,
+  createDirBrowserTabComponents,
+  DIR_BROWSER_CSS,
   DIR_BROWSER_KIND,
   dirBrowserCacheKey,
   getCachedExpandedDirs,
@@ -1382,5 +1386,82 @@ describe('US2/US3: Ctrl/Cmd+左键打开文件夹与任意文件树视图', () =
       dispose();
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('066: 自定义文件 Tab UI 对齐官方文件 Tab', () => {
+  it('DIR_BROWSER_CSS 对齐官方 FilesBody 与 FileNavigator 的排版、按钮与文件树滚动区样式', () => {
+    expect(DIR_BROWSER_CSS).toContain('font-size: var(--dsh-content-font-size-secondary, 13px);');
+    expect(DIR_BROWSER_CSS).toContain('line-height: 1.5;');
+    expect(DIR_BROWSER_CSS).toContain('height: 38px;');
+    expect(DIR_BROWSER_CSS).toContain('padding: 0 6px 0 16px;');
+    expect(DIR_BROWSER_CSS).toContain('width: 28px;');
+    expect(DIR_BROWSER_CSS).toContain('height: 28px;');
+    expect(DIR_BROWSER_CSS).toContain('padding: 6px;');
+    expect(DIR_BROWSER_CSS).toContain('width: 15px;');
+    expect(DIR_BROWSER_CSS).toContain('height: 15px;');
+    expect(DIR_BROWSER_CSS).toContain('@media (hover: hover)');
+    expect(DIR_BROWSER_CSS).toContain('.dsh-sft-dir-content');
+    expect(DIR_BROWSER_CSS).toContain('.dsh-sft-dir-navigator');
+    expect(DIR_BROWSER_CSS).toContain('background: var(--dsw-alias-bg-base');
+    expect(DIR_BROWSER_CSS).toContain('margin-right: 2px;');
+    expect(DIR_BROWSER_CSS).toContain('padding: 8px 0 8px 8px;');
+    expect(DIR_BROWSER_CSS).toContain('scrollbar-gutter: stable;');
+    expect(DIR_BROWSER_CSS).toContain('.dsh-sft-dir-body::-webkit-scrollbar-track');
+  });
+
+  it('DirBrowserTabTitle 与 DirBrowserTabBody 渲染官方折叠图标与文件树外层结构且不增设搜索栏', () => {
+    const { DirBrowserTabTitle, DirBrowserTabBody } = createDirBrowserTabComponents(
+      { mounted: { getSnapshot: () => 's1' } },
+      translate,
+    );
+    const useTabInfo = () => ({
+      tab: {
+        id: 'tab-ext',
+        kind: DIR_BROWSER_KIND,
+        contentId: 'ext-src',
+        title: 'src',
+        params: { dir: 'D:/work/proj/src' },
+      },
+      panel: { id: 'pane-1', isFloating: false },
+      navigation: { params: { dir: 'D:/work/proj/src' } },
+    });
+
+    const titleHtml = renderToStaticMarkup(
+      createElement(DirBrowserTabTitle, { sessionId: 's1', useTabInfo }),
+    );
+    expect(titleHtml).toContain('data-dsh-primitive="file-type-icon"');
+    expect(titleHtml).toContain('data-kind="folder"');
+    expect(titleHtml).toContain('data-size="16"');
+    expect(titleHtml).toContain('src');
+    expect(titleHtml).not.toContain('inline-flex');
+
+    let capturedTreeInput: Record<string, unknown> | undefined;
+    const bodyHtml = renderToStaticMarkup(
+      createElement(DirBrowserTabBody, {
+        sessionId: 's1',
+        useTabInfo,
+        useSessions: (selector) => selector({ byId: { s1: { cwd: 'D:/work/proj' } } } as never),
+        renderFactorySlot: (name, input) => {
+          if (name === 'sidebar.files.tree') capturedTreeInput = input;
+          return createElement('ul', { 'data-mock-tree': name });
+        },
+      }),
+    );
+
+    expect(bodyHtml).toContain('data-files-page=""');
+    expect(bodyHtml).toContain('data-dsh-sft-dir-page="true"');
+    expect(bodyHtml).toContain('data-dsh-sft-dir-home="true"');
+    expect(bodyHtml).toContain('data-dsh-sft-dir-reload="true"');
+    expect(bodyHtml).toContain('data-files-content=""');
+    expect(bodyHtml).toContain('class="dsh-sft-dir-navigator"');
+    expect(bodyHtml).toContain('data-files-state="tree"');
+    expect(bodyHtml).toContain('data-files-root="D:/work/proj/src"');
+    expect(bodyHtml).toContain('data-files-body=""');
+    expect(bodyHtml).not.toContain('data-files-search');
+    expect(bodyHtml).not.toContain('data-files-show-hidden');
+    expect(capturedTreeInput?.directories).toEqual({
+      'D:/work/proj/src': { loading: true },
+    });
   });
 });

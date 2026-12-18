@@ -159,6 +159,9 @@ export const TAB_AND_DIALOG_CSS = `
   flex-shrink: 0;
   margin-right: 4px;
 }
+.dsh-sft-dir-title-icon {
+  flex: none;
+}
 .dsh-sft-modal-backdrop {
   position: fixed;
   inset: 0;
