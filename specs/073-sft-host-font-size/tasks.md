@@ -53,8 +53,8 @@ description: "Task list for 073-sft-host-font-size"
 
 **Independent Test**: `hover-mention.ts` 与 `tests/client-sidebar-hover-mention.test.ts` 验证无固定 `20px` 高度、竖直内边距 `0`、`font: inherit`、`align-self: stretch` 及扩大后的热区命中边界。
 
-- [ ] T008 [US3] 更新 `src/client/sidebar-file-tools/hover-mention.ts`（`I-001`）：`MENTION_STYLE_CSS` 移除固定 `height: 20px`，改为 `padding: 0 8px; min-width: 28px; align-self: stretch; font: inherit; font-weight: 500; line-height: 1;`，并更新 `resolveMentionHitBox` 垂直覆盖 `actionRect.top..bottom`、水平采用 `DEFAULT_AT_WIDTH = 28` 与 `HIT_PADDING_X_PX = 4`
-- [ ] T009 [US3] 更新 `tests/client-sidebar-hover-mention.test.ts`（`I-001`）：断言 `MENTION_STYLE_CSS` 含 `padding: 0 8px`、`min-width: 28px`、`align-self: stretch`、`font: inherit` 且不含 `height: 20px` 与 `--dsw-font-xxxs-strong-11`，并校验整行高度垂直热区与加宽水平热区边界
+- [X] T008 [US3] 更新 `src/client/sidebar-file-tools/hover-mention.ts`（`I-001`）：`MENTION_STYLE_CSS` 移除固定 `height: 20px`，改为 `padding: 0 8px; min-width: 28px; align-self: stretch; font: inherit; font-weight: 500; line-height: 1;`，并更新 `resolveMentionHitBox` 垂直覆盖 `actionRect.top..bottom`、水平采用 `DEFAULT_AT_WIDTH = 28` 与 `HIT_PADDING_X_PX = 4`
+- [X] T009 [US3] 更新 `tests/client-sidebar-hover-mention.test.ts`（`I-001`）：断言 `MENTION_STYLE_CSS` 含 `padding: 0 8px`、`min-width: 28px`、`align-self: stretch`、`font: inherit` 且不含 `height: 20px` 与 `--dsw-font-xxxs-strong-11`，并校验整行高度垂直热区与加宽水平热区边界
 
 **Checkpoint**: User Story 3 可独立测试并提交。
 
