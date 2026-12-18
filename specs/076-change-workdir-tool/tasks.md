@@ -24,7 +24,7 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 **Purpose**: 准备 worktree 依赖环境并实现工作区根目录与宽松子路径规范化、真实路径包含校验模块。
 
 - [X] T001 确认 `worktrees/076-change-workdir-tool` 依赖就绪（执行 `pnpm install --frozen-lockfile` 并验证基础命令可用）
-- [ ] T002 实现工作区路径解析与边界校验模块 `src/change-workdir/path.ts`：以 `session.header.cwd ?? defaultDirectory` 为工作区根，将 `undefined`、空串、空白串、`'.'`、`'./'` 及纯 `'/'` 段解析为根目录；其余非 `\0` 字符串按工作区基准宽松解析（含单前导 `/` 子路径与工作区内绝对路径），优先经 `ctx.fs.resolve`/`contains`/`stat`/`processPath`（并带本地 `realpath`/`within` 回退）校验规范真实路径位于工作区之内且为目录
+- [X] T002 实现工作区路径解析与边界校验模块 `src/change-workdir/path.ts`：以 `session.header.cwd ?? defaultDirectory` 为工作区根，将 `undefined`、空串、空白串、`'.'`、`'./'` 及纯 `'/'` 段解析为根目录；其余非 `\0` 字符串按工作区基准宽松解析（含单前导 `/` 子路径与工作区内绝对路径），优先经 `ctx.fs.resolve`/`contains`/`stat`/`processPath`（并带本地 `realpath`/`within` 回退）校验规范真实路径位于工作区之内且为目录
 
 **Checkpoint**: `src/change-workdir/path.ts` 独立就绪，无外部未决依赖。
 
