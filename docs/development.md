@@ -113,7 +113,7 @@
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
 | `tests/client-mobile.test.ts` | 本地 link 与远程 fetch 注入 |
-| `tests/client-perf-optimization.test.ts` | 性能优化分包样式注入与停用清理 |
+| `tests/client-perf-optimization.test.ts` | 性能优化分包样式注入、终端标签页保持挂载与停用清理 |
 | `tests/client-status.test.ts` | 10 秒状态轮询与分包按需装卸、竞态取消 |
 | `tests/client-chunk-loader.test.ts` | 客户端分包按需加载器并发去重、缓存与失败重试 |
 | `tests/client-language-loader.test.ts` | 10 种语言分包按需映射、纯文本先行热注入与降级 |
