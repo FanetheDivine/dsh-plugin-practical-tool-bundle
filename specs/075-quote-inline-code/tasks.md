@@ -37,8 +37,8 @@ description: "Task list for 075-quote-inline-code implementation"
 
 **Independent Test**: 运行 `pnpm test:code`，`tests/client-sidebar-text-quote.test.ts` 中既有浮窗、引用插入、未保存抑制与跳转协调用例全部通过；审读 `CHANGELOG.md` 存在本次修复条目。
 
-- [ ] T004 [US2] 运行 `pnpm test:code` 并检查 `tests/client-sidebar-text-quote.test.ts` 既有引用浮窗、未保存抑制、引用芯片插入与跳转协调用例全部通过
-- [ ] T005 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次修复条目，并运行 `pnpm format && pnpm check`
+- [X] T004 [US2] 运行 `pnpm test:code` 并检查 `tests/client-sidebar-text-quote.test.ts` 既有引用浮窗、未保存抑制、引用芯片插入与跳转协调用例全部通过
+- [X] T005 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次修复条目，并运行 `pnpm format && pnpm check`
 
 **Checkpoint**: 既有行为与文档记录同步完成；本阶段形成 1 个实施 commit。
 
