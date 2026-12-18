@@ -28,14 +28,14 @@
 
 `preset-lite` 声明位于 `cordis.patch.yml` 的 insert 列表，`id` 为 `lite`，`order` 为 2。该行由本包模块 `dsh-plugin-practical-tool-bundle/lite-preset` 注册，官方 `standard.patch.yml` 保持原样。
 
-- `plugins` 为保留模块清单：persona、项目指令、时间、bash/pwsh、文件（`applyPatch: false`、`readLimit: 300`）、搜索、后台任务、技能、工具技能、`tool-subagent`、`lite-send-message`、提问、网络与压缩组。
+- `plugins` 为保留模块清单：persona、项目指令、时间、bash/pwsh、文件（`applyPatch: false`、`readLimit: 300`）、搜索、后台任务、技能、工具技能、`tool-subagent`、`lite-send-message`、网络与压缩组。
 - 注册模块把清单原样交给 `agentPresets.register`，不探测引擎、不组合 shell 行；`tool-bash` 与 `tool-pwsh` 按 `!!js` 平台条件各自启用。
 - Windows 上的 `pwsh` 由 `agent-optimization` 行的 `bashInsteadOfPwsh` 选项统一替换为 `bash`，简洁模式不再自带该逻辑。
 - 注册模块在 `apply` 上设置 `Symbol.for('cordis.group')`，让 Loader 保留 `plugins` 中的 `!!js` 节点，由预设注册表挂载时求值。
 - persona 前缀为空串，系统提示词保留宿主身份句与保留模块的官方工具指引段。
 - `codex-behavior` 注册五段通用行为约束提示词：`codex:scope-changes`（100）、`codex:actions-risk`（110）、`codex:execution-decisions`（120）、`codex:verification-honesty`（130）、`codex:communication`（140），位于工具规则之前。
 - `lite-send-message` 注册 `send_message` 工具与 `lite-send-message:identity` 身份上下文；根代理与子代理按名称互相回话。
-- 预设贡献 16 个工具名；会话工具目录另含宿主全局行提供的工具。
+- 预设贡献 15 个工具名；会话工具目录另含宿主全局行提供的工具。
 - 预设改动只影响新建会话；热替换出现重复 id 时保留旧注册并记录 warning。
 
 ## Agent优化行

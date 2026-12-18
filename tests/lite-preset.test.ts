@@ -94,7 +94,7 @@ describe('简洁模式预设声明', () => {
     expect(config.order).toBe(2);
   });
 
-  it('子行清单固定为 16 行', () => {
+  it('子行清单固定为 15 行，不含提问模块', () => {
     expect(plugins().map((row) => row.id)).toEqual([
       'persona',
       'agent-instructions',
@@ -108,11 +108,12 @@ describe('简洁模式预设声明', () => {
       'tool-skill',
       'tool-subagent',
       'lite-send-message',
-      'tool-ask-user',
       'tool-web',
       'compaction',
       'codex-behavior',
     ]);
+    expect(plugins().some((row) => row.id === 'tool-ask-user')).toBe(false);
+    expect(plugins().some((row) => row.name === '@deepseek-ai/dsh-tool-ask-user')).toBe(false);
   });
 
   it('persona 前缀为空，不含模型插值', () => {
