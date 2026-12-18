@@ -79,8 +79,8 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 **Purpose**: 格式化、全量检查与构建产物测试。
 
-- [ ] T015 补充功能分支变更日志条目 in `CHANGELOG.md`
-- [ ] T016 运行 `pnpm format && pnpm check && pnpm build` 并修复任何类型、lint、测试或产物问题
+- [X] T015 补充功能分支变更日志条目 in `CHANGELOG.md`
+- [X] T016 运行 `pnpm format && pnpm check && pnpm build` 并修复任何类型、lint、测试或产物问题
 
 ---
 
