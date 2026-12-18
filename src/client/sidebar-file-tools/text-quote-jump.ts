@@ -4,6 +4,7 @@
  */
 import { parseFileResourceAddress } from './draft-store.ts';
 import type { HostServicesLike } from './hover-mention.ts';
+import { readHostSessionDirectory } from './session-cwd.ts';
 import type { SidebarRightLike } from './tab-title-and-close.tsx';
 import { formatQuotePath, isAbsolutePath, type LineColRange } from './text-quote-format.ts';
 
@@ -28,15 +29,6 @@ export interface PendingTextQuoteJump extends LineColRange {
   readonly address: string;
   readonly path: string;
   readonly createdAt: number;
-}
-
-/** 宿主会话列表读取最小接口，用于提取工作区根目录 `cwd`。 */
-interface SessionsListLike {
-  readonly list?: {
-    getSnapshot?: () => {
-      readonly byId?: Record<string, { readonly cwd?: string } | undefined>;
-    };
-  };
 }
 
 /** 对路径单段做 URI 编码并保留 Windows 盘符冒号，与宿主 `file-address.ts` 保持一致。 */
@@ -80,19 +72,12 @@ export function buildFileResourceAddress(
   return `${FILE_ADDRESS_PREFIX}absolute/${unc ? '/' : ''}${encodeAddressPath(absolute)}`;
 }
 
-/** 从宿主 `sessions.list` 读取指定会话的工作区根目录 `cwd`。 */
+/** 从宿主会话服务读取指定会话当前目录。 */
 export function resolveSessionCwd(
   host: HostServicesLike,
   sessionId: string | undefined,
 ): string | undefined {
-  if (sessionId === undefined || sessionId.trim() === '') return undefined;
-  try {
-    const sessions = host.get('sessions') as SessionsListLike | undefined;
-    const cwd = sessions?.list?.getSnapshot?.()?.byId?.[sessionId]?.cwd;
-    return typeof cwd === 'string' && cwd.trim() !== '' ? cwd : undefined;
-  } catch {
-    return undefined;
-  }
+  return readHostSessionDirectory(host, sessionId);
 }
 
 /** 管理待执行的文本引用跳转与行列选中意图的轻量模块级存储。 */

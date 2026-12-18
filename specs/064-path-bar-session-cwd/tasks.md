@@ -9,9 +9,9 @@
 
 **Independent Test**: 运行 `tests/client-sidebar-file-ops.test.ts` 与 `tests/client-sidebar-text-quote.test.ts`，验证投影优先、回退与路径栏提交祖先目录时打开新的目录浏览 Tab。
 
-- [ ] T001 [US1] 新增 `src/client/sidebar-file-tools/session-cwd.ts`：导出 `selectSessionDirectory` 与 `readSessionDirectory`，按绑定 `workingDirectory` 投影、列表 `projectionsBySession`、`byId.projectionValues`、初始 `byId.cwd` 顺序返回非空会话目录，id 为空或全部缺失返回 `undefined`
-- [ ] T002 [US1] 在 `src/client/sidebar-file-tools/index.tsx`、`src/client/sidebar-file-tools/text-quote-jump.ts` 与 `src/client/sidebar-file-tools/dir-browser-tab.tsx` 中改用 `session-cwd.ts` 的读取函数，保持 `FileOpsHostBridge.getSessionCwd` 签名与现有错误处理
-- [ ] T003 [US1] 在 `tests/client-sidebar-file-ops.test.ts` 补充会话目录读取顺序与路径栏场景单测：初始目录为仓库根、当前工作树目录为投影值时，提交仓库根打开新的 `dsh-sft-dir-browser` Tab，提交工作树目录切回 `files` Tab，`isWorkspaceRootPath` 以投影值为准；在 `tests/client-sidebar-text-quote.test.ts` 补充投影优先验证
+- [X] T001 [US1] 新增 `src/client/sidebar-file-tools/session-cwd.ts`：导出 `selectSessionDirectory` 与 `readSessionDirectory`，按绑定 `workingDirectory` 投影、列表 `projectionsBySession`、`byId.projectionValues`、初始 `byId.cwd` 顺序返回非空会话目录，id 为空或全部缺失返回 `undefined`
+- [X] T002 [US1] 在 `src/client/sidebar-file-tools/index.tsx`、`src/client/sidebar-file-tools/text-quote-jump.ts` 与 `src/client/sidebar-file-tools/dir-browser-tab.tsx` 中改用 `session-cwd.ts` 的读取函数，保持 `FileOpsHostBridge.getSessionCwd` 签名与现有错误处理
+- [X] T003 [US1] 在 `tests/client-sidebar-file-ops.test.ts` 补充会话目录读取顺序与路径栏场景单测：初始目录为仓库根、当前工作树目录为投影值时，提交仓库根打开新的 `dsh-sft-dir-browser` Tab，提交工作树目录切回 `files` Tab，`isWorkspaceRootPath` 以投影值为准；在 `tests/client-sidebar-text-quote.test.ts` 补充投影优先验证
 
 ---
 
