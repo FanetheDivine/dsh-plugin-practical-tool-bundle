@@ -43,14 +43,8 @@
 
 在小屏设备放大常用控件的点击区域和字号。
 
-## 精简工具 Schema
+## 优化Agent工具
 
-移除 `bash`、`pwsh`、`edit`、`write` 的权限申请参数。
-
-## 后台任务等待规范
-
-让慢命令与定时延后在后台运行并等待完成通知，移除 `job_output` 的阻塞等待参数。
-
-## pwsh 替换为 bash
-
-Windows 下在 `danger-full-access` 模式用本机 Git Bash 替代 `pwsh`。
+- 精简工具 Schema：移除 `bash`、`pwsh`、`edit`、`write` 的权限申请参数。
+- 后台任务等待规范：让慢命令与定时延后在后台运行并等待完成通知，移除 `job_output` 的阻塞等待参数。
+- pwsh 替换为 bash：Windows 下在 `danger-full-access` 模式用本机 Git Bash 替代 `pwsh`。

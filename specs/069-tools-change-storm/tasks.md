@@ -67,9 +67,9 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 **Independent Test**: 核对 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md`、`docs/development.md` 与新行实现、元数据和导出清单一致，无旧三行独立描述。
 
-- [ ] T012 [P] [US4] 将 README 原三节合并为「优化Agent工具」一节并用无序列表列出三个选项 in `README.md`
-- [ ] T013 [P] [US4] 更新工作机制与风险文档：合并行结构、三个选项、共享协调器与宿主同步事件依赖、旧三行入口移除及客户端 23 个分包 in `docs/how-it-works.md`, `docs/known-risks.md`
-- [ ] T014 [P] [US4] 更新开发文档中的构建入口、测试清单、文件地图与分包数量 in `docs/development.md`
+- [X] T012 [P] [US4] 将 README 原三节合并为「优化Agent工具」一节并用无序列表列出三个选项 in `README.md`
+- [X] T013 [P] [US4] 更新工作机制与风险文档：合并行结构、三个选项、共享协调器与宿主同步事件依赖、旧三行入口移除及客户端 23 个分包 in `docs/how-it-works.md`, `docs/known-risks.md`
+- [X] T014 [P] [US4] 更新开发文档中的构建入口、测试清单、文件地图与分包数量 in `docs/development.md`
 
 **Checkpoint**: 用户文档与技术文档和实现完全一致。
 

@@ -33,12 +33,6 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - `workspace-dependencies` 在 bundle 层使用 `!!js` 条件表达式，本行在恢复启用时通过删除 profile 覆写避免误写 `disabled: false`；若用户在外部手写了 `disabled: false`，需手动清理。
 - 未开启 HMR 的 profile 在切换后需重启 DSH 生效；高优先级覆盖层（home patch 或 `--patch`）优先于 profile 补丁。
 
-## 精简工具 Schema
-
-- 启用后在所有原生会话中无条件清理沙箱提权参数的风险说明见 [README.md](../README.md#精简工具-schema)。
-- 依赖 `agent/created`、`agent/disposed`、`tools/change` 与 `agent.ctx.tools.register` 的作用域覆盖语义；宿主升级调整作用域阴影或工具名时需同步核对。
-- 通过匹配模块名 `/tool-(?:executor|registry)-(?!native\b)/` 跳过 PTC 等自定义执行器预设；若第三方自定义执行器不遵循该命名规则，可能被误识别为 native。
-
 ## 简洁模式预设
 
 - lite 的模块清单是官方 standard 的子集，宿主升级后需要核对新增工具与配置变化。
@@ -48,22 +42,18 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - `preset-lite` 由本包模块注册，Web 预设编辑器不再以宿主 `@deepseek-ai/dsh-agent-preset` 行编辑它。
 - 热替换本包时，重复预设 id 会保留旧注册并记录 warning，新注册在重启后生效。
 
-## pwsh 替换为 bash
+## 优化Agent工具
 
-- 仅在 Windows 上且会话处于 `danger-full-access` 模式（或未启用 `sandboxPolicy`）时生效；Git Bash（MSYS2）不兼容 Windows 低完整性 `windows-acl` 受限令牌（会产生 `couldn't create signal pipe, Win32 error 5`），因此 `read-only` 与 `workspace-write` 会话保留宿主 `pwsh`。
-- 依赖用户本机已安装 Git for Windows（或配置 `bashPath` / `DSH_GIT_BASH_PATH`）；探测只在行启用时执行一次，安装或修复 Git Bash 后需重启或重载本行生效。
-- 依赖宿主运行中安装里的 `@deepseek-ai/dsh-bash-local` 与 `@deepseek-ai/dsh-tool-bash`、`agent/created` 串行 await、`session/event`（`sandbox/mode`）、`tools.restrict` 与作用域工具语义；宿主升级调整任一项时需同步核对。
-- 退出码说明去重依赖宿主段名 `tool:bash`、`tool:pwsh` 与装配上下文的 `agent`；宿主改动段名或上下文契约时去重失效，两段退出码说明同时出现。宿主调整 `tool:pwsh` 文案或 Windows 被杀进程标记说明时需同步核对。
-- 报错提示依赖宿主 `parseExitStatus` 的尾部 `[exit code: N]` / `[killed by signal: X]` 正则契约，通过把提示插在尾部标记之前保持终端卡片兼容；宿主调整渲染契约时需同步核对。
-- 默认保留 Git Bash 原生 MSYS 路径转换（不全局强设 `MSYS_NO_PATHCONV=1`），模型向 Windows 原生程序传递 `/` 开头参数时需按提示自行规避。
-
-## 后台任务等待规范
-
-- 按段名 `tool:jobs` 定位宿主提示；宿主升级改段名时替换失效，会话继续显示官方原文。
-- 判定依赖装配上下文的 `toolStep.declarations` 与 PTC 会话的 `tools:sdk` 段顶层工具声明；宿主旁路装配（如会话标题生成）不带 `toolStep`，本行保持原文。宿主调整 PTC 绑定声明格式或 `tools:sdk` 段名时需同步核对。
-- `job_output` 影子依赖宿主 `tools.registered()`（与 `tools.get()`）、`agent.ctx.tools.register()`、`agent/created`、`agent/disposed`、`tools/change` 以及 `wait`/`timeout_ms` 参数名；宿主调整这些接口或参数结构时需同步核对。
-- 预设声明 `complete` 提示词（如 `minimal`）时宿主恢复该段为唯一段落，本行提示词替换不生效。
-- 规则与 `job_output` 描述是静态英文文本；宿主改动 job 工具名或后台任务机制时需同步更新。
+- 配置面板与热重载依赖宿主 `Config` schema 投影、`plugins.row.config` 槽位与 `props.form` 的修订栅栏写入；宿主调整 schema 格式、配置命名空间或行槽位时，面板可能显示不可用或只读。
+- 工具变更协调器依赖宿主 `tools.register()`、释放函数与 `tools.restrict()` 在调用栈内同步发出 `tools/change`；宿主改为异步发事件时，自写入屏蔽与合批窗口可能失配，需要同步核对。
+- 合并后不再声明旧三行的独立行 id、导出子路径与元数据，已有 profile 中残留的旧行覆写或禁用条目需用户手动清理。
+- 精简工具 Schema 在所有原生会话中无条件清理沙箱提权参数的风险说明见 [README.md](../README.md#优化agent工具)；该能力依赖 `agent/created`、`agent/disposed`、`tools/change` 与 `agent.ctx.tools.register` 的作用域覆盖语义，宿主升级调整作用域阴影或工具名时需同步核对。
+- 精简工具 Schema 通过匹配模块名 `/tool-(?:executor|registry)-(?!native\b)/` 跳过 PTC 等自定义执行器预设；第三方自定义执行器不遵循该命名规则时可能被误识别为 native。
+- 后台任务等待规范按段名 `tool:jobs` 定位宿主提示，判定依赖装配上下文的 `toolStep.declarations` 与 PTC 会话的 `tools:sdk` 段顶层工具声明；宿主升级改段名、绑定声明格式或旁路装配契约时需同步核对。
+- `job_output` 影子依赖宿主 `tools.registered()`（与 `tools.get()`）、`agent.ctx.tools.register()`、`agent/created`、`agent/disposed`、`tools/change` 以及 `wait`/`timeout_ms` 参数名；预设声明 `complete` 提示词时宿主恢复该段为唯一段落，提示词替换不生效；规则与描述为静态英文文本，宿主改动 job 工具名或后台任务机制时需同步更新。
+- pwsh 替换仅在 Windows 上且会话处于 `danger-full-access` 模式（或未启用 `sandboxPolicy`）时生效；Git Bash（MSYS2）不兼容 Windows 低完整性 `windows-acl` 受限令牌（会产生 `couldn't create signal pipe, Win32 error 5`），因此 `read-only` 与 `workspace-write` 会话保留宿主 `pwsh`。
+- pwsh 替换依赖用户本机已安装 Git for Windows（或配置 `bashPath` / `DSH_GIT_BASH_PATH`）；探测在行启用且该选项开启时执行一次，安装或修复 Git Bash 后需重启或重载本行生效。
+- pwsh 替换依赖宿主运行中安装里的 `@deepseek-ai/dsh-bash-local` 与 `@deepseek-ai/dsh-tool-bash`、`agent/created` 串行 await、`session/event` 的 `sandbox/mode`、`tools.restrict` 与作用域工具语义；退出码说明去重依赖段名 `tool:bash`、`tool:pwsh` 与装配上下文的 `agent`；报错提示依赖 `parseExitStatus` 的尾部 `[exit code: N]` / `[killed by signal: X]` 正则契约；默认保留 Git Bash 原生 MSYS 路径转换，模型向 Windows 原生程序传递 `/` 开头参数时需按提示自行规避。
 
 ## 性能优化
 
