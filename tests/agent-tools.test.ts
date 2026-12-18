@@ -310,3 +310,110 @@ describe('优化Agent工具行配置与装配', () => {
     expect(typeof apply).toBe('function');
   });
 });
+
+describe('配置选项生命周期与交错事件', () => {
+  it('关闭选项不装配对应能力，重新开启后对已有与新建会话生效，卸载释放全部状态', async () => {
+    const host = makeSharedHost();
+    host.baseTools.set('bash', makeSlimTool('bash', 'Bash tool'));
+    host.baseTools.set('job_output', makeJobOutputTool('Job tool'));
+    const existing = host.makeAgent('existing');
+    const late = host.makeAgent('late');
+    host.liveAgents.push(existing);
+
+    const bash = vi.fn(async () => undefined);
+    const features = {
+      slimToolSchema: applySlimToolSchema,
+      jobBackgroundWait: applyJobBackgroundWait,
+      bashInsteadOfPwsh: bash,
+    };
+    const toolsOf = (agent: { ctx: unknown }) =>
+      (
+        agent.ctx as {
+          tools: {
+            get(name: string): FakeTool | undefined;
+            registered(name: string): FakeTool | undefined;
+          };
+        }
+      ).tools;
+
+    const slimOnly = {
+      slimToolSchema: applySlimToolSchema,
+      jobBackgroundWait: vi.fn(),
+      bashInsteadOfPwsh: vi.fn(async () => undefined),
+    };
+    await applyAgentTools(
+      host.ctx,
+      { slimToolSchema: true, jobBackgroundWait: false, bashInsteadOfPwsh: false },
+      slimOnly,
+    );
+    expect(toolsOf(existing).get('bash')?.description).toBe('Bash tool');
+    expect(toolsOf(existing).registered('job_output')?.description).toBe('Job tool');
+    expect(slimOnly.jobBackgroundWait).not.toHaveBeenCalled();
+    expect(slimOnly.bashInsteadOfPwsh).not.toHaveBeenCalled();
+    (host.ctx as unknown as { _dispose(): void })._dispose();
+    expect(toolsOf(existing).get('bash')?.description).toBe('Bash tool');
+    expect(host.counts()).toEqual({ register: 1, dispose: 1 });
+
+    // 重新开启时对已有与随后创建的会话生效
+    await applyAgentTools(
+      host.ctx,
+      { slimToolSchema: false, jobBackgroundWait: true, bashInsteadOfPwsh: false },
+      { ...features, slimToolSchema: vi.fn() },
+    );
+    expect(toolsOf(existing).registered('job_output')?.description).not.toBe('Job tool');
+    host.liveAgents.push(late);
+    host.ctx._emit('agent/created', { agent: late });
+    expect(toolsOf(late).registered('job_output')?.description).not.toBe('Job tool');
+    (host.ctx as unknown as { _dispose(): void })._dispose();
+    expect(toolsOf(existing).registered('job_output')?.description).toBe('Job tool');
+    expect(toolsOf(late).registered('job_output')?.description).toBe('Job tool');
+  });
+
+  it('待执行的 tools/change 刷新在卸载后不再写入影子', async () => {
+    const host = makeSharedHost();
+    host.baseTools.set('bash', makeSlimTool('bash', 'Bash tool'));
+    host.baseTools.set('job_output', makeJobOutputTool('Job tool'));
+    const agent = host.makeAgent('agent-3');
+    host.liveAgents.push(agent);
+
+    applySlimToolSchema(host.ctx);
+    applyJobBackgroundWait(host.ctx);
+    host.ctx._emit('tools/change');
+    (host.ctx as unknown as { _dispose(): void })._dispose();
+    const afterDispose = host.counts();
+    await flushMicrotask();
+    expect(host.counts()).toEqual(afterDispose);
+    const tools = (
+      agent.ctx as {
+        tools: {
+          get(name: string): FakeTool | undefined;
+          registered(name: string): FakeTool | undefined;
+        };
+      }
+    ).tools;
+    expect(tools.get('bash')?.description).toBe('Bash tool');
+    expect(tools.registered('job_output')?.description).toBe('Job tool');
+  });
+
+  it('agent/created 与待执行 tools/change 交错时两个会话最终状态一致', async () => {
+    const host = makeSharedHost();
+    host.baseTools.set('bash', makeSlimTool('bash', 'Initial bash'));
+    host.baseTools.set('job_output', makeJobOutputTool('Initial job'));
+    const first = host.makeAgent('first');
+    const second = host.makeAgent('second');
+    host.liveAgents.push(first);
+    applySlimToolSchema(host.ctx);
+    applyJobBackgroundWait(host.ctx);
+
+    host.baseTools.set('bash', makeSlimTool('bash', 'Updated bash'));
+    host.ctx._emit('tools/change');
+    host.liveAgents.push(second);
+    host.ctx._emit('agent/created', { agent: second });
+    await flushMicrotask();
+
+    for (const agent of [first, second]) {
+      const tools = (agent.ctx as { tools: { get(name: string): FakeTool | undefined } }).tools;
+      expect(tools.get('bash')?.description).toBe('Updated bash');
+    }
+  });
+});

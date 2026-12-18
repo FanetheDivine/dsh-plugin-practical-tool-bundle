@@ -55,7 +55,7 @@ description: "Tasks for merging agent tool rows, eliminating the tools/change st
 
 **Independent Test**: 运行 `tests/agent-tools.test.ts`, `tests/bash-instead-of-pwsh.test.ts`, `tests/job-background-wait.test.ts`, `tests/slim-tool-schema.test.ts`，确认 `agent/created`、`agent/disposed`、沙箱模式切换、选项关闭与恢复、卸载清理全部保持原有语义。
 
-- [ ] T011 [US3] 扩展测试覆盖配置选项关闭与重新开启时的监听与影子释放恢复、`agent/created` 与 `tools/change` 交错、沙箱模式切换及卸载清理 in `tests/agent-tools.test.ts`, `tests/bash-instead-of-pwsh.test.ts`
+- [X] T011 [US3] 扩展测试覆盖配置选项关闭与重新开启时的监听与影子释放恢复、`agent/created` 与 `tools/change` 交错、沙箱模式切换及卸载清理 in `tests/agent-tools.test.ts`, `tests/bash-instead-of-pwsh.test.ts`
 
 **Checkpoint**: 合批与屏蔽下所有生命周期与切换行为无回归。
 

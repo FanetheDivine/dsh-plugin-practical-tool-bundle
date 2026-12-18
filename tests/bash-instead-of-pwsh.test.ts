@@ -505,6 +505,21 @@ describe('applySwap', () => {
     expect(bob.fibers.every((f) => f.disposed)).toBe(true);
   });
 
+  it('同轮多次 tools/change 只触发一次合批同步', async () => {
+    const alice = makeAgent({ id: 'alice', visible: ['pwsh'] });
+    const resolve = vi.fn(() => ({ mode: 'read-only' }));
+    const host = makeHost([alice.agent], { sandboxPolicy: { resolve } });
+    await applySwap(
+      host as unknown as HostContextLike,
+      deps({ plugins: { executor: EXECUTOR, toolBash: TOOL_BASH }, logger: host.logger }),
+    );
+    const baseline = resolve.mock.calls.length;
+    await Promise.all([host.emit('tools/change', undefined), host.emit('tools/change', undefined)]);
+    await Promise.resolve();
+    expect(resolve.mock.calls.length).toBe(baseline + 1);
+    host.unload();
+  });
+
   it('挂载失败时回滚已挂载 fiber 并保留 pwsh', async () => {
     const alice = makeAgent({ id: 'alice', visible: ['pwsh'], privateBash: true });
     const host = makeHost([alice.agent]);
