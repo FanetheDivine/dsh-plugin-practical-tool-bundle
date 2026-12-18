@@ -97,4 +97,4 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 
 **Goal**: 关闭 `issues.md` 中记录的 `I-001` 实现缺口，使编辑器桥接在缺失正文元素时安全降级并通过全部现有测试。
 
-- [ ] T014 在 `src/client/sidebar-file-tools/editor-shortcut-bridge.ts` 的 `registerEditorCommentToggle` 中接受缺失或非对象正文元素并安全返回空注销函数，补充相应单测并验证 `tests/client-language-loader.test.ts` 通过 (I-001)
+- [X] T014 在 `src/client/sidebar-file-tools/editor-shortcut-bridge.ts` 的 `registerEditorCommentToggle` 中接受缺失或非对象正文元素并安全返回空注销函数，补充相应单测并验证 `tests/client-language-loader.test.ts` 通过 (I-001)

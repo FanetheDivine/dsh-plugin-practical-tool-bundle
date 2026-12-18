@@ -12,7 +12,11 @@ const toggles = new WeakMap<Element, () => boolean>();
  * @param toggle - 执行注释切换并返回是否修改文档。
  * @returns 注销函数。
  */
-export function registerEditorCommentToggle(content: Element, toggle: () => boolean): () => void {
+export function registerEditorCommentToggle(
+  content: Element | null | undefined,
+  toggle: () => boolean,
+): () => void {
+  if (content === null || content === undefined) return () => undefined;
   toggles.set(content, toggle);
   return () => {
     if (toggles.get(content) === toggle) toggles.delete(content);

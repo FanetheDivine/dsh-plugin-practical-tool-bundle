@@ -134,6 +134,13 @@ describe('编辑器正文桥接', () => {
     unregister();
   });
 
+  it('正文元素缺失时注册安全降级为空操作', () => {
+    const toggle = vi.fn(() => true);
+    expect(() => registerEditorCommentToggle(undefined, toggle)).not.toThrow();
+    expect(() => registerEditorCommentToggle(null, toggle)).not.toThrow();
+    expect(toggle).not.toHaveBeenCalled();
+  });
+
   it('回调返回 false 时仍视为已消费且内容不变', () => {
     vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
