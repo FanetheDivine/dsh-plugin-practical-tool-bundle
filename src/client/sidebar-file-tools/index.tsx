@@ -41,6 +41,7 @@ import { installHiddenFilesEnhancement } from './hidden-files.ts';
 import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
 import { disposeInlineTreeInput } from './inline-tree-input.tsx';
 import { installPathBarEdit } from './path-bar-edit.tsx';
+import { readHostSessionDirectory } from './session-cwd.ts';
 import {
   DIR_BROWSER_KIND,
   disposeDirBrowserStyle,
@@ -189,22 +190,6 @@ function createTranslator(ctx: Context): (key: PracticalToolKey) => string {
     ).locale?.getLocale?.().active;
     return active?.toLowerCase().startsWith('en') ? en[key] : zh[key];
   };
-}
-
-/** 从宿主 `sessions` 服务读取指定会话的工作区根目录 `cwd`。 */
-function readSessionCwd(host: HostServicesLike, sessionId: string | undefined): string | undefined {
-  if (sessionId === undefined || sessionId === '') return undefined;
-  const sessions = host.get('sessions') as
-    | {
-        readonly list?: {
-          getSnapshot?: () => { readonly byId?: Record<string, { cwd?: string }> };
-        };
-        getSnapshot?: () => { readonly byId?: Record<string, { cwd?: string }> };
-      }
-    | undefined;
-  const byId = sessions?.list?.getSnapshot?.()?.byId ?? sessions?.getSnapshot?.()?.byId;
-  const cwd = byId?.[sessionId]?.cwd;
-  return typeof cwd === 'string' && cwd.trim() !== '' ? cwd : undefined;
 }
 
 /** 按需加载字号配置面板组件（摘要视图同步渲染）。 */
@@ -465,7 +450,7 @@ export function installSidebarFileTools(ctx: Context): void {
   // 文件操作桥接（重命名、新建、删除、路径跳转、剪贴板与快捷键共用）
   const hostServices = ctx as unknown as HostServicesLike;
   const fileOpsBridge: FileOpsHostBridge = {
-    getSessionCwd: (sessionId) => readSessionCwd(hostServices, sessionId),
+    getSessionCwd: (sessionId) => readHostSessionDirectory(hostServices, sessionId),
     getSidebarRight: () => hostServices.get('sidebarRight') as SidebarRightLike | undefined,
     getContextMenus: () => hostServices.get('contextMenus') as ContextMenusLike | undefined,
     t: translate,

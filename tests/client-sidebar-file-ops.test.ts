@@ -48,6 +48,11 @@ import {
   PATH_BAR_CSS,
   submitPathBarNavigation,
 } from '../src/client/sidebar-file-tools/path-bar-edit.tsx';
+import {
+  readHostSessionDirectory,
+  readSessionDirectory,
+  selectSessionDirectory,
+} from '../src/client/sidebar-file-tools/session-cwd.ts';
 import { syncDeletedPath, syncRenamedPath } from '../src/client/sidebar-file-tools/tab-sync.ts';
 import type {
   SidebarRightLike,
@@ -355,6 +360,106 @@ describe('US3: 路径栏编辑与文件/外部目录跳转路由', () => {
     const res4 = await submitPathBarNavigation(bridge, 's1', 'files', cwd, 'missing.txt');
     expect(res4.ok).toBe(false);
     expect(notify).toHaveBeenCalledWith(zh['sidebarFileTools.ops.error.notFound'], false);
+  });
+});
+
+describe('US1: 会话当前目录投影优先与路径栏新开 Tab', () => {
+  it('按绑定投影、列表投影与初始 cwd 顺序解析会话当前目录', () => {
+    expect(
+      selectSessionDirectory(
+        {
+          projectionsBySession: {
+            s1: { values: { workingDirectory: 'D:/repo/worktrees/feature' } },
+          },
+          byId: { s1: { cwd: 'D:/repo', projectionValues: { workingDirectory: 'D:/repo/row' } } },
+        },
+        's1',
+      ),
+    ).toBe('D:/repo/worktrees/feature');
+    expect(
+      selectSessionDirectory(
+        {
+          projectionsBySession: { s1: { values: { workingDirectory: '   ' } } },
+          byId: { s1: { cwd: 'D:/repo', projectionValues: { workingDirectory: 'D:/repo/row' } } },
+        },
+        's1',
+      ),
+    ).toBe('D:/repo/row');
+    expect(selectSessionDirectory({ byId: { s1: { cwd: 'D:/repo' } } }, 's1')).toBe('D:/repo');
+    expect(selectSessionDirectory({ byId: { s1: { cwd: 'D:/repo' } } }, '')).toBeUndefined();
+
+    const binding = {
+      session: {
+        projections: {
+          faceOf: (name: string) => ({
+            getSnapshot: () => (name === 'workingDirectory' ? 'D:/live' : undefined),
+          }),
+        },
+      },
+    };
+    const sessions = {
+      binding: () => binding,
+      list: { getSnapshot: () => ({ byId: { s1: { cwd: 'D:/repo' } } }) },
+    };
+    expect(readSessionDirectory(sessions, 's1')).toBe('D:/live');
+    expect(readSessionDirectory({ list: sessions.list }, 's1')).toBe('D:/repo');
+    expect(
+      readHostSessionDirectory(
+        { get: (name) => (name === 'sessions' ? sessions : undefined) },
+        's1',
+      ),
+    ).toBe('D:/live');
+    expect(readHostSessionDirectory({ get: () => undefined }, 's1')).toBeUndefined();
+  });
+
+  it('会话初始目录为仓库根且当前目录为工作树目录时，路径栏提交仓库根打开新目录浏览 Tab', async () => {
+    const openTabIn = vi.fn();
+    const cwd = 'D:/work/repo/worktrees/064';
+    const tabs: SidebarTabRecordLike[] = [
+      { id: 't-files', kind: 'files', contentId: 'files', title: 'Files', paneId: 'p1' },
+    ];
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => tabs,
+      openTabIn,
+    };
+    const bridge = {
+      getSessionCwd: () => cwd,
+      getSidebarRight: () => sidebarRight,
+      getContextMenus: () => ({ register: () => () => {}, notify: vi.fn() }),
+      t: translate,
+    };
+    const stubResolve = (absolutePath: string, insideWorkspace: boolean) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                ok: true,
+                absolutePath,
+                kind: 'directory',
+                insideWorkspace,
+                workspaceRoot: 'D:/work/repo',
+              }),
+              { status: 200, headers: { 'content-type': 'application/json' } },
+            ),
+        ),
+      );
+    };
+
+    stubResolve('D:/work/repo', false);
+    const res = await submitPathBarNavigation(bridge, 's1', 'files', cwd, 'D:/work/repo');
+    expect(res.ok).toBe(true);
+    expect(openTabIn).toHaveBeenLastCalledWith('s1', DIR_BROWSER_KIND, {
+      params: { dir: 'D:/work/repo' },
+      paneId: 'p1',
+    });
+
+    stubResolve(cwd, true);
+    const res2 = await submitPathBarNavigation(bridge, 's1', 'files', 'D:/work/repo', cwd);
+    expect(res2.ok).toBe(true);
+    expect(openTabIn).toHaveBeenLastCalledWith('s1', 'files', { paneId: 'p1' });
   });
 });
 
