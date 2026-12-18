@@ -125,6 +125,7 @@ describe('功能行元数据资源', () => {
     expect(rows.map((row) => row['id'])).toEqual([
       'dsh-plugin-practical-tool-bundle',
       'official-features',
+      'agent-tools',
       'sidebar-file-tools',
       'preset-lite',
       'perf-optimization',
@@ -133,7 +134,6 @@ describe('功能行元数据资源', () => {
       'session-sweeper',
       'reasoning-reset',
       'mobile-touch-ui',
-      'agent-tools',
     ]);
     const prefix = 'dsh-plugin-practical-tool-bundle/';
     const names = rows
