@@ -64,8 +64,8 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 
 **Independent Test**: 检查本地测试插件 `cordis.patch.yml` 仅含根行与 `sidebar-file-tools` 行；检查当前 desktop profile 依赖指向本地插件且 `sidebar-file-tools` 未被禁用；运行桌面端可见文件能力增强功能。
 
-- [ ] T008 [US4] 将构建产物复制到本地测试插件目录 `<local-plugin-dir>` 并写入仅含根行与 `sidebar-file-tools` 行的 `cordis.patch.yml`。
-- [ ] T009 [US4] 运行 `dsh plugin --profile desktop add <local-plugin-dir>` 链接安装本地测试插件，并在当前 desktop profile 的 `cordis.patch.yml` 中移除 `sidebar-file-tools` 的 `disabled: true` 覆盖、保留 `fontSize: 16` 配置。
+- [X] T008 [US4] 将构建产物复制到本地测试插件目录 `<local-plugin-dir>` 并写入仅含根行与 `sidebar-file-tools` 行的 `cordis.patch.yml`。
+- [X] T009 [US4] 运行 `dsh plugin --profile desktop add <local-plugin-dir>` 链接安装本地测试插件，并在当前 desktop profile 的 `cordis.patch.yml` 中移除 `sidebar-file-tools` 的 `disabled: true` 覆盖、保留 `fontSize: 16` 配置。
 
 **Checkpoint**: 本地单功能测试插件已接入当前 desktop profile，等待用户实机测试。
 
