@@ -26,9 +26,9 @@ description: "Task list for 072-selection-info"
 
 **Purpose**: 建立选区信息纯逻辑模块与中英文文案，为所有用户故事提供基础。
 
-- [ ] T001 Create `src/client/sidebar-file-tools/selection-info.ts` exporting `SelectionSummary`, `countSelectionChars`（按 Unicode 码点统计，包含空格与换行）, `formatSelectionRange`（1-based `L<startLine>:C<startCol>-L<endLine>:C<endCol>`） and `summarizeSelection`; use `import type` for `CodeEditorSelection`.
-- [ ] T002 Add `sidebarFileTools.editor.selectionInfo` to both `zh` (`{count}字， {range}`) and `en` (`{count} chars, {range}`) dictionaries in `src/client/locales.ts`.
-- [ ] T003 Create `tests/client-selection-info.test.ts` with unit tests for Unicode code point counting (spaces, newlines, Emoji), `L行:C列-L行:C列` formatting, null/empty behavior and Chinese/English dictionary interpolation.
+- [X] T001 Create `src/client/sidebar-file-tools/selection-info.ts` exporting `SelectionSummary`, `countSelectionChars`（按 Unicode 码点统计，包含空格与换行）, `formatSelectionRange`（1-based `L<startLine>:C<startCol>-L<endLine>:C<endCol>`） and `summarizeSelection`; use `import type` for `CodeEditorSelection`.
+- [X] T002 Add `sidebarFileTools.editor.selectionInfo` to both `zh` (`{count}字， {range}`) and `en` (`{count} chars, {range}`) dictionaries in `src/client/locales.ts`.
+- [X] T003 Create `tests/client-selection-info.test.ts` with unit tests for Unicode code point counting (spaces, newlines, Emoji), `L行:C列-L行:C列` formatting, null/empty behavior and Chinese/English dictionary interpolation.
 
 **Checkpoint**: Pure logic and localized templates are ready and tested.
 
