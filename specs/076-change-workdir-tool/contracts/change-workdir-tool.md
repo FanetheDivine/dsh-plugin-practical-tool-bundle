@@ -15,7 +15,6 @@
       type: 'string',
       description:
         'Absolute path or path relative to the current working directory. ' +
-        'Forward slashes and backslashes are both accepted. ' +
         'Must resolve to the workspace root or one of its subdirectories. ' +
         'Omit to return to the workspace root.',
     },

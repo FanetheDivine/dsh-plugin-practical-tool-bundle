@@ -121,6 +121,9 @@ describe('change_workdir 工具与路径解析', () => {
     apply(host.ctx);
     const tool = host.registered.get(CHANGE_WORKDIR_TOOL_NAME);
     expect(tool).toBeDefined();
+    expect(tool?.description).not.toMatch(/[()（）—–]/);
+    const pathProp = (tool?.parameters.properties as { path?: { description?: string } })?.path;
+    expect(pathProp?.description).not.toMatch(/[()（）—–]/);
     expect(tool?.output.schema).toMatchObject({
       type: 'object',
       additionalProperties: false,

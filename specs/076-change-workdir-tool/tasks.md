@@ -122,7 +122,7 @@ description: "Task list for change_workdir tool, bash/pwsh workdir removal, and 
 
 ## Phase 10: 润色工具与 `path` 参数描述（I-006）
 
-- [ ] T025 [US1] [US2] （I-006）更新 `src/change-workdir/index.ts` 与 `tests/change-workdir.test.ts`：去掉 `path` 描述中的括号与破折号补充解释，并补充描述无括号破折号断言
+- [X] T025 [US1] [US2] （I-006）更新 `src/change-workdir/index.ts` 与 `tests/change-workdir.test.ts`：去掉 `path` 描述中的括号与破折号补充解释，并补充描述无括号破折号断言
 
 ---
 

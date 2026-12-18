@@ -30,8 +30,8 @@ export const CHANGE_WORKDIR_DESCRIPTION =
 
 /** `path` 参数描述。 */
 export const CHANGE_WORKDIR_PATH_DESCRIPTION =
-  'Target directory path (absolute or relative to the current working directory; forward or backslashes). ' +
-  'Must resolve to the workspace root or a subdirectory within it. ' +
+  'Absolute path or path relative to the current working directory. ' +
+  'Must resolve to the workspace root or one of its subdirectories. ' +
   'Omit to return to the workspace root.';
 
 /** 切换到子目录时返回的消息文案。 */
