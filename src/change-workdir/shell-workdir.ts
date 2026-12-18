@@ -69,12 +69,18 @@ const patchedTools = new WeakMap<object, SavedInPlaceTool>();
 /** 判断目标 Agent 是否运行在非原生自定义执行器预设（如 PTC）。 */
 function isCustomExecutorAgent(host: ShellHostContext, agent: ShellAgentLike): boolean {
   const presets =
-    host.agentPresets ?? (host.get?.('agentPresets' as never) as AgentPresetsLike | undefined);
-  const compositions = presets?.inspectCompositions?.(agent.ctx);
-  if (compositions === undefined) return false;
-  return compositions.some((composition) =>
-    composition.modules.some((mod) => CUSTOM_EXECUTOR_PATTERN.test(mod.moduleName)),
-  );
+    typeof host.get === 'function'
+      ? (host.get('agentPresets' as never) as AgentPresetsLike | undefined)
+      : host.agentPresets;
+  if (presets === undefined || typeof presets.inspectCompositions !== 'function') return false;
+  try {
+    const compositions = presets.inspectCompositions(agent.ctx);
+    return compositions.some((composition) =>
+      composition.modules.some((mod) => CUSTOM_EXECUTOR_PATTERN.test(mod.moduleName)),
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** 从工具底层读取定义（优先 `registered` 以便覆盖 PTC `tools.*` 绑定）。 */

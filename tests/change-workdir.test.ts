@@ -583,4 +583,25 @@ describe('bash 与 pwsh 的 workdir 移除及多能力协调', () => {
       args: { command: 'ls', workdir: 'C:\\temp' },
     });
   });
+
+  it('真实 Cordis Proxy 未注入 agentPresets 时读取可选服务不抛异常（I-003 回归）', () => {
+    const host = makeShellShadowHost();
+    host.baseTools.set('bash', host.makeShellTool('bash'));
+    const agent = host.makeAgent('proxy-1');
+
+    const proxyCtx = new Proxy(host.ctx as unknown as Record<string, unknown>, {
+      get(target, prop) {
+        if (prop === 'agentPresets') {
+          throw new Error('cannot get property "agentPresets" without inject');
+        }
+        return Reflect.get(target, prop);
+      },
+    });
+
+    expect(() => apply(proxyCtx as never)).not.toThrow();
+    expect(() => applySlimToolSchema(proxyCtx as never)).not.toThrow();
+    expect(agent.ctx.tools.get('bash')?.parameters.properties.workdir).toBeUndefined();
+    expect(agent.ctx.tools.get('bash')?.parameters.properties.sandbox_permissions).toBeUndefined();
+    host.ctx._dispose();
+  });
 });

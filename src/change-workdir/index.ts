@@ -205,9 +205,13 @@ export function apply(ctx: Context): void {
   const host = ctx as HostContext;
   const tool = createChangeWorkdirTool(() => ({
     workingDirectory:
-      (host.get?.('workingDirectory' as never) as WorkingDirectoryServiceLike | undefined) ??
-      host.workingDirectory,
-    fs: host.get?.('fs' as never) as ChangeWorkdirFsLike | undefined,
+      typeof host.get === 'function'
+        ? (host.get('workingDirectory' as never) as WorkingDirectoryServiceLike | undefined)
+        : host.workingDirectory,
+    fs:
+      typeof host.get === 'function'
+        ? (host.get('fs' as never) as ChangeWorkdirFsLike | undefined)
+        : undefined,
   }));
   ctx.effect(() => host.tools.register(tool), 'change-workdir: host tool registration');
   ctx.effect(
