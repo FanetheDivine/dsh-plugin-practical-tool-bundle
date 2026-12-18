@@ -98,3 +98,11 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 **Goal**: 关闭 `issues.md` 中记录的 `I-001` 实现缺口，使编辑器桥接在缺失正文元素时安全降级并通过全部现有测试。
 
 - [X] T014 在 `src/client/sidebar-file-tools/editor-shortcut-bridge.ts` 的 `registerEditorCommentToggle` 中接受缺失或非对象正文元素并安全返回空注销函数，补充相应单测并验证 `tests/client-language-loader.test.ts` 通过 (I-001)
+
+---
+
+## Phase 8: Convergence
+
+**Goal**: 关闭 `issues.md` 中记录的 `I-002` 安装方式文档偏差，使快速验证与调研文档反映当前 desktop profile 的实际链接安装方式。
+
+- [ ] T015 更新 `specs/070-ctrl-question-shortcut/quickstart.md` 与 `specs/070-ctrl-question-shortcut/research.md`，说明 Desktop profile 由 Electron 独占管理需使用 DSH Desktop 自带 pnpm 在 profile 目录链接安装本地测试插件 (I-002)
