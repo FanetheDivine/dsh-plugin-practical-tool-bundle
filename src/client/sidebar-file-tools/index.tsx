@@ -1,16 +1,12 @@
 /**
  * 「右侧文件栏增强」前端子插件装配入口：
  * 按状态路由热装卸隐藏项控制、零 loading 文本二态编辑器、顶部 Tab 未保存实心圆、
- * 全入口统一保存与冲突弹窗、未保存关闭二次确认、独立 Diff Tab 与配置页字号面板。
+ * 全入口统一保存与冲突弹窗、未保存关闭二次确认、独立 Diff Tab 与正文字号联动。
  */
 import type { Context } from '@deepseek-ai/cordis';
-// Type-only：拉取 plugins.row.config 槽位声明。
-// Type-only：拉取 ctx.slots 服务类型声明。
-import type { PluginConfigViewProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client';
 import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives';
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
-import { type ComponentType, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { loadClientChunk } from '../chunk-loader.ts';
 import { en, NS, type PracticalToolKey, zh } from '../locales.ts';
 import { createDiffTabComponents, type SidebarRightTabRegistryLike } from './conflict-tabs.tsx';
@@ -43,11 +39,7 @@ import { type HostServicesLike, installHoverMentionEnhancement } from './hover-m
 import { disposeInlineTreeInput } from './inline-tree-input.tsx';
 import { installPathBarEdit } from './path-bar-edit.tsx';
 import { readHostSessionDirectory } from './session-cwd.ts';
-import {
-  DIR_BROWSER_KIND,
-  disposeDirBrowserStyle,
-  SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
-} from './sft-styles.ts';
+import { DIR_BROWSER_KIND, disposeDirBrowserStyle } from './sft-styles.ts';
 import {
   CONFLICT_DIFF_KIND,
   DocumentTabTitle,
@@ -193,38 +185,6 @@ function createTranslator(ctx: Context): (key: PracticalToolKey) => string {
   };
 }
 
-/** 按需加载字号配置面板组件（摘要视图同步渲染）。 */
-function LazySidebarFileToolsConfigPanel(
-  props: Partial<PluginConfigViewProps> & { readonly t: TranslateNS<typeof NS> },
-) {
-  const [Panel, setPanel] = useState<ComponentType<
-    Partial<PluginConfigViewProps> & { readonly t: TranslateNS<typeof NS> }
-  > | null>(null);
-  const isSummary = props.view === 'summary';
-
-  useEffect(() => {
-    if (isSummary) return;
-    let cancelled = false;
-    void loadClientChunk<{
-      readonly SidebarFileToolsConfigPanel: ComponentType<
-        Partial<PluginConfigViewProps> & { readonly t: TranslateNS<typeof NS> }
-      >;
-    }>(
-      'client.sft-config.js',
-      process.env.VITEST ? () => import('./config-panel.tsx') : undefined,
-    ).then((mod) => {
-      if (!cancelled) setPanel(() => mod.SidebarFileToolsConfigPanel);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isSummary]);
-
-  if (isSummary) return <span>{props.t('sidebarFileTools.config.summary')}</span>;
-  if (Panel === null) return null;
-  return <Panel {...props} />;
-}
-
 /** 构造按需加载的目录浏览 Tab 标题与主体组件对。 */
 function createLazyDirBrowserTabComponents(
   sidebarRight: SidebarRightLike | undefined,
@@ -335,21 +295,6 @@ export function installSidebarFileTools(ctx: Context): void {
 
   const slots = (ctx as unknown as { slots?: DynamicSlotsLike }).slots;
   if (slots !== undefined) {
-    ctx.effect(
-      () =>
-        ctx.slots.inject('plugins.row.config', () =>
-          ctx.slots.register(
-            {
-              name: 'plugins.row.config',
-              key: SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
-              locale: NS,
-            },
-            LazySidebarFileToolsConfigPanel,
-          ),
-        ),
-      'dsh-plugin-practical-tool-bundle: sidebar-file-tools row config',
-    );
-
     ctx.effect(
       () =>
         slots.inject(DOCUMENT_BODY_SLOT, () => {

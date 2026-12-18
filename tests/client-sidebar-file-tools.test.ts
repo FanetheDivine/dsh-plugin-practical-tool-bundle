@@ -3,16 +3,9 @@ import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import type { Context } from '@deepseek-ai/cordis';
 import { highlightTree } from '@lezer/highlight';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { zh } from '../src/client/locales.ts';
-import {
-  mapConfigErrorKey,
-  SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
-  SidebarFileToolsConfigView,
-} from '../src/client/sidebar-file-tools/config-panel.tsx';
 import { CONFLICT_TABS_CSS } from '../src/client/sidebar-file-tools/conflict-tabs.tsx';
 import {
   parseDelimitedRows,
@@ -47,11 +40,11 @@ import {
   resolveEditorLanguage,
 } from '../src/client/sidebar-file-tools/editor-engine.ts';
 import {
-  applyFontSizeStyle,
-  buildFontSizeCss,
+  applyHostFontSizeStyle,
+  buildHostFontSizeCss,
   FONT_SIZE_STYLE_ID,
+  HOST_FONT_SIZE_VALUE,
   installFontSizeController,
-  parseFontSizeDraft,
 } from '../src/client/sidebar-file-tools/font-size.ts';
 import {
   installHiddenFilesEnhancement,
@@ -487,19 +480,19 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(EDITOR_STYLE_CSS).toContain('--shiki-token-string');
     expect(EDITOR_STYLE_CSS).toContain('--shiki-token-comment');
     expect(EDITOR_STYLE_CSS).toContain('position: absolute');
+    expect(EDITOR_STYLE_CSS).toContain('font-size: var(--dsh-content-font-size, 14px)');
+    expect(EDITOR_STYLE_CSS).toContain('line-height: 1.6');
+    expect(EDITOR_STYLE_CSS).not.toContain(
+      '.cm-editor { height: 100%; color: var(--dsw-alias-label-primary); font: var(--dsw-font-markdown-code-block)',
+    );
     expect(EDITOR_STYLE_CSS).toContain('border: 0');
     expect(EDITOR_STYLE_CSS).toContain('font-weight: 600');
   });
 
-  it('以 priority -2 同时覆盖宿主代码与纯文本正文槽位并注册配置页槽位，随卸载全部移除', () => {
+  it('以 priority -2 覆盖宿主代码与纯文本正文槽位且不注册配置页槽位，随卸载全部移除', () => {
     const registered: Array<{ name: string; key: string; priority?: number }> = [];
     let removed = 0;
     const effects: Array<() => void> = [];
-
-    vi.stubGlobal('fetch', async () => ({
-      ok: true,
-      json: async () => ({ ok: true, config: { fontSize: null } }),
-    }));
 
     const registeredTabs: string[] = [];
     const registeredPreviews: Array<{ id: string; loading: string; priority?: string }> = [];
@@ -542,11 +535,6 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
 
     installSidebarFileTools(ctx);
     expect(registered).toEqual([
-      {
-        name: 'plugins.row.config',
-        key: SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY,
-        locale: expect.any(String),
-      },
       {
         name: DOCUMENT_BODY_SLOT,
         key: CODE_BODY_ID,
@@ -598,6 +586,7 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
         locale: expect.any(String),
       },
     ]);
+    expect(registered.some((item) => item.name === 'plugins.row.config')).toBe(false);
     expect(registeredPreviews).toEqual([
       { id: EDITABLE_TEXT_RENDERER_ID, loading: 'renderer', priority: 'extension' },
       { id: EDITABLE_RICH_SOURCE_RENDERER_ID, loading: 'renderer', priority: 'builtin' },
@@ -605,70 +594,31 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(registeredTabs).toEqual([CONFLICT_DIFF_KIND, 'dsh-sft-dir-browser']);
 
     for (const dispose of effects) dispose();
-    expect(removed).toBe(10);
+    expect(removed).toBe(9);
     expect(removedPreviews).toBe(2);
     expect(removedTabs).toBe(2);
   });
 });
 
-describe('sidebar-file-tools 配置页正文字号控制', () => {
-  it('校验字号草稿输入并验证精简后的配置面板不含重复标题说明、加减号与恢复默认', () => {
-    expect(parseFontSizeDraft('')).toBeNull();
-    expect(parseFontSizeDraft('  ')).toBeNull();
-    expect(parseFontSizeDraft('10')).toBe(10);
-    expect(parseFontSizeDraft('28')).toBe(28);
-    expect(parseFontSizeDraft('9')).toBeUndefined();
-    expect(parseFontSizeDraft('29')).toBeUndefined();
-    expect(parseFontSizeDraft('14.5')).toBeUndefined();
+describe('sidebar-file-tools 直接使用 DSH 正文字号控制', () => {
+  it('清理冗余配置页词条，并将右侧文档正文严格绑定至 --dsh-content-font-size 与自适应行高，卸载时彻底移除', () => {
+    for (const key of Object.keys(zh)) {
+      expect(key.startsWith('sidebarFileTools.config.')).toBe(false);
+    }
 
-    expect(mapConfigErrorKey('invalid-request')).toBe('sidebarFileTools.config.error.invalid');
-    expect(mapConfigErrorKey('unavailable')).toBe('sidebarFileTools.config.error.unavailable');
-    expect(mapConfigErrorKey('apply-failed')).toBe('sidebarFileTools.config.error.apply');
-    expect(mapConfigErrorKey(undefined)).toBe('sidebarFileTools.config.error.unknown');
-
-    expect('sidebarFileTools.config.title' in zh).toBe(false);
-    expect('sidebarFileTools.config.hint' in zh).toBe(false);
-    expect('sidebarFileTools.config.reset' in zh).toBe(false);
-
-    const t = ((key: string) => (zh as Record<string, string>)[key] ?? key) as Parameters<
-      typeof SidebarFileToolsConfigView
-    >[0]['t'];
-    const html = renderToStaticMarkup(
-      createElement(SidebarFileToolsConfigView, {
-        t,
-        state: 'ready',
-        available: true,
-        writable: true,
-        draft: '16',
-        busy: false,
-        saved: false,
-        error: null,
-        onDraftChange: () => undefined,
-        onSave: () => undefined,
-        onRetry: () => undefined,
-      }),
-    );
-    expect(html).toContain('value="16"');
-    expect(html).toContain('data-dsh-primitive="input"');
-    expect(html).toContain('data-dsh-primitive="button"');
-    expect(html).not.toContain('右侧文件栏增强');
-    expect(html).not.toContain('修改当前 profile 中右侧文件栏增强');
-    expect(html).not.toContain('恢复默认');
-    expect(html).not.toContain('data-sft-font-dec');
-    expect(html).not.toContain('data-sft-font-inc');
-    expect(html).not.toContain('data-sft-font-reset');
-  });
-
-  it('生成的字号样式严格限定在右侧文档正文区域，并在恢复默认或卸载时彻底移除', async () => {
-    const css = buildFontSizeCss(18);
+    const css = buildHostFontSizeCss();
     expect(css).toContain('[data-textpreview-body]');
-    expect(css).toContain('font-size: 18px !important;');
+    expect(css).toContain('[data-textpreview-plain]');
+    expect(css).toContain('[data-code-preview]');
+    expect(css).toContain('.cm-editor');
+    expect(css).toContain(`font-size: ${HOST_FONT_SIZE_VALUE} !important;`);
+    expect(css).toContain('line-height: 1.6 !important;');
     expect(css).not.toContain('data-files-page');
     expect(css).not.toContain('data-files-entry');
+    expect(css).not.toContain('--dsh-sft-font-size');
 
     let styleEl: ReturnType<typeof makeFakeElement> | null = null;
     vi.stubGlobal('document', {
-      visibilityState: 'visible',
       head: {
         appendChild: (node: ReturnType<typeof makeFakeElement>) => {
           styleEl = node;
@@ -677,29 +627,19 @@ describe('sidebar-file-tools 配置页正文字号控制', () => {
       getElementById: (id: string) =>
         id === FONT_SIZE_STYLE_ID && styleEl && !styleEl.isRemoved() ? styleEl : null,
       createElement: (tag: string) => makeFakeElement(tag),
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    });
-    vi.stubGlobal('window', {
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
     });
 
-    applyFontSizeStyle(16);
+    applyHostFontSizeStyle(true);
     expect(styleEl).not.toBeNull();
-    expect(styleEl!.textContent).toContain('16px');
+    expect(styleEl!.textContent).toContain('var(--dsh-content-font-size, 14px)');
 
-    applyFontSizeStyle(null);
+    applyHostFontSizeStyle(false);
     expect(styleEl!.isRemoved()).toBe(true);
 
     styleEl = null;
-    const dispose = installFontSizeController({
-      read: async () => ({ ok: true, config: { fontSize: 20 } }),
-      save: async (fontSize) => ({ ok: true, config: { fontSize } }),
-    });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    const dispose = installFontSizeController();
     expect(styleEl).not.toBeNull();
-    expect(styleEl!.textContent).toContain('20px');
+    expect(styleEl!.textContent).toContain('var(--dsh-content-font-size, 14px)');
 
     dispose();
     expect(styleEl!.isRemoved()).toBe(true);

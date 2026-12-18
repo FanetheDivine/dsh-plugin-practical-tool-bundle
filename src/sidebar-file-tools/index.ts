@@ -1,17 +1,10 @@
 /**
- * 右侧文件栏增强宿主功能行：注册字号配置读写路由、文本文件全量读写路由与文件操作路由。
+ * 右侧文件栏增强宿主功能行：注册文本文件全量读写路由与文件操作路由。
  * 导出 name 与 apply；行停用时路由随 effect 卸载。
  */
-import { type CompactionLoaderLike, readConfigEditor } from '../compaction-config.ts';
-import {
-  ROW_IDS,
-  SIDEBAR_FILE_TOOLS_CONFIG_PATH,
-  SIDEBAR_FILE_TOOLS_FILE_PATH,
-  SIDEBAR_FILE_TOOLS_OPS_PATHS,
-} from '../rows.ts';
+import { ROW_IDS, SIDEBAR_FILE_TOOLS_FILE_PATH, SIDEBAR_FILE_TOOLS_OPS_PATHS } from '../rows.ts';
 import type { Context } from '../types.ts';
 import { jsonResponse } from '../utils.ts';
-import { createSidebarFileToolsConfigService } from './config.ts';
 import {
   createSidebarFileIoService,
   type HostFsLike,
@@ -46,13 +39,6 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-/** 读取宿主 loader 可选服务。 */
-function readLoader(ctx: Context): CompactionLoaderLike | undefined {
-  const loader = ctx.get('loader' as never) as CompactionLoaderLike | undefined;
-  if (loader === undefined || typeof loader.entries !== 'function') return undefined;
-  return loader;
-}
-
 /** 读取宿主 `fs` 可选服务。 */
 function readHostFs(ctx: Context): HostFsLike | undefined {
   const fs = ctx.get('fs' as never) as HostFsLike | undefined;
@@ -70,17 +56,11 @@ function readWorkspaceFiles(ctx: Context): WorkspaceFilesScopeLike | undefined {
 }
 
 /**
- * 启用功能行时注册配置路由与文本文件读写路由。
+ * 启用功能行时注册文本文件读写与文件操作路由。
  * @param ctx - 宿主上下文。
- * @param config - 当前行在 profile 中的初始配置。
+ * @param _config - 保留参数以兼容旧 profile 行配置（如残留字段），运行时忽略。
  */
-export function apply(ctx: Context, config?: unknown): void {
-  const configService = createSidebarFileToolsConfigService({
-    loader: () => readLoader(ctx),
-    configEditor: () => readConfigEditor(ctx),
-    initialConfig: config,
-  });
-
+export function apply(ctx: Context, _config?: unknown): void {
   const fileIoService = createSidebarFileIoService({
     fs: () => readHostFs(ctx),
     workspaceFiles: () => readWorkspaceFiles(ctx),
@@ -103,33 +83,6 @@ export function apply(ctx: Context, config?: unknown): void {
 
   ctx.inject(['connection'], (injected) => {
     const webCtx = injected as WebContext;
-
-    webCtx.effect(
-      () =>
-        webCtx.connection.fetch.register({
-          path: SIDEBAR_FILE_TOOLS_CONFIG_PATH,
-          methods: ['GET', 'POST'],
-          requestBody: 'buffered',
-          fetch: async (request) => {
-            if (request.method === 'GET') {
-              return jsonResponse({ ok: true, ...configService.snapshot() });
-            }
-            const payload = await readJson(request);
-            const result = await configService.update(payload);
-            if (!result.ok) {
-              const status =
-                result.error === 'invalid-request'
-                  ? 400
-                  : result.error === 'unavailable'
-                    ? 503
-                    : 500;
-              return jsonResponse(result, status);
-            }
-            return jsonResponse({ ok: true, ...configService.snapshot() });
-          },
-        }),
-      'dsh-plugin-practical-tool-bundle: sidebar-file-tools config route',
-    );
 
     webCtx.effect(
       () =>

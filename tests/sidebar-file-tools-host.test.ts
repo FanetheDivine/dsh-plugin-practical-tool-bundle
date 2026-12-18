@@ -1,4 +1,4 @@
-// 右侧文件栏增强宿主服务与路由测试：字号配置读写、任意路径文本读取、手动保存、冲突校验与路由卸载。
+// 右侧文件栏增强宿主服务与路由测试：任意路径文本读取、手动保存、冲突校验、旧配置兼容与路由卸载。
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,15 +9,7 @@ import type {
   ConfigEditorEntryLike,
   ConfigEditorLike,
 } from '../src/compaction-config.ts';
-import { SIDEBAR_FILE_TOOLS_CONFIG_PATH, SIDEBAR_FILE_TOOLS_FILE_PATH } from '../src/rows.ts';
-import {
-  createSidebarFileToolsConfigService,
-  DEFAULT_FONT_SIZE,
-  isValidFontSize,
-  MAX_FONT_SIZE,
-  MIN_FONT_SIZE,
-  parseFontSizeUpdate,
-} from '../src/sidebar-file-tools/config.ts';
+import { API_BASE, SIDEBAR_FILE_TOOLS_FILE_PATH } from '../src/rows.ts';
 import {
   createSidebarFileIoService,
   type HostFsLike,
@@ -134,73 +126,15 @@ function makeHostHarness(
   };
 }
 
-describe('sidebar-file-tools 字号配置服务', () => {
-  it('校验字号范围与恢复默认请求', () => {
-    expect(isValidFontSize(null)).toBe(true);
-    expect(isValidFontSize(MIN_FONT_SIZE)).toBe(true);
-    expect(isValidFontSize(MAX_FONT_SIZE)).toBe(true);
-    expect(isValidFontSize(MIN_FONT_SIZE - 1)).toBe(false);
-    expect(isValidFontSize(MAX_FONT_SIZE + 1)).toBe(false);
-    expect(isValidFontSize(14.5)).toBe(false);
-    expect(isValidFontSize('14')).toBe(false);
-
-    expect(parseFontSizeUpdate({ fontSize: 16 })).toEqual({ fontSize: 16 });
-    expect(parseFontSizeUpdate({ fontSize: null })).toEqual({ fontSize: null });
-    expect(parseFontSizeUpdate({ reset: true })).toEqual({ fontSize: DEFAULT_FONT_SIZE });
-    expect(parseFontSizeUpdate({ fontSize: 99 })).toBeUndefined();
-    expect(parseFontSizeUpdate({})).toBeUndefined();
-  });
-
-  it('通过 configEditor 保存与恢复默认字号', async () => {
-    let stored: Record<string, unknown> = {};
-    const entry = {
-      id: 'include:sidebar-file-tools',
-      disabled: false,
-      options: {
-        id: 'sidebar-file-tools',
-        get config() {
-          return stored;
-        },
-      },
-      fiber: { state: 2 },
-    };
-    const service = createSidebarFileToolsConfigService({
-      loader: () => ({ entries: () => [entry] }),
-      configEditor: () => ({
-        entries: () => [entry],
-        async edit(_entry, change) {
-          stored = change({ ...stored }, {});
-        },
-      }),
+describe('sidebar-file-tools 配置项移除与旧配置兼容', () => {
+  it('不再注册独立字号配置路由，且在旧 profile 残留 config.fontSize 时正常激活', () => {
+    const { ctx, routes } = makeHostHarness({
+      withEditor: false,
+      initialConfig: { fontSize: 16 },
     });
-
-    expect(service.snapshot().config.fontSize).toBeNull();
-    expect(await service.update({ fontSize: 18 })).toEqual({ ok: true });
-    expect(stored).toEqual({ fontSize: 18 });
-    expect(service.snapshot().config.fontSize).toBe(18);
-
-    expect(await service.update({ reset: true })).toEqual({ ok: true });
-    expect(stored).toEqual({});
-    expect(service.snapshot().config.fontSize).toBeNull();
-  });
-
-  it('无 configEditor 时降级为只读并拒绝写入', async () => {
-    const { ctx, routes } = makeHostHarness({ withEditor: false, initialConfig: { fontSize: 15 } });
-    apply(ctx, { fontSize: 15 });
-    const route = routes.get(SIDEBAR_FILE_TOOLS_CONFIG_PATH)!;
-
-    const getRes = await route.fetch(new Request('http://127.0.0.1/config', { method: 'GET' }));
-    const getBody = (await getRes.json()) as { writable: boolean; config: { fontSize: number } };
-    expect(getBody.writable).toBe(false);
-    expect(getBody.config.fontSize).toBe(15);
-
-    const postRes = await route.fetch(
-      new Request('http://127.0.0.1/config', {
-        method: 'POST',
-        body: JSON.stringify({ fontSize: 17 }),
-      }),
-    );
-    expect(postRes.status).toBe(503);
+    expect(() => apply(ctx, { fontSize: 16 })).not.toThrow();
+    expect(routes.has(`${API_BASE}/sidebar-file-tools/config`)).toBe(false);
+    expect(routes.has(SIDEBAR_FILE_TOOLS_FILE_PATH)).toBe(true);
   });
 });
 
@@ -324,9 +258,9 @@ describe('sidebar-file-tools 文本文件读写与冲突保护', () => {
     expect(saveOutRes.status).toBe(200);
     expect(await readFile(outsideFile, 'utf8')).toBe('outside-v2\n');
 
-    // 6. 停用行后路由全部卸载（config + file + 7 条 ops 路由）
+    // 6. 停用行后路由全部卸载（file + 7 条 ops 路由）
     ctx._dispose();
-    expect(disposedRoutes()).toBe(9);
+    expect(disposedRoutes()).toBe(8);
     expect(routes.size).toBe(0);
   });
 

@@ -24,11 +24,11 @@ description: "Task list for 073-sft-host-font-size"
 
 **Independent Test**: 后端不再注册 `/api/dsh-practical-tools/sidebar-file-tools/config` 且容忍旧 `config.fontSize`；前端不注册 `sidebar-file-tools` 的 `plugins.row.config` 面板，`<style id="dsh-sft-font-size">` 使用 `var(--dsh-content-font-size, 14px)` 与 `line-height: 1.6`；21 个前端按需分包契约通过。
 
-- [ ] T001 [P] [US1] 删除 `src/sidebar-file-tools/config.ts`，从 `src/rows.ts` 移除 `SIDEBAR_FILE_TOOLS_CONFIG_PATH`，并在 `src/sidebar-file-tools/index.ts` 移除 `/sidebar-file-tools/config` 路由与配置服务依赖
-- [ ] T002 [P] [US1] 删除 `src/client/sidebar-file-tools/config-panel.tsx`，从 `tsdown.config.ts` 移除 `client.sft-config.js` 分包，从 `src/client/sidebar-file-tools/sft-styles.ts` 移除 `SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY`，并从 `src/client/locales.ts` 移除 16 组 `sidebarFileTools.config.*` 中英文字典词条
-- [ ] T003 [US1] 改造 `src/client/sidebar-file-tools/font-size.ts` 为纯样式控制器，向 `<style id="dsh-sft-font-size">` 注入限定于 `[data-textpreview-body]`、`[data-textpreview-plain]`、`[data-code-preview]`、`.cm-editor`、`pre`、`code` 的 `font-size: var(--dsh-content-font-size, 14px) !important; line-height: 1.6 !important;`，并在停用时移除样式标签
-- [ ] T004 [P] [US1] 更新 `src/client/sidebar-file-tools/editable-document.tsx` 中 `.dsh-sft-cm-host .cm-editor` 的字体声明为 `font-family: var(--ds-font-family-code); font-size: var(--dsh-content-font-size, 14px); line-height: 1.6;`，并在 `src/client/sidebar-file-tools/index.tsx` 移除 `LazySidebarFileToolsConfigPanel` 与 `plugins.row.config` 注册
-- [ ] T005 [P] [US1] 同步更新 `tests/sidebar-file-tools-host.test.ts`、`tests/client-sidebar-file-tools.test.ts`、`tests/client-bundle.test.ts` 与 `tests/package-pack.test.ts`（验证无 `/config` 路由、旧 `config.fontSize` 兼容、绑定 `--dsh-content-font-size` 与 21 个按需分包清单）
+- [X] T001 [P] [US1] 删除 `src/sidebar-file-tools/config.ts`，从 `src/rows.ts` 移除 `SIDEBAR_FILE_TOOLS_CONFIG_PATH`，并在 `src/sidebar-file-tools/index.ts` 移除 `/sidebar-file-tools/config` 路由与配置服务依赖
+- [X] T002 [P] [US1] 删除 `src/client/sidebar-file-tools/config-panel.tsx`，从 `tsdown.config.ts` 移除 `client.sft-config.js` 分包，从 `src/client/sidebar-file-tools/sft-styles.ts` 移除 `SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY`，并从 `src/client/locales.ts` 移除 16 组 `sidebarFileTools.config.*` 中英文字典词条
+- [X] T003 [US1] 改造 `src/client/sidebar-file-tools/font-size.ts` 为纯样式控制器，向 `<style id="dsh-sft-font-size">` 注入限定于 `[data-textpreview-body]`、`[data-textpreview-plain]`、`[data-code-preview]`、`.cm-editor`、`pre`、`code` 的 `font-size: var(--dsh-content-font-size, 14px) !important; line-height: 1.6 !important;`，并在停用时移除样式标签
+- [X] T004 [P] [US1] 更新 `src/client/sidebar-file-tools/editable-document.tsx` 中 `.dsh-sft-cm-host .cm-editor` 的字体声明为 `font-family: var(--ds-font-family-code); font-size: var(--dsh-content-font-size, 14px); line-height: 1.6;`，并在 `src/client/sidebar-file-tools/index.tsx` 移除 `LazySidebarFileToolsConfigPanel` 与 `plugins.row.config` 注册
+- [X] T005 [P] [US1] 同步更新 `tests/sidebar-file-tools-host.test.ts`、`tests/client-sidebar-file-tools.test.ts`、`tests/client-bundle.test.ts` 与 `tests/package-pack.test.ts`（验证无 `/config` 路由、旧 `config.fontSize` 兼容、绑定 `--dsh-content-font-size` 与 21 个按需分包清单）
 
 **Checkpoint**: User Story 1 可独立测试并提交。
 
