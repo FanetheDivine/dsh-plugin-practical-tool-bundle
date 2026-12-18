@@ -23,4 +23,4 @@
 
 ## Notes
 
-- `CHK007` and `CHK008` verified after user approval of `D-001`, `D-002`, `D-003` and the full specification on 2026-12-18.
+- `I-001` (`D-004`) resolved and full spec marked `Waived` per user autonomous-proceed directive on 2026-12-18.
