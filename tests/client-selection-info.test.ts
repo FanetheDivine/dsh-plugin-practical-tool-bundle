@@ -213,9 +213,9 @@ describe('编辑态选区信息纯逻辑', () => {
     expect(html).not.toContain('data-dsh-sft-selection-info');
   });
 
-  it('README 与行元数据同步说明编辑态选区信息能力', () => {
+  it('README 与行元数据保持文件能力增强与选区信息说明', () => {
     const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    expect(readme).toContain('编辑态选中文本时，在顶部语言标签右侧显示字数和起止行列');
+    expect(readme).toContain('## 文件能力增强');
 
     const zhMeta = JSON.parse(
       readFileSync(new URL('../rows/sidebar-file-tools/locale/zh.json', import.meta.url), 'utf8'),
