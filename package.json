@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-practical-tool-bundle",
-  "version": "2.0.19",
+  "version": "2.0.20",
   "type": "module",
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
@@ -68,18 +68,12 @@
     },
     "./official-features/locale/*.json": "./rows/official-features/locale/*.json",
     "./official-features/icon": "./rows/official-features/icon.svg",
-    "./slim-tool-schema": {
-      "types": "./dist/slim-tool-schema.d.ts",
-      "import": "./dist/slim-tool-schema.mjs"
+    "./agent-tools": {
+      "types": "./dist/agent-tools.d.ts",
+      "import": "./dist/agent-tools.mjs"
     },
-    "./slim-tool-schema/locale/*.json": "./rows/slim-tool-schema/locale/*.json",
-    "./slim-tool-schema/icon": "./rows/slim-tool-schema/icon.svg",
-    "./job-background-wait": {
-      "types": "./dist/job-background-wait.d.ts",
-      "import": "./dist/job-background-wait.mjs"
-    },
-    "./job-background-wait/locale/*.json": "./rows/job-background-wait/locale/*.json",
-    "./job-background-wait/icon": "./rows/job-background-wait/icon.svg",
+    "./agent-tools/locale/*.json": "./rows/agent-tools/locale/*.json",
+    "./agent-tools/icon": "./rows/agent-tools/icon.svg",
     "./codex-behavior": {
       "types": "./dist/codex-behavior.d.ts",
       "import": "./dist/codex-behavior.mjs"
@@ -94,12 +88,6 @@
     },
     "./lite-preset/locale/*.json": "./rows/lite-preset/locale/*.json",
     "./lite-preset/icon": "./rows/lite-preset/icon.svg",
-    "./bash-instead-of-pwsh": {
-      "types": "./dist/bash-instead-of-pwsh.d.ts",
-      "import": "./dist/bash-instead-of-pwsh.mjs"
-    },
-    "./bash-instead-of-pwsh/locale/*.json": "./rows/bash-instead-of-pwsh/locale/*.json",
-    "./bash-instead-of-pwsh/icon": "./rows/bash-instead-of-pwsh/icon.svg",
     "./sidebar-file-tools": {
       "types": "./dist/sidebar-file-tools.d.ts",
       "import": "./dist/sidebar-file-tools.mjs"
@@ -161,6 +149,7 @@
     "format": "biome format --write ."
   },
   "dependencies": {
+    "@deepseek-ai/schemastery": "~3.20.0",
     "yaml": "^2.9.1"
   },
   "peerDependencies": {

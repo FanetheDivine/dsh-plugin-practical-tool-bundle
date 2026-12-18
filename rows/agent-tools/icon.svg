@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" role="img">
-  <title>Bash instead of pwsh</title>
+  <title>Agent tool optimizations</title>
   <defs>
     <linearGradient id="bash-bg" x1="6" y1="7" x2="30" y2="29" gradientUnits="userSpaceOnUse">
       <stop stop-color="#FBBF24" />

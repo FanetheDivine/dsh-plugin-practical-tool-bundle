@@ -146,5 +146,5 @@ cat <<EOF
   cd $REPO_U && node $SCRIPTS_DIR/browser-test.mjs   # 浏览器用例
 browser-test.mjs 依赖仓库的 playwright，因此在仓库内运行。
 迭代：改代码后运行 pnpm build（或 pnpm dev），运行中的实例自动替换插件，无需重装或重启。
-结束：保存报告与截图后删除 profile：rm -rf $PDIR_U
+结束：默认保留 profile 与现场；仅在用户明确要求清理时执行：rm -rf $PDIR_U
 EOF

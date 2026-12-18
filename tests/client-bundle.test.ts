@@ -146,11 +146,12 @@ describe('前端产物（dist/client.js）', () => {
     expect(Buffer.byteLength(code, 'utf8')).toBeLessThan(100 * 1024);
     expect(code).not.toContain('EditableCodeEditor');
     expect(code).not.toContain('OfficialFeaturesPanel');
+    expect(code).not.toContain('AgentToolsConfigPanel');
     expect(code).not.toContain('SidebarFileToolsConfigPanel');
     expect(code).not.toContain('@codemirror/');
   });
 
-  it('全部 21 个按需分包按宿主契约注册 chunk 名与共享 deps', () => {
+  it('全部 22 个按需分包按宿主契约注册 chunk 名与共享 deps', () => {
     assertFreshDist();
     const expectedDeps: Readonly<Record<string, readonly string[] | undefined>> = {
       'client.sweeper.js': undefined,
@@ -159,6 +160,7 @@ describe('前端产物（dist/client.js）', () => {
       'client.perf-optimization.js': undefined,
       'client.official-features.js': undefined,
       'client.official-config.js': undefined,
+      'client.agent-tools.js': undefined,
       'client.sft-shared.js': undefined,
       'client.sft-dir-browser.js': ['./client.sft-shared.js'],
       'client.sft-draft-preview.js': ['./client.sft-shared.js'],

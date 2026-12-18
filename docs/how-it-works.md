@@ -16,13 +16,11 @@
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
 | `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
 | `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
-| `dist/slim-tool-schema.mjs` | `slim-tool-schema` | 原生会话的工具 Schema 作用域影子裁剪 |
-| `dist/job-background-wait.mjs` | `job-background-wait` | 把宿主后台任务提示段替换为统一等待规则 |
-| `dist/bash-instead-of-pwsh.mjs` | `bash-instead-of-pwsh` | Windows 上把会话可见的 `pwsh` 替换为 `bash` |
+| `dist/agent-tools.mjs` | `agent-tools` | 优化Agent工具：精简工具 Schema、后台任务等待规范与 pwsh 替换三个可配置能力 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
-| `dist/client.*.js` | 随根行 | 21 个浏览器按需分包：六大界面功能、配置面板、文件栏工具、编辑内核与 10 种语言包 |
+| `dist/client.*.js` | 随根行 | 22 个浏览器按需分包：七大界面功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -32,7 +30,7 @@
 
 - `plugins` 为保留模块清单：persona、项目指令、时间、bash/pwsh、文件（`applyPatch: false`、`readLimit: 300`）、搜索、后台任务、技能、工具技能、`tool-subagent`、`lite-send-message`、提问、网络与压缩组。
 - 注册模块把清单原样交给 `agentPresets.register`，不探测引擎、不组合 shell 行；`tool-bash` 与 `tool-pwsh` 按 `!!js` 平台条件各自启用。
-- Windows 上的 `pwsh` 由 `bash-instead-of-pwsh` 行统一替换为 `bash`，简洁模式不再自带该逻辑。
+- Windows 上的 `pwsh` 由 `agent-tools` 行的 `bashInsteadOfPwsh` 选项统一替换为 `bash`，简洁模式不再自带该逻辑。
 - 注册模块在 `apply` 上设置 `Symbol.for('cordis.group')`，让 Loader 保留 `plugins` 中的 `!!js` 节点，由预设注册表挂载时求值。
 - persona 前缀为空串，系统提示词保留宿主身份句与保留模块的官方工具指引段。
 - `codex-behavior` 注册五段通用行为约束提示词：`codex:scope-changes`（100）、`codex:actions-risk`（110）、`codex:execution-decisions`（120）、`codex:verification-honesty`（130）、`codex:communication`（140），位于工具规则之前。
@@ -40,9 +38,34 @@
 - 预设贡献 16 个工具名；会话工具目录另含宿主全局行提供的工具。
 - 预设改动只影响新建会话；热替换出现重复 id 时保留旧注册并记录 warning。
 
-## pwsh 替换为 bash 行
+## 优化Agent工具行
 
-`bash-instead-of-pwsh` 是独立的宿主功能行，默认启用，依赖 `agents` 与 `systemPrompt`，可选读取 `sandboxPolicy` 与 `config.bashPath`。
+`agent-tools` 将精简工具 Schema、后台任务等待规范与 pwsh 替换为 bash 三个能力合并在一个宿主功能行中，依赖 `tools`、`agents` 与 `systemPrompt`。
+
+- 行配置由 `@deepseek-ai/schemastery` 的 `Config` schema 定义：`slimToolSchema`、`jobBackgroundWait`、`bashInsteadOfPwsh` 三个布尔选项默认开启，`bashPath` 为可选 Git Bash 路径；字段均标记 `volatile` 供宿主配置表单投影。`resolveAgentToolsConfig` 读取并解包宿主 `Volatile` 引用，对缺省或非法开关回落开启并忽略空白路径。
+- Plugins 页行配置面板由 `client.agent-tools.js` 分包注册到 `plugins.row.config`，使用宿主 `props.form` 与 DSH 原生 `Switch`、`Input`、`Button` 呈现三个开关与路径输入，保存时通过 `form.mutate` 按差异写入 profile。
+- 本行把三个能力各自挂载为子插件并监听 `loader/volatile-update`：配置保存后只重建发生变化的选项，关闭时释放对应监听、影子、工具限制与子插件，重新开启对已有与后续新建 Agent 生效；`bashPath` 变化时重建 Git Bash 子插件。行停用时释放全部子插件与根级监听。
+- 根行在自身上下文绑定宿主 `tools/change` 监听，三个能力子插件共享该监听；配置热切换只重建能力订阅，宿主监听保持到整行卸载。
+- 完全权限会话切换时先同步隐藏 `pwsh`，再异步挂载本机 Git Bash 与 `bash` 工具；切回工作区内修改或只读模式时解除隐藏并卸载 bash，避免同一轮请求同时列出两个 shell 工具。
+- 根行提供认证探针路由：`GET /api/dsh-practical-tools/agent-tools/probe` 返回协调事件、屏蔽、批次、监听调用、每能力同步耗时、错误数以及三个能力的影子与挂载计数；`POST` 仅在 `DSH_PRACTICAL_TOOLS_PROBE=1` 时接受 `reset` 与 `stress`，`stress` 通过活跃 Agent 作用域 `tools.register()` 与释放真实写入工具并在响应前清理临时工具。探针只保存计数、耗时、时间戳与能力名。
+
+### 精简工具 Schema
+
+- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与共享协调器的 `tools/change` 刷新。
+- 通过 `agentPresets.inspectCompositions(agent.ctx)` 识别使用非 native 执行器/根注册表（如 `@deepseek-ai/dsh-tool-registry-ptc` 或 `@deepseek-ai/dsh-tool-executor-ptc`）的会话并跳过。
+- 对其余原生会话，在 `agent.ctx` 作用域内通过 `tools.register()` 为含沙箱提权参数的 `bash`、`pwsh`、`edit`、`write` 注册影子定义，覆盖外层/预设层的同名定义。
+- 影子定义仅浅克隆并裁剪 `parameters`（移除 `sandbox_permissions` 与 `justification`），完整保留原定义的顶层 `description`、`execute`、`output`、`presentCall`、`presentResult`、`isConcurrencySafe` 等全部成员；同步时先释放旧影子再重读底层定义，跟进 `jobs` 变化引发的工具重建。
+
+### 后台任务等待规范
+
+- 在 `system-prompt/assemble` 瀑布上注册监听：`next()` 之后把 `tool:jobs` 段的文本换成等待规则，段名、位置与段数不变。
+- 注入条件是装配上下文的 `toolStep.declarations` 命中 `job_output`、`job_list`、`job_kill` 之一；PTC 根只声明 `run_code` 时，按装配结果 `tools:sdk` 段里的顶层工具声明识别 job 绑定；缺少 `toolStep` 的旁路装配保持原文。
+- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与共享协调器的 `tools/change` 刷新，通过 `host.tools.registered('job_output', agent)`（缺失时回退 `tools.get`）读取底层 `job_output` 定义，在 `agent.ctx.tools.register()` 注册覆盖影子，同时生效于原生工具表与 PTC `tools:sdk` 绑定。
+- 影子定义移除 `parameters` 中的 `wait` 与 `timeout_ms`、替换顶层 `description`，并在 `execute` 与 `presentCall` 调用前剥离越界传入的 `wait`/`timeout_ms`；其余 `output`、`finalizeContent` 等宿主成员原样保留。
+- 监听注册在宿主层；`dsh-scope` 放行未打标签的监听者，因此每个会话的装配都会经过本能力，预设 id 不参与判定。
+- 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本能力的提示词修改随之丢弃。
+
+### pwsh 替换为 bash
 
 - 仅在 Windows 上工作，其他平台直接返回。
 - 启用时按顺序探测用户本机 Git Bash：`config.bashPath` → `DSH_GIT_BASH_PATH` → Windows 注册表 `GitForWindows` → `PATH` 中 `git.exe` 推导 → 常见安装目录。优先选择 `bin\bash.exe`，排除 WSL 与 rubash shim，并用 `--version` 验证为真实 MSYS2 GNU Bash；不可用时输出 warning 并保留 `pwsh`。
@@ -51,33 +74,16 @@
 - 挂载后原地装饰该会话的 `bash` 定义：顶层描述改写为 Windows Git Bash（MSYS2）说明，写明无法通过独立 argv 传参、MSYS 自动路径转换及 Windows/POSIX 路径解析注意事项；前景非零退出码、信号终止、超时与非中止基础设施报错附带一句英文 Git Bash 排查提示，插入在末尾 `[exit code: N]` / `[killed by signal: X]` 标记之前以兼容宿主 `parseExitStatus`。
 - 用 `tools.restrict({ deny: ['pwsh'] })` 隐藏继承自预设的 `pwsh`；会话自身已注册的私有同名工具不受影响。
 - 在 `system-prompt/assemble` 瀑布上按 `context.agent` 匹配生效替换状态：命中时把 `tool:bash` 段文本置空，撤回与宿主 `tool:pwsh` 段重复的退出码说明；`tool:pwsh` 段与其他内容保持原样。会话切回受限模式、销毁或停用本行后不再处理。
-- 生效与同步时点：`agent/created` 串行 await 完成初始替换；启用时清扫已有会话；`tools/change` 补挂与补装饰；监听全局 `session/event` 的 `sandbox/mode` 事件实时挂载或释放。
-- 任一步失败只记录 warning，`pwsh` 保持可用，不阻断会话创建。
-- 停用本行或会话释放时解除隐藏并卸载子插件，`pwsh` 立即恢复。
+- 生效与同步时点：`agent/created` 串行 await 完成初始替换；启用时清扫已有会话；监听全局 `session/event` 的 `sandbox/mode` 事件实时挂载或释放；`tools/change` 经共享协调器刷新补挂与补装饰。
+- 任一步失败只记录 warning，`pwsh` 保持可用，不阻断会话创建；会话释放或能力停用时解除隐藏并卸载子插件，`pwsh` 立即恢复。
 
-## 精简工具 Schema 行
+### 工具变更协调
 
-`slim-tool-schema` 是独立的宿主功能行，依赖 `tools` 与 `agents`。
-
-- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与 `tools/change`。
-- 通过 `agentPresets.inspectCompositions(agent.ctx)` 识别使用非 native 执行器/根注册表（如 `@deepseek-ai/dsh-tool-registry-ptc` 或 `@deepseek-ai/dsh-tool-executor-ptc`）的会话并跳过。
-- 对其余原生会话，在 `agent.ctx` 作用域内通过 `tools.register()` 为含沙箱提权参数的 `bash`、`pwsh`、`edit`、`write` 注册影子定义，覆盖外层/预设层的同名定义。
-- 影子定义仅浅克隆并裁剪 `parameters`（移除 `sandbox_permissions` 与 `justification`），完整保留原定义的顶层 `description`、`execute`、`output`、`presentCall`、`presentResult`、`isConcurrencySafe` 等全部成员。
-- `tools/change` 触发时由防重入守卫保护，先释放旧影子再重读底层定义，跟进 `jobs` 变化引发的工具重建。
-- 停用本行时 `ctx.effect` 释放全部影子注册，立即无损恢复官方原始 Schema。
-
-## 后台任务等待规范行
-
-`job-background-wait` 是独立的宿主功能行，依赖 `systemPrompt`、`tools` 与 `agents`。
-
-- 在 `system-prompt/assemble` 瀑布上注册监听：`next()` 之后把 `tool:jobs` 段的文本换成等待规则，段名、位置与段数不变。
-- 注入条件是装配上下文的 `toolStep.declarations` 命中 `job_output`、`job_list`、`job_kill` 之一；PTC 根只声明 `run_code` 时，按装配结果 `tools:sdk` 段里的顶层工具声明识别 job 绑定；缺少 `toolStep` 的旁路装配保持原文。
-- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与 `tools/change`，通过 `host.tools.registered('job_output', agent)`（缺失时回退 `tools.get`）读取底层 `job_output` 定义，在 `agent.ctx.tools.register()` 注册覆盖影子，同时生效于原生工具表与 PTC `tools:sdk` 绑定。
-- 影子定义移除 `parameters` 中的 `wait` 与 `timeout_ms`、替换顶层 `description`，并在 `execute` 与 `presentCall` 调用前剥离越界传入的 `wait`/`timeout_ms`；其余 `output`、`finalizeContent` 等宿主成员原样保留。
-- 监听注册在宿主层；`dsh-scope` 放行未打标签的监听者，因此每个会话的装配都会经过本行，预设 id 不参与判定。
-- 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本行的提示词修改随之丢弃。
-- 停用本行时 `ctx.effect` 同步释放提示词监听与全部作用域影子，系统提示词与 `job_output` 工具定义立即恢复宿主原样。
-- 本行不进状态路由，也没有前端界面。
+- 三个能力经 `src/tool-change-coordinator.ts` 共享按宿主 `agents` 服务隔离的协调状态：同一轮同步代码中的多次外部 `tools/change` 合批为微任务刷新，每项能力每批最多全量同步一次。
+- 影子释放、注册、底层读取与 `tools.restrict` 写入包裹在屏蔽区间内；写入期间宿主同步发出的 `tools/change` 被三个能力共同忽略，跨能力事件回环为 0。
+- 宿主其他 `tools/change` 监听者保持原有同步通知语义；`agent/created`、`agent/disposed` 与沙箱模式切换保持原有立即生效流程。
+- 每个能力保留自身 `syncing` 防重入守卫，订阅释放时移除对应监听与回调；待执行微任务在行卸载后不再调用已释放的能力。
+- 本行通过状态路由 `agentTools` 判断可用性并装卸 `client.agent-tools.js` 配置面板分包，无其他前端界面。
 
 ## 行与路由
 
@@ -86,6 +92,8 @@
 | 路由 | 行 | 说明 |
 | --- | --- | --- |
 | `GET /status` | 根行 | 各功能行是否可用 |
+| `GET /agent-tools/probe` | 根行 | 读取优化Agent工具运行时探针快照 |
+| `POST /agent-tools/probe` | 根行 | 环境变量开启时重置计数或执行真实工具写入压力动作 |
 | `POST /sweep` | `session-sweeper` | 归档未置顶会话并删除已归档日志 |
 | `GET /restart/info` | `restart-button` | 当前进程标识与运行形态 |
 | `POST /restart` | `restart-button` | 重启服务或应用 |

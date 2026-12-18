@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent tool optimizations",
+    "description": "Configures slim tool schemas, background job wait rules, and pwsh replacement with bash."
+  }
+}

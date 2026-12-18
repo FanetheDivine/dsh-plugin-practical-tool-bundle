@@ -2,6 +2,11 @@
  * `job_output` 作用域影子同步：移除 `wait` 与 `timeout_ms` 参数、替换为精简描述并在执行前剥离越界等待参数。
  * 通过 `tools.registered()` 覆盖原生预设与 PTC 预设；导出纯变换函数与生命周期挂载函数供入口与测试使用。
  */
+import {
+  recordAgentToolsProbe,
+  subscribeToolsChange,
+  suppressToolsChange,
+} from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
 import { isRecord } from '../utils.ts';
 import {
@@ -132,11 +137,18 @@ export function resolveJobOutput(
 }
 
 /** 释放某个会话的活跃 `job_output` 影子。 */
-function releaseAgentShadow(agent: JobAgentLike, shadows: Map<JobAgentLike, () => void>): void {
+function releaseAgentShadow(
+  host: JobShadowHostContext,
+  agent: JobAgentLike,
+  shadows: Map<JobAgentLike, () => void>,
+): void {
   const dispose = shadows.get(agent);
   if (dispose === undefined) return;
   shadows.delete(agent);
-  dispose();
+  recordAgentToolsProbe(host, 'jobShadowsReleased', 1);
+  suppressToolsChange(host, () => {
+    dispose();
+  });
 }
 
 /** 为单个 live Agent 同步 `job_output` 影子：先释放旧影子再重读底层定义。 */
@@ -145,16 +157,19 @@ export function syncAgentJobOutput(
   agent: JobAgentLike,
   shadows: Map<JobAgentLike, () => void>,
 ): void {
-  releaseAgentShadow(agent, shadows);
-  const original = resolveJobOutput(host.tools, agent);
-  if (original === undefined) return;
-  const slimmed = slimJobOutputDefinition(original);
-  if (slimmed === undefined) return;
-  try {
-    shadows.set(agent, agent.ctx.tools.register(slimmed));
-  } catch {
-    // 会话作用域已存在同名私有工具时跳过，避免注册冲突。
-  }
+  suppressToolsChange(host, () => {
+    releaseAgentShadow(host, agent, shadows);
+    const original = resolveJobOutput(host.tools, agent);
+    if (original === undefined) return;
+    const slimmed = slimJobOutputDefinition(original);
+    if (slimmed === undefined) return;
+    try {
+      shadows.set(agent, agent.ctx.tools.register(slimmed));
+      recordAgentToolsProbe(host, 'jobShadowsRegistered', 1);
+    } catch {
+      // 会话作用域已存在同名私有工具时跳过，避免注册冲突。
+    }
+  });
 }
 
 /** 挂载所有 live Agent 的 `job_output` 影子同步监听，返回卸载清理函数。 */
@@ -192,13 +207,13 @@ export function installJobOutputShadows(host: JobShadowHostContext): () => void 
     const agent = payload?.agent;
     if (agent === undefined) return;
     withGuard(() => {
-      releaseAgentShadow(agent, shadows);
+      releaseAgentShadow(host, agent, shadows);
     });
   };
 
   const offCreated = host.on('agent/created', onCreated as (...args: never[]) => unknown);
   const offDisposed = host.on('agent/disposed', onDisposed as (...args: never[]) => unknown);
-  const offTools = host.on('tools/change', syncAll as (...args: never[]) => unknown);
+  const offTools = subscribeToolsChange(host, syncAll, 'jobBackgroundWait');
 
   syncAll();
 
@@ -208,7 +223,7 @@ export function installJobOutputShadows(host: JobShadowHostContext): () => void 
     offTools();
     withGuard(() => {
       for (const agent of [...shadows.keys()]) {
-        releaseAgentShadow(agent, shadows);
+        releaseAgentShadow(host, agent, shadows);
       }
     });
   };
