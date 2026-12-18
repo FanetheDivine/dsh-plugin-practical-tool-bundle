@@ -13,11 +13,11 @@ description: "简洁模式移除 ask_user_question 任务清单"
 
 **Independent Test**: `pnpm format && pnpm run full-check` 退出码 `0`，且 `tests/lite-preset.test.ts` 断言 15 行清单、不含 `tool-ask-user`。
 
-- [ ] T001 [US1] 从 `cordis.patch.yml` 的 `lite` 预设 `config.plugins` 删除 `tool-ask-user` 子行，保留其余 15 个子行与配置不变
-- [ ] T002 [US1] 更新 `tests/lite-preset.test.ts`：子行清单断言改为 15 行并移除 `tool-ask-user`，补充断言 `plugins` 不含 `tool-ask-user` 与 `@deepseek-ai/dsh-tool-ask-user`
-- [ ] T003 [P] [US1] 更新 `docs/how-it-works.md` 与 `AGENTS.md`：简洁模式工具数改为 15，移除「提问」模块描述
-- [ ] T004 [P] [US1] 在 `CHANGELOG.md` 未发布条目录入简洁模式移除 `ask_user_question`
-- [ ] T005 [US1] 运行 `pnpm format && pnpm run full-check`，确认全部检查与测试通过
+- [X] T001 [US1] 从 `cordis.patch.yml` 的 `lite` 预设 `config.plugins` 删除 `tool-ask-user` 子行，保留其余 15 个子行与配置不变
+- [X] T002 [US1] 更新 `tests/lite-preset.test.ts`：子行清单断言改为 15 行并移除 `tool-ask-user`，补充断言 `plugins` 不含 `tool-ask-user` 与 `@deepseek-ai/dsh-tool-ask-user`
+- [X] T003 [P] [US1] 更新 `docs/how-it-works.md` 与 `AGENTS.md`：简洁模式工具数改为 15，移除「提问」模块描述
+- [X] T004 [P] [US1] 在 `CHANGELOG.md` 未发布条目录入简洁模式移除 `ask_user_question`
+- [X] T005 [US1] 运行 `pnpm format && pnpm run full-check`，确认全部检查与测试通过
 
 ## Dependencies & Execution Order
 

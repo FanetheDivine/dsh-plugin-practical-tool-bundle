@@ -75,8 +75,6 @@
               toolName: subagent
           - id: lite-send-message
             name: dsh-plugin-practical-tool-bundle/lite-send-message
-          - id: tool-ask-user
-            name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-web
             name: '@deepseek-ai/dsh-tool-web'
             config:
