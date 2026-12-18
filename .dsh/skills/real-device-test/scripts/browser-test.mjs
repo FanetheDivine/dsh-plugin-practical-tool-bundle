@@ -1147,13 +1147,19 @@ try {
   await check('B8 已移除的 Worktree 配置路由返回 404 且官方配置页仅含两区块', async () => {
     const answer = await api('/api/dsh-practical-tools/worktree-config');
     assert.equal(answer.status, 404, `worktree-config 路由应返回 404，实际 ${answer.status}`);
-    await page.getByRole('button', { name: '插件', exact: true }).click();
-    const bundle = page.getByRole('button', { name: '查看 DSH 实用工具组合包' });
-    if (await bundle.count()) {
-      await bundle.first().click();
-      await page.waitForTimeout(800);
+    // B8 执行前当前停留在优化Agent工具子页，点面包屑返回插件包明细页再进入官方插件配置。
+    const back = page.getByRole('button', { name: 'DSH 实用工具组合包' }).first();
+    if (await back.isVisible().catch(() => false)) {
+      await back.click();
+    } else {
+      await page.getByRole('button', { name: '插件', exact: true }).click();
+      const bundle = page.getByRole('button', { name: '查看 DSH 实用工具组合包' });
+      await bundle.waitFor({ state: 'visible', timeout: 20000 });
+      await bundle.click();
     }
-    await page.getByRole('button', { name: '配置 官方插件配置' }).click();
+    const officialBtn = page.getByRole('button', { name: '配置 官方插件配置' });
+    await officialBtn.waitFor({ state: 'visible', timeout: 20000 });
+    await officialBtn.click();
     const officialPage = page.locator('[data-official-plugin-config-page="true"]');
     await officialPage.waitFor({ state: 'visible', timeout: 20000 });
     assert.equal(
