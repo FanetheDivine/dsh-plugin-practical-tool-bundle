@@ -460,6 +460,12 @@ describe('hover-mention 主操作元素纯 CSS 伪元素控制器', () => {
     expect(MENTION_STYLE_CSS).toContain('> button:first-child::after');
     expect(MENTION_STYLE_CSS).toContain('> span:first-child::after');
     expect(MENTION_STYLE_CSS).toContain('flex: 0 0 auto;');
+    expect(MENTION_STYLE_CSS).toContain('align-self: stretch;');
+    expect(MENTION_STYLE_CSS).toContain('min-width: 28px;');
+    expect(MENTION_STYLE_CSS).toContain('padding: 0 8px;');
+    expect(MENTION_STYLE_CSS).toContain('font: inherit;');
+    expect(MENTION_STYLE_CSS).not.toContain('height: 20px;');
+    expect(MENTION_STYLE_CSS).not.toContain('--dsw-font-xxxs-strong-11');
     expect(MENTION_STYLE_CSS).toContain(MENTION_HOVER_ATTR);
     expect(MENTION_STYLE_CSS).toContain('data-dsh-sft-inline-host');
     expect(MENTION_STYLE_CSS).not.toContain('div:last-child');
@@ -507,11 +513,18 @@ describe('hover-mention 主操作元素纯 CSS 伪元素控制器', () => {
       document: doc,
     });
 
-    // 名称右边界为 92，热区应落在 [96, 120] 附近（远离行最右端 260）
+    // 名称右边界为 92，加宽热区应落在 [94, 130] 且纵向占满整行高度 [0, 28]
     const box = resolveMentionHitBox(fileRow.action);
     expect(box).toBeDefined();
     expect(box!.left).toBeGreaterThan(fileRow.name.rect.right);
-    expect(box!.right).toBeLessThan(130);
+    expect(box!.right).toBeGreaterThanOrEqual(126);
+    expect(box!.right).toBeLessThan(140);
+    expect(box!.top).toBe(fileRow.action.rect.top);
+    expect(box!.bottom).toBe(fileRow.action.rect.bottom);
+
+    // 整行纵向边缘与加宽水平边界（clientX=128, clientY=1）同样命中 @ 热区
+    expect(resolveMentionActionHit(fileRow.action, 128, 1)?.path).toBe('/repo/src/app.ts');
+    expect(resolveMentionActionHit(fileRow.action, 128, 27)?.path).toBe('/repo/src/app.ts');
 
     // 点击文件名称 span 不拦截
     const namePrevent = vi.fn();

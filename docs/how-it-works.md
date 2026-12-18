@@ -7,7 +7,7 @@
 | 入口 | 行 id | 作用 |
 | --- | --- | --- |
 | `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由，并拥有浏览器半部 |
-| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 文件能力增强配置路由与任意文本文件全量读写路由 |
+| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 任意文本文件全量读写与文件操作路由 |
 | `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、Worktree 目录配置、官方宿主功能开关 |
 | `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
 | `dist/perf-optimization.mjs` | `perf-optimization` | 性能优化：启用时通过前端分包禁用右侧栏宽度过渡动画并保持终端标签页挂载 |
@@ -20,7 +20,7 @@
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
-| `dist/client.*.js` | 随根行 | 23 个浏览器按需分包：七大界面功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
+| `dist/client.*.js` | 随根行 | 22 个浏览器按需分包：七大界面功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
 
@@ -104,8 +104,6 @@
 | `POST /compaction-config` | `official-features` | 通过宿主 `configEditor` 更新并热重载 `official-features` 行的压缩参数 |
 | `GET /worktree-config` | `official-features` | 读取 `@deepseek-ai/dsh-experimental-worktree` 的 `directory` 当前值、宿主运行状态与默认值 `worktrees` |
 | `POST /worktree-config` | `official-features` | 校验相对路径并通过宿主 `configEditor` 同步更新宿主 `worktree` 行与本行配置 |
-| `GET /sidebar-file-tools/config` | `sidebar-file-tools` | 读取右侧文本正文字号配置与可写状态 |
-| `POST /sidebar-file-tools/config` | `sidebar-file-tools` | 通过宿主 `configEditor` 持久化字号 |
 | `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
 | `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
 | `POST /sidebar-file-tools/ops/rename` | `sidebar-file-tools` | 同目录重命名文件、文件夹或软链接，含工作区根保护与大小写重命名 |
@@ -128,7 +126,7 @@
 - loader 不可用时全部状态字段回答 `null`；前端对 `null` 保持当前界面。
 - 前端每 10 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
 - 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,mobile,perf-optimization,official-features,sidebar-file-tools}.js`，停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
-- 重型视图继续向下拆分：配置详情页按需拉取 `client.official-config.js` / `client.sft-config.js`，目录浏览与草稿富预览按需拉取 `client.sft-dir-browser.js` / `client.sft-draft-preview.js`，正文编辑器与 Diff 视图按需拉取 `client.editor.js` 与单例核心 `client.cm-core.js`；10 个 CodeMirror 语言包拆为独立 `client.lang-*.js` 分包，编辑器以纯文本先挂载立即可交互，再异步热注入语法高亮并在加载失败时保持纯文本可用。
+- 重型视图继续向下拆分：配置详情页按需拉取 `client.official-config.js`，目录浏览与草稿富预览按需拉取 `client.sft-dir-browser.js` / `client.sft-draft-preview.js`，正文编辑器与 Diff 视图按需拉取 `client.editor.js` 与单例核心 `client.cm-core.js`；10 个 CodeMirror 语言包拆为独立 `client.lang-*.js` 分包，编辑器以纯文本先挂载立即可交互，再异步热注入语法高亮并在加载失败时保持纯文本可用。
 
 ## 官方插件配置
 
@@ -214,8 +212,8 @@
 - 选区信息：`selection-info.ts` 按 Unicode 码点统计主选区文本字数并格式化 1-based `L行:C列-L行:C列` 范围；`editable-document.tsx` 在 `onSelectionChange` 入口更新选区摘要，在工具栏语言标签紧邻右侧、操作按钮左侧以主文本色与较重字重展示中文 `N字, L行:C列-L行:C列` 或英文 `N chars, L行:C列-L行:C列`，空选区、切换文件与临时草稿渲染态隐藏，窄宽度单行省略。
 - 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一原地切换为「取消 / 覆盖 / 打开 Diff」确认框（复用同一模态遮罩容器无闪烁）。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧在红色差异块之外通过独立操作列（字号继承正文）提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销，且原编辑 Tab 内容变化时 Diff 左侧草稿实时联动更新。
 - 注释切换：编辑态提供 `Ctrl/Cmd+/`、`Ctrl/Cmd+?` 与 `Ctrl/Cmd+Shift+/` 切换当前行或选区覆盖行注释；行注释按选区独立判断添加或取消，跳过空行并保留每行缩进。注释语法按语言扩展优先、文件路径回退解析，覆盖全部可编辑后缀、`.env` 等隐藏配置文件与 `Dockerfile`；无行注释语法时按块注释包裹选中文本或当前行，纯文本保持原样；只读视图、渲染预览与 Diff 只读面板不修改内容，单次操作可撤销。桌面端宿主会优先分发 `shortcuts.open` 命令，`host-shortcut-bridge.ts` 在该命令有效绑定为注释键位时包装其 `resolve`，焦点位于已注册的编辑器 `.cm-content` 正文且无模态弹窗时转交 `editor-shortcut-bridge.ts` 注册的注释切换回调并消费按键，只读与无注释语法文件静默消费；焦点位于编辑器外时保持宿主默认，停用、宿主改绑或重注册命令后还原原实现。
-- 字号设置：在 `plugins.row.config` 提供字号配置面板，持久化至当前 profile 并仅作用于右侧文档正文。
-- 悬停引用：`hover-mention.ts` 通过纯 CSS 伪元素挂载在文件树文件与文件夹行的主操作元素（`button::after` / `span::after`）紧邻名称右侧展示 `@`，由文档级 `pointermove` 与 `pointerout` 热区检测在指针悬停 `@` 自身时切换宿主成功色令牌；点击在文档捕获阶段按热区坐标拦截并读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变。
+- 正文字号联动：`font-size.ts` 直接向页面注入绑定宿主 `--dsh-content-font-size`（自适应行高 `1.6`）的样式，仅作用于右侧文档正文区域。
+- 悬停引用：`hover-mention.ts` 通过纯 CSS 伪元素挂载在文件树文件与文件夹行的主操作元素（`button::after` / `span::after`）紧邻名称右侧展示 `@`，竖直内边距为 0、字号继承文件名字号并以 `align-self: stretch` 顶满操作区高度，由文档级 `pointermove` 与 `pointerout` 热区检测（纵向覆盖整行高度并加宽水平命中区）在指针悬停 `@` 自身时切换宿主成功色令牌；点击在文档捕获阶段按热区坐标拦截并读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变。
 - 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成带绝对路径与 1-based 行列的引用 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片（标签展示 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`，与宿主 `@` 芯片保持一致）；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 复用已有 Tab 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
 - 文件树操作与路径栏跳转：通过宿主 `ctx.contextMenus.register` 为 `file` 与 `directory` 目标注册新建文件、新建文件夹、复制、粘贴、重命名与删除，直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Input`、`Modal`、`Button`、`PathLabel` 与线性图标。上方 `[data-files-path]:not([data-files-entry])` 与 `[data-textpreview-path]` 支持点击编辑跳转；会话当前目录经 `session-cwd.ts` 按宿主 `workingDirectory` 投影优先、初始 `cwd` 回退解析，路径栏、工作区根目录保护、目录浏览与文本引用统一使用该目录。目标为非默认工作区的有效目录时，通过 `dsh-sft-dir-browser` 扩展 Tab 复用宿主 `sidebar.files.tree` 工厂呈现目录树并缓存展开态与静默刷新。重命名同步迁移 `SidebarDraftStore` 并通过 `replaceTab` 原地替换关联 Tab；删除联动关闭关联 Tab 并沿用未保存关闭确认保护。聚焦文件树且非文本输入态时支持 `F2`、`Delete` 与 `Ctrl/Cmd+C/V`，空白区域支持右键根目录菜单与聚焦粘贴。子文件夹行右键菜单提供「在新tab打开」，Ctrl/Cmd+左键点击同样触发；当前会话已有该目录的目录浏览 Tab 时聚焦已有 Tab，否则经 `/ops/resolve` 校验目标后新建；文件行、工作区根目录与页面顶部路径标签不提供该操作。
 

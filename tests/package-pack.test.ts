@@ -37,7 +37,6 @@ const REQUIRED = [
   'dist/client.agent-tools.js',
   'dist/client.sft-shared.js',
   'dist/client.sidebar-file-tools.js',
-  'dist/client.sft-config.js',
   'dist/client.sft-dir-browser.js',
   'dist/client.sft-draft-preview.js',
   'dist/client.cm-core.js',

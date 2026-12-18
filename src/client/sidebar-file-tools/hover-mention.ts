@@ -226,10 +226,10 @@ export const MENTION_HOVER_ATTR = 'data-dsh-sft-mention-hover';
 /** 行内新建/重命名宿主容器属性名，避免在重命名行展示 `@`。 */
 const INLINE_HOST_ATTR = 'data-dsh-sft-inline-host';
 
-/** 宿主文件树 `.action` 默认间距与 `@` 伪元素默认尺寸（px）。 */
+/** 宿主文件树 `.action` 默认间距与 `@` 伪元素默认宽度/水平热区扩展（px）。 */
 const DEFAULT_ACTION_GAP = 6;
-const DEFAULT_AT_SIZE = 20;
-const HIT_PADDING_PX = 2;
+const DEFAULT_AT_WIDTH = 28;
+const HIT_PADDING_X_PX = 4;
 
 /** 文件与目录行悬停时指向主操作元素（可打开 button / 不可打开 span）的选择器列表。 */
 const HOVER_ACTION_SELECTORS = [
@@ -239,22 +239,23 @@ const HOVER_ACTION_SELECTORS = [
   `li[data-files-entry="directory"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > span:first-child`,
 ];
 
-/** 纯 CSS 伪元素 `@` 样式：仅在文件或目录行悬停时于名称右侧绘制 `::after`，指针悬停热区自身时呈绿色。 */
+/** 纯 CSS 伪元素 `@` 样式：仅在文件或目录行悬停时于名称右侧绘制 `::after`，竖直 padding 为 0 且字号跟随文件名，指针悬停热区自身时呈绿色。 */
 export const MENTION_STYLE_CSS = [
   `${HOVER_ACTION_SELECTORS.map((selector) => `${selector}::after`).join(',\n')} {`,
   '  content: "@";',
   '  display: inline-flex;',
   '  flex: 0 0 auto;',
+  '  align-self: stretch;',
   '  align-items: center;',
   '  justify-content: center;',
   '  box-sizing: border-box;',
-  '  min-width: 20px;',
-  '  height: 20px;',
-  '  padding: 0 5px;',
+  '  min-width: 28px;',
+  '  padding: 0 8px;',
   '  border-radius: 6px;',
   '  background: transparent;',
   '  color: var(--dsw-alias-label-tertiary);',
-  '  font: var(--dsw-font-xxxs-strong-11);',
+  '  font: inherit;',
+  '  font-weight: 500;',
   '  line-height: 1;',
   '  white-space: nowrap;',
   '  transition: color 120ms ease;',
@@ -398,8 +399,7 @@ export function resolveMentionHitBox(action: ElementLike):
   if (actionRect.width <= 0 || actionRect.height <= 0) return undefined;
 
   let gap = DEFAULT_ACTION_GAP;
-  let atWidth = DEFAULT_AT_SIZE;
-  let atHeight = DEFAULT_AT_SIZE;
+  let atWidth = DEFAULT_AT_WIDTH;
   if (typeof getComputedStyle === 'function') {
     try {
       const actionStyle = getComputedStyle(action as unknown as Element);
@@ -408,21 +408,19 @@ export function resolveMentionHitBox(action: ElementLike):
         parsePositivePx(actionStyle.gap) ??
         DEFAULT_ACTION_GAP;
       const afterStyle = getComputedStyle(action as unknown as Element, '::after');
-      atWidth = parsePositivePx(afterStyle.width) ?? DEFAULT_AT_SIZE;
-      atHeight = parsePositivePx(afterStyle.height) ?? DEFAULT_AT_SIZE;
+      atWidth = parsePositivePx(afterStyle.width) ?? DEFAULT_AT_WIDTH;
     } catch {
       // 非标准 DOM 桩走默认尺寸
     }
   }
 
   const rawLeft = labelRect.right + gap;
-  const left = Math.max(labelRect.right + 1, rawLeft - HIT_PADDING_PX);
-  const right = Math.min(actionRect.right, rawLeft + atWidth + HIT_PADDING_PX);
+  const left = Math.max(labelRect.right + 1, rawLeft - HIT_PADDING_X_PX);
+  const right = Math.min(actionRect.right, rawLeft + atWidth + HIT_PADDING_X_PX);
   if (left >= right) return undefined;
 
-  const centerY = (actionRect.top + actionRect.bottom) / 2;
-  const top = Math.max(actionRect.top, centerY - atHeight / 2 - HIT_PADDING_PX);
-  const bottom = Math.min(actionRect.bottom, centerY + atHeight / 2 + HIT_PADDING_PX);
+  const top = actionRect.top;
+  const bottom = actionRect.bottom;
   if (top >= bottom) return undefined;
 
   return { left, right, top, bottom };

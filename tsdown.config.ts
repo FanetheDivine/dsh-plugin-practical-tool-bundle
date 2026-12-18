@@ -305,12 +305,6 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
     entry: 'src/client/sidebar-file-tools/shared-entry.ts',
   },
   {
-    fileName: 'client.sft-config.js',
-    entry: 'src/client/sidebar-file-tools/config-panel.tsx',
-    deps: ['./client.sft-shared.js'],
-    aliases: SFT_SHARED_ALIASES,
-  },
-  {
     fileName: 'client.sft-dir-browser.js',
     entry: 'src/client/sidebar-file-tools/dir-browser-tab.tsx',
     deps: ['./client.sft-shared.js'],

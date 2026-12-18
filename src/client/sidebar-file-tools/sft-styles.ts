@@ -1,11 +1,7 @@
 /**
  * 「右侧文件栏增强」轻量常量与纯样式文本：
- * 将 Diff Tab 与草稿预览 CSS 及槽位常量抽离为无依赖模块，避免核心分包静态拉入重型视图。
+ * 将 Diff Tab 与草稿预览 CSS 及通用常量抽离为无依赖模块，避免核心分包静态拉入重型视图。
  */
-import { PLUGIN_NAME, ROW_IDS } from '../../rows.ts';
-
-/** 槽位键：本包 `sidebar-file-tools` 行的配置页。 */
-export const SIDEBAR_FILE_TOOLS_ROW_CONFIG_KEY = `${PLUGIN_NAME}#${ROW_IDS.sidebarFileTools}`;
 
 /** 任意目录浏览 Tab 标识。 */
 export const DIR_BROWSER_KIND = 'dsh-sft-dir-browser';

@@ -290,7 +290,7 @@ export const EDITOR_STYLE_CSS = [
   '.dsh-sft-action:disabled { opacity: 0.4; cursor: not-allowed; }',
   '.dsh-sft-action-accent { color: var(--dsw-alias-state-business-primary); }',
   '.dsh-sft-cm-host { flex: auto; min-width: 0; min-height: 0; position: relative; }',
-  '.dsh-sft-cm-host .cm-editor { height: 100%; color: var(--dsw-alias-label-primary); font: var(--dsw-font-markdown-code-block); background: 0 0; }',
+  '.dsh-sft-cm-host .cm-editor { height: 100%; color: var(--dsw-alias-label-primary); font-family: var(--ds-font-family-code); font-size: var(--dsh-content-font-size, 14px); line-height: 1.6; background: 0 0; }',
   '.dsh-sft-cm-host .cm-cursor { border-left-color: var(--dsw-alias-label-primary); }',
   '.dsh-sft-cm-host .cm-scroller { font: inherit; overflow: auto; }',
   '.dsh-sft-cm-host .cm-content { padding: 12px 0; caret-color: var(--dsw-alias-label-primary); }',
