@@ -15,7 +15,7 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 
 **Purpose**: 安装当前 worktree 依赖并确认测试基线。
 
-- [ ] T001 运行 `pnpm install` 与 `pnpm check` 确认当前分支基线通过
+- [X] T001 运行 `pnpm install` 与 `pnpm check` 确认当前分支基线通过
 
 ---
 
