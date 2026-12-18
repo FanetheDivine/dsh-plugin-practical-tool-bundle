@@ -10,8 +10,8 @@
 
 **Independent Test**: 运行 `pnpm vitest run tests/metadata.test.ts` 前先同步测试期望；读取行元数据确认标题。
 
-- [ ] T001 [US1] 把 `rows/agent-tools/locale/zh.json` 的 `meta.title` 改为「Agent优化」，`rows/agent-tools/locale/en.json` 的 `meta.title` 改为 `Agent optimizations`，`rows/agent-tools/icon.svg` 的 `<title>` 改为 `Agent optimizations`
-- [ ] T002 [US1] 更新 `README.md` 中该功能章节标题为「Agent优化」
+- [X] T001 [US1] 把 `rows/agent-tools/locale/zh.json` 的 `meta.title` 改为「Agent优化」，`rows/agent-tools/locale/en.json` 的 `meta.title` 改为 `Agent optimizations`，`rows/agent-tools/icon.svg` 的 `<title>` 改为 `Agent optimizations`
+- [X] T002 [US1] 更新 `README.md` 中该功能章节标题为「Agent优化」
 
 **Checkpoint**: 行元数据与用户文档标题就绪。
 
