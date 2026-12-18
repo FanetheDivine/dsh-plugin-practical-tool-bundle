@@ -181,6 +181,39 @@ describe('技能扫描', () => {
     writeFile(path.join(skillsRoot, 'huge', 'SKILL.md'), huge);
     expect(await scan()).toEqual([]);
   });
+
+  it('并发读取多技能文件时保持全部有效结果与异常隔离，并响应 AbortSignal', async () => {
+    const expected: string[] = [];
+    for (let index = 1; index <= 12; index += 1) {
+      const id = `skill-${String(index).padStart(2, '0')}`;
+      expected.push(id);
+      writeFile(path.join(skillsRoot, id, 'SKILL.md'), skillDoc(`description: 技能 ${id}`));
+    }
+    // 混入缺 SKILL.md 的目录与损坏 frontmatter，验证异常隔离
+    mkdirSync(path.join(skillsRoot, 'empty-dir'), { recursive: true });
+    writeFile(path.join(skillsRoot, 'broken-skill', 'SKILL.md'), '---\nname: [oops\n---\nbody');
+
+    const found = await discoverRoot(
+      skillsRoot,
+      'claude',
+      PROJECT_CLAUDE_RANK,
+      undefined,
+      undefined,
+    );
+    expect(found.complete).toBe(true);
+    expect(found.candidates.map((item) => item.name).sort()).toEqual(expected);
+
+    const aborted = new AbortController();
+    aborted.abort();
+    const cancelled = await discoverRoot(
+      skillsRoot,
+      'claude',
+      PROJECT_CLAUDE_RANK,
+      undefined,
+      aborted.signal,
+    );
+    expect(cancelled).toEqual({ candidates: [], complete: false });
+  });
 });
 
 describe('行注册', () => {

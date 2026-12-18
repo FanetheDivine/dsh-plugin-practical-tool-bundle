@@ -167,4 +167,31 @@ describe('startRowWatch', () => {
     expect(mounted).toHaveLength(0);
     stop();
   });
+
+  it('以 10 秒间隔定时轮询状态路由，并按需装卸 perfOptimization 分包', async () => {
+    const { listeners } = stubBrowser();
+    const intervalMock = vi.fn(() => 42);
+    vi.stubGlobal('setInterval', intervalMock);
+    stubStatus({ perfOptimization: true });
+    const spy = vi
+      .spyOn(chunkLoader, 'loadClientChunk')
+      .mockResolvedValue({ installPerfOptimization: () => undefined });
+    const { ctx, mounted } = makeWatchCtx();
+    const stop = startRowWatch(ctx);
+
+    expect(intervalMock).toHaveBeenCalledWith(expect.any(Function), 10_000);
+    await vi.waitFor(() => {
+      expect(mounted.map((item) => item.name)).toEqual([
+        'dsh-plugin-practical-tool-bundle/perfOptimization',
+      ]);
+    });
+    expect(spy).toHaveBeenCalledWith('client.perf-optimization.js', expect.any(Function));
+
+    stubStatus({ perfOptimization: false });
+    for (const listener of listeners.get('focus') ?? []) listener();
+    await vi.waitFor(() => {
+      expect(mounted[0]?.disposed).toBe(true);
+    });
+    stop();
+  });
 });

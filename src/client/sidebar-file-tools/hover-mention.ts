@@ -1,6 +1,6 @@
 /**
  * 右侧文件树悬停 @ 能力：解析行条目、生成宿主引用芯片并复用会话输入框写入。
- * 导出提及拼写、会话归属与插入辅助函数，供 DOM 控制器与单测使用。
+ * 界面通过纯 CSS 伪元素挂在宿主行尾 `.accessory` 容器展示 `@`，0 额外 DOM 节点与 0 MutationObserver。
  */
 
 /** 支持悬停引用的文件树条目类型。 */
@@ -217,61 +217,55 @@ export type HoverMentionTextKey =
   | 'sidebarFileTools.mention.unavailable'
   | 'sidebarFileTools.mention.failed';
 
-/** 名称右侧 @ 按钮的 DOM 标记属性。 */
-export const MENTION_BUTTON_ATTR = 'data-dsh-sft-mention';
-
-/** 注入悬停按钮样式的 `<style>` 元素 id。 */
+/** 注入悬停 `@` 伪元素样式的 `<style>` 元素 id。 */
 export const MENTION_STYLE_ID = 'dsh-sft-mention-style';
 
-/** 名称右侧 @ 按钮类名。 */
-export const MENTION_BUTTON_CLASS = 'dsh-sft-mention';
+/** 宿主文件树局部 accessory 槽位标记属性值。 */
+const HOST_ACCESSORY_SLOT = 'sidebar.files.tree:accessory';
 
-/** 名称右侧 @ 按钮样式：常驻布局宽度，仅在行悬停时显示。 */
+/** 行内新建/重命名宿主容器属性名，避免在重命名行展示 `@`。 */
+const INLINE_HOST_ATTR = 'data-dsh-sft-inline-host';
+
+/** 文件与目录行悬停时指向尾部空 `.accessory` 容器的选择器列表。 */
+const HOVER_EMPTY_ACCESSORY_SELECTORS = [
+  `li[data-files-entry="file"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > div:last-child:empty`,
+  `li[data-files-entry="directory"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > div:last-child:empty`,
+  `li[data-files-entry="file"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > div:last-child:has(> [data-slot-factory-children="${HOST_ACCESSORY_SLOT}"]:only-child:empty)`,
+  `li[data-files-entry="directory"][data-files-path] > div:not([${INLINE_HOST_ATTR}]):hover > div:last-child:has(> [data-slot-factory-children="${HOST_ACCESSORY_SLOT}"]:only-child:empty)`,
+];
+
+/** 纯 CSS 伪元素 `@` 样式：仅在文件或目录行悬停时覆写空 `.accessory` 并绘制 `::after`。 */
 export const MENTION_STYLE_CSS = [
-  `.${MENTION_BUTTON_CLASS} {`,
+  `${HOVER_EMPTY_ACCESSORY_SELECTORS.join(',\n')} {`,
+  '  display: flex;',
+  '  align-items: center;',
+  '  padding-right: 6px;',
+  '  cursor: pointer;',
+  '}',
+  `${HOVER_EMPTY_ACCESSORY_SELECTORS.map((selector) => `${selector}::after`).join(',\n')} {`,
+  '  content: "@";',
   '  display: inline-flex;',
-  '  flex: none;',
   '  align-items: center;',
   '  justify-content: center;',
   '  box-sizing: border-box;',
   '  min-width: 20px;',
   '  height: 20px;',
-  '  margin: 0;',
-  '  padding: 0 6px;',
-  '  border: 0;',
+  '  padding: 0 5px;',
   '  border-radius: 6px;',
   '  background: transparent;',
-  '  box-shadow: none;',
-  '  text-shadow: none;',
   '  color: var(--dsw-alias-label-tertiary);',
   '  font: var(--dsw-font-xxxs-strong-11);',
   '  line-height: 1;',
   '  white-space: nowrap;',
-  '  cursor: pointer;',
-  '  visibility: hidden;',
-  '  opacity: 0;',
-  '  pointer-events: none;',
-  '  transition: opacity 120ms ease, color 120ms ease;',
+  '  transition: color 120ms ease;',
   '}',
-  `li[data-files-entry="file"] > div:hover .${MENTION_BUTTON_CLASS},`,
-  `li[data-files-entry="directory"] > div:hover .${MENTION_BUTTON_CLASS} {`,
-  '  visibility: visible;',
-  '  opacity: 1;',
-  '  pointer-events: auto;',
-  '}',
-  `.${MENTION_BUTTON_CLASS}:hover {`,
-  '  background: transparent;',
-  '  box-shadow: none;',
-  '  text-shadow: none;',
+  `${HOVER_EMPTY_ACCESSORY_SELECTORS.map((selector) => `${selector}:hover::after`).join(',\n')} {`,
   '  color: var(--dsw-alias-state-success-primary);',
   '}',
-  `li[data-files-entry="file"] > div:hover .${MENTION_BUTTON_CLASS}:disabled,`,
-  `li[data-files-entry="directory"] > div:hover .${MENTION_BUTTON_CLASS}:disabled {`,
-  '  cursor: default;',
-  '  opacity: 0.45;',
-  '}',
   '@media (prefers-reduced-motion: reduce) {',
-  `  .${MENTION_BUTTON_CLASS} { transition: none; }`,
+  `  ${HOVER_EMPTY_ACCESSORY_SELECTORS.map((selector) => `${selector}::after`).join(',\n  ')} {`,
+  '    transition: none;',
+  '  }',
   '}',
 ].join('\n');
 
@@ -280,44 +274,23 @@ export interface ElementLike {
   readonly tagName?: string;
   readonly children?: ArrayLike<ElementLike>;
   readonly firstElementChild?: ElementLike | null;
+  readonly lastElementChild?: ElementLike | null;
   readonly parentElement?: ElementLike | null;
   textContent?: string | null;
-  disabled?: boolean;
-  type?: string;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   hasAttribute(name: string): boolean;
-  appendChild?(child: ElementLike): ElementLike;
   remove?(): void;
   closest?(selector: string): ElementLike | null;
-  querySelectorAll?(selector: string): ArrayLike<ElementLike>;
 }
 
 /** 最小文档接口，便于单测注入轻量 DOM 桩。 */
 export interface DocumentLike {
   readonly head?: { appendChild(node: unknown): unknown } | null;
-  readonly body?: unknown;
-  readonly documentElement?: unknown;
   getElementById(id: string): ElementLike | null;
   createElement(tag: string): ElementLike;
-  querySelectorAll(selector: string): ArrayLike<ElementLike>;
   addEventListener(type: string, listener: (event: unknown) => void, capture?: boolean): void;
   removeEventListener(type: string, listener: (event: unknown) => void, capture?: boolean): void;
-}
-
-/** 最小 MutationRecord 视图，兼容真实 DOM 与单测轻量桩。 */
-export interface MutationRecordLike {
-  readonly type: string;
-  readonly target: unknown;
-  readonly addedNodes?: ArrayLike<unknown>;
-  readonly removedNodes?: ArrayLike<unknown>;
-  readonly attributeName?: string | null;
-}
-
-/** 最小 MutationObserver 接口。 */
-export interface ObserverLike {
-  observe(target: unknown, options: Record<string, unknown>): void;
-  disconnect(): void;
 }
 
 /** 挂载悬停 @ 控制器的可选参数。 */
@@ -325,9 +298,6 @@ export interface InstallHoverMentionOptions {
   readonly host: HostServicesLike;
   readonly translate: (key: HoverMentionTextKey) => string;
   readonly document?: DocumentLike;
-  readonly MutationObserver?: new (
-    callback: (records?: readonly MutationRecordLike[]) => void,
-  ) => ObserverLike;
 }
 
 /** 判断对象是否具备元素查询能力。 */
@@ -340,49 +310,70 @@ function isElementLike(value: unknown): value is ElementLike {
   );
 }
 
-/** 取得行容器，即条目的首个直接 div 子节点。 */
-function findRowContainer(entry: ElementLike): ElementLike | null {
-  const first = entry.firstElementChild ?? null;
-  if (first !== null && (first.tagName ?? '').toUpperCase() === 'DIV') return first;
-  const children = entry.children;
-  if (children === undefined) return null;
-  for (let index = 0; index < children.length; index += 1) {
-    const child = children[index];
-    if (child !== undefined && (child.tagName ?? '').toUpperCase() === 'DIV') return child;
-  }
-  return null;
+/** 取得容器的最后一个元素子节点。 */
+function lastChildOf(element: ElementLike): ElementLike | null {
+  if (element.lastElementChild !== undefined) return element.lastElementChild;
+  const children = element.children;
+  if (children === undefined || children.length === 0) return null;
+  return children[children.length - 1] ?? null;
 }
 
-/** 取得宿主行主操作元素，即行容器首个按钮或 span 子节点。 */
-function findActionContainer(row: ElementLike): ElementLike | null {
-  const first = row.firstElementChild ?? null;
-  const tag = (first?.tagName ?? '').toUpperCase();
-  return first !== null && (tag === 'BUTTON' || tag === 'SPAN') ? first : null;
-}
-
-/** 查找行容器内由本插件注入的 @ 按钮。 */
-function findOwnButton(row: ElementLike): ElementLike | null {
-  if (row.querySelectorAll !== undefined) {
-    return row.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`)[0] ?? null;
+/** 判断 `.accessory` 容器是否为空（或仅含空局部 slot 包装器）。 */
+function isEmptyAccessory(accessory: ElementLike): boolean {
+  const children = accessory.children;
+  if (children === undefined || children.length === 0) {
+    return (accessory.textContent ?? '').trim() === '';
   }
-  const children = row.children;
-  if (children === undefined) return null;
-  for (let index = 0; index < children.length; index += 1) {
-    const child = children[index];
-    if (child?.hasAttribute(MENTION_BUTTON_ATTR) === true) return child;
-  }
-  return null;
-}
-
-/** 仅在属性值变化时写入，减少 DOM 变更。 */
-function setAttributeIfChanged(element: ElementLike, name: string, value: string): void {
-  if (element.getAttribute(name) !== value) element.setAttribute(name, value);
+  if (children.length !== 1) return false;
+  const only = children[0];
+  if (only === undefined) return false;
+  if (only.getAttribute('data-slot-factory-children') !== HOST_ACCESSORY_SLOT) return false;
+  const nestedCount = only.children?.length ?? 0;
+  return nestedCount === 0 && (only.textContent ?? '').trim() === '';
 }
 
 /**
- * 安装右侧文件树悬停 @ 按钮。
- * 注入样式并监听文件树变化；仅在鼠标悬停行时通过 CSS 显示按钮。
- * @returns 移除样式、按钮、监听与观察器的清理函数。
+ * 判断点击目标是否落在受支持文件树条目的行尾空 `.accessory` 容器上。
+ * 命中时返回对应的条目元素、类型与路径；否则返回 undefined。
+ */
+export function resolveMentionAccessoryHit(target: unknown):
+  | {
+      readonly entry: ElementLike;
+      readonly kind: MentionEntryKind;
+      readonly path: string;
+    }
+  | undefined {
+  if (!isElementLike(target)) return undefined;
+  const entry = target.closest?.('li[data-files-entry][data-files-path]') ?? null;
+  if (entry === null) return undefined;
+  const kind = parseEntryKind(entry.getAttribute('data-files-entry'));
+  const path = entry.getAttribute('data-files-path') ?? '';
+  if (kind === undefined || path === '') return undefined;
+
+  let candidate: ElementLike | null = target;
+  while (candidate !== null && candidate !== entry) {
+    const parent: ElementLike | null = candidate.parentElement ?? null;
+    if (parent !== null && parent.parentElement === entry) {
+      if (
+        (parent.tagName ?? '').toUpperCase() === 'DIV' &&
+        !parent.hasAttribute(INLINE_HOST_ATTR) &&
+        (candidate.tagName ?? '').toUpperCase() === 'DIV' &&
+        lastChildOf(parent) === candidate &&
+        isEmptyAccessory(candidate)
+      ) {
+        return { entry, kind, path };
+      }
+      return undefined;
+    }
+    candidate = parent;
+  }
+  return undefined;
+}
+
+/**
+ * 安装右侧文件树悬停 `@` 伪元素与点击委托。
+ * 不向文件树注入任何 DOM 节点，不注册 MutationObserver。
+ * @returns 移除样式与点击监听的清理函数。
  */
 export function installHoverMentionEnhancement(options: InstallHoverMentionOptions): () => void {
   const doc =
@@ -402,290 +393,37 @@ export function installHoverMentionEnhancement(options: InstallHoverMentionOptio
 
   let disposed = false;
 
-  /** 单批次扫描共享的翻译文案与会话插入能力缓存，避免逐行重复查询宿主服务。 */
-  interface BatchScanCache {
-    readonly buttonText: string;
-    readonly addToChatText: string;
-    readonly unavailableText: string;
-    readonly sessionCanInsert: Map<string, boolean>;
-  }
-
-  const createBatchCache = (): BatchScanCache => ({
-    buttonText: translate('sidebarFileTools.mention.button'),
-    addToChatText: translate('sidebarFileTools.mention.addToChat'),
-    unavailableText: translate('sidebarFileTools.mention.unavailable'),
-    sessionCanInsert: new Map(),
-  });
-
-  const isSessionMentionAvailable = (
-    cache: BatchScanCache,
-    sessionId: string,
-    path: string,
-    kind: MentionEntryKind,
-  ): boolean => {
-    if (buildMentionReference(path, kind) === undefined) return false;
-    const cached = cache.sessionCanInsert.get(sessionId);
-    if (cached !== undefined) return cached;
-    const input = resolveSessionInput(host, sessionId);
-    let allowed = false;
-    if (input !== undefined) {
-      try {
-        allowed = input.canInsertReferences();
-      } catch {
-        allowed = false;
-      }
-    }
-    cache.sessionCanInsert.set(sessionId, allowed);
-    return allowed;
-  };
-
-  /** 按当前条目与宿主输入框状态刷新按钮文案、提示与禁用态。 */
-  const refreshButton = (
-    button: ElementLike,
-    entry: ElementLike,
-    kind: MentionEntryKind,
-    path: string,
-    batchCache?: BatchScanCache,
-  ): void => {
-    const sessionId = resolveSidebarSessionId(entry as unknown as Element, host);
-    const available =
-      sessionId !== undefined &&
-      (batchCache !== undefined
-        ? isSessionMentionAvailable(batchCache, sessionId, path, kind)
-        : canInsertMention(host, sessionId, path, kind));
-    const text = batchCache?.buttonText ?? translate('sidebarFileTools.mention.button');
-    if ((button.textContent ?? '') !== text) button.textContent = text;
-    const label = available
-      ? (batchCache?.addToChatText ?? translate('sidebarFileTools.mention.addToChat'))
-      : (batchCache?.unavailableText ?? translate('sidebarFileTools.mention.unavailable'));
-    setAttributeIfChanged(button, 'title', label);
-    setAttributeIfChanged(button, 'aria-label', label);
-    if (button.disabled !== !available) button.disabled = !available;
-  };
-
-  /** 为单个文件树条目补齐并刷新按钮。 */
-  const ensureButton = (entry: ElementLike, batchCache?: BatchScanCache): void => {
-    const kind = parseEntryKind(entry.getAttribute('data-files-entry'));
-    const path = entry.getAttribute('data-files-path') ?? '';
-    if (kind === undefined || path === '') return;
-    const row = findRowContainer(entry);
-    if (row === null) return;
-    let button = findOwnButton(row);
-    if (button === null) {
-      const created = doc.createElement('button');
-      created.setAttribute('type', 'button');
-      created.setAttribute('class', MENTION_BUTTON_CLASS);
-      created.setAttribute(MENTION_BUTTON_ATTR, 'true');
-      (findActionContainer(row) ?? row).appendChild?.(created);
-      button = created;
-    }
-    refreshButton(button, entry, kind, path, batchCache);
-  };
-
-  /** 扫描指定子树内的全部文件树行并补齐按钮，同时清理失效按钮。 */
-  const scan = (root: Pick<DocumentLike, 'querySelectorAll'> = doc): void => {
-    if (disposed) return;
-    const batchCache = createBatchCache();
-    const entries = root.querySelectorAll('li[data-files-entry][data-files-path]');
-    for (let index = 0; index < entries.length; index += 1) {
-      const entry = entries[index];
-      if (entry !== undefined) ensureButton(entry, batchCache);
-    }
-    const buttons = root.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
-    for (let index = 0; index < buttons.length; index += 1) {
-      const button = buttons[index];
-      if (button === undefined) continue;
-      const entry = button.closest?.('li[data-files-entry]') ?? null;
-      if (
-        entry === null ||
-        parseEntryKind(entry.getAttribute('data-files-entry')) === undefined ||
-        (entry.getAttribute('data-files-path') ?? '') === ''
-      ) {
-        button.remove?.();
-      }
-    }
-  };
-
-  /** 鼠标进入行时同步按钮可用态与文案。 */
-  const onMouseOver = (event: unknown): void => {
-    if (disposed || typeof event !== 'object' || event === null) return;
-    const target = (event as { target?: unknown }).target;
-    if (!isElementLike(target)) return;
-    const entry = target.closest?.('li[data-files-entry][data-files-path]') ?? null;
-    if (entry !== null) ensureButton(entry);
-  };
-
-  /** 点击 @ 按钮时复用宿主原生引用写入。 */
+  /** 点击行尾 `.accessory` 伪元素区域时阻止冒泡并复用宿主引用写入。 */
   const onClick = (event: unknown): void => {
     if (disposed || typeof event !== 'object' || event === null) return;
-    const target = (event as { target?: unknown }).target;
-    if (!isElementLike(target)) return;
-    const button = target.closest?.(`[${MENTION_BUTTON_ATTR}]`) ?? null;
-    if (button === null) return;
+    const hit = resolveMentionAccessoryHit((event as { target?: unknown }).target);
+    if (hit === undefined) return;
+
     const preventDefault = (event as { preventDefault?: () => void }).preventDefault;
     const stopPropagation = (event as { stopPropagation?: () => void }).stopPropagation;
     preventDefault?.call(event);
     stopPropagation?.call(event);
-    if (button.disabled === true) return;
 
-    const entry = button.closest?.('li[data-files-entry][data-files-path]') ?? null;
-    if (entry === null) return;
-    const kind = parseEntryKind(entry.getAttribute('data-files-entry'));
-    const path = entry.getAttribute('data-files-path') ?? '';
-    if (kind === undefined || path === '') return;
-    const sessionId = resolveSidebarSessionId(entry as unknown as Element, host);
+    const sessionId = resolveSidebarSessionId(hit.entry as unknown as Element, host);
     if (sessionId === undefined) {
       notifyMentionFailure(host, undefined, translate('sidebarFileTools.mention.failed'));
-      refreshButton(button, entry, kind, path);
       return;
     }
-    const result = insertMention(host, sessionId, path, kind);
+    const result = insertMention(host, sessionId, hit.path, hit.kind);
     if (result.ok) return;
-    notifyMentionFailure(host, result.input, translate('sidebarFileTools.mention.failed'));
-    refreshButton(button, entry, kind, path);
+    const message =
+      result.reason === 'unavailable'
+        ? translate('sidebarFileTools.mention.unavailable')
+        : translate('sidebarFileTools.mention.failed');
+    notifyMentionFailure(host, result.input, message);
   };
 
-  scan();
-  doc.addEventListener('mouseover', onMouseOver);
   doc.addEventListener('click', onClick, true);
-
-  const pendingEntries = new Set<ElementLike>();
-  let batchScheduled = false;
-
-  const flushPendingEntries = (): void => {
-    batchScheduled = false;
-    if (disposed || pendingEntries.size === 0) {
-      pendingEntries.clear();
-      return;
-    }
-    const batch = [...pendingEntries];
-    pendingEntries.clear();
-    const batchCache = createBatchCache();
-    for (const entry of batch) {
-      if (
-        parseEntryKind(entry.getAttribute('data-files-entry')) !== undefined &&
-        (entry.getAttribute('data-files-path') ?? '') !== ''
-      ) {
-        ensureButton(entry, batchCache);
-      } else {
-        const row = findRowContainer(entry);
-        const stray = row !== null ? findOwnButton(row) : null;
-        stray?.remove?.();
-      }
-    }
-  };
-
-  const enqueueEntry = (entry: ElementLike | null | undefined): void => {
-    if (entry !== null && entry !== undefined) pendingEntries.add(entry);
-  };
-
-  const collectFromNode = (node: unknown): void => {
-    if (!isElementLike(node)) return;
-    if (node.hasAttribute(MENTION_BUTTON_ATTR)) return;
-    if (
-      (node.tagName ?? '').toUpperCase() === 'LI' &&
-      node.hasAttribute('data-files-entry') &&
-      node.hasAttribute('data-files-path')
-    ) {
-      enqueueEntry(node);
-    } else {
-      const parentEntry = node.closest?.('li[data-files-entry][data-files-path]') ?? null;
-      if (parentEntry !== null) enqueueEntry(parentEntry);
-    }
-    const nested = node.querySelectorAll?.('li[data-files-entry][data-files-path]');
-    if (nested !== undefined) {
-      for (let i = 0; i < nested.length; i += 1) enqueueEntry(nested[i]);
-    }
-  };
-
-  const handleMutations = (records?: readonly MutationRecordLike[]): void => {
-    if (disposed) return;
-    // 测试桩无参数调用时保留同步全量扫描行为
-    if (records === undefined) {
-      scan(doc);
-      return;
-    }
-    let relevant = false;
-    for (const record of records) {
-      if (record.type === 'attributes') {
-        if (isElementLike(record.target) && !record.target.hasAttribute(MENTION_BUTTON_ATTR)) {
-          const entry =
-            (record.target.tagName ?? '').toUpperCase() === 'LI'
-              ? record.target
-              : (record.target.closest?.('li[data-files-entry]') ?? null);
-          if (entry !== null) {
-            enqueueEntry(entry);
-            relevant = true;
-          }
-        }
-        continue;
-      }
-      if (record.type !== 'childList') continue;
-      const added = record.addedNodes;
-      if (added !== undefined) {
-        for (let i = 0; i < added.length; i += 1) {
-          const node = added[i];
-          if (isElementLike(node) && !node.hasAttribute(MENTION_BUTTON_ATTR)) {
-            collectFromNode(node);
-            relevant = true;
-          }
-        }
-      }
-      const removed = record.removedNodes;
-      if (removed !== undefined) {
-        for (let i = 0; i < removed.length; i += 1) {
-          const node = removed[i];
-          if (isElementLike(node) && !node.hasAttribute(MENTION_BUTTON_ATTR)) {
-            if (isElementLike(record.target)) {
-              const parentEntry =
-                record.target.closest?.('li[data-files-entry][data-files-path]') ?? null;
-              if (parentEntry !== null) {
-                enqueueEntry(parentEntry);
-                relevant = true;
-              }
-            }
-          }
-        }
-      }
-    }
-    if (!relevant || pendingEntries.size === 0 || batchScheduled) return;
-    batchScheduled = true;
-    queueMicrotask(flushPendingEntries);
-  };
-
-  const ObserverCtor =
-    options.MutationObserver ??
-    (typeof MutationObserver !== 'undefined'
-      ? (MutationObserver as unknown as new (
-          callback: (records?: readonly MutationRecordLike[]) => void,
-        ) => ObserverLike)
-      : undefined);
-  const observer =
-    ObserverCtor === undefined
-      ? undefined
-      : new ObserverCtor((records) => {
-          handleMutations(records);
-        });
-  if (observer !== undefined) {
-    observer.observe(doc.body ?? doc.documentElement ?? doc, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-files-entry', 'data-files-path'],
-    });
-  }
 
   return () => {
     if (disposed) return;
     disposed = true;
-    pendingEntries.clear();
-    observer?.disconnect();
-    doc.removeEventListener('mouseover', onMouseOver);
     doc.removeEventListener('click', onClick, true);
-    const buttons = doc.querySelectorAll(`[${MENTION_BUTTON_ATTR}]`);
-    for (let index = 0; index < buttons.length; index += 1) {
-      buttons[index]?.remove?.();
-    }
     style?.remove?.();
     const existingStyle = doc.getElementById(MENTION_STYLE_ID);
     if (existingStyle !== null && existingStyle !== style) existingStyle.remove?.();

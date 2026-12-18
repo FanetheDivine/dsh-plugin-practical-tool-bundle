@@ -33,6 +33,7 @@ import {
   EDITOR_STYLE_CSS,
   errorKeyForCode,
   hasRichPreview,
+  installViewerMenuCoordinator,
   NO_PREVIEW_ATTR,
   PLAIN_BODY_ID,
   parseFileResourceAddress,
@@ -53,18 +54,12 @@ import {
   parseFontSizeDraft,
 } from '../src/client/sidebar-file-tools/font-size.ts';
 import {
-  HIDDEN_DIR_ATTR,
-  HIDDEN_DIR_STYLE_CSS,
-  HIDDEN_DIR_STYLE_ID,
-  HOST_SEARCH_PREFERENCES_KEY,
   installHiddenFilesEnhancement,
-  isHiddenFolderPath,
   MANUAL_HIDDEN_OFF_KEY,
   readManualHiddenOff,
   recordManualHiddenToggle,
+  resolveHostSearchPreferencesBridge,
   type StorageLike,
-  seedWorkspaceShowHidden,
-  syncHiddenDirMarks,
   workspaceKey,
 } from '../src/client/sidebar-file-tools/hidden-files.ts';
 import {
@@ -124,7 +119,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('sidebar-file-tools 隐藏项与隐藏文件夹透明度', () => {
+describe('sidebar-file-tools 隐藏项默认显示与观察器收敛', () => {
   it('规范化工作区根路径键与宿主保持一致', () => {
     expect(workspaceKey('/repo/app/')).toBe('/repo/app');
     expect(workspaceKey('/')).toBe('/');
@@ -132,97 +127,65 @@ describe('sidebar-file-tools 隐藏项与隐藏文件夹透明度', () => {
     expect(workspaceKey('C:\\')).toBe('C:\\');
   });
 
-  it('仅识别末段以 . 开头的隐藏文件夹，不误伤嵌套常规子目录', () => {
-    expect(isHiddenFolderPath('/repo/.git')).toBe(true);
-    expect(isHiddenFolderPath('D:\\repo/.claude')).toBe(true);
-    expect(isHiddenFolderPath('D:\\repo/.claude/')).toBe(true);
-    expect(isHiddenFolderPath('D:\\repo/.claude/skills')).toBe(false);
-    expect(isHiddenFolderPath('D:\\repo/src')).toBe(false);
-    expect(isHiddenFolderPath('/repo/.')).toBe(false);
-    expect(isHiddenFolderPath('/repo/..')).toBe(false);
-  });
-
-  it('为未手动关闭的工作区预置 showHidden 并保留已有规则，尊重单工作区手动关闭', () => {
-    const storage = makeMemoryStorage({
-      [HOST_SEARCH_PREFERENCES_KEY]: JSON.stringify({
-        '/repo/a': { respectGitignore: false },
-      }),
-    });
-
-    expect(seedWorkspaceShowHidden(storage, ['/repo/a/', '/repo/b'])).toBe(2);
-    const prefsAfterSeed = JSON.parse(storage.getItem(HOST_SEARCH_PREFERENCES_KEY) ?? '{}');
-    expect(prefsAfterSeed['/repo/a']).toEqual({ respectGitignore: false, showHidden: true });
-    expect(prefsAfterSeed['/repo/b']).toEqual({ showHidden: true });
-
-    // 用户手动关闭 /repo/a 的隐藏项后，再次 seed 不再覆盖
-    recordManualHiddenToggle(storage, '/repo/a', false);
+  it('维护单工作区手动关闭记忆并允许手动恢复自动开启', () => {
+    const storage = makeMemoryStorage();
+    recordManualHiddenToggle(storage, '/repo/a/', false);
     expect(readManualHiddenOff(storage).has('/repo/a')).toBe(true);
-    storage.setItem(
-      HOST_SEARCH_PREFERENCES_KEY,
-      JSON.stringify({ '/repo/a': { respectGitignore: false } }),
-    );
-    expect(seedWorkspaceShowHidden(storage, ['/repo/a'])).toBe(0);
-    expect(JSON.parse(storage.getItem(HOST_SEARCH_PREFERENCES_KEY) ?? '{}')['/repo/a']).toEqual({
-      respectGitignore: false,
-    });
+    expect(JSON.parse(storage.getItem(MANUAL_HIDDEN_OFF_KEY) ?? '[]')).toEqual(['/repo/a']);
 
-    // 用户重新手动开启 /repo/a 后，移出手动关闭名单
     recordManualHiddenToggle(storage, '/repo/a', true);
     expect(readManualHiddenOff(storage).has('/repo/a')).toBe(false);
     expect(JSON.parse(storage.getItem(MANUAL_HIDDEN_OFF_KEY) ?? '[]')).toEqual([]);
   });
 
-  it('精确标记隐藏文件夹节点且样式仅作用于目录行自身与悬停恢复', () => {
-    const hiddenDir = makeFakeElement('li', {
-      'data-files-entry': 'directory',
-      'data-files-path': '/repo/.specify',
-    });
-    const nestedNormalDir = makeFakeElement('li', {
-      'data-files-entry': 'directory',
-      'data-files-path': '/repo/.specify/memory',
-    });
-    const root = {
-      querySelectorAll: () => [hiddenDir, nestedNormalDir],
-    } as unknown as ParentNode;
-
-    syncHiddenDirMarks(root);
-    expect(hiddenDir.getAttribute(HIDDEN_DIR_ATTR)).toBe('true');
-    expect(nestedNormalDir.hasAttribute(HIDDEN_DIR_ATTR)).toBe(false);
-
-    expect(HIDDEN_DIR_STYLE_CSS).toContain('opacity: 0.55;');
-    expect(HIDDEN_DIR_STYLE_CSS).toContain('> div:hover');
-    expect(HIDDEN_DIR_STYLE_CSS).toContain('aria-current="true"');
-    expect(HIDDEN_DIR_STYLE_CSS).toContain('opacity: 1;');
-  });
-
-  it('安装时注入样式与预置存储，卸载时彻底移除样式与属性标记', () => {
+  it('经 ctx.slots.entries 调用宿主 setSearchPreferences 同步新老工作区，尊重手动关闭，不注册 MutationObserver 且不注入样式', () => {
     const storage = makeMemoryStorage();
-    const hiddenDir = makeFakeElement('li', {
-      'data-files-entry': 'directory',
-      'data-files-path': '/repo/.claude',
-    });
-    let injectedStyle: ReturnType<typeof makeFakeElement> | null = null;
-    const listeners = new Map<string, (...args: unknown[]) => void>();
+    recordManualHiddenToggle(storage, '/repo/off', false);
+    const memoryPrefs = new Map<string, boolean>();
+    const setCalls: Array<{ cwd: string; showHidden: boolean }> = [];
+    const slots = {
+      entries: (slotName: string) => {
+        if (slotName !== 'sidebar.right.pane.tab') return [];
+        return [
+          {
+            key: '@deepseek-ai/dsh-client-ui-sidebar-files',
+            store: { create: () => ({ actions: {} }) },
+            inject: () => ({
+              setSearchPreferences: (cwd: string, patch: { showHidden: boolean }) => {
+                setCalls.push({ cwd, showHidden: patch.showHidden });
+                memoryPrefs.set(cwd, patch.showHidden);
+              },
+              keyedHooks: {
+                searchPreferences: (cwd: string) => ({
+                  getSnapshot: () => ({ showHidden: memoryPrefs.get(cwd) ?? false }),
+                }),
+              },
+            }),
+          },
+        ];
+      },
+    };
 
+    const bridge = resolveHostSearchPreferencesBridge(slots);
+    expect(bridge).toBeDefined();
+
+    const observerCreated = vi.fn();
+    class SpyObserver {
+      constructor() {
+        observerCreated();
+      }
+      observe() {}
+      disconnect() {}
+    }
+    const appendChild = vi.fn();
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    let onCwdsChange: (() => void) | undefined;
+    let cwds = ['/repo/alpha', '/repo/off'];
+
+    vi.stubGlobal('MutationObserver', SpyObserver);
     vi.stubGlobal('document', {
-      head: {
-        appendChild: (node: ReturnType<typeof makeFakeElement>) => {
-          injectedStyle = node;
-        },
-      },
-      body: null,
-      getElementById: (id: string) =>
-        id === HIDDEN_DIR_STYLE_ID && injectedStyle && !injectedStyle.isRemoved()
-          ? injectedStyle
-          : null,
-      createElement: (tag: string) => makeFakeElement(tag),
-      querySelectorAll: (selector: string) => {
-        if (selector.includes('data-files-entry="directory"')) return [hiddenDir];
-        if (selector === `[${HIDDEN_DIR_ATTR}]`) {
-          return hiddenDir.hasAttribute(HIDDEN_DIR_ATTR) ? [hiddenDir] : [];
-        }
-        return [];
-      },
+      head: { appendChild },
+      body: { tagName: 'BODY' },
       addEventListener: (type: string, fn: (...args: unknown[]) => void) => {
         listeners.set(type, fn);
       },
@@ -233,20 +196,87 @@ describe('sidebar-file-tools 隐藏项与隐藏文件夹透明度', () => {
 
     const dispose = installHiddenFilesEnhancement({
       storage,
-      getKnownCwds: () => ['/repo'],
+      slots,
+      getKnownCwds: () => cwds,
+      subscribeCwds: (cb) => {
+        onCwdsChange = cb;
+        return () => {
+          onCwdsChange = undefined;
+        };
+      },
     });
 
-    expect(injectedStyle).not.toBeNull();
-    expect(hiddenDir.getAttribute(HIDDEN_DIR_ATTR)).toBe('true');
-    expect(JSON.parse(storage.getItem(HOST_SEARCH_PREFERENCES_KEY) ?? '{}')['/repo']).toEqual({
-      showHidden: true,
-    });
+    expect(observerCreated).not.toHaveBeenCalled();
+    expect(appendChild).not.toHaveBeenCalled();
+    expect(setCalls).toEqual([{ cwd: '/repo/alpha', showHidden: true }]);
     expect(listeners.has('click')).toBe(true);
 
+    // 新工作区出现时通过订阅即时同步，已开启与手动关闭的工作区跳过
+    cwds = ['/repo/alpha', '/repo/off', '/repo/beta'];
+    onCwdsChange?.();
+    expect(setCalls).toEqual([
+      { cwd: '/repo/alpha', showHidden: true },
+      { cwd: '/repo/beta', showHidden: true },
+    ]);
+
     dispose();
-    expect(injectedStyle!.isRemoved()).toBe(true);
-    expect(hiddenDir.hasAttribute(HIDDEN_DIR_ATTR)).toBe(false);
     expect(listeners.has('click')).toBe(false);
+    expect(onCwdsChange).toBeUndefined();
+  });
+
+  it('宿主桥接不可用时静默跳过，不做 DOM 兜底同步或存储覆写', () => {
+    const storage = makeMemoryStorage();
+    const querySelectorAll = vi.fn(() => []);
+    vi.stubGlobal('document', {
+      head: { appendChild: vi.fn() },
+      body: null,
+      querySelectorAll,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+
+    const dispose = installHiddenFilesEnhancement({
+      storage,
+      slots: { entries: () => [] },
+      getKnownCwds: () => ['/repo/a'],
+    });
+
+    expect(querySelectorAll).not.toHaveBeenCalled();
+    expect(storage.getItem(MANUAL_HIDDEN_OFF_KEY)).toBeNull();
+    dispose();
+  });
+
+  it('installViewerMenuCoordinator 将全子树观察收敛至 [data-rightbar-col]，body 仅浅层监听顶层弹层', () => {
+    const calls: Array<{ target: unknown; options: Record<string, unknown> }> = [];
+    const rightbar = { tagName: 'DIV' };
+    const body = { tagName: 'BODY' };
+
+    class SpyObserver {
+      observe(target: unknown, options: Record<string, unknown>) {
+        calls.push({ target, options });
+      }
+      disconnect() {}
+    }
+
+    vi.stubGlobal('MutationObserver', SpyObserver);
+    vi.stubGlobal('document', {
+      head: { appendChild: () => undefined },
+      body,
+      getElementById: () => null,
+      createElement: (tag: string) => makeFakeElement(tag),
+      querySelector: (selector: string) => (selector === '[data-rightbar-col]' ? rightbar : null),
+      querySelectorAll: () => [],
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    });
+
+    const dispose = installViewerMenuCoordinator();
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.target).toBe(rightbar);
+    expect(calls[0]?.options.subtree).toBe(true);
+    expect(calls[1]?.target).toBe(body);
+    expect(calls[1]?.options.subtree).toBe(false);
+    dispose();
   });
 });
 

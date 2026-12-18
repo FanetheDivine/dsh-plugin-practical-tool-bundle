@@ -1,5 +1,5 @@
 /**
- * 行开关：轮询根行的状态路由，按结果按需加载并装卸五个界面块。
+ * 行开关：轮询根行的状态路由，按结果按需加载并装卸六个界面块。
  * 导出 startRowWatch；返回的函数在插件卸载时清掉定时器、取消加载中请求与已挂载的块。
  */
 import type { Context, Fiber } from '@deepseek-ai/cordis';
@@ -8,8 +8,8 @@ import { type ClientChunkFile, loadClientChunk } from './chunk-loader.ts';
 /** 状态路由，相对页面基路径。 */
 const STATUS_API = 'api/dsh-practical-tools/status';
 
-/** 状态轮询间隔：页面可见时每 3 秒一次。 */
-const WATCH_INTERVAL = 3000;
+/** 状态轮询间隔：页面可见时每 10 秒一次。 */
+const WATCH_INTERVAL = 10000;
 
 /** 状态路由返回的一行。`null` 表示宿主未给出结论。 */
 type Availability = boolean | null;
@@ -19,8 +19,14 @@ interface StatusPayload {
   readonly rows?: Partial<Record<ChunkKey, Availability>>;
 }
 
-/** 五个界面块的键，与状态路由一致。 */
-type ChunkKey = 'sweeper' | 'restart' | 'mobile' | 'officialFeatures' | 'sidebarFileTools';
+/** 六个界面块的键，与状态路由一致。 */
+type ChunkKey =
+  | 'sweeper'
+  | 'restart'
+  | 'mobile'
+  | 'officialFeatures'
+  | 'sidebarFileTools'
+  | 'perfOptimization';
 
 /** 单个界面块挂载器。 */
 type ChunkInstaller = (ctx: Context) => void;
@@ -93,6 +99,17 @@ const CHUNKS: readonly Chunk[] = [
           process.env.VITEST ? () => import('./sidebar-file-tools/index.tsx') : undefined,
         )
       ).installSidebarFileTools,
+  },
+  {
+    key: 'perfOptimization',
+    file: 'client.perf-optimization.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installPerfOptimization: ChunkInstaller }>(
+          'client.perf-optimization.js',
+          process.env.VITEST ? () => import('./perf-optimization.ts') : undefined,
+        )
+      ).installPerfOptimization,
   },
 ];
 

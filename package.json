@@ -106,6 +106,12 @@
     },
     "./sidebar-file-tools/locale/*.json": "./rows/sidebar-file-tools/locale/*.json",
     "./sidebar-file-tools/icon": "./rows/sidebar-file-tools/icon.svg",
+    "./perf-optimization": {
+      "types": "./dist/perf-optimization.d.ts",
+      "import": "./dist/perf-optimization.mjs"
+    },
+    "./perf-optimization/locale/*.json": "./rows/perf-optimization/locale/*.json",
+    "./perf-optimization/icon": "./rows/perf-optimization/icon.svg",
     "./client": {
       "types": "./dist/client/index.d.ts",
       "default": "./dist/client.js"

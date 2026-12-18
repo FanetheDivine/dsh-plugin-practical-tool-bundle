@@ -82,6 +82,7 @@ describe('状态路由', () => {
       officialFeatures: false,
       slimToolSchema: false,
       sidebarFileTools: false,
+      perfOptimization: false,
     });
   });
 
@@ -100,6 +101,7 @@ describe('状态路由', () => {
       officialFeatures: null,
       slimToolSchema: null,
       sidebarFileTools: null,
+      perfOptimization: null,
     });
   });
 });

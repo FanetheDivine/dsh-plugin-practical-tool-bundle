@@ -150,12 +150,13 @@ describe('前端产物（dist/client.js）', () => {
     expect(code).not.toContain('@codemirror/');
   });
 
-  it('全部 21 个按需分包按宿主契约注册 chunk 名与共享 deps', () => {
+  it('全部 22 个按需分包按宿主契约注册 chunk 名与共享 deps', () => {
     assertFreshDist();
     const expectedDeps: Readonly<Record<string, readonly string[] | undefined>> = {
       'client.sweeper.js': undefined,
       'client.restart.js': undefined,
       'client.mobile.js': undefined,
+      'client.perf-optimization.js': undefined,
       'client.official-features.js': undefined,
       'client.official-config.js': undefined,
       'client.sft-shared.js': undefined,
