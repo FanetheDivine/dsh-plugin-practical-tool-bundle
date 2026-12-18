@@ -273,6 +273,27 @@ describe('宿主 shortcuts.open 命令包装', () => {
     }
   });
 
+  it('resolve 仅返回执行回调且不直接切换，重复按键由宿主跳过 run', () => {
+    vi.stubGlobal('Element', FakeElement);
+    const content = makeEl(['cm-content']);
+    const toggle = vi.fn(() => true);
+    const unregister = registerEditorCommentToggle(content, toggle);
+    const store = createHostStore({ code: 'Slash', modifiers: ['control'] });
+    const dispose = installHostShortcutBridge(store.service);
+    try {
+      const first = store.command.resolve({ target: content, modal: null });
+      const second = store.command.resolve({ target: content, modal: null });
+      expect(first.status).toBe('handled');
+      expect(second.status).toBe('handled');
+      expect(toggle).not.toHaveBeenCalled();
+      if (first.status === 'handled') first.run();
+      expect(toggle).toHaveBeenCalledTimes(1);
+    } finally {
+      dispose();
+      unregister();
+    }
+  });
+
   it('停用时还原原命令并断开目录订阅', () => {
     vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);

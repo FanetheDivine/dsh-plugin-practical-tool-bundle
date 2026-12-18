@@ -52,7 +52,7 @@ description: "Tasks for making editor comment shortcuts work on DSH desktop with
 
 **Independent Test**: 运行 `tests/client-editor-shortcut-host.test.ts` 中清理后恢复原 `resolve`、宿主重注册新命令对象后重新包装、卸载后不再拦截的用例。
 
-- [ ] T007 [US3] 在 `tests/client-editor-shortcut-host.test.ts` 补充停用清理恢复原 `resolve`、宿主重注册或替换命令对象后重新包装、插件卸载后编辑器外与原行为一致，以及长按重复事件不重复调用 `run()` 的验证
+- [X] T007 [US3] 在 `tests/client-editor-shortcut-host.test.ts` 补充停用清理恢复原 `resolve`、宿主重注册或替换命令对象后重新包装、插件卸载后编辑器外与原行为一致，以及长按重复事件不重复调用 `run()` 的验证
 
 **Checkpoint**: 生命周期与清理路径验证完成。
 
