@@ -21,8 +21,8 @@
 
 **Independent Test**: 执行 `pnpm format && pnpm check && pnpm build` 全部通过。
 
-- [ ] T004 [P] 更新 `docs/how-it-works.md` 说明路径栏与文件能力按会话当前 `workingDirectory` 投影解析目录，并在 `CHANGELOG.md` 的 `## Unreleased` 添加修复条目
-- [ ] T005 运行 `pnpm format && pnpm check && pnpm build`，修复静态检查、类型检查、单测与产物问题
+- [X] T004 [P] 更新 `docs/how-it-works.md` 说明路径栏与文件能力按会话当前 `workingDirectory` 投影解析目录，并在 `CHANGELOG.md` 的 `## Unreleased` 添加修复条目
+- [X] T005 运行 `pnpm format && pnpm check && pnpm build`，修复静态检查、类型检查、单测与产物问题
 
 ## Dependencies & Execution Order
 

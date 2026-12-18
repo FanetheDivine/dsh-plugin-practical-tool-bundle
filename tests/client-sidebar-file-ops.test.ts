@@ -395,11 +395,12 @@ describe('US1: 会话当前目录投影优先与路径栏新开 Tab', () => {
       list: { getSnapshot: () => ({ byId: { s1: { cwd: 'D:/repo' } } }) },
     };
     expect(readSessionDirectory(sessions, 's1')).toBe('D:/live');
+    expect(readSessionDirectory({ list: sessions.list }, 's1')).toBe('D:/repo');
     expect(
-      readSessionDirectory({ list: sessions.list }, 's1'),
-    ).toBe('D:/repo');
-    expect(
-      readHostSessionDirectory({ get: (name) => (name === 'sessions' ? sessions : undefined) }, 's1'),
+      readHostSessionDirectory(
+        { get: (name) => (name === 'sessions' ? sessions : undefined) },
+        's1',
+      ),
     ).toBe('D:/live');
     expect(readHostSessionDirectory({ get: () => undefined }, 's1')).toBeUndefined();
   });

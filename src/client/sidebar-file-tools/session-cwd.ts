@@ -59,7 +59,10 @@ export function selectSessionDirectory(
 }
 
 /** 读取会话绑定上的实时 `workingDirectory` 投影。 */
-function liveWorkingDirectory(sessions: SessionsServiceLike, sessionId: string): string | undefined {
+function liveWorkingDirectory(
+  sessions: SessionsServiceLike,
+  sessionId: string,
+): string | undefined {
   if (typeof sessions.binding !== 'function') return undefined;
   const binding = sessions.binding(sessionId);
   if (typeof binding !== 'object' || binding === null) return undefined;

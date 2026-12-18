@@ -25,10 +25,7 @@ import {
   type OpsListedEntry,
   subscribeTreeChange,
 } from './file-ops-api.ts';
-import {
-  type SessionDirectoryStateLike,
-  selectSessionDirectory,
-} from './session-cwd.ts';
+import { type SessionDirectoryStateLike, selectSessionDirectory } from './session-cwd.ts';
 import {
   DIR_BROWSER_KIND,
   DIR_BROWSER_STYLE_ID,
