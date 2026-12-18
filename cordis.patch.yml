@@ -14,9 +14,9 @@
         compaction:
           thresholdRatio: 0.4
           retainRatio: 0.05
-    # 优化Agent工具：精简工具 Schema、后台任务等待规范、pwsh 替换为 bash 与 change_workdir 工作区切换。
-    - id: agent-tools
-      name: dsh-plugin-practical-tool-bundle/agent-tools
+    # Agent优化：精简工具 Schema、后台任务等待规范、pwsh 替换为 bash 与 change_workdir 工作区切换。
+    - id: agent-optimization
+      name: dsh-plugin-practical-tool-bundle/agent-optimization
       config:
         slimToolSchema: true
         jobBackgroundWait: true

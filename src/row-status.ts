@@ -51,7 +51,7 @@ export function readRowStatus(loader: LoaderLike | undefined): RowStatus {
       restart: null,
       mobile: null,
       officialFeatures: null,
-      agentTools: null,
+      agentOptimization: null,
       sidebarFileTools: null,
       perfOptimization: null,
     };
@@ -76,7 +76,7 @@ export function readRowStatus(loader: LoaderLike | undefined): RowStatus {
     restart: at('restart'),
     mobile: at('mobile'),
     officialFeatures: at('officialFeatures'),
-    agentTools: at('agentTools'),
+    agentOptimization: at('agentOptimization'),
     sidebarFileTools: at('sidebarFileTools'),
     perfOptimization: at('perfOptimization'),
   };

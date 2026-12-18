@@ -84,7 +84,7 @@ const api = (path, init) =>
 /** 探针路由请求；body 为空时 GET，否则 POST JSON。 */
 async function probeRequest(body) {
   return api(
-    '/api/dsh-practical-tools/agent-tools/probe',
+    '/api/dsh-practical-tools/agent-optimization/probe',
     body === undefined
       ? undefined
       : {
@@ -448,7 +448,7 @@ try {
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
     assert.equal(rows.sweeper, true, `rows.sweeper 为 ${JSON.stringify(rows.sweeper)}`);
-    assert.equal(rows.agentTools, true, `rows.agentTools 为 ${JSON.stringify(rows.agentTools)}`);
+    assert.equal(rows.agentOptimization, true, `rows.agentOptimization 为 ${JSON.stringify(rows.agentOptimization)}`);
     const KEYS = [
       'sweeper',
       'reasoningReset',
@@ -456,7 +456,7 @@ try {
       'restart',
       'mobile',
       'officialFeatures',
-      'agentTools',
+      'agentOptimization',
       'sidebarFileTools',
       'perfOptimization',
     ];
@@ -470,7 +470,7 @@ try {
   });
 
   await check('A4 探针路由返回协调与功能计数', async () => {
-    const answer = await api('/api/dsh-practical-tools/agent-tools/probe');
+    const answer = await api('/api/dsh-practical-tools/agent-optimization/probe');
     assert.equal(answer.status, 200, `探针路由返回 HTTP ${answer.status}`);
     const body = answer.body ?? {};
     assert.equal(body.ok, true, '探针路由应回答 ok:true');
@@ -973,10 +973,10 @@ try {
     await bundle.waitFor({ state: 'visible', timeout: 20000 });
     await bundle.click();
     await page.waitForTimeout(1200);
-    await page.getByRole('button', { name: '配置 优化Agent工具' }).click();
-    const panel = page.locator('[data-agent-tools-config="true"]');
+    await page.getByRole('button', { name: '配置 Agent优化' }).click();
+    const panel = page.locator('[data-agent-optimization-config="true"]');
     await panel.waitFor({ state: 'visible', timeout: 20000 });
-    const switches = page.locator('[data-agent-tools-config="true"] [role="switch"]');
+    const switches = page.locator('[data-agent-optimization-config="true"] [role="switch"]');
     assert.equal(await switches.count(), 4, '配置面板开关数量不是 4');
     for (const label of [
       '精简工具 Schema',
@@ -989,7 +989,7 @@ try {
       assert.equal(await control.getAttribute('aria-checked'), 'true', `开关 ${label} 默认未开启`);
     }
     assert.equal(
-      await page.locator('[data-agent-tools-config="true"] input').count(),
+      await page.locator('[data-agent-optimization-config="true"] input').count(),
       1,
       '配置面板缺少 Git Bash 路径输入框',
     );
@@ -1147,7 +1147,7 @@ try {
   await check('B8 已移除的 Worktree 配置路由返回 404 且官方配置页仅含两区块', async () => {
     const answer = await api('/api/dsh-practical-tools/worktree-config');
     assert.equal(answer.status, 404, `worktree-config 路由应返回 404，实际 ${answer.status}`);
-    // B8 执行前当前停留在优化Agent工具子页，点面包屑返回插件包明细页再进入官方插件配置。
+    // B8 执行前当前停留在Agent优化子页，点面包屑返回插件包明细页再进入官方插件配置。
     const back = page.getByRole('button', { name: 'DSH 实用工具组合包' }).first();
     if (await back.isVisible().catch(() => false)) {
       await back.click();

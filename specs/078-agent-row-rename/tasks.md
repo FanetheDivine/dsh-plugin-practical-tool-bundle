@@ -23,12 +23,12 @@
 
 **Independent Test**: 全仓库搜索旧标识无残留，`pnpm format && pnpm check` 通过。
 
-- [ ] T003 [US2] 重命名目录与文件：`rows/agent-tools/` → `rows/agent-optimization/`、`src/agent-tools.ts` → `src/agent-optimization.ts`、`src/agent-tools/` → `src/agent-optimization/`、`src/client/agent-tools.tsx` → `src/client/agent-optimization.tsx`、`tests/agent-tools.test.ts` → `tests/agent-optimization.test.ts`、`tests/agent-tools-probe.test.ts` → `tests/agent-optimization-probe.test.ts`、`tests/client-agent-tools.test.ts` → `tests/client-agent-optimization.test.ts`
-- [ ] T004 [US2] 更新 `package.json` 导出子路径、`cordis.patch.yml` 行 id/name/注释、`tsdown.config.ts` 宿主入口与客户端分包名为 `agent-optimization`
-- [ ] T005 [US2] 更新 `src/rows.ts` 的 `AGENT_OPTIMIZATION_PROBE_PATH`、`ROW_IDS.agentOptimization`、`RowName` 与 `ROW_NAME_TO_ID`，同步 `src/row-status.ts`、`src/index.ts`、`src/client/status.ts`
-- [ ] T006 [US2] 更新 `src/agent-optimization/`、`src/agent-optimization.ts`、`src/client/agent-optimization.tsx`、`src/client/locales.ts`（键前缀 `agentOptimization.*`）、`src/tool-change-coordinator.ts` 与能力模块中的符号与标识为 `AgentOptimization` / `agentOptimization`
-- [ ] T007 [US2] 同步更新 `tests/` 下相关测试与 `tests/support/dist-freshness.ts` 的文件名、导入、状态键、路由与断言
-- [ ] T008 [US2] 更新 `docs/how-it-works.md`、`docs/development.md`、`docs/known-risks.md`、`docs/i18n.md` 与 `.dsh/skills/real-device-test/` 中的行标识、标题与路由
+- [X] T003 [US2] 重命名目录与文件：`rows/agent-tools/` → `rows/agent-optimization/`、`src/agent-tools.ts` → `src/agent-optimization.ts`、`src/agent-tools/` → `src/agent-optimization/`、`src/client/agent-tools.tsx` → `src/client/agent-optimization.tsx`、`tests/agent-tools.test.ts` → `tests/agent-optimization.test.ts`、`tests/agent-tools-probe.test.ts` → `tests/agent-optimization-probe.test.ts`、`tests/client-agent-tools.test.ts` → `tests/client-agent-optimization.test.ts`
+- [X] T004 [US2] 更新 `package.json` 导出子路径、`cordis.patch.yml` 行 id/name/注释、`tsdown.config.ts` 宿主入口与客户端分包名为 `agent-optimization`
+- [X] T005 [US2] 更新 `src/rows.ts` 的 `AGENT_OPTIMIZATION_PROBE_PATH`、`ROW_IDS.agentOptimization`、`RowName` 与 `ROW_NAME_TO_ID`，同步 `src/row-status.ts`、`src/index.ts`、`src/client/status.ts`
+- [X] T006 [US2] 更新 `src/agent-optimization/`、`src/agent-optimization.ts`、`src/client/agent-optimization.tsx`、`src/client/locales.ts`（键前缀 `agentOptimization.*`）、`src/tool-change-coordinator.ts` 与能力模块中的符号与标识为 `AgentOptimization` / `agentOptimization`
+- [X] T007 [US2] 同步更新 `tests/` 下相关测试与 `tests/support/dist-freshness.ts` 的文件名、导入、状态键、路由与断言
+- [X] T008 [US2] 更新 `docs/how-it-works.md`、`docs/development.md`、`docs/known-risks.md`、`docs/i18n.md` 与 `.dsh/skills/real-device-test/` 中的行标识、标题与路由
 
 **Checkpoint**: 新旧标识替换完成，历史 `specs/` 与 `changelogs/` 保持原样。
 

@@ -7,7 +7,7 @@
 
 import {
   notifyShellToolsChanged,
-  recordAgentToolsProbe,
+  recordAgentOptimizationProbe,
   releaseScopedShellShadow,
   subscribeToolsChange,
   suppressToolsChange,
@@ -148,7 +148,7 @@ function applyBashDecoration(host: HostContextLike, agent: AgentLike): void {
     const definition = agent.ctx.tools.get(BASH_TOOL, agent) as BashToolDefinitionLike | undefined;
     if (definition === undefined) return;
     decorateBashTool(definition);
-    recordAgentToolsProbe(host, 'bashDecorations', 1);
+    recordAgentOptimizationProbe(host, 'bashDecorations', 1);
   } catch {
     // 读取失败时保留宿主原文，替换本身不受影响。
   }
@@ -233,7 +233,7 @@ function unmountAgent(session: SwapSession, agent: AgentLike): void {
   if (state === undefined) return;
   session.states.delete(agent);
   releaseState(state);
-  recordAgentToolsProbe(session.host, 'bashUnmounts', 1);
+  recordAgentOptimizationProbe(session.host, 'bashUnmounts', 1);
   notifyShellToolsChanged(session.host, agent);
 }
 
@@ -276,7 +276,7 @@ function syncAgent(session: SwapSession, agent: AgentLike): Promise<void> {
       return;
     }
     session.states.set(agent, result.state);
-    recordAgentToolsProbe(session.host, 'bashMounts', 1);
+    recordAgentOptimizationProbe(session.host, 'bashMounts', 1);
   })();
   session.pending.set(agent, task);
   return task.finally(() => {
@@ -402,7 +402,7 @@ export async function applySwap(host: HostContextLike, deps: SwapDeps): Promise<
       offAssemble();
       for (const state of [...session.states.values()]) {
         releaseState(state);
-        recordAgentToolsProbe(host, 'bashUnmounts', 1);
+        recordAgentOptimizationProbe(host, 'bashUnmounts', 1);
       }
       session.states.clear();
       notifyShellToolsChanged(host);

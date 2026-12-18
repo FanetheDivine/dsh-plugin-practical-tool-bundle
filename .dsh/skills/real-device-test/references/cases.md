@@ -33,8 +33,8 @@
 | A1 | `run-test.mjs` | 根行与九行的 loader 条目存在，入口模块名正确，`disabled === false`，`fiber.state === 2` |
 | A2 | `run-test.mjs` | 已安装版本与 `dist/index.mjs` 哈希和仓库一致 |
 | A2b | `run-test.mjs` | 旧三行 `slim-tool-schema`、`job-background-wait`、`bash-instead-of-pwsh` 不在 loader |
-| A3 | `browser-test.mjs` | `GET /api/dsh-practical-tools/status` 返回九行布尔值，`rows.sweeper === true`、`rows.agentTools === true` |
-| A4 | `browser-test.mjs` | `GET /api/dsh-practical-tools/agent-tools/probe` 返回 `available:true`、活跃监听、事件、批次与功能计数，错误为 0 |
+| A3 | `browser-test.mjs` | `GET /api/dsh-practical-tools/status` 返回九行布尔值，`rows.sweeper === true`、`rows.agentOptimization === true` |
+| A4 | `browser-test.mjs` | `GET /api/dsh-practical-tools/agent-optimization/probe` 返回 `available:true`、活跃监听、事件、批次与功能计数，错误为 0 |
 
 ### B 后端路由
 
@@ -68,9 +68,9 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 
 | 编号 | 操作 | 断言 |
 | --- | --- | --- |
-| E1 | 重置探针后新建会话并发送 mock 消息，再重置并调用 `POST /agent-tools/probe` 的 `stress` 100 轮 | 新会话影子计数增长；压力响应 `ok:true`，批次安排与刷新各 1，每项启用能力同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0，刷新最大耗时 < 250ms，同步最大耗时 < 200ms，临时工具清理 |
+| E1 | 重置探针后新建会话并发送 mock 消息，再重置并调用 `POST /agent-optimization/probe` 的 `stress` 100 轮 | 新会话影子计数增长；压力响应 `ok:true`，批次安排与刷新各 1，每项启用能力同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0，刷新最大耗时 < 250ms，同步最大耗时 < 200ms，临时工具清理 |
 | E2 | 在会话中切到完全权限并确认风险，立即发送一轮消息后等待挂载再发送一轮，最后切回工作区内修改并发送消息 | 探针 `bashMounts` 与 `bashDecorations` 增长，切回后 `bashUnmounts` 增长；立即发送与挂载后的请求工具列表只含 `bash` 且不含 `workdir`，切回后只含 `pwsh` 且不含 `workdir`，请求含 `change_workdir`，权限标签恢复 |
-| E3 | 打开 Plugins 页优化Agent工具配置面板，关闭再开启精简工具 Schema 并保存 | 面板有四个开关与路径输入；关闭后 `activeListeners` 减 1 且 `slimShadowsReleased` 增长；重新开启后恢复；profile 补丁持久化且不残留关闭值 |
+| E3 | 打开 Plugins 页Agent优化配置面板，关闭再开启精简工具 Schema 并保存 | 面板有四个开关与路径输入；关闭后 `activeListeners` 减 1 且 `slimShadowsReleased` 增长；重新开启后恢复；profile 补丁持久化且不残留关闭值 |
 
 ### D 宿主漂移
 

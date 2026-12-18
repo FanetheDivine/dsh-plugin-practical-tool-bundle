@@ -25,7 +25,7 @@ type ChunkKey =
   | 'restart'
   | 'mobile'
   | 'officialFeatures'
-  | 'agentTools'
+  | 'agentOptimization'
   | 'sidebarFileTools'
   | 'perfOptimization';
 
@@ -91,15 +91,15 @@ const CHUNKS: readonly Chunk[] = [
       ).installOfficialFeatures,
   },
   {
-    key: 'agentTools',
-    file: 'client.agent-tools.js',
+    key: 'agentOptimization',
+    file: 'client.agent-optimization.js',
     load: async () =>
       (
-        await loadClientChunk<{ installAgentTools: ChunkInstaller }>(
-          'client.agent-tools.js',
-          process.env.VITEST ? () => import('./agent-tools.tsx') : undefined,
+        await loadClientChunk<{ installAgentOptimization: ChunkInstaller }>(
+          'client.agent-optimization.js',
+          process.env.VITEST ? () => import('./agent-optimization.tsx') : undefined,
         )
-      ).installAgentTools,
+      ).installAgentOptimization,
   },
   {
     key: 'sidebarFileTools',

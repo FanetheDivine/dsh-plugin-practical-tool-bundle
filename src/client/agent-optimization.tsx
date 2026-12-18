@@ -1,5 +1,5 @@
 /**
- * 「优化Agent工具」行配置面板与客户端分包入口：在 Plugins 页行配置槽位
+ * 「Agent优化」行配置面板与客户端分包入口：在 Plugins 页行配置槽位
  * 使用宿主配置表单与 DSH 原生开关、输入框、按钮编辑三个能力开关与可选 Git Bash 路径。
  */
 import type { Context } from '@deepseek-ai/cordis';
@@ -12,11 +12,11 @@ import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { PLUGIN_NAME, ROW_IDS } from '../rows.ts';
 import { NS } from './locales.ts';
 
-/** 槽位键：本包 `agent-tools` 行的配置页。 */
-export const AGENT_TOOLS_ROW_CONFIG_KEY = `${PLUGIN_NAME}#${ROW_IDS.agentTools}`;
+/** 槽位键：本包 `agent-optimization` 行的配置页。 */
+export const AGENT_OPTIMIZATION_ROW_CONFIG_KEY = `${PLUGIN_NAME}#${ROW_IDS.agentOptimization}`;
 
 /** 配置面板的本地草稿。 */
-export interface AgentToolsConfigDraft {
+export interface AgentOptimizationConfigDraft {
   readonly slimToolSchema: boolean;
   readonly jobBackgroundWait: boolean;
   readonly bashInsteadOfPwsh: boolean;
@@ -25,12 +25,12 @@ export interface AgentToolsConfigDraft {
 }
 
 /** 写入宿主配置命名空间的一项路径操作。 */
-export type AgentToolsConfigOp =
+export type AgentOptimizationConfigOp =
   | { readonly op: 'set'; readonly path: string[]; readonly value: boolean | string }
   | { readonly op: 'unset'; readonly path: string[] };
 
 /** 默认配置草稿：四个开关开启、路径为空。 */
-export const DEFAULT_AGENT_TOOLS_DRAFT: AgentToolsConfigDraft = {
+export const DEFAULT_AGENT_OPTIMIZATION_DRAFT: AgentOptimizationConfigDraft = {
   slimToolSchema: true,
   jobBackgroundWait: true,
   bashInsteadOfPwsh: true,
@@ -48,8 +48,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @param value - 宿主配置值快照。
  * @returns 规范化草稿。
  */
-export function agentToolsDraftFromConfig(value: unknown): AgentToolsConfigDraft {
-  if (!isRecord(value)) return { ...DEFAULT_AGENT_TOOLS_DRAFT };
+export function agentOptimizationDraftFromConfig(value: unknown): AgentOptimizationConfigDraft {
+  if (!isRecord(value)) return { ...DEFAULT_AGENT_OPTIMIZATION_DRAFT };
   return {
     slimToolSchema: value.slimToolSchema !== false,
     jobBackgroundWait: value.jobBackgroundWait !== false,
@@ -65,11 +65,11 @@ export function agentToolsDraftFromConfig(value: unknown): AgentToolsConfigDraft
  * @param baseline - 宿主当前生效值对应的草稿。
  * @returns 需要提交的路径操作列表。
  */
-export function agentToolsConfigOps(
-  draft: AgentToolsConfigDraft,
-  baseline: AgentToolsConfigDraft,
-): AgentToolsConfigOp[] {
-  const ops: AgentToolsConfigOp[] = [];
+export function agentOptimizationConfigOps(
+  draft: AgentOptimizationConfigDraft,
+  baseline: AgentOptimizationConfigDraft,
+): AgentOptimizationConfigOp[] {
+  const ops: AgentOptimizationConfigOp[] = [];
   for (const field of [
     'slimToolSchema',
     'jobBackgroundWait',
@@ -120,19 +120,19 @@ const styles = {
 } satisfies Record<string, CSSProperties>;
 
 /** 配置表单内部属性。 */
-interface AgentToolsConfigFormProps {
+interface AgentOptimizationConfigFormProps {
   readonly form: NonNullable<PluginConfigViewProps['form']>;
   readonly t: TranslateNS<typeof NS>;
 }
 
 /** 可写状态下的三个能力开关与 Git Bash 路径表单。 */
-function AgentToolsConfigForm({ form, t }: AgentToolsConfigFormProps) {
+function AgentOptimizationConfigForm({ form, t }: AgentOptimizationConfigFormProps) {
   const snapshot = form.state;
-  const [draft, setDraft] = useState<AgentToolsConfigDraft>(() =>
-    agentToolsDraftFromConfig(snapshot.value),
+  const [draft, setDraft] = useState<AgentOptimizationConfigDraft>(() =>
+    agentOptimizationDraftFromConfig(snapshot.value),
   );
-  const [baseline, setBaseline] = useState<AgentToolsConfigDraft>(() =>
-    agentToolsDraftFromConfig(snapshot.value),
+  const [baseline, setBaseline] = useState<AgentOptimizationConfigDraft>(() =>
+    agentOptimizationDraftFromConfig(snapshot.value),
   );
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -144,19 +144,19 @@ function AgentToolsConfigForm({ form, t }: AgentToolsConfigFormProps) {
   useEffect(() => {
     if (revisionRef.current === snapshot.revision) return;
     revisionRef.current = snapshot.revision;
-    const next = agentToolsDraftFromConfig(snapshot.value);
+    const next = agentOptimizationDraftFromConfig(snapshot.value);
     setBaseline(next);
     setDraft(next);
     setFailed(false);
   }, [snapshot.revision, snapshot.value]);
 
-  const updateDraft = (patch: Partial<AgentToolsConfigDraft>): void => {
+  const updateDraft = (patch: Partial<AgentOptimizationConfigDraft>): void => {
     setDraft((previous) => ({ ...previous, ...patch }));
     setSaved(false);
     setFailed(false);
   };
 
-  const ops = agentToolsConfigOps(draft, baseline);
+  const ops = agentOptimizationConfigOps(draft, baseline);
   const dirty = ops.length > 0;
   const disabled = !snapshot.writable || saving;
 
@@ -185,90 +185,90 @@ function AgentToolsConfigForm({ form, t }: AgentToolsConfigFormProps) {
   };
 
   return (
-    <div style={styles.root} data-agent-tools-config="true">
+    <div style={styles.root} data-agent-optimization-config="true">
       {!snapshot.writable ? (
         <p style={styles.notice} role="status">
-          {t('agentTools.readOnly')}
+          {t('agentOptimization.readOnly')}
         </p>
       ) : null}
       <div style={styles.section}>
         <div style={styles.row}>
           <div style={styles.text}>
-            <span style={styles.label}>{t('agentTools.slimToolSchema.label')}</span>
-            <p style={styles.hint}>{t('agentTools.slimToolSchema.hint')}</p>
+            <span style={styles.label}>{t('agentOptimization.slimToolSchema.label')}</span>
+            <p style={styles.hint}>{t('agentOptimization.slimToolSchema.hint')}</p>
           </div>
           <Switch
             checked={draft.slimToolSchema}
             disabled={disabled}
-            label={t('agentTools.slimToolSchema.label')}
+            label={t('agentOptimization.slimToolSchema.label')}
             onChange={(next) => updateDraft({ slimToolSchema: next })}
           />
         </div>
         <div style={styles.row}>
           <div style={styles.text}>
-            <span style={styles.label}>{t('agentTools.jobBackgroundWait.label')}</span>
-            <p style={styles.hint}>{t('agentTools.jobBackgroundWait.hint')}</p>
+            <span style={styles.label}>{t('agentOptimization.jobBackgroundWait.label')}</span>
+            <p style={styles.hint}>{t('agentOptimization.jobBackgroundWait.hint')}</p>
           </div>
           <Switch
             checked={draft.jobBackgroundWait}
             disabled={disabled}
-            label={t('agentTools.jobBackgroundWait.label')}
+            label={t('agentOptimization.jobBackgroundWait.label')}
             onChange={(next) => updateDraft({ jobBackgroundWait: next })}
           />
         </div>
         <div style={styles.row}>
           <div style={styles.text}>
-            <span style={styles.label}>{t('agentTools.bashInsteadOfPwsh.label')}</span>
-            <p style={styles.hint}>{t('agentTools.bashInsteadOfPwsh.hint')}</p>
+            <span style={styles.label}>{t('agentOptimization.bashInsteadOfPwsh.label')}</span>
+            <p style={styles.hint}>{t('agentOptimization.bashInsteadOfPwsh.hint')}</p>
           </div>
           <Switch
             checked={draft.bashInsteadOfPwsh}
             disabled={disabled}
-            label={t('agentTools.bashInsteadOfPwsh.label')}
+            label={t('agentOptimization.bashInsteadOfPwsh.label')}
             onChange={(next) => updateDraft({ bashInsteadOfPwsh: next })}
           />
         </div>
         <div style={styles.row}>
           <div style={styles.text}>
-            <span style={styles.label}>{t('agentTools.changeWorkdir.label')}</span>
-            <p style={styles.hint}>{t('agentTools.changeWorkdir.hint')}</p>
+            <span style={styles.label}>{t('agentOptimization.changeWorkdir.label')}</span>
+            <p style={styles.hint}>{t('agentOptimization.changeWorkdir.hint')}</p>
           </div>
           <Switch
             checked={draft.changeWorkdir}
             disabled={disabled}
-            label={t('agentTools.changeWorkdir.label')}
+            label={t('agentOptimization.changeWorkdir.label')}
             onChange={(next) => updateDraft({ changeWorkdir: next })}
           />
         </div>
       </div>
       <div style={styles.field}>
         <label htmlFor={bashPathId} style={styles.label}>
-          {t('agentTools.bashPath.label')}
+          {t('agentOptimization.bashPath.label')}
         </label>
         <Input
           id={bashPathId}
           value={draft.bashPath}
-          placeholder={t('agentTools.bashPath.placeholder')}
+          placeholder={t('agentOptimization.bashPath.placeholder')}
           disabled={disabled}
           aria-describedby={bashPathHintId}
           onChange={(event) => updateDraft({ bashPath: event.target.value })}
         />
         <p id={bashPathHintId} style={styles.hint}>
-          {t('agentTools.bashPath.hint')}
+          {t('agentOptimization.bashPath.hint')}
         </p>
       </div>
       <div style={styles.footer}>
         <Button variant="primary" size="sm" disabled={disabled || !dirty} onClick={handleSave}>
-          {saving ? t('agentTools.saving') : t('agentTools.save')}
+          {saving ? t('agentOptimization.saving') : t('agentOptimization.save')}
         </Button>
         {failed ? (
           <p style={styles.error} role="alert">
-            {t('agentTools.saveFailed')}
+            {t('agentOptimization.saveFailed')}
           </p>
         ) : null}
         {saved && !dirty ? (
           <p style={styles.saved} role="status">
-            {t('agentTools.saved')}
+            {t('agentOptimization.saved')}
           </p>
         ) : null}
       </div>
@@ -277,39 +277,39 @@ function AgentToolsConfigForm({ form, t }: AgentToolsConfigFormProps) {
 }
 
 /** 配置面板属性。 */
-export interface AgentToolsConfigPanelProps extends PluginConfigViewProps {
+export interface AgentOptimizationConfigPanelProps extends PluginConfigViewProps {
   readonly t: TranslateNS<typeof NS>;
 }
 
 /**
- * Plugins 页「优化Agent工具」行配置面板入口。
+ * Plugins 页「Agent优化」行配置面板入口。
  * @param props - 视图模式、宿主配置表单与翻译函数。
  */
-export function AgentToolsConfigPanel(props: AgentToolsConfigPanelProps) {
-  if (props.view === 'summary') return <span>{props.t('agentTools.summary')}</span>;
+export function AgentOptimizationConfigPanel(props: AgentOptimizationConfigPanelProps) {
+  if (props.view === 'summary') return <span>{props.t('agentOptimization.summary')}</span>;
   const form = props.form;
   if (form === undefined || form.state.status === 'loading') {
-    return <p style={styles.muted}>{props.t('agentTools.loading')}</p>;
+    return <p style={styles.muted}>{props.t('agentOptimization.loading')}</p>;
   }
   if (form.state.status === 'unavailable') {
-    return <p style={styles.muted}>{props.t('agentTools.unavailable')}</p>;
+    return <p style={styles.muted}>{props.t('agentOptimization.unavailable')}</p>;
   }
-  return <AgentToolsConfigForm form={form} t={props.t} />;
+  return <AgentOptimizationConfigForm form={form} t={props.t} />;
 }
 
 /**
- * 把「优化Agent工具」配置面板注册到 Plugins 页行配置槽位。
+ * 把「Agent优化」配置面板注册到 Plugins 页行配置槽位。
  * @param ctx - 前端上下文。
  */
-export function installAgentTools(ctx: Context): void {
+export function installAgentOptimization(ctx: Context): void {
   ctx.effect(
     () =>
       ctx.slots.inject('plugins.row.config', () =>
         ctx.slots.register(
-          { name: 'plugins.row.config', key: AGENT_TOOLS_ROW_CONFIG_KEY, locale: NS },
-          AgentToolsConfigPanel,
+          { name: 'plugins.row.config', key: AGENT_OPTIMIZATION_ROW_CONFIG_KEY, locale: NS },
+          AgentOptimizationConfigPanel,
         ),
       ),
-    'agent-tools: row config',
+    'agent-optimization: row config',
   );
 }

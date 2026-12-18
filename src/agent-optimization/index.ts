@@ -1,5 +1,5 @@
 /**
- * 「优化Agent工具」行：按配置装配精简工具 Schema、后台任务等待规范与 pwsh 替换为 bash 三个能力。
+ * 「Agent优化」行：按配置装配精简工具 Schema、后台任务等待规范与 pwsh 替换为 bash 三个能力。
  * 导出配置 schema、配置规范化与能力入口，供宿主行与测试使用。
  */
 import z from '@deepseek-ai/schemastery';
@@ -13,13 +13,13 @@ import type { Context } from '../types.ts';
 import { isRecord } from '../utils.ts';
 
 /** 插件名，与 cordis.patch.yml 中的行 id 一致。 */
-export const name = 'agent-tools';
+export const name = 'agent-optimization';
 
 /** 合并行装配三个能力所需的宿主服务。 */
 export const inject = ['tools', 'agents', 'systemPrompt'];
 
 /** 合并行的原始配置选项。 */
-export interface AgentToolsConfig {
+export interface AgentOptimizationConfig {
   /** 精简原生工具 Schema 参数，默认开启。 */
   readonly slimToolSchema?: boolean;
   /** 后台任务等待规范与 `job_output` 影子，默认开启。 */
@@ -42,7 +42,7 @@ export const Config = z.object({
 });
 
 /** 规范化后的配置。 */
-export interface ResolvedAgentToolsConfig {
+export interface ResolvedAgentOptimizationConfig {
   readonly slimToolSchema: boolean;
   readonly jobBackgroundWait: boolean;
   readonly bashInsteadOfPwsh: boolean;
@@ -51,7 +51,7 @@ export interface ResolvedAgentToolsConfig {
 }
 
 /** 四个能力的装配入口集合，测试可替换。 */
-export interface AgentToolsFeatureSet {
+export interface AgentOptimizationFeatureSet {
   readonly slimToolSchema: (host: Context) => void;
   readonly jobBackgroundWait: (host: Context) => void;
   readonly bashInsteadOfPwsh: (
@@ -62,7 +62,7 @@ export interface AgentToolsFeatureSet {
 }
 
 /** 默认能力装配入口。 */
-const DEFAULT_FEATURES: AgentToolsFeatureSet = {
+const DEFAULT_FEATURES: AgentOptimizationFeatureSet = {
   slimToolSchema: applySlimToolSchema,
   jobBackgroundWait: applyJobBackgroundWait,
   bashInsteadOfPwsh: applyBashInsteadOfPwsh,
@@ -95,7 +95,7 @@ function booleanOption(value: unknown): boolean {
  * @param raw - 宿主传入的原始配置。
  * @returns 规范化后的配置。
  */
-export function resolveAgentToolsConfig(raw: unknown): ResolvedAgentToolsConfig {
+export function resolveAgentOptimizationConfig(raw: unknown): ResolvedAgentOptimizationConfig {
   const record = isRecord(raw) ? raw : {};
   const rawPath = configValue(record.bashPath);
   const bashPath =
@@ -115,12 +115,12 @@ export function resolveAgentToolsConfig(raw: unknown): ResolvedAgentToolsConfig 
  * @param rawConfig - 原始行配置。
  * @param features - 能力装配入口，缺省使用真实实现。
  */
-export async function applyAgentTools(
+export async function applyAgentOptimization(
   host: Context,
-  rawConfig?: AgentToolsConfig,
-  features: AgentToolsFeatureSet = DEFAULT_FEATURES,
+  rawConfig?: AgentOptimizationConfig,
+  features: AgentOptimizationFeatureSet = DEFAULT_FEATURES,
 ): Promise<void> {
-  const config = resolveAgentToolsConfig(rawConfig);
+  const config = resolveAgentOptimizationConfig(rawConfig);
   if (config.slimToolSchema) features.slimToolSchema(host);
   if (config.jobBackgroundWait) features.jobBackgroundWait(host);
   if (config.bashInsteadOfPwsh) {
@@ -148,8 +148,8 @@ interface MountedFeature {
 function mountFeature(
   ctx: Context,
   key: FeatureKey,
-  config: ResolvedAgentToolsConfig,
-  features: AgentToolsFeatureSet,
+  config: ResolvedAgentOptimizationConfig,
+  features: AgentOptimizationFeatureSet,
 ): MountedFeature {
   const inject =
     key === 'slimToolSchema'
@@ -170,7 +170,7 @@ function mountFeature(
   };
   const fiber = ctx.plugin(
     {
-      name: `agent-tools/${key}`,
+      name: `agent-optimization/${key}`,
       inject,
       apply: (scope) => applyFeature(scope),
     },
@@ -191,8 +191,8 @@ function mountFeature(
  */
 export async function apply(
   ctx: Context,
-  config?: AgentToolsConfig,
-  features: AgentToolsFeatureSet = DEFAULT_FEATURES,
+  config?: AgentOptimizationConfig,
+  features: AgentOptimizationFeatureSet = DEFAULT_FEATURES,
 ): Promise<void> {
   const mounted = new Map<FeatureKey, MountedFeature>();
   const keys: readonly FeatureKey[] = [
@@ -215,7 +215,7 @@ export async function apply(
 
   const sync = async (): Promise<void> => {
     if (disposed) return;
-    const next = resolveAgentToolsConfig(config);
+    const next = resolveAgentOptimizationConfig(config);
     for (const key of keys) {
       const enabled = next[key];
       if (!enabled) {
@@ -243,7 +243,7 @@ export async function apply(
     'loader/volatile-update' as never,
     (() => {
       void enqueue().catch((error: unknown) => {
-        ctx.logger?.warn?.(`agent-tools: failed to apply updated config: ${String(error)}`);
+        ctx.logger?.warn?.(`agent-optimization: failed to apply updated config: ${String(error)}`);
       });
     }) as never,
   );
@@ -255,7 +255,7 @@ export async function apply(
       await Promise.allSettled([...mounted.keys()].map((key) => disposeFeature(key)));
       unbindHost();
     },
-    'agent-tools: feature lifecycle',
+    'agent-optimization: feature lifecycle',
   );
 
   await enqueue();

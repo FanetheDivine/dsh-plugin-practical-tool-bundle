@@ -5,7 +5,7 @@
  */
 import {
   readShadowCapabilities,
-  recordAgentToolsProbe,
+  recordAgentOptimizationProbe,
   registerShadowCapability,
   subscribeToolsChange,
   suppressToolsChange,
@@ -84,7 +84,7 @@ export function syncAgentShadows(
     const previous = shadows.get(agent);
     if (previous !== undefined) {
       shadows.delete(agent);
-      recordAgentToolsProbe(host, 'slimShadowsReleased', previous.size);
+      recordAgentOptimizationProbe(host, 'slimShadowsReleased', previous.size);
       for (const dispose of previous.values()) dispose();
     }
     if (usesCustomExecutor(host, agent)) return;
@@ -108,7 +108,7 @@ export function syncAgentShadows(
     }
     if (registered.size > 0) {
       shadows.set(agent, registered);
-      recordAgentToolsProbe(host, 'slimShadowsRegistered', registered.size);
+      recordAgentOptimizationProbe(host, 'slimShadowsRegistered', registered.size);
     }
   });
 }
@@ -122,7 +122,7 @@ function releaseAgentShadows(
   const disposers = shadows.get(agent);
   if (disposers === undefined) return;
   shadows.delete(agent);
-  recordAgentToolsProbe(host, 'slimShadowsReleased', disposers.size);
+  recordAgentOptimizationProbe(host, 'slimShadowsReleased', disposers.size);
   suppressToolsChange(host, () => {
     for (const dispose of disposers.values()) dispose();
   });
@@ -140,7 +140,7 @@ function releaseSingleShadow(
   if (disposers === undefined || dispose === undefined) return;
   disposers.delete(toolName);
   if (disposers.size === 0) shadows.delete(agent);
-  recordAgentToolsProbe(host, 'slimShadowsReleased', 1);
+  recordAgentOptimizationProbe(host, 'slimShadowsReleased', 1);
   suppressToolsChange(host, () => {
     dispose();
   });

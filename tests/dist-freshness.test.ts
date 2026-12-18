@@ -20,8 +20,8 @@ const PRODUCT_FILES = [
   'dist/lite-send-message/index.d.ts',
   'dist/lite-preset.mjs',
   'dist/lite-preset.d.ts',
-  'dist/agent-tools.mjs',
-  'dist/agent-tools.d.ts',
+  'dist/agent-optimization.mjs',
+  'dist/agent-optimization.d.ts',
   'dist/client/index.d.ts',
 ];
 

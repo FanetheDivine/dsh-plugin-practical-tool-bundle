@@ -183,7 +183,7 @@ describe('简洁模式预设声明', () => {
     };
     expect(pkg.dependencies?.['dsh-bash-native']).toBeUndefined();
     expect(pkg.exports?.['./lite-preset']).toBeDefined();
-    expect(pkg.exports?.['./agent-tools']).toBeDefined();
+    expect(pkg.exports?.['./agent-optimization']).toBeDefined();
     expect(pkg.exports?.['./bash-instead-of-pwsh']).toBeUndefined();
     expect(pkg.exports?.['./slim-tool-schema']).toBeUndefined();
     expect(pkg.exports?.['./job-background-wait']).toBeUndefined();
