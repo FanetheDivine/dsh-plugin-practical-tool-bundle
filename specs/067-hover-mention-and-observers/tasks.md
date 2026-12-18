@@ -62,9 +62,9 @@ description: "Tasks for fixing hover @ position regression, editable-document ob
 
 **Purpose**: 更新变更日志、完成全量代码格式化与质量门禁检查，并在真实 DSH 宿主上完成端到端实机验证。
 
-- [ ] T008 补充功能分支变更条目 in `CHANGELOG.md`
-- [ ] T009 运行全量格式化与质量检查 `pnpm format && pnpm check` 并修复任何告警
-- [ ] T010 使用 `real-device-test` 在真实 DSH 宿主验证文件树短名/长名截断/文件夹/附加区悬停 `@` 位置、自身悬停绿色、点击引用不打开/折叠及右侧栏开关重建后文档视图同步正常
+- [X] T008 补充功能分支变更条目 in `CHANGELOG.md`
+- [X] T009 运行全量格式化与质量检查 `pnpm format && pnpm check` 并修复任何告警
+- [X] T010 使用 `real-device-test` 在真实 DSH 宿主验证文件树短名/长名截断/文件夹/附加区悬停 `@` 位置、自身悬停绿色、点击引用不打开/折叠及右侧栏开关重建后文档视图同步正常
 
 ---
 
