@@ -57,9 +57,9 @@ describe('path-bar-edit 纯函数输入输出与边界', () => {
     expect(resolvePathBarLabelText(makeLabel({ textContent: '  /fallback/path  ' }))).toBe(
       '/fallback/path',
     );
-    expect(resolvePathBarLabelText(makeLabel({ title: null, dirRoot: null, textContent: null }))).toBe(
-      '',
-    );
+    expect(
+      resolvePathBarLabelText(makeLabel({ title: null, dirRoot: null, textContent: null })),
+    ).toBe('');
   });
 
   it('executePathBarSubmit 处理空输入、同路径、有效提交、失败结果、异常与忙态防重入', async () => {
