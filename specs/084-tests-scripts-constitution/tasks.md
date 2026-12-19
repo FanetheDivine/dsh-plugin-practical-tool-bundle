@@ -15,9 +15,9 @@
 
 **Purpose**: 导出 `tsdown.config.ts` 单一事实源、修复 `package.json` `exports` 中 10 个错位 `types` 声明及 `release` 脚本顺序、更新 `vitest.config.ts`。
 
-- [ ] T001 更新 `package.json`：修正 `./sweeper`、`./reasoning-reset`、`./claude-skills`、`./restart`、`./mobile`、`./official-features`、`./codex-behavior`、`./lite-send-message`、`./sidebar-file-tools`、`./perf-optimization` 的 `exports.*.types` 为 `./dist/<name>/index.d.ts`；将 `scripts.release` 调整为 `pnpm format && pnpm run full-check && npm version patch && node scripts/release-archive.mjs && git push && git push --tags`
-- [ ] T002 [P] 更新 `tsdown.config.ts`：导出 `HOST_ENTRIES`（对应 `PackageExportsDistTargets` 的 13 个宿主入口）与 `CLIENT_BUNDLE_FILES`（`['client.js', ...CLIENT_CHUNKS.map((c) => c.fileName)]`）作为构建产物单一事实源
-- [ ] T003 [P] 更新 `vitest.config.ts`：`DIST_TESTS` 仅保留 `['tests/package-pack.test.ts']`，在 `test` 中启用 `clearMocks: true` 与 `restoreMocks: true`
+- [X] T001 更新 `package.json`：修正 `./sweeper`、`./reasoning-reset`、`./claude-skills`、`./restart`、`./mobile`、`./official-features`、`./codex-behavior`、`./lite-send-message`、`./sidebar-file-tools`、`./perf-optimization` 的 `exports.*.types` 为 `./dist/<name>/index.d.ts`；将 `scripts.release` 调整为 `pnpm format && pnpm run full-check && npm version patch && node scripts/release-archive.mjs && git push && git push --tags`
+- [X] T002 [P] 更新 `tsdown.config.ts`：导出 `HOST_ENTRIES`（对应 `PackageExportsDistTargets` 的 13 个宿主入口）与 `CLIENT_BUNDLE_FILES`（`['client.js', ...CLIENT_CHUNKS.map((c) => c.fileName)]`）作为构建产物单一事实源
+- [X] T003 [P] 更新 `vitest.config.ts`：`DIST_TESTS` 仅保留 `['tests/package-pack.test.ts']`，在 `test` 中启用 `clearMocks: true` 与 `restoreMocks: true`
 
 **Checkpoint**: 构建配置、测试配置与 `package.json` `exports` 对齐。
 
