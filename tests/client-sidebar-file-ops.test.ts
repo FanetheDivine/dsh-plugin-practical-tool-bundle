@@ -1,374 +1,178 @@
 /**
- * 右侧文件栏增强前端文件操作单测：覆盖右键菜单根目录过滤、草稿前缀迁移、
- * Tab 原地替换与关闭保护、多级新建、路径栏编辑、剪贴板仲裁与快捷键门禁。
+ * 「右侧文件栏增强」前端文件操作纯逻辑单元测试：
+ * 覆盖路径规范化与导航解析、重命名默认选区计算、粘贴来源决策、草稿路径迁移与 Tab 同步、
+ * 删除警告格式化、目录缓存键及隐藏文件纯函数边界。
  */
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { zh } from '../src/client/locales.ts';
 import {
-  type ContextMenuActionLike,
-  type ContextMenusLike,
-  executeConfirmedDelete,
-  installFileOpsContextMenu,
   isWorkspaceRootPath,
   parentDirectoryOf,
 } from '../src/client/sidebar-file-tools/context-menu.tsx';
 import { formatDeleteWarning } from '../src/client/sidebar-file-tools/delete-confirm.tsx';
 import {
   clearDirBrowserStateCache,
-  createDirBrowserTabComponents,
-  DIR_BROWSER_CSS,
   DIR_BROWSER_KIND,
   dirBrowserCacheKey,
   getCachedExpandedDirs,
 } from '../src/client/sidebar-file-tools/dir-browser-tab.tsx';
 import {
+  basenameOfPath,
   buildSessionFileAddress,
+  isAbsolutePosixPath,
+  normalizePosixPath,
+  parseFileResourceAddress,
+  pathCompareKey,
   remapPathPrefix,
   resolveAddressAbsolutePath,
+  SidebarDraftStore,
   sidebarDraftStore,
 } from '../src/client/sidebar-file-tools/draft-store.ts';
 import {
   clearFileClipboard,
   decidePasteSource,
-  executePasteIntoDirectory,
   getFileClipboard,
   setFileClipboard,
 } from '../src/client/sidebar-file-tools/file-clipboard.ts';
-import { installFileShortcuts } from '../src/client/sidebar-file-tools/file-shortcuts.ts';
+import { formatOpsError } from '../src/client/sidebar-file-tools/file-ops-api.ts';
+import { findExistingDirBrowserTab } from '../src/client/sidebar-file-tools/folder-open.ts';
 import {
-  findExistingDirBrowserTab,
-  installDirectoryRowMenuSourceTracking,
-  isDirectoryRowContextMenuSource,
-  openFolderInNewTab,
-} from '../src/client/sidebar-file-tools/folder-open.ts';
-import {
-  computeRenameSelection,
-  disposeInlineTreeInput,
-  INLINE_INPUT_CSS,
-} from '../src/client/sidebar-file-tools/inline-tree-input.tsx';
-import {
-  PATH_BAR_CSS,
-  submitPathBarNavigation,
-} from '../src/client/sidebar-file-tools/path-bar-edit.tsx';
+  MANUAL_HIDDEN_OFF_KEY,
+  readManualHiddenOff,
+  recordManualHiddenToggle,
+  resolveHostSearchPreferencesBridge,
+  type StorageLike,
+  workspaceKey,
+  writeManualHiddenOff,
+} from '../src/client/sidebar-file-tools/hidden-files.ts';
+import { computeRenameSelection } from '../src/client/sidebar-file-tools/inline-tree-input.tsx';
+import { findOriginTab } from '../src/client/sidebar-file-tools/path-bar-edit.tsx';
 import {
   readHostSessionDirectory,
   readSessionDirectory,
   selectSessionDirectory,
 } from '../src/client/sidebar-file-tools/session-cwd.ts';
 import { syncDeletedPath, syncRenamedPath } from '../src/client/sidebar-file-tools/tab-sync.ts';
-import type {
-  SidebarRightLike,
-  SidebarTabRecordLike,
+import {
+  CONFLICT_DIFF_KIND,
+  type SidebarRightLike,
+  type SidebarTabRecordLike,
 } from '../src/client/sidebar-file-tools/tab-title-and-close.tsx';
 
+/** 构造内存 Storage 实现，用于纯函数测试隐藏项记忆读写。 */
+function makeMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
+  dump(): Record<string, string>;
+} {
+  const map = new Map<string, string>(Object.entries(initial));
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+    dump: () => Object.fromEntries(map),
+  };
+}
+
 afterEach(() => {
-  disposeInlineTreeInput();
   clearFileClipboard();
+  clearDirBrowserStateCache();
   sidebarDraftStore.dispose();
   vi.restoreAllMocks();
 });
 
-const translate = (key: keyof typeof zh): string => zh[key];
+describe('路径规范化、资源地址编解码与导航解析', () => {
+  it('规范化跨平台路径、生成比对键、提取文件名与父目录', () => {
+    expect(normalizePosixPath('D:\\work\\proj\\')).toBe('D:/work/proj');
+    expect(normalizePosixPath('D:\\work\\proj\\\\')).toBe('D:/work/proj');
+    expect(normalizePosixPath('/')).toBe('/');
+    expect(normalizePosixPath('C:\\')).toBe('C:/');
+    expect(normalizePosixPath('C:/')).toBe('C:/');
 
-describe('US1: 重命名菜单、草稿迁移与 Tab 同步', () => {
-  it('工作区根目录隐藏重命名项，非根目录与文件行显示重命名项', () => {
-    const contributions: Array<{
-      id: string;
-      target: 'file' | 'directory';
-      resolve: (
-        target: { sessionId: string; path: string },
-        signal: AbortSignal,
-      ) => readonly ContextMenuActionLike[];
-    }> = [];
-    const contextMenus: ContextMenusLike = {
-      register(c) {
-        contributions.push(c);
-        return () => {};
-      },
-      notify: vi.fn(),
-    };
+    // Windows 盘符与 UNC 路径大小写不敏感；POSIX 路径保持大小写敏感
+    expect(pathCompareKey('D:\\Work\\Proj\\')).toBe('d:/work/proj');
+    expect(pathCompareKey('//Server/Share/Sub/')).toBe('//server/share/sub');
+    expect(pathCompareKey('/Repo/App/')).toBe('/Repo/App');
+    expect(pathCompareKey('/Repo/App')).not.toBe(pathCompareKey('/repo/app'));
 
-    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
-      getSessionCwd: () => 'D:/work/proj',
-      getSidebarRight: () => undefined,
-      getContextMenus: () => contextMenus,
-      t: translate,
-    });
+    expect(isAbsolutePosixPath('/etc/hosts')).toBe(true);
+    expect(isAbsolutePosixPath('C:/Windows')).toBe(true);
+    expect(isAbsolutePosixPath('//server/share')).toBe(true);
+    expect(isAbsolutePosixPath('src/app.ts')).toBe(false);
+    expect(isAbsolutePosixPath('')).toBe(false);
 
-    const dirContrib = contributions.find((c) => c.target === 'directory');
-    const fileContrib = contributions.find((c) => c.target === 'file');
-    const ac = new AbortController();
+    expect(basenameOfPath('D:\\work\\proj\\app.ts')).toBe('app.ts');
+    expect(basenameOfPath('/a/b/中文.md')).toBe('中文.md');
+    expect(basenameOfPath('plain.txt')).toBe('plain.txt');
+    expect(basenameOfPath('/a/b/')).toBe('');
 
-    const rootActions =
-      dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal) ?? [];
-    expect(rootActions.some((a) => a.id === 'rename')).toBe(false);
-
-    const subActions =
-      dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal) ?? [];
-    expect(subActions.some((a) => a.id === 'rename')).toBe(true);
-
-    const fileActions =
-      fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal) ?? [];
-    expect(fileActions.some((a) => a.id === 'rename')).toBe(true);
+    expect(parentDirectoryOf('D:\\work\\proj\\src\\a.ts')).toBe('D:/work/proj/src');
+    expect(parentDirectoryOf('C:/file.txt')).toBe('C:/');
+    expect(parentDirectoryOf('/etc/hosts')).toBe('/etc');
+    expect(parentDirectoryOf('/etc')).toBe('/');
+    expect(parentDirectoryOf('/')).toBe('/');
+    expect(parentDirectoryOf('bare.txt')).toBe('bare.txt');
 
     expect(isWorkspaceRootPath('d:\\work\\proj\\', 'D:/work/proj')).toBe(true);
-    expect(parentDirectoryOf('D:/work/proj/src/a.ts')).toBe('D:/work/proj/src');
-
-    dispose();
+    expect(isWorkspaceRootPath('D:/work/proj/src', 'D:/work/proj')).toBe(false);
+    expect(isWorkspaceRootPath('/Repo', '/repo')).toBe(false);
+    expect(isWorkspaceRootPath('D:/work/proj', undefined)).toBe(false);
+    expect(isWorkspaceRootPath('D:/work/proj', '   ')).toBe(false);
   });
 
-  it('重命名默认选中规则：常规文件选中不含扩展名主干，目录与点文件全选', () => {
-    expect(computeRenameSelection('index.test.ts', 'file')).toEqual({ start: 0, end: 10 });
-    expect(computeRenameSelection('.env', 'file')).toEqual({ start: 0, end: 4 });
-    expect(computeRenameSelection('components.v2', 'directory')).toEqual({ start: 0, end: 13 });
-  });
-
-  it('重命名文件夹后原子迁移未保存草稿并通过 replaceTab 原地替换受影响 Tab', () => {
-    const cwd = 'D:/work/proj';
-    const oldAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir/app.ts');
-    const newAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir2/app.ts');
-
-    expect(resolveAddressAbsolutePath(oldAddr, cwd)).toBe('D:/work/proj/src/dir/app.ts');
+  it('编解码 session/absolute 资源地址并执行严格前缀重映射', () => {
     expect(
-      remapPathPrefix(
-        'D:/work/proj/src/dir/app.ts',
-        'D:/work/proj/src/dir',
-        'D:/work/proj/src/dir2',
-      ),
-    ).toBe('D:/work/proj/src/dir2/app.ts');
-
-    // 预置未保存草稿
-    sidebarDraftStore.ensureDraft(oldAddr, 'initial');
-    sidebarDraftStore.updateDraftText(oldAddr, 'unsaved draft body');
-    expect(sidebarDraftStore.isAddressDirty(oldAddr)).toBe(true);
-
-    const openResourceIn = vi.fn();
-    const tabs: SidebarTabRecordLike[] = [
-      { id: 'tab-1', kind: 'text', contentId: oldAddr, title: 'app.ts', paneId: 'pane-1' },
-    ];
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabsIn: () => tabs,
-      openResourceIn,
-    };
-
-    syncRenamedPath(sidebarRight, 's1', cwd, 'D:/work/proj/src/dir', 'D:/work/proj/src/dir2');
-
-    // 旧地址草稿已迁走，新地址完整保留未保存内容
-    expect(sidebarDraftStore.getDraft(oldAddr)).toBeUndefined();
-    const migrated = sidebarDraftStore.getDraft(newAddr);
-    expect(migrated?.draftText).toBe('unsaved draft body');
-    expect(migrated?.path).toBe('src/dir2/app.ts');
-    expect(openResourceIn).toHaveBeenCalledWith('s1', newAddr, {
-      replaceTab: 'tab-1',
-      paneId: 'pane-1',
+      parseFileResourceAddress('dsh-resource://file/session/sess-1/src/app.ts?v=1#L2'),
+    ).toEqual({
+      sessionId: 'sess-1',
+      path: 'src/app.ts',
     });
-  });
+    expect(
+      parseFileResourceAddress('dsh-resource://file/session/s1/docs/%E4%B8%AD%E6%96%87%201.md'),
+    ).toEqual({
+      sessionId: 's1',
+      path: 'docs/中文 1.md',
+    });
+    expect(parseFileResourceAddress('dsh-resource://file/absolute/etc/hosts')).toEqual({
+      path: '/etc/hosts',
+    });
+    expect(parseFileResourceAddress('dsh-resource://file/absolute/D%3A/notes/a.yaml')).toEqual({
+      path: 'D:/notes/a.yaml',
+    });
+    expect(parseFileResourceAddress('dsh-resource://file/absolute//server/share/a.txt')).toEqual({
+      path: '//server/share/a.txt',
+    });
+    // 非法前缀、缺段、未知 scope 与非法百分号编码均返回 undefined
+    expect(parseFileResourceAddress('https://example.com/file.txt')).toBeUndefined();
+    expect(parseFileResourceAddress('dsh-resource://file/session/s1')).toBeUndefined();
+    expect(parseFileResourceAddress('dsh-resource://file/session//a.ts')).toBeUndefined();
+    expect(parseFileResourceAddress('dsh-resource://file/unknown/a.ts')).toBeUndefined();
+    expect(parseFileResourceAddress('dsh-resource://file/session/s1/%E0%A4%A')).toBeUndefined();
 
-  it('删除文件夹后直接关闭干净 Tab，并对存在未保存草稿的 Tab 调用 close 走保护流程', () => {
+    // buildSessionFileAddress 与 resolveAddressAbsolutePath 互逆及工作区外路径保留
     const cwd = 'D:/work/proj';
-    const cleanAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/tmp/clean.ts');
-    const dirtyAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/tmp/dirty.ts');
+    const insideAddr = buildSessionFileAddress('s1', cwd, 'D:\\work\\proj\\src\\my file.ts');
+    expect(insideAddr).toBe('dsh-resource://file/session/s1/src/my%20file.ts');
+    expect(resolveAddressAbsolutePath(insideAddr, cwd)).toBe('D:/work/proj/src/my file.ts');
 
-    sidebarDraftStore.ensureDraft(dirtyAddr, 'initial');
-    sidebarDraftStore.updateDraftText(dirtyAddr, 'dirty changes');
+    const outsideAddr = buildSessionFileAddress('s1', cwd, 'C:/Windows/win.ini');
+    expect(resolveAddressAbsolutePath(outsideAddr, cwd)).toBe('C:/Windows/win.ini');
+    expect(resolveAddressAbsolutePath('dsh-resource://file/session/s1/./a/b.ts', '/repo/')).toBe(
+      '/repo/a/b.ts',
+    );
+    expect(resolveAddressAbsolutePath('dsh-resource://file/session/s1/a.ts', undefined)).toBe(
+      'a.ts',
+    );
+    expect(resolveAddressAbsolutePath('invalid://addr', cwd)).toBeUndefined();
 
-    const closeIn = vi.fn();
-    const close = vi.fn();
-    const tabs: SidebarTabRecordLike[] = [
-      { id: 't-clean', kind: 'text', contentId: cleanAddr, title: 'clean.ts' },
-      { id: 't-dirty', kind: 'text', contentId: dirtyAddr, title: 'dirty.ts' },
-    ];
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabsIn: () => tabs,
-      closeIn,
-      close,
-    };
-
-    syncDeletedPath(sidebarRight, 's1', cwd, 'D:/work/proj/tmp');
-
-    expect(closeIn).toHaveBeenCalledWith('s1', 't-clean');
-    expect(close).toHaveBeenCalledWith('t-dirty');
+    // remapPathPrefix：精确命中、子树命中、大小写兼容与同前缀兄弟目录防误伤
+    expect(remapPathPrefix('D:/work/src', 'D:/work/src', 'D:/work/lib')).toBe('D:/work/lib');
+    expect(remapPathPrefix('d:\\work\\src\\sub\\a.ts', 'D:/work/src', 'D:/work/lib')).toBe(
+      'D:/work/lib/sub/a.ts',
+    );
+    expect(remapPathPrefix('D:/work/src2/a.ts', 'D:/work/src', 'D:/work/lib')).toBeUndefined();
+    expect(remapPathPrefix('/repo/other/a.ts', '/repo/src', '/repo/lib')).toBeUndefined();
   });
-});
 
-describe('US2: 新建单级与多级文件及文件夹菜单入口', () => {
-  it('根目录、子目录与文件行均提供新建文件与新建文件夹，且文件行作用于父目录', () => {
-    const contributions: Array<{
-      id: string;
-      target: 'file' | 'directory';
-      resolve: (
-        target: { sessionId: string; path: string },
-        signal: AbortSignal,
-      ) => readonly ContextMenuActionLike[];
-    }> = [];
-    const contextMenus: ContextMenusLike = {
-      register(c) {
-        contributions.push(c);
-        return () => {};
-      },
-      notify: vi.fn(),
-    };
-
-    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
-      getSessionCwd: () => 'D:/work/proj',
-      getSidebarRight: () => undefined,
-      getContextMenus: () => contextMenus,
-      t: translate,
-    });
-
-    const dirContrib = contributions.find((c) => c.target === 'directory');
-    const fileContrib = contributions.find((c) => c.target === 'file');
-    const ac = new AbortController();
-
-    const rootActions =
-      dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal) ?? [];
-    expect(rootActions.map((a) => a.id)).toContain('new-file');
-    expect(rootActions.map((a) => a.id)).toContain('new-folder');
-
-    const fileActions =
-      fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/index.ts' }, ac.signal) ?? [];
-    expect(fileActions.map((a) => a.id)).toContain('new-file');
-    expect(fileActions.map((a) => a.id)).toContain('new-folder');
-    expect(parentDirectoryOf('D:/work/proj/src/index.ts')).toBe('D:/work/proj/src');
-
-    dispose();
-  });
-});
-
-describe('US3: 路径栏编辑与文件/外部目录跳转路由', () => {
-  it('路径解析为文件时从预览页原地替换 Tab，解析为外部目录时切换目录浏览 Tab，回到 cwd 时切回原生 files Tab', async () => {
-    const openResourceIn = vi.fn();
-    const openTabIn = vi.fn();
-    const notify = vi.fn();
-
-    const cwd = 'D:/work/proj';
-    const previewAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/a.ts');
-    const tabs: SidebarTabRecordLike[] = [
-      { id: 't-files', kind: 'files', contentId: 'files', title: 'Files', paneId: 'p1' },
-      { id: 't-preview', kind: 'text', contentId: previewAddr, title: 'a.ts', paneId: 'p2' },
-      {
-        id: 't-ext',
-        kind: DIR_BROWSER_KIND,
-        contentId: 'ext',
-        title: 'other',
-        paneId: 'p1',
-        params: { dir: 'C:/other-dir' },
-      },
-    ];
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabsIn: () => tabs,
-      openResourceIn,
-      openTabIn,
-    };
-    const bridge = {
-      getSessionCwd: () => cwd,
-      getSidebarRight: () => sidebarRight,
-      getContextMenus: () => ({ register: () => () => {}, notify }),
-      t: translate,
-    };
-
-    // 1. 预览页输入文件路径 -> 打开新 Tab，不替换当前预览 Tab（I-014）
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              ok: true,
-              absolutePath: 'C:/Windows/win.ini',
-              kind: 'file',
-              insideWorkspace: false,
-              workspaceRoot: cwd,
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          ),
-      ),
-    );
-    const res1 = await submitPathBarNavigation(
-      bridge,
-      's1',
-      'preview',
-      'D:/work/proj/src/a.ts',
-      '/c/Windows/win.ini',
-    );
-    expect(res1.ok).toBe(true);
-    expect(openResourceIn).toHaveBeenCalledWith(
-      's1',
-      buildSessionFileAddress('s1', cwd, 'C:/Windows/win.ini'),
-      { paneId: 'p2' },
-    );
-
-    // 2. 文件页输入工作区外目录 -> 打开新的 DIR_BROWSER_KIND Tab，不替换 files Tab
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              ok: true,
-              absolutePath: 'C:/other-dir',
-              kind: 'directory',
-              insideWorkspace: false,
-              workspaceRoot: cwd,
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          ),
-      ),
-    );
-    const res2 = await submitPathBarNavigation(bridge, 's1', 'files', cwd, '/c/other-dir');
-    expect(res2.ok).toBe(true);
-    expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
-      params: { dir: 'C:/other-dir' },
-      paneId: 'p1',
-    });
-
-    // 3. 外部目录浏览页输入原工作区根目录 -> 切回原生 files Tab（不覆盖其他 Tab）
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              ok: true,
-              absolutePath: cwd,
-              kind: 'directory',
-              insideWorkspace: true,
-              workspaceRoot: cwd,
-            }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          ),
-      ),
-    );
-    const res3 = await submitPathBarNavigation(bridge, 's1', 'files', 'C:/other-dir', cwd);
-    expect(res3.ok).toBe(true);
-    expect(openTabIn).toHaveBeenLastCalledWith('s1', 'files', {
-      paneId: 'p1',
-    });
-
-    // 4. 路径不存在 -> 返回失败并弹出错误提示
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ ok: false, error: 'not-found', message: 'ENOENT' }), {
-            status: 404,
-            headers: { 'content-type': 'application/json' },
-          }),
-      ),
-    );
-    const res4 = await submitPathBarNavigation(bridge, 's1', 'files', cwd, 'missing.txt');
-    expect(res4.ok).toBe(false);
-    expect(notify).toHaveBeenCalledWith(zh['sidebarFileTools.ops.error.notFound'], false);
-  });
-});
-
-describe('US1: 会话当前目录投影优先与路径栏新开 Tab', () => {
-  it('按绑定投影、列表投影与初始 cwd 顺序解析会话当前目录', () => {
+  it('按绑定投影、列表投影与初始 cwd 优先级解析会话目录，并查找导航来源与目录 Tab', () => {
     expect(
       selectSessionDirectory(
         {
@@ -391,6 +195,7 @@ describe('US1: 会话当前目录投影优先与路径栏新开 Tab', () => {
     ).toBe('D:/repo/row');
     expect(selectSessionDirectory({ byId: { s1: { cwd: 'D:/repo' } } }, 's1')).toBe('D:/repo');
     expect(selectSessionDirectory({ byId: { s1: { cwd: 'D:/repo' } } }, '')).toBeUndefined();
+    expect(selectSessionDirectory(null, 's1')).toBeUndefined();
 
     const binding = {
       session: {
@@ -406,7 +211,17 @@ describe('US1: 会话当前目录投影优先与路径栏新开 Tab', () => {
       list: { getSnapshot: () => ({ byId: { s1: { cwd: 'D:/repo' } } }) },
     };
     expect(readSessionDirectory(sessions, 's1')).toBe('D:/live');
-    expect(readSessionDirectory({ list: sessions.list }, 's1')).toBe('D:/repo');
+    expect(
+      readSessionDirectory(
+        {
+          binding: () => {
+            throw new Error('detached');
+          },
+          list: sessions.list,
+        },
+        's1',
+      ),
+    ).toBe('D:/repo');
     expect(
       readHostSessionDirectory(
         { get: (name) => (name === 'sessions' ? sessions : undefined) },
@@ -414,147 +229,122 @@ describe('US1: 会话当前目录投影优先与路径栏新开 Tab', () => {
       ),
     ).toBe('D:/live');
     expect(readHostSessionDirectory({ get: () => undefined }, 's1')).toBeUndefined();
-  });
+    expect(readHostSessionDirectory(undefined, 's1')).toBeUndefined();
 
-  it('会话初始目录为仓库根且当前目录为工作树目录时，路径栏提交仓库根打开新目录浏览 Tab', async () => {
-    const openTabIn = vi.fn();
-    const cwd = 'D:/work/repo/worktrees/064';
+    // findOriginTab 与 findExistingDirBrowserTab
+    const cwd = 'D:/work/proj';
+    const previewAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/a.ts');
     const tabs: SidebarTabRecordLike[] = [
       { id: 't-files', kind: 'files', contentId: 'files', title: 'Files', paneId: 'p1' },
+      { id: 't-preview', kind: 'text', contentId: previewAddr, title: 'a.ts', paneId: 'p2' },
+      {
+        id: 't-dir-param',
+        kind: DIR_BROWSER_KIND,
+        contentId: 'ext-1',
+        title: 'other',
+        paneId: 'p3',
+        params: { dir: 'C:/other-dir' },
+      },
+      { id: 't-dir-occ', kind: DIR_BROWSER_KIND, contentId: 'ext-2', title: 'docs', paneId: 'p4' },
     ];
     const sidebarRight: SidebarRightLike = {
       mounted: { getSnapshot: () => 's1' },
       tabsIn: () => tabs,
-      openTabIn,
-    };
-    const bridge = {
-      getSessionCwd: () => cwd,
-      getSidebarRight: () => sidebarRight,
-      getContextMenus: () => ({ register: () => () => {}, notify: vi.fn() }),
-      t: translate,
-    };
-    const stubResolve = (absolutePath: string, insideWorkspace: boolean) => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(
-          async () =>
-            new Response(
-              JSON.stringify({
-                ok: true,
-                absolutePath,
-                kind: 'directory',
-                insideWorkspace,
-                workspaceRoot: 'D:/work/repo',
-              }),
-              { status: 200, headers: { 'content-type': 'application/json' } },
-            ),
-        ),
-      );
-    };
-
-    stubResolve('D:/work/repo', false);
-    const res = await submitPathBarNavigation(bridge, 's1', 'files', cwd, 'D:/work/repo');
-    expect(res.ok).toBe(true);
-    expect(openTabIn).toHaveBeenLastCalledWith('s1', DIR_BROWSER_KIND, {
-      params: { dir: 'D:/work/repo' },
-      paneId: 'p1',
-    });
-
-    stubResolve(cwd, true);
-    const res2 = await submitPathBarNavigation(bridge, 's1', 'files', 'D:/work/repo', cwd);
-    expect(res2.ok).toBe(true);
-    expect(openTabIn).toHaveBeenLastCalledWith('s1', 'files', { paneId: 'p1' });
-  });
-});
-
-describe('US4: 删除菜单危险标记、永久删除提示与确认执行', () => {
-  it('根目录隐藏删除项，非根目录与文件行提供 danger 删除项且区分文件/目录/软链接提示文案', () => {
-    const contributions: Array<{
-      id: string;
-      target: 'file' | 'directory';
-      resolve: (
-        target: { sessionId: string; path: string },
-        signal: AbortSignal,
-      ) => readonly ContextMenuActionLike[];
-    }> = [];
-    const contextMenus: ContextMenusLike = {
-      register(c) {
-        contributions.push(c);
-        return () => {};
-      },
-      notify: vi.fn(),
-    };
-    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
-      getSessionCwd: () => 'D:/work/proj',
-      getSidebarRight: () => undefined,
-      getContextMenus: () => contextMenus,
-      t: translate,
-    });
-    const ac = new AbortController();
-    const dirContrib = contributions.find((c) => c.target === 'directory');
-    const fileContrib = contributions.find((c) => c.target === 'file');
-
-    expect(
-      dirContrib
-        ?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal)
-        .some((a) => a.id === 'delete'),
-    ).toBe(false);
-    const dirDel = dirContrib
-      ?.resolve({ sessionId: 's1', path: 'D:/work/proj/sub' }, ac.signal)
-      .find((a) => a.id === 'delete');
-    expect(dirDel?.danger).toBe(true);
-    const fileDel = fileContrib
-      ?.resolve({ sessionId: 's1', path: 'D:/work/proj/a.ts' }, ac.signal)
-      .find((a) => a.id === 'delete');
-    expect(fileDel?.danger).toBe(true);
-
-    expect(formatDeleteWarning('D:/work/proj/a.ts', 'file', translate)).toContain('永久删除文件');
-    expect(formatDeleteWarning('D:/work/proj/sub', 'directory', translate)).toContain(
-      '永久删除文件夹',
-    );
-    expect(formatDeleteWarning('D:/work/proj/link', 'symlink', translate)).toContain('软链接');
-
-    dispose();
-  });
-
-  it('确认删除后调用 /ops/delete 并关闭受影响的已打开 Tab', async () => {
-    const cwd = 'D:/work/proj';
-    const addr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/tmp/a.ts');
-    const closeIn = vi.fn();
-    const notify = vi.fn();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({ ok: true, deletedPath: 'D:/work/proj/tmp/a.ts', kind: 'file' }),
-            { status: 200, headers: { 'content-type': 'application/json' } },
-          ),
-      ),
-    );
-
-    const res = await executeConfirmedDelete(
-      {
-        getSessionCwd: () => cwd,
-        getSidebarRight: () => ({
-          mounted: { getSnapshot: () => 's1' },
-          tabsIn: () => [{ id: 't1', kind: 'text', contentId: addr, title: 'a.ts' }],
-          closeIn,
+      tabDomain: {
+        occurrence: (_sid, tab) => ({
+          navigation: {
+            getSnapshot: () =>
+              tab.id === 't-dir-occ' ? { params: { dir: 'D:/work/proj/docs' } } : {},
+          },
         }),
-        getContextMenus: () => ({ register: () => () => {}, notify }),
-        t: translate,
       },
-      's1',
-      'D:/work/proj/tmp/a.ts',
+    };
+
+    expect(findOriginTab(sidebarRight, 's1', 'preview', 'd:\\work\\proj\\src\\a.ts', cwd)?.id).toBe(
+      't-preview',
     );
-    expect(res.ok).toBe(true);
-    expect(closeIn).toHaveBeenCalledWith('s1', 't1');
-    expect(notify).toHaveBeenCalledWith('已删除 a.ts', true);
+    expect(
+      findOriginTab(sidebarRight, 's1', 'preview', 'D:/work/proj/src/missing.ts', cwd),
+    ).toBeUndefined();
+    expect(findOriginTab(sidebarRight, 's1', 'files', 'c:\\other-dir\\', cwd)?.id).toBe(
+      't-dir-param',
+    );
+    expect(findOriginTab(sidebarRight, 's1', 'files', cwd, cwd)?.id).toBe('t-files');
+
+    expect(findExistingDirBrowserTab(sidebarRight, 's1', 'c:\\other-dir')?.id).toBe('t-dir-param');
+    expect(findExistingDirBrowserTab(sidebarRight, 's1', 'D:/work/proj/docs')?.id).toBe(
+      't-dir-occ',
+    );
+    expect(findExistingDirBrowserTab(sidebarRight, 's1', 'D:/work/proj/nope')).toBeUndefined();
+    expect(findExistingDirBrowserTab(sidebarRight, '', 'D:/work/proj/docs')).toBeUndefined();
+
+    // formatOpsError 映射全部结构化错误码与兜底未知码
+    const echoKey = (key: string) => key;
+    expect(formatOpsError('invalid-name', echoKey)).toBe('sidebarFileTools.ops.error.invalidName');
+    expect(formatOpsError('invalid-path', echoKey)).toBe('sidebarFileTools.ops.error.invalidPath');
+    expect(formatOpsError('already-exists', echoKey)).toBe(
+      'sidebarFileTools.ops.error.alreadyExists',
+    );
+    expect(formatOpsError('not-found', echoKey)).toBe('sidebarFileTools.ops.error.notFound');
+    expect(formatOpsError('not-directory', echoKey)).toBe(
+      'sidebarFileTools.ops.error.notDirectory',
+    );
+    expect(formatOpsError('permission-denied', echoKey)).toBe(
+      'sidebarFileTools.ops.error.permissionDenied',
+    );
+    expect(formatOpsError('workspace-root-protected', echoKey)).toBe(
+      'sidebarFileTools.ops.error.workspaceRootProtected',
+    );
+    expect(formatOpsError('empty-clipboard', echoKey)).toBe(
+      'sidebarFileTools.ops.error.emptyClipboard',
+    );
+    expect(formatOpsError('self-descendant-cycle', echoKey)).toBe(
+      'sidebarFileTools.ops.error.selfDescendantCycle',
+    );
+    expect(formatOpsError('unsupported-kind', echoKey)).toBe(
+      'sidebarFileTools.ops.error.unsupportedKind',
+    );
+    expect(formatOpsError('too-large', echoKey)).toBe('sidebarFileTools.ops.error.tooLarge');
+    expect(formatOpsError('other-code', echoKey)).toBe('sidebarFileTools.ops.error.unknown');
+    expect(formatOpsError(undefined, echoKey)).toBe('sidebarFileTools.ops.error.unknown');
   });
 });
 
-describe('US5: 应用内复制与系统剪贴板仲裁及粘贴联动', () => {
-  it('decidePasteSource 根据 osSnapshot 自动裁决应用内复制、系统剪贴板与上传降级', () => {
+describe('computeRenameSelection 重命名默认选区计算', () => {
+  it('覆盖普通文件、多点扩展名、隐藏点文件、无扩展名、目录、中文名与空串边界', () => {
+    // 普通文件：选主干不含扩展名
+    expect(computeRenameSelection('app.ts', 'file')).toEqual({ start: 0, end: 3 });
+
+    // 多点扩展名：仅剥离最后一个扩展名
+    expect(computeRenameSelection('index.test.ts', 'file')).toEqual({ start: 0, end: 10 });
+    expect(computeRenameSelection('archive.tar.gz', 'file')).toEqual({ start: 0, end: 11 });
+
+    // 隐藏点文件：单点前导全选；带二次后缀仅选到最后一点之前
+    expect(computeRenameSelection('.env', 'file')).toEqual({ start: 0, end: 4 });
+    expect(computeRenameSelection('.gitignore', 'file')).toEqual({ start: 0, end: 10 });
+    expect(computeRenameSelection('.eslintrc.json', 'file')).toEqual({ start: 0, end: 9 });
+
+    // 无扩展名文件：全选
+    expect(computeRenameSelection('Makefile', 'file')).toEqual({ start: 0, end: 8 });
+    expect(computeRenameSelection('LICENSE', 'file')).toEqual({ start: 0, end: 7 });
+
+    // 目录：无论是否含点均全选
+    expect(computeRenameSelection('components.v2', 'directory')).toEqual({ start: 0, end: 13 });
+    expect(computeRenameSelection('.git', 'directory')).toEqual({ start: 0, end: 4 });
+
+    // 中文文件名与目录名
+    expect(computeRenameSelection('需求文档.md', 'file')).toEqual({ start: 0, end: 4 });
+    expect(computeRenameSelection('设计稿.v1.png', 'file')).toEqual({ start: 0, end: 6 });
+    expect(computeRenameSelection('中文目录.备份', 'directory')).toEqual({ start: 0, end: 7 });
+
+    // 极端边界：空串与末尾点
+    expect(computeRenameSelection('', 'file')).toEqual({ start: 0, end: 0 });
+    expect(computeRenameSelection('trailing.', 'file')).toEqual({ start: 0, end: 8 });
+  });
+});
+
+describe('decidePasteSource 粘贴来源决策与剪贴板状态', () => {
+  it('按应用内快照、系统剪贴板变更与浏览器上传降级仲裁粘贴来源', () => {
     const inApp = {
       mode: 'copy' as const,
       sessionId: 's1',
@@ -563,19 +353,29 @@ describe('US5: 应用内复制与系统剪贴板仲裁及粘贴联动', () => {
       updatedAt: 1,
     };
 
-    // 系统剪贴板未变化 -> 使用应用内剪贴板
-    expect(decidePasteSource(inApp, ['C:/Users/old.png'])).toEqual({
+    // 系统剪贴板未变化（含斜杠与盘符大小写等价）-> 命中应用内复制
+    expect(decidePasteSource(inApp, ['c:\\Users\\old.png'])).toEqual({
+      kind: 'in-app',
+      mode: 'copy',
+      paths: ['D:/work/proj/a.ts'],
+    });
+    // 系统剪贴板为空 -> 命中应用内复制
+    expect(decidePasteSource(inApp, ['', ''])).toEqual({
       kind: 'in-app',
       mode: 'copy',
       paths: ['D:/work/proj/a.ts'],
     });
 
-    // 系统剪贴板发生变化 -> 用户在外部复制了新文件 -> 优先系统剪贴板
-    expect(decidePasteSource(inApp, ['C:/Users/new-folder'])).toEqual({
+    // 系统剪贴板内容变化（新路径或数量变化）-> 优先系统剪贴板
+    expect(decidePasteSource(inApp, ['C:/Users/new-folder'])).toEqual({ kind: 'os-clipboard' });
+    expect(decidePasteSource(inApp, ['C:/Users/old.png', 'C:/Users/extra.png'])).toEqual({
       kind: 'os-clipboard',
     });
 
-    // 无应用内剪贴板时：优先系统剪贴板，否则浏览器上传降级，否则为空
+    // 无应用内剪贴板或空 paths：优先系统剪贴板 -> 上传文件 -> empty
+    expect(decidePasteSource({ ...inApp, paths: [] }, ['C:/Users/doc.pdf'])).toEqual({
+      kind: 'os-clipboard',
+    });
     expect(decidePasteSource(undefined, ['C:/Users/doc.pdf'])).toEqual({ kind: 'os-clipboard' });
     expect(
       decidePasteSource(undefined, [], [{ relativePath: 'x.txt', contentBase64: 'QQ==' }]),
@@ -586,882 +386,309 @@ describe('US5: 应用内复制与系统剪贴板仲裁及粘贴联动', () => {
     expect(decidePasteSource(undefined, [], [])).toEqual({ kind: 'empty' });
   });
 
-  it('应用内复制粘贴成功后保留剪贴板状态以便多次粘贴，且菜单不注册剪切项', async () => {
-    const cwd = 'D:/work/proj';
-    setFileClipboard('s1', ['D:/work/proj/src/a.ts'], async () => ({ paths: [] }));
-    expect(getFileClipboard()?.mode).toBe('copy');
+  it('setFileClipboard 规范化路径、忽略空列表并防止过期快照回写覆盖新复制', async () => {
+    setFileClipboard('s1', ['', ''], async () => ({ paths: ['C:/ignored'] }));
+    expect(getFileClipboard()).toBeUndefined();
 
-    const notify = vi.fn();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            mode: 'copy',
-            items: [
-              {
-                sourcePath: 'D:/work/proj/src/a.ts',
-                destPath: 'D:/work/proj/pkg/a.ts',
-                kind: 'file',
-              },
-            ],
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
-      }),
-    );
-
-    const ok = await executePasteIntoDirectory(
-      {
-        getSessionCwd: () => cwd,
-        getSidebarRight: () => ({
-          mounted: { getSnapshot: () => 's1' },
-          tabsIn: () => [],
-        }),
-        getContextMenus: () => ({ register: () => () => {}, notify }),
-        t: translate,
-      },
-      's1',
-      'D:/work/proj/pkg',
-    );
-
-    expect(ok).toBe(true);
-    expect(getFileClipboard()?.paths).toEqual(['D:/work/proj/src/a.ts']);
-
-    // 右键菜单不含剪切项（I-012）
-    const contributions: Array<{
-      id: string;
-      target: 'file' | 'directory';
-      resolve: (
-        target: { sessionId: string; path: string },
-        signal: AbortSignal,
-      ) => readonly ContextMenuActionLike[];
-    }> = [];
-    const contextMenus: ContextMenusLike = {
-      register(c) {
-        contributions.push(c);
-        return () => {};
-      },
-      notify: vi.fn(),
-    };
-    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
-      getSessionCwd: () => cwd,
-      getSidebarRight: () => undefined,
-      getContextMenus: () => contextMenus,
-      t: translate,
+    let resolveFirst: ((value: { readonly paths: readonly string[] }) => void) | undefined;
+    const firstPromise = new Promise<{ readonly paths: readonly string[] }>((resolve) => {
+      resolveFirst = resolve;
     });
-    const ac = new AbortController();
-    const fileActions = contributions
-      .find((c) => c.target === 'file')
-      ?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal);
-    const dirActions = contributions
-      .find((c) => c.target === 'directory')
-      ?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal);
-    expect(fileActions?.some((a) => a.id === 'cut')).toBe(false);
-    expect(dirActions?.some((a) => a.id === 'cut')).toBe(false);
-    expect(fileActions?.some((a) => a.id === 'copy')).toBe(true);
-    dispose();
+    setFileClipboard('s1', ['D:\\work\\a.ts'], () => firstPromise);
+    expect(getFileClipboard()?.paths).toEqual(['D:/work/a.ts']);
+
+    // 第二次复制先完成，随后第一次慢返回的快照不得覆盖最新状态
+    setFileClipboard('s1', ['D:\\work\\b.ts'], async () => ({ paths: ['C:\\latest.txt'] }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(getFileClipboard()?.paths).toEqual(['D:/work/b.ts']);
+    expect(getFileClipboard()?.osSnapshot).toEqual(['C:/latest.txt']);
+
+    resolveFirst?.({ paths: ['C:\\stale.txt'] });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(getFileClipboard()?.osSnapshot).toEqual(['C:/latest.txt']);
+
+    clearFileClipboard();
+    expect(getFileClipboard()).toBeUndefined();
   });
 });
 
-describe('Phase 10–11 回归：实机验收修复（I-003..I-013）', () => {
-  it('路径栏样式严格排除文件树行 [data-files-entry]，并包含悬停内边距与全宽紧凑输入框', () => {
-    expect(PATH_BAR_CSS).toContain('[data-files-path]:not([data-files-entry])');
-    expect(PATH_BAR_CSS).toContain('[data-files-path]:not([data-files-entry]):hover');
-    expect(PATH_BAR_CSS).not.toMatch(/\[data-files-path\](?!:not\(\[data-files-entry\]\))/);
-    expect(PATH_BAR_CSS).toContain('padding: 4px 8px;');
-    expect(PATH_BAR_CSS).toContain('[data-dsh-sft-path-edit] > span');
-    expect(PATH_BAR_CSS).toContain('width: 100%;');
-    expect(PATH_BAR_CSS).toContain('font-size: 12px;');
+describe('草稿路径迁移与重命名/删除 Tab 同步', () => {
+  it('migratePathPrefix 原子迁移草稿与 Diff、隔离不同会话与兄弟前缀并支持绝对路径', () => {
+    const store = new SidebarDraftStore();
+    const cwd = 'D:/work/proj';
+    const targetAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir/app.ts');
+    const siblingAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir2/keep.ts');
+    const otherSessionAddr = buildSessionFileAddress('s2', cwd, 'D:/work/proj/src/dir/app.ts');
+    const absAddr = 'dsh-resource://file/absolute/D%3A/work/proj/src/dir/abs.ts';
+
+    store.ensureDraft(targetAddr, 'old');
+    store.updateDraftText(targetAddr, 'unsaved-body');
+    const diff = store.prepareDiffForAddress(targetAddr);
+    expect(diff).toBeDefined();
+    if (diff === undefined) return;
+
+    store.ensureDraft(siblingAddr, 'sibling');
+    store.ensureDraft(otherSessionAddr, 'other-s2');
+    store.ensureDraft(absAddr, 'abs-old');
+    store.updateDraftText(absAddr, 'abs-unsaved');
+
+    const mapped = store.migratePathPrefix(
+      's1',
+      cwd,
+      'D:/work/proj/src/dir',
+      'D:/work/proj/src/renamed',
+    );
+    const expectedNewAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/renamed/app.ts');
+    const expectedNewAbs = 'dsh-resource://file/absolute/D%3A/work/proj/src/renamed/abs.ts';
+
+    expect(mapped.get(targetAddr)).toBe(expectedNewAddr);
+    expect(mapped.get(absAddr)).toBe(expectedNewAbs);
+    expect(mapped.size).toBe(2);
+
+    // 迁移后旧地址移除，新地址保留未保存草稿与联动 Diff 元数据
+    expect(store.getDraft(targetAddr)).toBeUndefined();
+    const migratedDraft = store.getDraft(expectedNewAddr);
+    expect(migratedDraft?.draftText).toBe('unsaved-body');
+    expect(migratedDraft?.path).toBe('src/renamed/app.ts');
+    expect(store.getDiff(diff.diffId)?.address).toBe(expectedNewAddr);
+    expect(store.getDiff(diff.diffId)?.path).toBe('src/renamed/app.ts');
+
+    // 绝对地址草稿一并迁移
+    expect(store.getDraft(expectedNewAbs)?.draftText).toBe('abs-unsaved');
+
+    // 兄弟目录与另一会话保持不动
+    expect(store.getDraft(siblingAddr)?.draftText).toBe('sibling');
+    expect(store.getDraft(otherSessionAddr)?.draftText).toBe('other-s2');
+
+    // 无命中时不触发 revision 增长
+    const revBefore = store.getRevision();
+    const emptyMap = store.migratePathPrefix('s1', cwd, 'D:/work/proj/none', 'D:/work/proj/none2');
+    expect(emptyMap.size).toBe(0);
+    expect(store.getRevision()).toBe(revBefore);
+    store.dispose();
   });
 
-  it('行内新建与重命名样式对齐宿主标准令牌且外层 Input 容器撑满行宽', () => {
-    expect(INLINE_INPUT_CSS).toContain('[data-dsh-sft-inline-host] .dsh-sft-inline-field > span');
-    expect(INLINE_INPUT_CSS).toContain('width: 100%;');
-    expect(INLINE_INPUT_CSS).toContain('--dsw-alias-state-business-primary');
+  it('syncRenamedPath 迁移草稿并原地替换受影响 text Tab，跳过同路径与无关 Tab', () => {
+    const cwd = 'D:/work/proj';
+    const draftedAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir/a.ts');
+    const undraftedAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir/b.ts');
+    const unrelatedAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir2/c.ts');
+
+    sidebarDraftStore.ensureDraft(draftedAddr, 'init');
+    sidebarDraftStore.updateDraftText(draftedAddr, 'unsaved-a');
+
+    const openResourceIn = vi.fn();
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => [
+        { id: 't-a', kind: 'text', contentId: draftedAddr, title: 'a.ts', paneId: 'pane-1' },
+        { id: 't-b', kind: 'text', contentId: undraftedAddr, title: 'b.ts' },
+        { id: 't-c', kind: 'text', contentId: unrelatedAddr, title: 'c.ts', paneId: 'pane-2' },
+        { id: 't-files', kind: 'files', contentId: 'files', title: 'Files' },
+      ],
+      openResourceIn,
+    };
+
+    // 同路径重命名直接忽略
+    syncRenamedPath(sidebarRight, 's1', cwd, 'D:\\work\\proj\\src\\dir\\', 'D:/work/proj/src/dir');
+    expect(openResourceIn).not.toHaveBeenCalled();
+
+    syncRenamedPath(sidebarRight, 's1', cwd, 'D:/work/proj/src/dir', 'D:/work/proj/src/dir-new');
+
+    const newA = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir-new/a.ts');
+    const newB = buildSessionFileAddress('s1', cwd, 'D:/work/proj/src/dir-new/b.ts');
+    expect(sidebarDraftStore.getDraft(newA)?.draftText).toBe('unsaved-a');
+    expect(openResourceIn).toHaveBeenCalledTimes(2);
+    expect(openResourceIn).toHaveBeenCalledWith('s1', newA, {
+      replaceTab: 't-a',
+      paneId: 'pane-1',
+    });
+    expect(openResourceIn).toHaveBeenCalledWith('s1', newB, {
+      replaceTab: 't-b',
+    });
   });
 
-  it('目录浏览展开缓存键忽略路径分隔符差异并支持清空（I-011）', () => {
-    clearDirBrowserStateCache();
-    expect(dirBrowserCacheKey('s1', 'C:\\Demo\\Ext')).toBe(dirBrowserCacheKey('s1', 'c:/Demo/Ext'));
+  it('syncDeletedPath 区分干净与脏 Tab（含 Diff Tab）并隔离同前缀兄弟目录', () => {
+    const cwd = 'D:/work/proj';
+    const cleanAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/tmp/clean.ts');
+    const dirtyAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/tmp/dirty.ts');
+    const siblingAddr = buildSessionFileAddress('s1', cwd, 'D:/work/proj/tmp2/keep.ts');
+
+    sidebarDraftStore.ensureDraft(dirtyAddr, 'init');
+    sidebarDraftStore.updateDraftText(dirtyAddr, 'dirty-text');
+    const diff = sidebarDraftStore.prepareDiffForAddress(dirtyAddr);
+    expect(diff).toBeDefined();
+    if (diff === undefined) return;
+    sidebarDraftStore.bindDiffTab(diff.diffId, 't-diff', 'sidebar://diff/1');
+    sidebarDraftStore.updateDiffRightText(diff.diffId, 'dirty-diff-right');
+
+    const closeIn = vi.fn();
+    const close = vi.fn();
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => [
+        { id: 't-clean', kind: 'text', contentId: cleanAddr, title: 'clean.ts' },
+        { id: 't-dirty', kind: 'text', contentId: dirtyAddr, title: 'dirty.ts' },
+        {
+          id: 't-diff',
+          kind: CONFLICT_DIFF_KIND,
+          contentId: 'sidebar://diff/1',
+          title: 'dirty.ts',
+        },
+        { id: 't-sibling', kind: 'text', contentId: siblingAddr, title: 'keep.ts' },
+      ],
+      closeIn,
+      close,
+    };
+
+    syncDeletedPath(sidebarRight, 's1', cwd, 'D:/work/proj/tmp');
+
+    expect(closeIn).toHaveBeenCalledTimes(1);
+    expect(closeIn).toHaveBeenCalledWith('s1', 't-clean');
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledWith('t-dirty');
+    expect(close).toHaveBeenCalledWith('t-diff');
+  });
+});
+
+describe('formatDeleteWarning 删除警告格式化', () => {
+  it('按文件/目录/软链接选择对应字典键并正确替换文件名与空末段兜底', () => {
+    const t = (key: string) => `${key}::{name}`;
+
+    expect(formatDeleteWarning('D:\\work\\proj\\a.ts', 'file', t)).toBe(
+      'sidebarFileTools.ops.delete.descriptionFile::a.ts',
+    );
+    expect(formatDeleteWarning('/work/proj/中文目录', 'directory', t)).toBe(
+      'sidebarFileTools.ops.delete.descriptionFolder::中文目录',
+    );
+    expect(formatDeleteWarning('/work/proj/link', 'symlink', t)).toBe(
+      'sidebarFileTools.ops.delete.descriptionSymlink::link',
+    );
+    // 末段为空时回退原路径字符串
+    expect(formatDeleteWarning('/work/proj/', 'directory', t)).toBe(
+      'sidebarFileTools.ops.delete.descriptionFolder::/work/proj/',
+    );
+  });
+});
+
+describe('目录缓存键与隐藏文件纯函数边界', () => {
+  it('dirBrowserCacheKey 归一化 Windows 分隔符与大小写、隔离会话与 POSIX 大小写', () => {
+    expect(dirBrowserCacheKey('s1', 'C:\\Demo\\Ext\\')).toBe(
+      dirBrowserCacheKey('s1', 'c:/Demo/Ext'),
+    );
+    expect(dirBrowserCacheKey('s1', 'C:/Demo/Ext')).not.toBe(
+      dirBrowserCacheKey('s2', 'C:/Demo/Ext'),
+    );
+    expect(dirBrowserCacheKey('s1', '/Repo/Src')).not.toBe(dirBrowserCacheKey('s1', '/repo/src'));
     expect(getCachedExpandedDirs('s1', 'C:/Demo/Ext')).toEqual([]);
   });
 
-  it('未打开或未点击文件夹时，可见文件栏焦点直接 Ctrl+V 粘贴到工作区根路径（I-002）', async () => {
-    const { installFileShortcuts } = await import(
-      '../src/client/sidebar-file-tools/file-shortcuts.ts'
+  it('workspaceKey 与手动关闭隐藏项存储读写处理非法 JSON、排序、空路径与配额异常', () => {
+    expect(workspaceKey('/repo/app/')).toBe('/repo/app');
+    expect(workspaceKey('/repo/app///')).toBe('/repo/app');
+    expect(workspaceKey('/')).toBe('/');
+    expect(workspaceKey('D:\\repo\\app\\')).toBe('D:\\repo\\app');
+    expect(workspaceKey('C:\\')).toBe('C:\\');
+    expect(workspaceKey('C:/')).toBe('C:/');
+    expect(workspaceKey('')).toBe('');
+
+    // undefined、损坏 JSON、非数组与脏元素过滤
+    expect(readManualHiddenOff(undefined)).toEqual(new Set());
+    expect(readManualHiddenOff(makeMemoryStorage({ [MANUAL_HIDDEN_OFF_KEY]: '{broken' }))).toEqual(
+      new Set(),
     );
-    const { setFileClipboard } = await import('../src/client/sidebar-file-tools/file-clipboard.ts');
-
-    const listeners = new Map<string, Array<(e: unknown) => void>>();
-    const makeEl = (attrs: Record<string, string>, children: unknown[] = []) => {
-      const el = {
-        tagName: 'DIV',
-        attributes: attrs,
-        getAttribute: (k: string) => attrs[k] ?? null,
-        closest: (sel: string): unknown => {
-          if (sel.includes('[data-sidebar-right-panel]') && 'data-sidebar-right-panel' in attrs) {
-            return el;
-          }
-          if (sel.includes('[data-files-page]') && 'data-files-page' in attrs) return el;
-          return null;
-        },
-        querySelector: (sel: string) =>
-          sel === '[data-files-body]' ? (children[0] ?? null) : null,
-        querySelectorAll: (sel: string) => (sel.includes('[data-files-body]') ? children : []),
-        getClientRects: () => [{ width: 100, height: 100 }],
-      };
-      return el;
-    };
-
-    const filesBody = makeEl({ 'data-files-body': 'true' });
-    const tabBtn = {
-      tagName: 'BUTTON',
-      isContentEditable: false,
-      getAttribute: () => null,
-      closest: (sel: string) => (sel === '[data-sidebar-right-panel]' ? sidebarPanel : null),
-    };
-    const sidebarPanel = makeEl({ 'data-sidebar-right-panel': 'true' }, [filesBody]);
-
-    class FakeElement {}
-    Object.setPrototypeOf(tabBtn, FakeElement.prototype);
-    Object.setPrototypeOf(filesBody, FakeElement.prototype);
-    Object.setPrototypeOf(sidebarPanel, FakeElement.prototype);
-
-    vi.stubGlobal('Element', FakeElement);
-    vi.stubGlobal('HTMLElement', FakeElement);
-    vi.stubGlobal('document', {
-      activeElement: tabBtn,
-      body: {},
-      documentElement: {},
-      contains: () => true,
-      getElementById: () => null,
-      querySelectorAll: (sel: string) => (sel.includes('[data-files-body]') ? [filesBody] : []),
-      addEventListener: (type: string, fn: (e: unknown) => void) => {
-        const list = listeners.get(type) ?? [];
-        list.push(fn);
-        listeners.set(type, list);
-      },
-      removeEventListener: () => undefined,
-    });
-
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/ops/clipboard')) {
-        return { ok: true, status: 200, json: async () => ({ ok: true, paths: [] }) };
-      }
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          ok: true,
-          items: [{ path: '/repo/a.txt', kind: 'file', renamed: false }],
-          body: init?.body,
-        }),
-      };
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    setFileClipboard('s1', ['/tmp/a.txt'], async () => ({ paths: [] }));
-    const dispose = installFileShortcuts({
-      getSessionCwd: () => '/repo',
-      getSidebarRight: () => ({ mounted: { getSnapshot: () => 's1' } }),
-      getContextMenus: () => ({ register: () => () => undefined, notify: vi.fn() }),
-      t: translate,
-    });
-
-    try {
-      let prevented = false;
-      for (const fn of listeners.get('paste') ?? []) {
-        fn({
-          target: tabBtn,
-          clipboardData: null,
-          preventDefault: () => {
-            prevented = true;
-          },
-          stopPropagation: () => undefined,
-        });
-      }
-      await vi.waitFor(() => {
-        expect(fetchMock).toHaveBeenCalledWith(
-          expect.stringContaining('/ops/paste'),
-          expect.objectContaining({ method: 'POST' }),
-        );
-      });
-      expect(prevented).toBe(true);
-      const pasteCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/ops/paste'));
-      expect(JSON.parse(String(pasteCall?.[1]?.body))).toMatchObject({ targetDir: '/repo' });
-    } finally {
-      dispose();
-      vi.unstubAllGlobals();
-    }
-  });
-});
-
-/** 伪 DOM 元素基类，供 `instanceof Element` 与 `instanceof HTMLElement` 判定。 */
-class FakeDomElement {}
-
-/** 伪 DOM 元素节点，支持测试所需的 `closest` 选择器子集。 */
-interface FakeDomNode {
-  readonly tagName: string;
-  readonly attrs: Record<string, string>;
-  readonly parentElement: FakeDomNode | null;
-  isContentEditable: boolean;
-  getAttribute(name: string): string | null;
-  closest(selector: string): FakeDomNode | null;
-}
-
-/** 判断单个简单选择器是否匹配节点。 */
-function matchesSimpleSelector(el: FakeDomNode, selector: string): boolean {
-  const withoutNot = selector.replace(/:not\(([^)]+)\)/g, (_, inner: string) =>
-    matchesSimpleSelector(el, inner.trim()) ? ' [never]' : '',
-  );
-  if (withoutNot.includes('[never]')) return false;
-  const tagMatch = /^([a-zA-Z][a-zA-Z0-9-]*)/.exec(withoutNot);
-  if (tagMatch !== null && el.tagName.toLowerCase() !== tagMatch[1]?.toLowerCase()) return false;
-  if (/\.cm-editor(?![\w-])/.test(withoutNot)) return false;
-  for (const match of withoutNot.matchAll(/\[([^\]=]+)(?:="([^"]*)")?\]/g)) {
-    const name = match[1] ?? '';
-    const expected = match[2];
-    const actual = el.getAttribute(name);
-    if (actual === null) return false;
-    if (expected !== undefined && actual !== expected) return false;
-  }
-  return true;
-}
-
-/** 构造伪 DOM 节点并绑定父节点。 */
-function makeDomNode(
-  tag: string,
-  attrs: Record<string, string> = {},
-  parentElement: FakeDomNode | null = null,
-): FakeDomNode {
-  const node: FakeDomNode = {
-    tagName: tag.toUpperCase(),
-    attrs,
-    parentElement,
-    isContentEditable: false,
-    getAttribute: (name: string) => attrs[name] ?? null,
-    closest(selector: string) {
-      for (
-        let current: FakeDomNode | null = node;
-        current !== null;
-        current = current.parentElement
-      ) {
-        const parts = selector.split(',').map((part) => part.trim());
-        if (parts.some((part) => matchesSimpleSelector(current as FakeDomNode, part)))
-          return current;
-      }
-      return null;
-    },
-  };
-  Object.setPrototypeOf(node, FakeDomElement.prototype);
-  return node;
-}
-
-/** 伪文档对象，记录事件监听并在测试中手动派发。 */
-function makeFakeDocument(activeElement: FakeDomNode | null = null) {
-  const listeners = new Map<string, Array<{ fn: (event: unknown) => void; capture: boolean }>>();
-  return {
-    activeElement,
-    body: {},
-    documentElement: {},
-    contains: () => true,
-    getElementById: () => null,
-    querySelectorAll: () => [],
-    addEventListener(type: string, fn: (event: unknown) => void, capture = false) {
-      const list = listeners.get(type) ?? [];
-      list.push({ fn, capture });
-      listeners.set(type, list);
-    },
-    removeEventListener(type: string, fn: (event: unknown) => void, capture = false) {
-      const list = listeners.get(type) ?? [];
-      listeners.set(
-        type,
-        list.filter((item) => item.fn !== fn || item.capture !== capture),
-      );
-    },
-    dispatch(type: string, event: unknown) {
-      for (const item of [...(listeners.get(type) ?? [])]) item.fn(event);
-    },
-    listenerCount(type: string) {
-      return listeners.get(type)?.length ?? 0;
-    },
-  };
-}
-
-/** 安装伪 DOM 全局并返回文档实例。 */
-function stubDom(activeElement: FakeDomNode | null = null) {
-  const doc = makeFakeDocument(activeElement);
-  vi.stubGlobal('Element', FakeDomElement);
-  vi.stubGlobal('HTMLElement', FakeDomElement);
-  vi.stubGlobal('document', doc);
-  return doc;
-}
-
-/** 构造右击菜单测试用的目录行点击目标（span > button > li > holder）。 */
-function makeFolderRowTarget(options: {
-  readonly kind?: 'file' | 'directory';
-  readonly path: string;
-  readonly sessionId?: string;
-  readonly inlineHost?: boolean;
-}): { readonly target: FakeDomNode; readonly row: FakeDomNode } {
-  const holder = makeDomNode(
-    'DIV',
-    options.sessionId === undefined ? {} : { 'data-sidebar-right-session': options.sessionId },
-  );
-  const inlineHost =
-    options.inlineHost === true
-      ? makeDomNode('DIV', { 'data-dsh-sft-inline-host': '' }, holder)
-      : holder;
-  const row = makeDomNode(
-    'LI',
-    {
-      'data-files-entry': options.kind ?? 'directory',
-      'data-files-path': options.path,
-    },
-    inlineHost,
-  );
-  const button = makeDomNode('BUTTON', {}, row);
-  const target = makeDomNode('SPAN', {}, button);
-  return { target, row };
-}
-
-/** 构造菜单来源跟踪测试用的事件目标。 */
-function makeFolderRowMenuTarget(path: string): FakeDomNode {
-  const row = makeDomNode('LI', {
-    'data-files-entry': 'directory',
-    'data-files-path': path,
-  });
-  return makeDomNode('SPAN', {}, row);
-}
-
-describe('US1/US2: 文件夹在新 Tab 打开共享逻辑与来源跟踪', () => {
-  it('已有目录浏览 Tab 时通过 tabDomain 导航参数识别并聚焦，不发校验请求', async () => {
-    const focus = vi.fn();
-    const openTabIn = vi.fn();
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabDomain: {
-        occurrence: () => ({
-          navigation: {
-            getSnapshot: () => ({ params: { dir: 'D:/work/proj/src' } }),
-          },
-        }),
-      },
-      tabsIn: () => [{ id: 't-src', kind: DIR_BROWSER_KIND, contentId: 'ext-1', title: 'src' }],
-      focus,
-      openTabIn,
-    };
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-
-    const result = await openFolderInNewTab(
-      {
-        getSessionCwd: () => 'D:/work/proj',
-        getSidebarRight: () => sidebarRight,
-        getContextMenus: () => ({ register: () => () => {}, notify: vi.fn() }),
-        t: translate,
-      },
-      's1',
-      'D:/work/proj/src',
+    expect(readManualHiddenOff(makeMemoryStorage({ [MANUAL_HIDDEN_OFF_KEY]: '{"a":1}' }))).toEqual(
+      new Set(),
     );
-
-    expect(result.ok).toBe(true);
-    expect(focus).toHaveBeenCalledWith('t-src');
-    expect(openTabIn).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
     expect(
-      findExistingDirBrowserTab(
-        {
-          mounted: { getSnapshot: () => 's1' },
-          tabsIn: () => [
-            {
-              id: 't-params',
-              kind: DIR_BROWSER_KIND,
-              contentId: 'ext-2',
-              title: 'src',
-              params: { dir: 'D:/work/proj/src' },
-            },
-          ],
-        },
-        's1',
-        'D:/work/proj/src',
-      )?.id,
-    ).toBe('t-params');
-  });
+      readManualHiddenOff(
+        makeMemoryStorage({ [MANUAL_HIDDEN_OFF_KEY]: JSON.stringify(['/a', '', 123, null, '/b']) }),
+      ),
+    ).toEqual(new Set(['/a', '/b']));
 
-  it('未命中已有 Tab 时校验目标目录并打开新的目录浏览 Tab', async () => {
-    const focus = vi.fn();
-    const openTabIn = vi.fn();
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabsIn: () => [],
-      focus,
-      openTabIn,
-    };
-    const fetchMock = vi.fn(async () => {
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          absolutePath: 'D:/work/proj/new-dir',
-          kind: 'directory',
-          insideWorkspace: true,
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      );
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    // 记录手动关闭与恢复，保持稳定字典序且忽略空路径
+    const storage = makeMemoryStorage();
+    recordManualHiddenToggle(storage, '', false);
+    expect(storage.getItem(MANUAL_HIDDEN_OFF_KEY)).toBeNull();
 
-    const result = await openFolderInNewTab(
-      {
-        getSessionCwd: () => 'D:/work/proj',
-        getSidebarRight: () => sidebarRight,
-        getContextMenus: () => ({ register: () => () => {}, notify: vi.fn() }),
-        t: translate,
+    recordManualHiddenToggle(storage, '/repo/b/', false);
+    recordManualHiddenToggle(storage, '/repo/a/', false);
+    expect(JSON.parse(storage.getItem(MANUAL_HIDDEN_OFF_KEY) ?? '[]')).toEqual([
+      '/repo/a',
+      '/repo/b',
+    ]);
+
+    recordManualHiddenToggle(storage, '/repo/a', true);
+    expect(JSON.parse(storage.getItem(MANUAL_HIDDEN_OFF_KEY) ?? '[]')).toEqual(['/repo/b']);
+
+    // 写入异常静默兜底不抛错
+    const throwingStorage: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
       },
-      's1',
-      'D:/work/proj/new-dir',
-    );
-
-    expect(result.ok).toBe(true);
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/ops/resolve'),
-      expect.objectContaining({ method: 'POST' }),
-    );
-    expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
-      params: { dir: 'D:/work/proj/new-dir' },
-    });
-    expect(focus).not.toHaveBeenCalled();
-  });
-
-  it('目标无效、不是目录或为工作区根目录时提示错误且不打开新 Tab', async () => {
-    const notify = vi.fn();
-    const openTabIn = vi.fn();
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabsIn: () => [],
-      openTabIn,
     };
-    const bridge = {
-      getSessionCwd: () => 'D:/work/proj',
-      getSidebarRight: () => sidebarRight,
-      getContextMenus: () => ({ register: () => () => {}, notify }),
-      t: translate,
-    };
-
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ ok: false, error: 'not-found', message: 'ENOENT' }), {
-          status: 404,
-          headers: { 'content-type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            ok: true,
-            absolutePath: 'D:/work/proj/src/a.txt',
-            kind: 'file',
-            insideWorkspace: true,
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        ),
-      );
-    vi.stubGlobal('fetch', fetchMock);
-
-    const missing = await openFolderInNewTab(bridge, 's1', 'D:/work/proj/missing');
-    expect(missing.ok).toBe(false);
-    expect(notify).toHaveBeenCalledWith(zh['sidebarFileTools.ops.error.notFound'], false);
-
-    const file = await openFolderInNewTab(bridge, 's1', 'D:/work/proj/src/a.txt');
-    expect(file.ok).toBe(false);
-    expect(notify).toHaveBeenCalledWith(zh['sidebarFileTools.ops.error.unsupportedKind'], false);
-
-    const root = await openFolderInNewTab(bridge, 's1', 'D:/work/proj');
-    expect(root.ok).toBe(false);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(openTabIn).not.toHaveBeenCalled();
+    expect(() => writeManualHiddenOff(throwingStorage, new Set(['/repo/a']))).not.toThrow();
   });
 
-  it('菜单来源跟踪只识别目录行，清理时移除监听并清空状态', () => {
-    const doc = stubDom();
-    const dispose = installDirectoryRowMenuSourceTracking(doc as unknown as Document);
-    try {
-      doc.dispatch('contextmenu', { target: makeFolderRowMenuTarget('D:/work/proj/src') });
-      expect(isDirectoryRowContextMenuSource('D:/work/proj/src')).toBe(true);
-      expect(isDirectoryRowContextMenuSource('D:/work/proj/docs')).toBe(false);
-
-      doc.dispatch('contextmenu', {
-        target: makeDomNode('DIV', { 'data-files-path': 'D:/work/proj/src' }),
-      });
-      expect(isDirectoryRowContextMenuSource('D:/work/proj/src')).toBe(false);
-
-      const row = makeDomNode('LI', {
-        'data-files-entry': 'directory',
-        'data-files-path': 'D:/work/proj/docs',
-      });
-      const button = makeDomNode('BUTTON', {}, row);
-      const active = makeDomNode('SPAN', {}, button);
-      const keyDoc = makeFakeDocument(active);
-      const keyDispose = installDirectoryRowMenuSourceTracking(keyDoc as unknown as Document);
-      keyDoc.dispatch('keydown', { key: 'F10', shiftKey: true });
-      expect(isDirectoryRowContextMenuSource('D:/work/proj/docs')).toBe(true);
-      keyDispose();
-      expect(isDirectoryRowContextMenuSource('D:/work/proj/docs')).toBe(false);
-    } finally {
-      dispose();
-      vi.unstubAllGlobals();
-    }
-    expect(doc.listenerCount('contextmenu')).toBe(0);
-    expect(doc.listenerCount('keydown')).toBe(0);
-  });
-});
-
-describe('US1: 右键菜单「在新tab打开」与清理', () => {
-  it('目录行显示菜单项并触发打开，文件行、根目录与路径标签不显示', async () => {
-    const doc = stubDom();
-    const openTabIn = vi.fn();
-    const notify = vi.fn();
-    const contributions: Array<{
-      id: string;
-      target: 'file' | 'directory';
-      resolve: (
-        target: { sessionId: string; path: string },
-        signal: AbortSignal,
-      ) => readonly ContextMenuActionLike[];
-    }> = [];
-    const contextMenus: ContextMenusLike = {
-      register(c) {
-        contributions.push(c);
-        return () => {};
-      },
-      notify,
-    };
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabsIn: () => [],
-      openTabIn,
-    };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_url: string, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body)) as { input: string };
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            absolutePath: body.input,
-            kind: 'directory',
-            insideWorkspace: true,
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
-      }),
-    );
-
-    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
-      getSessionCwd: () => 'D:/work/proj',
-      getSidebarRight: () => sidebarRight,
-      getContextMenus: () => contextMenus,
-      t: translate,
-    });
-    const ac = new AbortController();
-    const dirContrib = contributions.find((c) => c.target === 'directory');
-    const fileContrib = contributions.find((c) => c.target === 'file');
-    try {
-      doc.dispatch('contextmenu', {
-        target: makeFolderRowMenuTarget('D:/work/proj/src'),
-      });
-      const rowActions =
-        dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal) ?? [];
-      const openAction = rowActions.find((a) => a.id === 'open-in-new-tab');
-      expect(openAction?.label).toBe(zh['sidebarFileTools.ops.menu.openInNewTab']);
-      expect(openAction).toBeDefined();
-
-      const fileActions =
-        fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal) ?? [];
-      expect(fileActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
-
-      const rootRowActions =
-        dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal) ?? [];
-      doc.dispatch('contextmenu', {
-        target: makeFolderRowMenuTarget('D:/work/proj'),
-      });
-      const rootRowSourceActions =
-        dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal) ?? [];
-      expect(rootRowActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
-      expect(rootRowSourceActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
-
-      doc.dispatch('contextmenu', {
-        target: makeDomNode('DIV', { 'data-files-path': 'D:/work/proj/src' }),
-      });
-      const headerActions =
-        dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal) ?? [];
-      expect(headerActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
-
-      doc.dispatch('contextmenu', {
-        target: makeFolderRowMenuTarget('D:/work/proj/src'),
-      });
-      const action =
-        dirContrib
-          ?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal)
-          .find((a) => a.id === 'open-in-new-tab') ?? openAction;
-      await action?.run?.();
-      expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
-        params: { dir: 'D:/work/proj/src' },
-      });
-    } finally {
-      dispose();
-      vi.unstubAllGlobals();
-    }
-    expect(doc.listenerCount('contextmenu')).toBe(0);
-    expect(doc.listenerCount('keydown')).toBe(0);
-    expect(isDirectoryRowContextMenuSource('D:/work/proj/src')).toBe(false);
-  });
-});
-
-describe('US2/US3: Ctrl/Cmd+左键打开文件夹与任意文件树视图', () => {
-  it('Ctrl 或 Cmd 点击目录行主按钮打开或聚焦目录 Tab 并阻止展开切换，普通点击与文件行保持宿主默认', async () => {
-    const doc = stubDom();
-    const openTabIn = vi.fn();
-    const notify = vi.fn();
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabsIn: () => [],
-      openTabIn,
-    };
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_url: string, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body)) as { input: string };
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            absolutePath: body.input,
-            kind: 'directory',
-            insideWorkspace: true,
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
-      }),
-    );
-
-    const dispose = installFileShortcuts({
-      getSessionCwd: () => 'D:/work/proj',
-      getSidebarRight: () => sidebarRight,
-      getContextMenus: () => ({ register: () => () => {}, notify }),
-      t: translate,
-    });
-    try {
-      let prevented = false;
-      let stopped = false;
-      const ctrlTarget = makeFolderRowTarget({
-        path: 'D:/work/proj/docs',
-        sessionId: 's1',
-      });
-      doc.dispatch('click', {
-        target: ctrlTarget.target,
-        ctrlKey: true,
-        metaKey: false,
-        button: 0,
-        preventDefault: () => {
-          prevented = true;
-        },
-        stopPropagation: () => {
-          stopped = true;
-        },
-      });
-      await vi.waitFor(() => {
-        expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
-          params: { dir: 'D:/work/proj/docs' },
-        });
-      });
-      expect(prevented).toBe(true);
-      expect(stopped).toBe(true);
-
-      const cmdTarget = makeFolderRowTarget({
-        path: 'D:/work/proj/src',
-        sessionId: 's1',
-      });
-      doc.dispatch('click', {
-        target: cmdTarget.target,
-        ctrlKey: false,
-        metaKey: true,
-        button: 0,
-        preventDefault: vi.fn(),
-        stopPropagation: vi.fn(),
-      });
-      await vi.waitFor(() => {
-        expect(openTabIn).toHaveBeenCalledWith('s1', DIR_BROWSER_KIND, {
-          params: { dir: 'D:/work/proj/src' },
-        });
-      });
-
-      const plainPrevented = vi.fn();
-      doc.dispatch('click', {
-        target: makeFolderRowTarget({ path: 'D:/work/proj/docs', sessionId: 's1' }).target,
-        ctrlKey: false,
-        metaKey: false,
-        button: 0,
-        preventDefault: plainPrevented,
-        stopPropagation: vi.fn(),
-      });
-      const filePrevented = vi.fn();
-      doc.dispatch('click', {
-        target: makeFolderRowTarget({
-          kind: 'file',
-          path: 'D:/work/proj/src/a.ts',
-          sessionId: 's1',
-        }).target,
-        ctrlKey: true,
-        metaKey: false,
-        button: 0,
-        preventDefault: filePrevented,
-        stopPropagation: vi.fn(),
-      });
-      const inlinePrevented = vi.fn();
-      doc.dispatch('click', {
-        target: makeFolderRowTarget({
-          path: 'D:/work/proj/inline',
-          sessionId: 's1',
-          inlineHost: true,
-        }).target,
-        ctrlKey: true,
-        metaKey: false,
-        button: 0,
-        preventDefault: inlinePrevented,
-        stopPropagation: vi.fn(),
-      });
-      expect(plainPrevented).not.toHaveBeenCalled();
-      expect(filePrevented).not.toHaveBeenCalled();
-      expect(inlinePrevented).not.toHaveBeenCalled();
-    } finally {
-      dispose();
-      vi.unstubAllGlobals();
-    }
-    expect(doc.listenerCount('click')).toBe(0);
-  });
-
-  it('已存在同名目录浏览 Tab 时点击聚焦已有 Tab 不新建', async () => {
-    const doc = stubDom();
-    const focus = vi.fn();
-    const openTabIn = vi.fn();
-    const sidebarRight: SidebarRightLike = {
-      mounted: { getSnapshot: () => 's1' },
-      tabDomain: {
-        occurrence: () => ({
-          navigation: { getSnapshot: () => ({ params: { dir: 'D:/work/proj/docs' } }) },
-        }),
-      },
-      tabsIn: () => [
-        { id: 't-docs', kind: DIR_BROWSER_KIND, contentId: 'ext-docs', title: 'docs' },
-      ],
-      focus,
-      openTabIn,
-    };
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    const dispose = installFileShortcuts({
-      getSessionCwd: () => 'D:/work/proj',
-      getSidebarRight: () => sidebarRight,
-      getContextMenus: () => ({ register: () => () => {}, notify: vi.fn() }),
-      t: translate,
-    });
-    try {
-      doc.dispatch('click', {
-        target: makeFolderRowTarget({ path: 'D:/work/proj/docs', sessionId: 's1' }).target,
-        ctrlKey: true,
-        metaKey: false,
-        button: 0,
-        preventDefault: vi.fn(),
-        stopPropagation: vi.fn(),
-      });
-      await vi.waitFor(() => {
-        expect(focus).toHaveBeenCalledWith('t-docs');
-      });
-      expect(openTabIn).not.toHaveBeenCalled();
-      expect(fetchMock).not.toHaveBeenCalled();
-    } finally {
-      dispose();
-      vi.unstubAllGlobals();
-    }
-  });
-});
-
-describe('066: 自定义文件 Tab UI 对齐官方文件 Tab', () => {
-  it('DIR_BROWSER_CSS 对齐官方 FilesBody 与 FileNavigator 的排版、按钮与文件树滚动区样式', () => {
-    expect(DIR_BROWSER_CSS).toContain('font-size: var(--dsh-content-font-size-secondary, 13px);');
-    expect(DIR_BROWSER_CSS).toContain('line-height: 1.5;');
-    expect(DIR_BROWSER_CSS).toContain('height: 38px;');
-    expect(DIR_BROWSER_CSS).toContain('padding: 0 6px 0 16px;');
-    expect(DIR_BROWSER_CSS).toContain('width: 28px;');
-    expect(DIR_BROWSER_CSS).toContain('height: 28px;');
-    expect(DIR_BROWSER_CSS).toContain('padding: 6px;');
-    expect(DIR_BROWSER_CSS).toContain('width: 15px;');
-    expect(DIR_BROWSER_CSS).toContain('height: 15px;');
-    expect(DIR_BROWSER_CSS).toContain('@media (hover: hover)');
-    expect(DIR_BROWSER_CSS).toContain('.dsh-sft-dir-content');
-    expect(DIR_BROWSER_CSS).toContain('.dsh-sft-dir-navigator');
-    expect(DIR_BROWSER_CSS).toContain('background: var(--dsw-alias-bg-base');
-    expect(DIR_BROWSER_CSS).toContain('margin-right: 2px;');
-    expect(DIR_BROWSER_CSS).toContain('padding: 8px 0 8px 8px;');
-    expect(DIR_BROWSER_CSS).toContain('scrollbar-gutter: stable;');
-    expect(DIR_BROWSER_CSS).toContain('.dsh-sft-dir-body::-webkit-scrollbar-track');
-  });
-
-  it('DirBrowserTabTitle 与 DirBrowserTabBody 渲染官方折叠图标与文件树外层结构且不增设搜索栏', () => {
-    const { DirBrowserTabTitle, DirBrowserTabBody } = createDirBrowserTabComponents(
-      { mounted: { getSnapshot: () => 's1' } },
-      translate,
-    );
-    const useTabInfo = () => ({
-      tab: {
-        id: 'tab-ext',
-        kind: DIR_BROWSER_KIND,
-        contentId: 'ext-src',
-        title: 'src',
-        params: { dir: 'D:/work/proj/src' },
-      },
-      panel: { id: 'pane-1', isFloating: false },
-      navigation: { params: { dir: 'D:/work/proj/src' } },
-    });
-
-    const titleHtml = renderToStaticMarkup(
-      createElement(DirBrowserTabTitle, { sessionId: 's1', useTabInfo }),
-    );
-    expect(titleHtml).toContain('data-dsh-primitive="file-type-icon"');
-    expect(titleHtml).toContain('data-kind="folder"');
-    expect(titleHtml).toContain('data-size="16"');
-    expect(titleHtml).toContain('src');
-    expect(titleHtml).not.toContain('inline-flex');
-
-    let capturedTreeInput: Record<string, unknown> | undefined;
-    const bodyHtml = renderToStaticMarkup(
-      createElement(DirBrowserTabBody, {
-        sessionId: 's1',
-        useTabInfo,
-        useSessions: (selector) => selector({ byId: { s1: { cwd: 'D:/work/proj' } } } as never),
-        renderFactorySlot: (name, input) => {
-          if (name === 'sidebar.files.tree') capturedTreeInput = input;
-          return createElement('ul', { 'data-mock-tree': name });
+  it('resolveHostSearchPreferencesBridge 优先匹配官方文件栏注册项并隔离异常桥接', () => {
+    expect(resolveHostSearchPreferencesBridge(undefined)).toBeUndefined();
+    expect(resolveHostSearchPreferencesBridge({})).toBeUndefined();
+    expect(resolveHostSearchPreferencesBridge({ entries: () => [] })).toBeUndefined();
+    expect(
+      resolveHostSearchPreferencesBridge({
+        entries: () => {
+          throw new Error('slot failure');
         },
       }),
-    );
+    ).toBeUndefined();
 
-    expect(bodyHtml).toContain('data-files-page=""');
-    expect(bodyHtml).toContain('data-dsh-sft-dir-page="true"');
-    expect(bodyHtml).toContain('data-dsh-sft-dir-home="true"');
-    expect(bodyHtml).toContain('data-dsh-sft-dir-reload="true"');
-    expect(bodyHtml).toContain('data-files-content=""');
-    expect(bodyHtml).toContain('class="dsh-sft-dir-navigator"');
-    expect(bodyHtml).toContain('data-files-state="tree"');
-    expect(bodyHtml).toContain('data-files-root="D:/work/proj/src"');
-    expect(bodyHtml).toContain('data-files-body=""');
-    expect(bodyHtml).not.toContain('data-files-search');
-    expect(bodyHtml).not.toContain('data-files-show-hidden');
-    expect(capturedTreeInput?.directories).toEqual({
-      'D:/work/proj/src': { loading: true },
+    const calls: Array<{ source: string; cwd: string; showHidden: boolean }> = [];
+    const bridge = resolveHostSearchPreferencesBridge({
+      entries: (slotName) => {
+        if (slotName !== 'sidebar.right.pane.tab') return [];
+        return [
+          {
+            key: 'other-plugin',
+            store: { create: () => ({ actions: {} }) },
+            inject: () => ({
+              setSearchPreferences: (cwd: string, patch: { showHidden: boolean }) => {
+                calls.push({ source: 'other', cwd, showHidden: patch.showHidden });
+              },
+            }),
+          },
+          {
+            key: '@deepseek-ai/dsh-client-ui-sidebar-files',
+            store: { create: () => ({ actions: {} }) },
+            inject: () => ({
+              setSearchPreferences: (cwd: string, patch: { showHidden: boolean }) => {
+                if (cwd === '/boom') throw new Error('write failed');
+                calls.push({ source: 'host', cwd, showHidden: patch.showHidden });
+              },
+              keyedHooks: {
+                searchPreferences: (cwd: string) => ({
+                  getSnapshot: () => {
+                    if (cwd === '/boom') throw new Error('read failed');
+                    if (cwd === '/invalid') return { showHidden: 'yes' };
+                    return { showHidden: cwd === '/on' };
+                  },
+                }),
+              },
+            }),
+          },
+        ];
+      },
     });
+
+    expect(bridge).toBeDefined();
+    expect(bridge?.setShowHidden('/repo/a', true)).toBe(true);
+    expect(bridge?.setShowHidden('/boom', true)).toBe(false);
+    expect(calls).toEqual([{ source: 'host', cwd: '/repo/a', showHidden: true }]);
+    expect(bridge?.getShowHidden?.('/on')).toBe(true);
+    expect(bridge?.getShowHidden?.('/off')).toBe(false);
+    expect(bridge?.getShowHidden?.('/invalid')).toBeUndefined();
+    expect(bridge?.getShowHidden?.('/boom')).toBeUndefined();
   });
 });

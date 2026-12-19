@@ -1,61 +1,25 @@
-// 探针路由测试：GET 快照无副作用、环境变量门控、参数校验、并发冲突、重置与真实工具写入压力批次。
+// 「Agent优化」探针单元测试：快照聚合、计数递增与重置、门控校验及参数边界处理。
 import { describe, expect, it } from 'vitest';
 
-import { handleAgentOptimizationProbeRequest } from '../src/agent-optimization/probe.ts';
-import { AGENT_OPTIMIZATION_PROBE_PATH } from '../src/rows.ts';
 import {
+  AGENT_OPTIMIZATION_PROBE_PATH,
+  handleAgentOptimizationProbeRequest,
+} from '../src/agent-optimization/probe.ts';
+import {
+  readToolsChangeProbe,
+  recordAgentOptimizationProbe,
+  resetToolsChangeProbe,
   subscribeToolsChange,
   suppressToolsChange,
   type ToolsChangeEventHost,
 } from '../src/tool-change-coordinator.ts';
 
-/** 探针压力测试用 Agent 记录。 */
-interface FakeProbeAgent {
-  readonly id: string;
-  readonly registers: () => number;
-  readonly disposals: () => number;
-  readonly active: () => string | null;
-  readonly ctx: {
-    readonly tools: {
-      register(definition: { readonly name: string }): () => void;
-    };
-  };
-}
+/** 启用探针写动作的测试环境变量。 */
+const PROBE_ENV = { DSH_PRACTICAL_TOOLS_PROBE: '1' } as NodeJS.ProcessEnv;
 
-/** 构造带宿主 `tools/change` 同步通知的探针测试宿主。 */
-function makeProbeHost(agentCount = 1) {
+/** 构造仅包含 `agents` 与 `tools/change` 监听的最小宿主。 */
+function makeProbeHost(agents: readonly unknown[] = []) {
   const listeners = new Set<(...args: never[]) => unknown>();
-  const emit = (): void => {
-    for (const listener of [...listeners]) listener();
-  };
-  const agents: FakeProbeAgent[] = [];
-  for (let index = 0; index < agentCount; index += 1) {
-    let active: string | null = null;
-    let registers = 0;
-    let disposals = 0;
-    agents.push({
-      id: `agent-${index}`,
-      registers: () => registers,
-      disposals: () => disposals,
-      active: () => active,
-      ctx: {
-        tools: {
-          register(definition) {
-            if (active !== null) throw new Error(`duplicate ${definition.name}`);
-            active = definition.name;
-            registers += 1;
-            emit();
-            return () => {
-              if (active !== definition.name) return;
-              active = null;
-              disposals += 1;
-              emit();
-            };
-          },
-        },
-      },
-    });
-  }
   const service = { list: () => agents };
   const host: ToolsChangeEventHost = {
     agents: service,
@@ -68,15 +32,18 @@ function makeProbeHost(agentCount = 1) {
     },
   };
   const requestHost = {
-    get(name: string) {
-      return name === 'agents' ? service : undefined;
+    get(serviceName: string) {
+      return serviceName === 'agents' ? service : undefined;
     },
   };
-  return { host, service, agents, emit, requestHost };
+  const emit = (): void => {
+    for (const listener of [...listeners]) listener();
+  };
+  return { host, service, requestHost, emit };
 }
 
-/** 构造发往探针路由的请求。 */
-function probeRequest(method: 'GET' | 'POST', body?: unknown): Request {
+/** 构造发往探针处理函数的最小请求对象。 */
+function makeProbeRequest(method: string, body?: unknown): Request {
   const init: RequestInit = { method };
   if (body !== undefined) {
     init.headers = { 'content-type': 'application/json' };
@@ -85,223 +52,292 @@ function probeRequest(method: 'GET' | 'POST', body?: unknown): Request {
   return new Request(`http://127.0.0.1${AGENT_OPTIMIZATION_PROBE_PATH}`, init);
 }
 
-/** 测试用环境变量。 */
-const PROBE_ENV = { DSH_PRACTICAL_TOOLS_PROBE: '1' } as NodeJS.ProcessEnv;
-
-/** 等待微任务刷新完成。 */
+/** 等待当前微任务队列刷新完成。 */
 async function flushMicrotask(): Promise<void> {
   await Promise.resolve();
 }
 
-describe('GET 探针快照', () => {
-  it('没有 agents 服务时回答 available:false 与 null', async () => {
-    const response = await handleAgentOptimizationProbeRequest(probeRequest('GET'), {}, {});
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, available: false, probe: null });
-  });
+describe('探针快照聚合与计数重置', () => {
+  it('累加能力计数、事件与屏蔽计数，快照返回独立副本且支持重置后继续累计', async () => {
+    const { host, service, emit } = makeProbeHost();
+    expect(readToolsChangeProbe(service)).toBeNull();
 
-  it('返回协调计数且 GET 不改变快照', async () => {
-    const { host, requestHost, emit } = makeProbeHost();
     subscribeToolsChange(host, () => undefined, 'slimToolSchema');
     subscribeToolsChange(host, () => undefined, 'jobBackgroundWait');
+    recordAgentOptimizationProbe(host, 'slimShadowsRegistered');
+    recordAgentOptimizationProbe(host, 'slimShadowsRegistered', 2);
+    recordAgentOptimizationProbe(host, 'jobShadowsRegistered', 4);
+
+    suppressToolsChange(host, () => {
+      emit();
+      emit();
+    });
+    await flushMicrotask();
+
+    const afterSuppressed = readToolsChangeProbe(service);
+    expect(afterSuppressed).toMatchObject({
+      activeListeners: 2,
+      toolsChangeEvents: 2,
+      suppressedEvents: 2,
+      batchesScheduled: 0,
+      batchesFlushed: 0,
+      listenerRuns: 0,
+      lastFlushAt: null,
+      syncs: {},
+      features: { slimShadowsRegistered: 3, jobShadowsRegistered: 4 },
+    });
+
+    // 修改返回快照副本不影响内部累计状态
+    expect(afterSuppressed).not.toBeNull();
+    if (afterSuppressed === null) throw new Error('missing probe snapshot');
+    (afterSuppressed.features as Record<string, number>).slimShadowsRegistered = 999;
+    expect(readToolsChangeProbe(service)?.features.slimShadowsRegistered).toBe(3);
+
+    emit();
+    emit();
+    await flushMicrotask();
+    expect(readToolsChangeProbe(service)).toMatchObject({
+      toolsChangeEvents: 4,
+      suppressedEvents: 2,
+      batchesScheduled: 1,
+      batchesFlushed: 1,
+      listenerRuns: 2,
+      maxListenersPerBatch: 2,
+      errors: 0,
+      syncs: { slimToolSchema: 1, jobBackgroundWait: 1 },
+    });
+
+    const afterReset = resetToolsChangeProbe(service);
+    expect(afterReset).toMatchObject({
+      activeListeners: 2,
+      toolsChangeEvents: 0,
+      suppressedEvents: 0,
+      batchesScheduled: 0,
+      batchesFlushed: 0,
+      listenerRuns: 0,
+      maxListenersPerBatch: 0,
+      errors: 0,
+      lastFlushAt: null,
+      syncs: {},
+      features: {},
+    });
+  });
+
+  it('GET 缺失 agents 或尚未初始化时返回 available:false，有状态时无副作用返回快照', async () => {
+    for (const host of [{}, { get: () => null }, { get: () => ({ list: 'not-fn' }) }]) {
+      const response = await handleAgentOptimizationProbeRequest(makeProbeRequest('GET'), host, {});
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true, available: false, probe: null });
+    }
+
+    const { host, requestHost, emit } = makeProbeHost();
+    const uninitialized = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('GET'),
+      requestHost,
+      {},
+    );
+    expect(await uninitialized.json()).toEqual({ ok: true, available: false, probe: null });
+
+    subscribeToolsChange(host, () => undefined, 'slimToolSchema');
+    recordAgentOptimizationProbe(host, 'slimShadowsRegistered', 2);
     emit();
     await flushMicrotask();
 
-    const before = await (
-      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
+    const first = await (
+      await handleAgentOptimizationProbeRequest(makeProbeRequest('GET'), requestHost, {})
     ).json();
-    expect(before.ok).toBe(true);
-    expect(before.available).toBe(true);
-    expect(before.probe.activeListeners).toBe(2);
-    expect(before.probe.toolsChangeEvents).toBe(1);
-    expect(before.probe.batchesScheduled).toBe(1);
-    expect(before.probe.batchesFlushed).toBe(1);
-    expect(before.probe.listenerRuns).toBe(2);
-    expect(before.probe.maxListenersPerBatch).toBe(2);
-    expect(before.probe.syncs).toEqual({ slimToolSchema: 1, jobBackgroundWait: 1 });
-    expect(before.probe.errors).toBe(0);
-    expect(typeof before.probe.lastFlushAt).toBe('number');
+    const second = await (
+      await handleAgentOptimizationProbeRequest(makeProbeRequest('GET'), requestHost, {})
+    ).json();
+    expect(first).toEqual(second);
+    expect(first).toMatchObject({
+      ok: true,
+      available: true,
+      probe: {
+        activeListeners: 1,
+        toolsChangeEvents: 1,
+        batchesScheduled: 1,
+        batchesFlushed: 1,
+        listenerRuns: 1,
+        syncs: { slimToolSchema: 1 },
+        features: { slimShadowsRegistered: 2 },
+      },
+    });
+  });
 
-    const after = await (
-      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
+  it('POST reset 清零协调计数并保留订阅，未初始化时返回 available:false', async () => {
+    const emptyHost = makeProbeHost();
+    const emptyReset = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('POST', { action: 'reset' }),
+      emptyHost.requestHost,
+      PROBE_ENV,
+    );
+    expect(emptyReset.status).toBe(200);
+    expect(await emptyReset.json()).toEqual({ ok: true, available: false, probe: null });
+
+    const { host, requestHost, emit } = makeProbeHost();
+    subscribeToolsChange(host, () => undefined, 'slimToolSchema');
+    emit();
+    await flushMicrotask();
+
+    const resetResponse = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('POST', { action: 'reset' }),
+      requestHost,
+      PROBE_ENV,
+    );
+    expect(resetResponse.status).toBe(200);
+    expect(await resetResponse.json()).toMatchObject({
+      ok: true,
+      available: true,
+      probe: {
+        activeListeners: 1,
+        toolsChangeEvents: 0,
+        batchesFlushed: 0,
+        listenerRuns: 0,
+        lastFlushAt: null,
+        syncs: {},
+        features: {},
+      },
+    });
+
+    emit();
+    await flushMicrotask();
+    const afterNextEmit = await (
+      await handleAgentOptimizationProbeRequest(makeProbeRequest('GET'), requestHost, {})
     ).json();
-    expect(after).toEqual(before);
+    expect(afterNextEmit.probe.toolsChangeEvents).toBe(1);
+    expect(afterNextEmit.probe.batchesFlushed).toBe(1);
   });
 });
 
-describe('POST 门控与校验', () => {
-  it('环境变量未开启时拒绝 reset 与 stress 且不改变探针', async () => {
+describe('探针请求方法、门控与参数校验边界', () => {
+  it('拒绝非 GET/POST 方法与未开启环境变量门控的写请求', async () => {
     const { host, requestHost, emit } = makeProbeHost();
     subscribeToolsChange(host, () => undefined, 'slimToolSchema');
     emit();
     await flushMicrotask();
-    const before = await (
-      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
-    ).json();
-    for (const body of [{ action: 'reset' }, { action: 'stress', iterations: 1 }]) {
+
+    for (const method of ['PUT', 'DELETE', 'PATCH']) {
       const response = await handleAgentOptimizationProbeRequest(
-        probeRequest('POST', body),
+        makeProbeRequest(method),
         requestHost,
-        {},
+        PROBE_ENV,
+      );
+      expect(response.status).toBe(405);
+      expect((await response.json()).ok).toBe(false);
+    }
+
+    const before = await (
+      await handleAgentOptimizationProbeRequest(makeProbeRequest('GET'), requestHost, {})
+    ).json();
+    for (const env of [
+      {},
+      { DSH_PRACTICAL_TOOLS_PROBE: '' },
+      { DSH_PRACTICAL_TOOLS_PROBE: '0' },
+      { DSH_PRACTICAL_TOOLS_PROBE: 'true' },
+    ]) {
+      const response = await handleAgentOptimizationProbeRequest(
+        makeProbeRequest('POST', { action: 'reset' }),
+        requestHost,
+        env as NodeJS.ProcessEnv,
       );
       expect(response.status).toBe(403);
       expect((await response.json()).ok).toBe(false);
     }
     const after = await (
-      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
+      await handleAgentOptimizationProbeRequest(makeProbeRequest('GET'), requestHost, {})
     ).json();
     expect(after).toEqual(before);
   });
 
-  it('拒绝非法 JSON、未知动作与非法迭代次数', async () => {
+  it('校验 agents 服务可用性、JSON 格式、动作名与 iterations 边界', async () => {
+    const missingAgents = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('POST', { action: 'reset' }),
+      {},
+      PROBE_ENV,
+    );
+    expect(missingAgents.status).toBe(503);
+
     const { requestHost } = makeProbeHost();
-    const invalidJson = await handleAgentOptimizationProbeRequest(
-      probeRequest('POST', '{bad'),
+    const badJson = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('POST', '{bad'),
       requestHost,
       PROBE_ENV,
     );
-    expect(invalidJson.status).toBe(400);
-    for (const body of [
+    expect(badJson.status).toBe(400);
+
+    for (const invalidBody of [
       null,
+      [],
+      'reset',
+      42,
+      true,
+      {},
       { action: 'unknown' },
       { action: 'stress', iterations: 0 },
+      { action: 'stress', iterations: -1 },
       { action: 'stress', iterations: 201 },
       { action: 'stress', iterations: 1.5 },
       { action: 'stress', iterations: '10' },
+      { action: 'stress', iterations: null },
+      { action: 'stress', iterations: true },
     ]) {
       const response = await handleAgentOptimizationProbeRequest(
-        probeRequest('POST', body),
+        makeProbeRequest('POST', invalidBody),
         requestHost,
         PROBE_ENV,
       );
       expect(response.status).toBe(400);
+      expect((await response.json()).ok).toBe(false);
     }
   });
 
-  it('没有活跃 Agent 时拒绝压力动作', async () => {
-    const { host, requestHost, emit } = makeProbeHost(0);
-    subscribeToolsChange(host, () => undefined, 'slimToolSchema');
-    emit();
-    await flushMicrotask();
-    const response = await handleAgentOptimizationProbeRequest(
-      probeRequest('POST', { action: 'stress', iterations: 1 }),
-      requestHost,
+  it('无可用注册目标返回 409，工具注册抛错返回 500 并释放互斥锁', async () => {
+    const emptyAgents = makeProbeHost([]);
+    const noAgentRes = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('POST', { action: 'stress', iterations: 1 }),
+      emptyAgents.requestHost,
       PROBE_ENV,
     );
-    expect(response.status).toBe(409);
-    expect((await response.json()).ok).toBe(false);
-  });
+    expect(noAgentRes.status).toBe(409);
 
-  it('同一宿主并发压力动作返回 409', async () => {
-    const { requestHost } = makeProbeHost();
-    const first = handleAgentOptimizationProbeRequest(
-      probeRequest('POST', { action: 'stress', iterations: 200 }),
-      requestHost,
+    const incompleteAgents = makeProbeHost([{ id: 'no-tools' }, { id: 'bad', ctx: { tools: {} } }]);
+    const noRegisterRes = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('POST', { action: 'stress', iterations: 1 }),
+      incompleteAgents.requestHost,
       PROBE_ENV,
     );
-    const second = handleAgentOptimizationProbeRequest(
-      probeRequest('POST', { action: 'stress', iterations: 1 }),
-      requestHost,
-      PROBE_ENV,
-    );
-    const responses = await Promise.all([first, second]);
-    expect(responses.map((response) => response.status)).toEqual([200, 409]);
-  });
-});
+    expect(noRegisterRes.status).toBe(409);
 
-describe('reset 与 stress', () => {
-  it('reset 清空计数并保留活跃订阅', async () => {
-    const { host, requestHost, emit } = makeProbeHost();
-    subscribeToolsChange(host, () => undefined, 'slimToolSchema');
-    emit();
-    await flushMicrotask();
-    const response = await handleAgentOptimizationProbeRequest(
-      probeRequest('POST', { action: 'reset' }),
-      requestHost,
+    let failCount = 0;
+    const throwingHost = makeProbeHost([
+      {
+        id: 'throwing',
+        ctx: {
+          tools: {
+            register() {
+              failCount += 1;
+              throw new Error(`boom-${failCount}`);
+            },
+          },
+        },
+      },
+    ]);
+    const firstFail = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('POST', { action: 'stress', iterations: 1 }),
+      throwingHost.requestHost,
       PROBE_ENV,
     );
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.ok).toBe(true);
-    expect(body.probe.activeListeners).toBe(1);
-    expect(body.probe.toolsChangeEvents).toBe(0);
-    expect(body.probe.batchesFlushed).toBe(0);
-    expect(body.probe.listenerRuns).toBe(0);
-    expect(body.probe.syncs).toEqual({});
-    expect(body.probe.features).toEqual({});
-    expect(body.probe.lastFlushAt).toBeNull();
+    expect(firstFail.status).toBe(500);
+    expect(await firstFail.json()).toMatchObject({ ok: false, error: 'boom-1' });
 
-    emit();
-    await flushMicrotask();
-    const next = await (
-      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
-    ).json();
-    expect(next.probe.toolsChangeEvents).toBe(1);
-    expect(next.probe.batchesFlushed).toBe(1);
-  });
-
-  it('stress 通过真实 register/dispose 触发单批刷新并清理临时工具', async () => {
-    const { host, requestHost, agents, emit } = makeProbeHost(2);
-    const calls: string[] = [];
-    subscribeToolsChange(host, () => calls.push('slim'), 'slimToolSchema');
-    subscribeToolsChange(host, () => calls.push('job'), 'jobBackgroundWait');
-    emit();
-    await flushMicrotask();
-    calls.length = 0;
-
-    await handleAgentOptimizationProbeRequest(
-      probeRequest('POST', { action: 'reset' }),
-      requestHost,
+    // 异常退出后互斥锁已释放，下一次请求进入执行而非返回 409
+    const secondFail = await handleAgentOptimizationProbeRequest(
+      makeProbeRequest('POST', { action: 'stress', iterations: 1 }),
+      throwingHost.requestHost,
       PROBE_ENV,
     );
-    const response = await handleAgentOptimizationProbeRequest(
-      probeRequest('POST', { action: 'stress', iterations: 50 }),
-      requestHost,
-      PROBE_ENV,
-    );
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.ok).toBe(true);
-    expect(body.iterations).toBe(50);
-    expect(body.agents).toBe(2);
-    expect(body.registered).toBe(100);
-    expect(typeof body.durationMs).toBe('number');
-    expect(calls).toEqual(['slim', 'job']);
-    expect(body.probe.toolsChangeEvents).toBe(200);
-    expect(body.probe.suppressedEvents).toBe(0);
-    expect(body.probe.batchesScheduled).toBe(1);
-    expect(body.probe.batchesFlushed).toBe(1);
-    expect(body.probe.listenerRuns).toBe(2);
-    expect(body.probe.maxListenersPerBatch).toBe(2);
-    expect(body.probe.syncs).toEqual({ slimToolSchema: 1, jobBackgroundWait: 1 });
-    expect(body.probe.errors).toBe(0);
-    expect(body.probe.flushDurationMaxMs).toBeGreaterThanOrEqual(0);
-    expect(body.probe.syncDurationMaxMs).toBeGreaterThanOrEqual(0);
-    for (const agent of agents) {
-      expect(agent.registers()).toBe(50);
-      expect(agent.disposals()).toBe(50);
-      expect(agent.active()).toBeNull();
-    }
-  });
-
-  it('屏蔽区间内的压力写入事件记入 suppressedEvents 而不触发新批次', async () => {
-    const { host, requestHost, emit } = makeProbeHost();
-    subscribeToolsChange(host, () => undefined, 'slimToolSchema');
-    emit();
-    await flushMicrotask();
-    await handleAgentOptimizationProbeRequest(
-      probeRequest('POST', { action: 'reset' }),
-      requestHost,
-      PROBE_ENV,
-    );
-    suppressToolsChange(host, () => emit());
-    await flushMicrotask();
-    const snapshot = await (
-      await handleAgentOptimizationProbeRequest(probeRequest('GET'), requestHost, {})
-    ).json();
-    expect(snapshot.probe.toolsChangeEvents).toBe(1);
-    expect(snapshot.probe.suppressedEvents).toBe(1);
-    expect(snapshot.probe.batchesScheduled).toBe(0);
-    expect(snapshot.probe.batchesFlushed).toBe(0);
+    expect(secondFail.status).toBe(500);
+    expect(await secondFail.json()).toMatchObject({ ok: false, error: 'boom-2' });
   });
 });

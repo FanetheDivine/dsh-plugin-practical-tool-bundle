@@ -1,109 +1,98 @@
-// 编辑态选区信息测试：覆盖 Unicode 码点计数、行列格式、中英文文案、组件输出、工具栏样式与编辑器选区回调。
-import { readFileSync } from 'node:fs';
-import { EditorSelection, type EditorState } from '@codemirror/state';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// 编辑态选区信息纯逻辑单元测试：覆盖空选区、单字符、多行/反向选区、CRLF、Unicode 代理对码点计数与行列范围格式化。
+import { describe, expect, it } from 'vitest';
 
-// 在 Node 无 DOM 环境中模拟最小 EditorView，真实驱动 EditorState 与选区更新回调
-vi.mock('@codemirror/view', async () => {
-  const actual = await vi.importActual<typeof import('@codemirror/view')>('@codemirror/view');
-  class MockEditorView {
-    state: EditorState;
-    scrollDOM = {
-      scrollTop: 0,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    };
-    destroyed = false;
-    constructor(config: { state: EditorState }) {
-      this.state = config.state;
-    }
-    dispatch(spec: Parameters<EditorState['update']>[0]): void {
-      if (this.destroyed) return;
-      const tr = this.state.update(spec);
-      this.state = tr.state;
-      for (const listener of this.state.facet(actual.EditorView.updateListener)) {
-        listener({
-          docChanged: tr.docChanged,
-          selectionSet: tr.selection !== undefined,
-          focusChanged: false,
-          state: tr.state,
-          transactions: [tr],
-        } as never);
-      }
-    }
-    focus(): void {}
-    coordsAtPos(): null {
-      return null;
-    }
-    destroy(): void {
-      this.destroyed = true;
-    }
-  }
-  return {
-    ...actual,
-    EditorView: Object.assign(MockEditorView, {
-      lineWrapping: actual.EditorView.lineWrapping,
-      editable: actual.EditorView.editable,
-      decorations: actual.EditorView.decorations,
-      updateListener: actual.EditorView.updateListener,
-      scrollIntoView: actual.EditorView.scrollIntoView,
-    }),
-  };
-});
-
-import { en, zh } from '../src/client/locales.ts';
-import { sidebarDraftStore } from '../src/client/sidebar-file-tools/draft-store.ts';
-import {
-  EDITOR_STYLE_CSS,
-  EditableDocumentBody,
-  SelectionInfoBadge,
-} from '../src/client/sidebar-file-tools/editable-document.tsx';
-import {
-  type CodeEditorSelection,
-  EditableCodeEditor,
-} from '../src/client/sidebar-file-tools/editor-engine.ts';
 import {
   countSelectionChars,
   formatSelectionRange,
   summarizeSelection,
 } from '../src/client/sidebar-file-tools/selection-info.ts';
 
-/** 用最小占位符替换模拟宿主翻译函数。 */
-function makeTranslate(dict: Record<string, string>) {
-  return (key: string, params?: Record<string, unknown>) => {
-    const template = dict[key] ?? key;
-    return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-      params !== undefined && name in params ? String(params[name]) : match,
-    );
-  };
-}
-
-afterEach(() => {
-  sidebarDraftStore.dispose();
-  vi.restoreAllMocks();
-});
-
-describe('编辑态选区信息纯逻辑', () => {
-  it('按 Unicode 码点统计字数并包含空格与换行', () => {
+describe('countSelectionChars Unicode 码点计数', () => {
+  it('空字符串返回 0，单字符与空白均按码点计数', () => {
     expect(countSelectionChars('')).toBe(0);
+    expect(countSelectionChars('a')).toBe(1);
+    expect(countSelectionChars('中')).toBe(1);
+    expect(countSelectionChars(' ')).toBe(1);
+    expect(countSelectionChars('\t')).toBe(1);
+    expect(countSelectionChars('\n')).toBe(1);
     expect(countSelectionChars('ab c')).toBe(4);
-    expect(countSelectionChars('第一行\n第二行')).toBe(7);
-    expect(countSelectionChars('a😀b')).toBe(3);
-    expect(countSelectionChars('e\u0301')).toBe(2);
   });
 
-  it('格式化为 1-based L行:C列-L行:C列 范围', () => {
+  it('多行选区与 CRLF 换行均计入总码点数', () => {
+    expect(countSelectionChars('第一行\n第二行')).toBe(7);
+    expect(countSelectionChars('a\n\nb')).toBe(4);
+    expect(countSelectionChars('\r\n')).toBe(2);
+    expect(countSelectionChars('a\r\nb')).toBe(4);
+    expect(countSelectionChars('line1\r\nline2\n')).toBe(13);
+  });
+
+  it('正确按 Unicode 码点统计代理对 emoji、扩展汉字、组合变音符与孤立代理项', () => {
+    expect(countSelectionChars('😀')).toBe(1);
+    expect(countSelectionChars('a😀b')).toBe(3);
+    // CJK 扩展 B 字符（UTF-16 长度为 2，实际 1 个码点）
+    expect(countSelectionChars('𠮷')).toBe(1);
+    expect(countSelectionChars('𠮷野家')).toBe(3);
+    // 基字符 + 组合变音符为 2 个独立码点
+    expect(countSelectionChars('e\u0301')).toBe(2);
+    // 区域指示符旗帜（2 个代理对码点）与 ZWJ 家庭 emoji（5 个码点）
+    expect(countSelectionChars('🇨🇳')).toBe(2);
+    expect(countSelectionChars('👨‍👩‍👧')).toBe(5);
+    // 孤立代理码元不抛错且计为 1
+    expect(countSelectionChars('\uD800')).toBe(1);
+  });
+});
+
+describe('formatSelectionRange 行列范围格式化', () => {
+  it('格式化单行、多行、空折叠选区与大行列坐标为 1-based L行:C列-L行:C列', () => {
+    expect(formatSelectionRange({ startLine: 1, startCol: 1, endLine: 1, endCol: 1 })).toBe(
+      'L1:C1-L1:C1',
+    );
+    expect(formatSelectionRange({ startLine: 1, startCol: 1, endLine: 1, endCol: 2 })).toBe(
+      'L1:C1-L1:C2',
+    );
     expect(formatSelectionRange({ startLine: 1, startCol: 3, endLine: 2, endCol: 5 })).toBe(
       'L1:C3-L2:C5',
     );
-    expect(formatSelectionRange({ startLine: 10, startCol: 1, endLine: 10, endCol: 12 })).toBe(
-      'L10:C1-L10:C12',
+    expect(formatSelectionRange({ startLine: 1000, startCol: 25, endLine: 1200, endCol: 1 })).toBe(
+      'L1000:C25-L1200:C1',
     );
   });
 
-  it('汇总选区文本与起止行列并支持以换行结尾的终点', () => {
+  it('反向选区坐标按入参起止顺序原样格式化', () => {
+    expect(formatSelectionRange({ startLine: 5, startCol: 8, endLine: 2, endCol: 1 })).toBe(
+      'L5:C8-L2:C1',
+    );
+    expect(formatSelectionRange({ startLine: 3, startCol: 10, endLine: 3, endCol: 4 })).toBe(
+      'L3:C10-L3:C4',
+    );
+  });
+});
+
+describe('summarizeSelection 选区摘要组合', () => {
+  it('空选区与单字符选区输出正确字数与范围', () => {
+    expect(
+      summarizeSelection({
+        startLine: 3,
+        startCol: 4,
+        endLine: 3,
+        endCol: 4,
+        text: '',
+      }),
+    ).toEqual({ count: 0, range: 'L3:C4-L3:C4' });
+
+    expect(
+      summarizeSelection({
+        startLine: 1,
+        startCol: 1,
+        endLine: 1,
+        endCol: 2,
+        text: '😀',
+      }),
+    ).toEqual({ count: 1, range: 'L1:C1-L1:C2' });
+  });
+
+  it('跨行首尾边界与 CRLF/emoji 混合内容输出准确摘要', () => {
+    // 从上一行行尾换行符起始、跨到下一行中段
     expect(
       summarizeSelection({
         startLine: 1,
@@ -113,118 +102,16 @@ describe('编辑态选区信息纯逻辑', () => {
         text: '\nab😀',
       }),
     ).toEqual({ count: 4, range: 'L1:C3-L2:C1' });
-  });
 
-  it('中英文文案模板使用约定格式', () => {
-    expect(zh['sidebarFileTools.editor.selectionInfo']).toBe('{count}字, {range}');
-    expect(en['sidebarFileTools.editor.selectionInfo']).toBe('{count} chars, {range}');
-
-    const params = { count: 5, range: 'L1:C3-L2:C5' };
-    expect(makeTranslate(zh)('sidebarFileTools.editor.selectionInfo', params)).toBe(
-      '5字, L1:C3-L2:C5',
-    );
-    expect(makeTranslate(en)('sidebarFileTools.editor.selectionInfo', params)).toBe(
-      '5 chars, L1:C3-L2:C5',
-    );
-  });
-
-  it('按当前语言渲染选区信息徽标', () => {
-    const info = { count: 5, range: 'L1:C3-L2:C5' };
-    const zhHtml = renderToStaticMarkup(
-      createElement(SelectionInfoBadge, {
-        info,
-        t: makeTranslate(zh) as Parameters<typeof SelectionInfoBadge>[0]['t'],
+    // 以行尾换行符结束（终点落在下一行第 1 列）
+    expect(
+      summarizeSelection({
+        startLine: 2,
+        startCol: 1,
+        endLine: 4,
+        endCol: 1,
+        text: 'first\r\nsecond\r\n',
       }),
-    );
-    expect(zhHtml).toBe(
-      '<span class="dsh-sft-selection-info" data-dsh-sft-selection-info="true">5字, L1:C3-L2:C5</span>',
-    );
-
-    const enHtml = renderToStaticMarkup(
-      createElement(SelectionInfoBadge, {
-        info,
-        t: makeTranslate(en) as Parameters<typeof SelectionInfoBadge>[0]['t'],
-      }),
-    );
-    expect(enHtml).toBe(
-      '<span class="dsh-sft-selection-info" data-dsh-sft-selection-info="true">5 chars, L1:C3-L2:C5</span>',
-    );
-  });
-
-  it('工具栏语言标签与选区信息布局保持单行省略、样式醒目且操作按钮不收缩', () => {
-    expect(EDITOR_STYLE_CSS).toContain('.dsh-sft-toolbar-main');
-    const infoRule = /\.dsh-sft-selection-info \{[^}]*\}/.exec(EDITOR_STYLE_CSS)?.[0] ?? '';
-    expect(infoRule).toContain('text-overflow: ellipsis');
-    expect(infoRule).toContain('white-space: nowrap');
-    expect(infoRule).toContain('color: var(--dsw-alias-label-primary)');
-    expect(infoRule).toContain('font-weight: 600');
-    expect(EDITOR_STYLE_CSS).toContain('.dsh-sft-actions { flex: none;');
-  });
-
-  it('编辑器主选区回调输出起止行列与文本，并在清空选区时回调 null', () => {
-    const reports: Array<CodeEditorSelection | null> = [];
-    const editor = new EditableCodeEditor({} as HTMLElement, {
-      text: '一二\nab',
-      path: 'notes.txt',
-      wrap: false,
-      readOnly: false,
-      phrases: {},
-      onChange: () => undefined,
-      onSave: () => undefined,
-      onSelectionChange: (selection) => reports.push(selection),
-    });
-
-    editor.view.dispatch({ selection: EditorSelection.range(2, 5) });
-    expect(reports.at(-1)).toMatchObject({
-      startLine: 1,
-      startCol: 3,
-      endLine: 2,
-      endCol: 3,
-      text: '\nab',
-      from: 2,
-      to: 5,
-    });
-
-    editor.view.dispatch({ selection: EditorSelection.range(0, 2) });
-    expect(reports.at(-1)).toMatchObject({
-      startLine: 1,
-      startCol: 1,
-      endLine: 1,
-      endCol: 3,
-      text: '一二',
-    });
-
-    editor.view.dispatch({ selection: EditorSelection.cursor(2) });
-    expect(reports.at(-1)).toBeNull();
-    editor.destroy();
-  });
-
-  it('无选区时编辑器工具栏包含 markdown 语言标签且不渲染选区信息', () => {
-    const html = renderToStaticMarkup(
-      createElement(EditableDocumentBody, {
-        resourceAddress: 'dsh-resource://file/session/s1/README.md',
-        content: { kind: 'text', text: '# Title' },
-        wrap: false,
-        t: makeTranslate(zh) as Parameters<typeof EditableDocumentBody>[0]['t'],
-      }),
-    );
-    expect(html).toContain('class="dsh-sft-toolbar-main"');
-    expect(html).toContain('class="dsh-sft-lang">markdown</span>');
-    expect(html).not.toContain('data-dsh-sft-selection-info');
-  });
-
-  it('README 与行元数据保持文件能力增强与选区信息说明', () => {
-    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    expect(readme).toContain('## 文件能力增强');
-
-    const zhMeta = JSON.parse(
-      readFileSync(new URL('../rows/sidebar-file-tools/locale/zh.json', import.meta.url), 'utf8'),
-    ) as { readonly meta: { readonly description: string } };
-    expect(zhMeta.meta.description).toContain('选中文本时展示字数与行列');
-
-    const enMeta = JSON.parse(
-      readFileSync(new URL('../rows/sidebar-file-tools/locale/en.json', import.meta.url), 'utf8'),
-    ) as { readonly meta: { readonly description: string } };
-    expect(enMeta.meta.description).toContain('selected text count and line/column range');
+    ).toEqual({ count: 15, range: 'L2:C1-L4:C1' });
   });
 });

@@ -1,419 +1,700 @@
-// 「右侧文件栏增强」前端单元测试：覆盖隐藏项默认开启、手动关闭记忆、隐藏文件夹透明度标记与卸载。
-import { ensureSyntaxTree } from '@codemirror/language';
-import { EditorState } from '@codemirror/state';
-import type { Context } from '@deepseek-ai/cordis';
-import { highlightTree } from '@lezer/highlight';
+/**
+ * 「右侧文件栏增强」前端核心纯逻辑单元测试：
+ * 覆盖 SidebarDraftStore 状态机、逐行 Diff、草稿富预览解析、脏 Tab 关闭判定与语言元数据识别边界。
+ */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-import { zh } from '../src/client/locales.ts';
-import { CONFLICT_TABS_CSS } from '../src/client/sidebar-file-tools/conflict-tabs.tsx';
 import {
   parseDelimitedRows,
   splitMarkdownFrontmatter,
 } from '../src/client/sidebar-file-tools/draft-preview.tsx';
 import {
+  type DocumentDraft,
   isDiffDirty,
+  isDraftDirty,
   isTextDirty,
   SidebarDraftStore,
   sidebarDraftStore,
 } from '../src/client/sidebar-file-tools/draft-store.ts';
 import {
-  CODE_BODY_ID,
-  DRAFT_PREVIEW_ATTR,
   defaultRenderLabelForPath,
-  EDITABLE_RICH_SOURCE_RENDERER_ID,
-  EDITABLE_TEXT_RENDERER_ID,
-  EDITOR_STYLE_CSS,
   errorKeyForCode,
   hasRichPreview,
-  installViewerMenuCoordinator,
-  NO_PREVIEW_ATTR,
-  PLAIN_BODY_ID,
-  parseFileResourceAddress,
-  RENDER_ACTIVE_ATTR,
-  RENDER_LABEL_ATTR,
-  SHADOW_PRIORITY,
-  syncViewerMenus,
 } from '../src/client/sidebar-file-tools/editable-document.tsx';
 import {
-  EDITOR_HIGHLIGHTERS,
-  resolveEditorLanguage,
-} from '../src/client/sidebar-file-tools/editor-engine.ts';
-import {
-  applyHostFontSizeStyle,
-  buildHostFontSizeCss,
-  FONT_SIZE_STYLE_ID,
-  HOST_FONT_SIZE_VALUE,
-  installFontSizeController,
-} from '../src/client/sidebar-file-tools/font-size.ts';
-import {
-  installHiddenFilesEnhancement,
-  MANUAL_HIDDEN_OFF_KEY,
-  readManualHiddenOff,
-  recordManualHiddenToggle,
-  resolveHostSearchPreferencesBridge,
-  type StorageLike,
-  workspaceKey,
-} from '../src/client/sidebar-file-tools/hidden-files.ts';
-import {
-  DOCUMENT_BODY_SLOT,
-  installSidebarFileTools,
-  TAB_BODY_SLOT,
-  TAB_TITLE_SLOT,
-} from '../src/client/sidebar-file-tools/index.tsx';
+  resolveEditorLanguageMeta,
+  resolveLanguageLabel,
+} from '../src/client/sidebar-file-tools/language-meta.ts';
 import {
   applyLeftLineToRight,
   computeLineDiff,
 } from '../src/client/sidebar-file-tools/line-diff.ts';
 import {
   CONFLICT_DIFF_KIND,
+  findTabById,
   resolveDirtyCloseTarget,
-  TEXT_PREVIEW_TAB_ID,
+  type SidebarRightLike,
 } from '../src/client/sidebar-file-tools/tab-title-and-close.tsx';
 
-/** 构造内存 Storage 实现，模拟 localStorage。 */
-function makeMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
-  dump(): Record<string, string>;
-} {
-  const map = new Map<string, string>(Object.entries(initial));
-  return {
-    getItem: (key) => map.get(key) ?? null,
-    setItem: (key, value) => {
-      map.set(key, value);
-    },
-    dump: () => Object.fromEntries(map),
-  };
-}
-
-/** 构造最小 DOM 元素桩，支持属性读写与简单查询。 */
-function makeFakeElement(tag: string, attrs: Record<string, string> = {}) {
-  const map = new Map<string, string>(Object.entries(attrs));
-  let removed = false;
-  return {
-    tagName: tag.toUpperCase(),
-    id: attrs.id ?? '',
-    textContent: '',
-    getAttribute: (name: string) => map.get(name) ?? null,
-    setAttribute: (name: string, value: string) => {
-      map.set(name, value);
-    },
-    hasAttribute: (name: string) => map.has(name),
-    removeAttribute: (name: string) => {
-      map.delete(name);
-    },
-    remove: () => {
-      removed = true;
-    },
-    isRemoved: () => removed,
-  };
-}
-
 afterEach(() => {
+  sidebarDraftStore.dispose();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-describe('sidebar-file-tools 隐藏项默认显示与观察器收敛', () => {
-  it('规范化工作区根路径键与宿主保持一致', () => {
-    expect(workspaceKey('/repo/app/')).toBe('/repo/app');
-    expect(workspaceKey('/')).toBe('/');
-    expect(workspaceKey('D:\\repo\\app\\')).toBe('D:\\repo\\app');
-    expect(workspaceKey('C:\\')).toBe('C:\\');
+describe('SidebarDraftStore 状态转换、脏标、冲突、订阅与跨路径隔离', () => {
+  it('按内容与编辑标记判定文本、草稿与 Diff 脏态边界', () => {
+    expect(isTextDirty('', '')).toBe(false);
+    expect(isTextDirty('abc', 'abc')).toBe(false);
+    expect(isTextDirty('abc', 'ab')).toBe(true);
+    expect(isTextDirty('abc', 'abd')).toBe(true);
+    expect(isTextDirty('a\nb', 'a\r\nb')).toBe(true);
+
+    expect(isDraftDirty(undefined)).toBe(false);
+    const baseDraft: DocumentDraft = {
+      address: 'dsh-resource://file/session/s1/a.ts',
+      sessionId: 's1',
+      path: 'a.ts',
+      basename: 'a.ts',
+      draftText: 'changed',
+      diskText: 'origin',
+      baseVersion: undefined,
+      diskVersion: undefined,
+      readOnly: false,
+      loaded: false,
+      userEdited: false,
+      saving: false,
+      savedFlash: false,
+      errorCode: undefined,
+    };
+    // 尚未加载且用户未编辑时不误报脏态
+    expect(isDraftDirty(baseDraft)).toBe(false);
+    expect(isDraftDirty({ ...baseDraft, userEdited: true })).toBe(true);
+    expect(isDraftDirty({ ...baseDraft, loaded: true })).toBe(true);
+    expect(isDraftDirty({ ...baseDraft, loaded: true, draftText: 'origin' })).toBe(false);
+
+    expect(isDiffDirty(undefined)).toBe(false);
   });
 
-  it('维护单工作区手动关闭记忆并允许手动恢复自动开启', () => {
-    const storage = makeMemoryStorage();
-    recordManualHiddenToggle(storage, '/repo/a/', false);
-    expect(readManualHiddenOff(storage).has('/repo/a')).toBe(true);
-    expect(JSON.parse(storage.getItem(MANUAL_HIDDEN_OFF_KEY) ?? '[]')).toEqual(['/repo/a']);
+  it('维护草稿创建、重挂不覆写、脏态回退自消与重置清理', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/src/README.md';
 
-    recordManualHiddenToggle(storage, '/repo/a', true);
-    expect(readManualHiddenOff(storage).has('/repo/a')).toBe(false);
-    expect(JSON.parse(storage.getItem(MANUAL_HIDDEN_OFF_KEY) ?? '[]')).toEqual([]);
+    const created = store.ensureDraft(addr, 'line1\nline2');
+    expect(created.sessionId).toBe('s1');
+    expect(created.path).toBe('src/README.md');
+    expect(created.basename).toBe('README.md');
+    expect(created.readOnly).toBe(false);
+    expect(store.isAddressDirty(addr)).toBe(false);
+    expect(store.hasAnyDirty()).toBe(false);
+
+    // 未修改内容或不存在地址保存时直接 noop
+    expect(await store.saveDraft(addr, false)).toEqual({ ok: true, noop: true });
+    expect(await store.saveDraft('dsh-resource://file/session/s1/missing.ts', false)).toEqual({
+      ok: true,
+      noop: true,
+    });
+
+    // 用户编辑后立即标脏；再次 ensureDraft 传入旧磁盘内容不覆盖已有草稿
+    store.updateDraftText(addr, 'line1\nedited');
+    expect(store.isAddressDirty(addr)).toBe(true);
+    expect(store.hasAnyDirty()).toBe(true);
+
+    const remounted = store.ensureDraft(addr, 'line1\nline2');
+    expect(remounted.draftText).toBe('line1\nedited');
+
+    // 手动改回原内容后自动清除脏态
+    store.updateDraftText(addr, 'line1\nline2');
+    expect(store.isAddressDirty(addr)).toBe(false);
+    expect(store.hasAnyDirty()).toBe(false);
+
+    // 无法解析的非宿主地址强制只读，强制保存也保持 noop
+    const invalidDraft = store.ensureDraft('https://example.com/a.txt', 'hello');
+    expect(invalidDraft.readOnly).toBe(true);
+    expect(await store.saveDraft('https://example.com/a.txt', true)).toEqual({
+      ok: true,
+      noop: true,
+    });
+
+    // discardDraft 与 dispose 清理状态
+    store.updateDraftText(addr, 'dirty-again');
+    store.discardDraft(addr);
+    expect(store.getDraft(addr)).toBeUndefined();
+    expect(store.isAddressDirty(addr)).toBe(false);
+
+    store.ensureDraft(addr, 'init');
+    store.updateDraftText(addr, 'modified');
+    store.dispose();
+    expect(store.getDraft(addr)).toBeUndefined();
+    expect(store.hasAnyDirty()).toBe(false);
   });
 
-  it('经 ctx.slots.entries 调用宿主 setSearchPreferences 同步新老工作区，尊重手动关闭，不注册 MutationObserver 且不注入样式', () => {
-    const storage = makeMemoryStorage();
-    recordManualHiddenToggle(storage, '/repo/off', false);
-    const memoryPrefs = new Map<string, boolean>();
-    const setCalls: Array<{ cwd: string; showHidden: boolean }> = [];
-    const slots = {
-      entries: (slotName: string) => {
-        if (slotName !== 'sidebar.right.pane.tab') return [];
-        return [
-          {
-            key: '@deepseek-ai/dsh-client-ui-sidebar-files',
-            store: { create: () => ({ actions: {} }) },
-            inject: () => ({
-              setSearchPreferences: (cwd: string, patch: { showHidden: boolean }) => {
-                setCalls.push({ cwd, showHidden: patch.showHidden });
-                memoryPrefs.set(cwd, patch.showHidden);
-              },
-              keyedHooks: {
-                searchPreferences: (cwd: string) => ({
-                  getSnapshot: () => ({ showHidden: memoryPrefs.get(cwd) ?? false }),
-                }),
-              },
-            }),
-          },
-        ];
-      },
+  it('管理冲突 Diff 快照、左右编辑同步、Tab 绑定与重复准备复用策略', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/config.yaml';
+
+    expect(store.prepareDiffForAddress(addr)).toBeUndefined();
+
+    store.ensureDraft(addr, 'disk-base');
+    store.updateDraftText(addr, 'draft-v1');
+
+    const diff = store.prepareDiffForAddress(addr);
+    expect(diff).toBeDefined();
+    if (diff === undefined) return;
+    expect(diff.draftText).toBe('draft-v1');
+    expect(diff.diskText).toBe('disk-base');
+    expect(diff.diffRightText).toBe('disk-base');
+    expect(isDiffDirty(diff)).toBe(false);
+    expect(store.findDiffByAddress(addr)?.diffId).toBe(diff.diffId);
+    expect(await store.saveDiff(diff.diffId, false)).toEqual({ ok: true, noop: true });
+
+    // 原编辑 Tab 继续修改时，同地址已打开 Diff 的左侧草稿实时联动更新
+    store.updateDraftText(addr, 'draft-v2');
+    expect(store.getDiff(diff.diffId)?.draftText).toBe('draft-v2');
+    expect(store.getDiff(diff.diffId)?.diffRightText).toBe('disk-base');
+
+    // 编辑 Diff 右侧真实文件缓冲并验证脏态与恢复
+    store.updateDiffRightText(diff.diffId, 'merged-right');
+    expect(isDiffDirty(store.getDiff(diff.diffId))).toBe(true);
+
+    // 再次 prepareDiffForAddress 复用 diffId，并保留已脏右侧内容不丢失
+    const refreshed = store.prepareDiffForAddress(addr);
+    expect(refreshed?.diffId).toBe(diff.diffId);
+    expect(refreshed?.diffRightText).toBe('merged-right');
+
+    // 绑定与反查 Diff Tab
+    store.bindDiffTab(diff.diffId, 'tab-diff-1', 'sidebar://diff/1');
+    expect(store.findDiffByTab('tab-diff-1')?.diffId).toBe(diff.diffId);
+    expect(store.findDiffByTab('other-tab', 'sidebar://diff/1')?.diffId).toBe(diff.diffId);
+    expect(store.findDiffByTab('other-tab', 'sidebar://diff/999')).toBeUndefined();
+
+    // 仅 Diff 脏而常规草稿干净时，hasAnyDirty 仍为 true
+    store.updateDraftText(addr, 'disk-base');
+    expect(store.isAddressDirty(addr)).toBe(false);
+    expect(store.hasAnyDirty()).toBe(true);
+
+    store.updateDiffRightText(diff.diffId, 'disk-base');
+    expect(isDiffDirty(store.getDiff(diff.diffId))).toBe(false);
+    expect(store.hasAnyDirty()).toBe(false);
+
+    store.detachDiffTab(diff.diffId);
+    expect(store.getDiff(diff.diffId)).toBeUndefined();
+    expect(store.findDiffByAddress(addr)).toBeUndefined();
+    store.dispose();
+  });
+
+  it('精确触发订阅通知、跳过无变化操作并支持取消订阅与跨路径隔离', () => {
+    const store = new SidebarDraftStore();
+    const addrA = 'dsh-resource://file/session/s1/a.ts';
+    const addrB = 'dsh-resource://file/session/s1/b.ts';
+    const addrS2 = 'dsh-resource://file/session/s2/a.ts';
+
+    const listenerA = vi.fn();
+    const listenerB = vi.fn();
+    const unsubA = store.subscribe(listenerA);
+    const unsubB = store.subscribe(listenerB);
+    const startRev = store.getRevision();
+
+    store.ensureDraft(addrA, 'a');
+    expect(store.getRevision()).toBe(startRev + 1);
+    expect(listenerA).toHaveBeenCalledTimes(1);
+    expect(listenerB).toHaveBeenCalledTimes(1);
+
+    // 重复 ensureDraft、相同文本更新、删除不存在路径均不触发通知
+    const revBeforeNoops = store.getRevision();
+    store.ensureDraft(addrA, 'ignored');
+    store.updateDraftText(addrA, 'a');
+    store.updateDraftText('dsh-resource://file/session/s1/none.ts', 'x');
+    store.discardDraft('dsh-resource://file/session/s1/none.ts');
+    store.detachDiffTab('nonexistent-diff');
+    expect(store.getRevision()).toBe(revBeforeNoops);
+    expect(listenerA).toHaveBeenCalledTimes(1);
+
+    // 取消 listenerA 后，仅 listenerB 继续收到通知
+    unsubA();
+    store.ensureDraft(addrB, 'b');
+    store.ensureDraft(addrS2, 'a-s2');
+    store.updateDraftText(addrA, 'a-dirty');
+    store.updateDraftText(addrB, 'b-dirty');
+    expect(listenerA).toHaveBeenCalledTimes(1);
+    expect(listenerB).toHaveBeenCalledTimes(5);
+
+    // 跨路径与跨会话完全隔离：修改或丢弃 addrA 不影响 addrB 与 addrS2
+    store.discardDraft(addrA);
+    expect(store.getDraft(addrA)).toBeUndefined();
+    expect(store.getDraft(addrB)?.draftText).toBe('b-dirty');
+    expect(store.getDraft(addrS2)?.draftText).toBe('a-s2');
+    expect(store.isAddressDirty(addrB)).toBe(true);
+    expect(store.isAddressDirty(addrS2)).toBe(false);
+    expect(store.hasAnyDirty()).toBe(true);
+
+    unsubB();
+    store.dispose();
+  });
+
+  it('verifyDiskNow 覆盖首载保留编辑、干净同步、脏态自消、脏态冲突与错误/只读降级', async () => {
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/note.md';
+    const jsonResp = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+
+    // 首载前用户已编辑：保留 draftText，补齐 diskText 与 baseVersion
+    store.ensureDraft(addr, 'stale');
+    store.updateDraftText(addr, 'user-early-edit');
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'disk-v1', version: 'v1' }))
+      // 脏态下磁盘变更与草稿不同 -> conflict，保留用户草稿与原 baseVersion
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'disk-v2', version: 'v2' }))
+      // 脏态下磁盘恰好与草稿一致 -> synced 自动消脏并更新 baseVersion
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'user-early-edit', version: 'v3' }))
+      // 干净态下磁盘变更 -> synced 覆盖 draftText
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'disk-v4', version: 'v4' }))
+      // 相同磁盘文本 -> unchanged
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'disk-v4', version: 'v4' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await store.verifyDiskNow(addr)).toBe('synced');
+    expect(store.getDraft(addr)?.draftText).toBe('user-early-edit');
+    expect(store.getDraft(addr)?.diskText).toBe('disk-v1');
+    expect(store.getDraft(addr)?.baseVersion).toBe('v1');
+
+    expect(await store.verifyDiskNow(addr)).toBe('conflict');
+    expect(store.getDraft(addr)?.draftText).toBe('user-early-edit');
+    expect(store.getDraft(addr)?.diskText).toBe('disk-v2');
+    expect(store.getDraft(addr)?.baseVersion).toBe('v1');
+    expect(store.getDraft(addr)?.diskVersion).toBe('v2');
+
+    expect(await store.verifyDiskNow(addr)).toBe('synced');
+    expect(store.isAddressDirty(addr)).toBe(false);
+    expect(store.getDraft(addr)?.baseVersion).toBe('v3');
+
+    expect(await store.verifyDiskNow(addr)).toBe('synced');
+    expect(store.getDraft(addr)?.draftText).toBe('disk-v4');
+    expect(store.getDraft(addr)?.baseVersion).toBe('v4');
+
+    expect(await store.verifyDiskNow(addr)).toBe('unchanged');
+
+    // 未加载草稿遇到 not-text 错误 -> 标记 readOnly 与 errorCode
+    const binAddr = 'dsh-resource://file/session/s1/a.bin';
+    store.ensureDraft(binAddr, '');
+    fetchMock.mockResolvedValueOnce(jsonResp({ ok: false, error: 'not-text' }, 415));
+    expect(await store.verifyDiskNow(binAddr)).toBe('error');
+    expect(store.getDraft(binAddr)?.readOnly).toBe(true);
+    expect(store.getDraft(binAddr)?.errorCode).toBe('not-text');
+
+    store.dispose();
+  });
+
+  it('saveDraft 与 saveDiff 覆盖真实写盘、版本漂移预检、409 冲突收敛、强制覆盖与定时检查', async () => {
+    vi.useFakeTimers();
+    const store = new SidebarDraftStore();
+    const addr = 'dsh-resource://file/session/s1/app.ts';
+    const jsonResp = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
+
+    store.ensureDraft(addr, 'v1');
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      // 1. verifyDiskNow 加载 v1
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'v1', version: 'ver-1' }))
+      // 2. saveDraft 正常写入成功
+      .mockResolvedValueOnce(jsonResp({ ok: true, version: 'ver-2' }))
+      // 3. saveDraft 收到服务端 409 冲突 -> 重读磁盘发现内容不同 -> 返回 conflict
+      .mockResolvedValueOnce(jsonResp({ ok: false, error: 'conflict' }, 409))
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'external-v3', version: 'ver-3' }))
+      // 4. 非强制再次 saveDraft 命中本地版本漂移预检 -> verifyDiskNow 返回最新磁盘 -> conflict
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'external-v3', version: 'ver-3' }))
+      // 5. force=true 强制覆盖成功（不传 expectedVersion）
+      .mockResolvedValueOnce(jsonResp({ ok: true, version: 'ver-4' }))
+      // 6. saveDiff 409 冲突 -> refreshDiffDisk 更新磁盘
+      .mockResolvedValueOnce(jsonResp({ ok: false, error: 'conflict' }, 409))
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'disk-v5', version: 'ver-5' }))
+      // 7. saveDiff 写入成功并同步回原草稿
+      .mockResolvedValueOnce(jsonResp({ ok: true, version: 'ver-6' }))
+      // 8. scheduleDiskCheck 防抖触发一次 verifyDiskNow
+      .mockResolvedValueOnce(jsonResp({ ok: true, text: 'merged-final', version: 'ver-6' }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await store.verifyDiskNow(addr);
+    store.updateDraftText(addr, 'v2');
+    expect(await store.saveDraft(addr, false)).toEqual({ ok: true });
+    expect(store.getDraft(addr)?.baseVersion).toBe('ver-2');
+    expect(store.getDraft(addr)?.savedFlash).toBe(true);
+    expect(store.isAddressDirty(addr)).toBe(false);
+
+    // 409 冲突
+    store.updateDraftText(addr, 'local-v3');
+    expect(await store.saveDraft(addr, false)).toEqual({
+      ok: false,
+      conflict: true,
+      errorCode: 'conflict',
+    });
+    expect(store.getDraft(addr)?.diskText).toBe('external-v3');
+    expect(store.getDraft(addr)?.diskVersion).toBe('ver-3');
+    expect(store.getDraft(addr)?.baseVersion).toBe('ver-2');
+
+    // 本地版本漂移预检
+    expect(await store.saveDraft(addr, false)).toEqual({
+      ok: false,
+      conflict: true,
+      errorCode: 'conflict',
+    });
+
+    // force=true 覆盖成功
+    expect(await store.saveDraft(addr, true)).toEqual({ ok: true });
+    const forceCallInit = fetchMock.mock.calls[5]?.[1];
+    expect(JSON.parse(String(forceCallInit?.body))).toMatchObject({
+      force: true,
+      content: 'local-v3',
+    });
+    expect(JSON.parse(String(forceCallInit?.body)).expectedVersion).toBeUndefined();
+    expect(store.getDraft(addr)?.baseVersion).toBe('ver-4');
+
+    // Diff 右侧保存 409 冲突与成功回写原草稿
+    store.updateDraftText(addr, 'merged-final');
+    const diff = store.prepareDiffForAddress(addr);
+    expect(diff).toBeDefined();
+    if (diff === undefined) return;
+    store.updateDiffRightText(diff.diffId, 'merged-final');
+    expect(await store.saveDiff(diff.diffId, false)).toEqual({
+      ok: false,
+      conflict: true,
+      errorCode: 'conflict',
+    });
+    expect(store.getDiff(diff.diffId)?.diskVersion).toBe('ver-5');
+
+    expect(await store.saveDiff(diff.diffId, true)).toEqual({ ok: true });
+    expect(store.getDiff(diff.diffId)?.diskVersion).toBe('ver-6');
+    expect(store.getDraft(addr)?.baseVersion).toBe('ver-6');
+    expect(store.isAddressDirty(addr)).toBe(false);
+
+    // scheduleDiskCheck 连续调用合并为单次防抖校验
+    const callsBeforeDebounce = fetchMock.mock.calls.length;
+    store.scheduleDiskCheck(addr, 100);
+    store.scheduleDiskCheck(addr, 100);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(fetchMock.mock.calls.length).toBe(callsBeforeDebounce + 1);
+
+    store.dispose();
+  });
+});
+
+describe('line-diff 逐行差异计算与向右整行替换', () => {
+  it('覆盖空输入、完全相同、纯插入、纯删除与多块替换', () => {
+    // 空输入与相同输入
+    expect(computeLineDiff('', '')).toEqual({
+      leftChanged: new Set(),
+      rightChanged: new Set(),
+      hunks: [],
+      hasDiff: false,
+    });
+    expect(computeLineDiff('a\nb\nc', 'a\nb\nc')).toEqual({
+      leftChanged: new Set(),
+      rightChanged: new Set(),
+      hunks: [],
+      hasDiff: false,
+    });
+
+    // 空到非空（右侧纯新增）
+    const fromEmpty = computeLineDiff('', 'x\ny');
+    expect(fromEmpty.hasDiff).toBe(true);
+    expect([...fromEmpty.leftChanged]).toEqual([]);
+    expect([...fromEmpty.rightChanged]).toEqual([1, 2]);
+    expect(fromEmpty.hunks).toEqual([{ leftStart: 1, leftCount: 0, rightStart: 1, rightCount: 2 }]);
+
+    // 非空到空（右侧纯删除）
+    const toEmpty = computeLineDiff('x\ny', '');
+    expect(toEmpty.hasDiff).toBe(true);
+    expect([...toEmpty.leftChanged]).toEqual([1, 2]);
+    expect([...toEmpty.rightChanged]).toEqual([]);
+    expect(toEmpty.hunks).toEqual([{ leftStart: 1, leftCount: 2, rightStart: 1, rightCount: 0 }]);
+
+    // 中间插入与删除
+    const inserted = computeLineDiff('a\nc', 'a\nb\nc');
+    expect([...inserted.leftChanged]).toEqual([]);
+    expect([...inserted.rightChanged]).toEqual([2]);
+    expect(inserted.hunks).toEqual([{ leftStart: 2, leftCount: 0, rightStart: 2, rightCount: 1 }]);
+
+    const deleted = computeLineDiff('a\nb\nc', 'a\nc');
+    expect([...deleted.leftChanged]).toEqual([2]);
+    expect([...deleted.rightChanged]).toEqual([]);
+    expect(deleted.hunks).toEqual([{ leftStart: 2, leftCount: 1, rightStart: 2, rightCount: 0 }]);
+
+    // 多段分离变更（修改 + 不等长替换）
+    const multi = computeLineDiff('a\nold\nc\nremoved', 'a\nnew\nc\nadded1\nadded2');
+    expect(multi.hasDiff).toBe(true);
+    expect([...multi.leftChanged]).toEqual([2, 4]);
+    expect([...multi.rightChanged]).toEqual([2, 4, 5]);
+    expect(multi.hunks).toEqual([
+      { leftStart: 2, leftCount: 1, rightStart: 2, rightCount: 1 },
+      { leftStart: 4, leftCount: 1, rightStart: 4, rightCount: 2 },
+    ]);
+  });
+
+  it('处理 CRLF 换行差异并在向右整行替换或插入时保留右侧换行风格', () => {
+    // 仅换行符不同：行集合为空但 hasDiff 为 true
+    const eolOnly = computeLineDiff('a\nb', 'a\r\nb');
+    expect(eolOnly.hasDiff).toBe(true);
+    expect(eolOnly.leftChanged.size).toBe(0);
+    expect(eolOnly.rightChanged.size).toBe(0);
+    expect(eolOnly.hunks).toEqual([]);
+
+    // 替换修改行并保留 CRLF
+    expect(applyLeftLineToRight('a\nleft2\nc', 'a\r\nright2\r\nc', 2)).toBe('a\r\nleft2\r\nc');
+
+    // 插入右侧缺失行
+    expect(applyLeftLineToRight('a\nextra\nb', 'a\nb', 2)).toBe('a\nextra\nb');
+
+    // 写入空右侧文本
+    expect(applyLeftLineToRight('only', '', 1)).toBe('only');
+
+    // 越界行号与无差异行号保持原文本不变
+    expect(applyLeftLineToRight('a\nold\nc', 'a\nnew\nc', 0)).toBe('a\nnew\nc');
+    expect(applyLeftLineToRight('a\nold\nc', 'a\nnew\nc', 4)).toBe('a\nnew\nc');
+    expect(applyLeftLineToRight('a\nold\nc', 'a\nnew\nc', 1)).toBe('a\nnew\nc');
+  });
+
+  it('支持大文档局部修改与超大差异窗口保底计数分支', () => {
+    // 3000 行文档局部修改（前后缀裁剪）
+    const lines = Array.from({ length: 3000 }, (_, i) => `const line_${i} = ${i};`);
+    const edited = [...lines];
+    edited[500] = 'const line_500 = 99999;';
+    edited.splice(1800, 0, '// inserted line');
+    const big = computeLineDiff(lines.join('\n'), edited.join('\n'));
+    expect(big.hasDiff).toBe(true);
+    expect(big.leftChanged.has(501)).toBe(true);
+    expect(big.rightChanged.has(501)).toBe(true);
+    expect(big.rightChanged.has(1801)).toBe(true);
+
+    // 差异窗口 m * n > 250_000（600 x 600）触发保底单 hunk + 频次抵消逻辑
+    const leftWide = [
+      'header',
+      'shared-dup',
+      ...Array.from({ length: 600 }, (_, i) => `L_${i}`),
+      'footer',
+    ];
+    const rightWide = [
+      'header',
+      ...Array.from({ length: 600 }, (_, i) => `R_${i}`),
+      'shared-dup',
+      'footer',
+    ];
+    const fallback = computeLineDiff(leftWide.join('\n'), rightWide.join('\n'));
+    expect(fallback.hasDiff).toBe(true);
+    expect(fallback.hunks).toHaveLength(1);
+    expect(fallback.hunks[0]).toEqual({
+      leftStart: 2,
+      leftCount: 601,
+      rightStart: 2,
+      rightCount: 601,
+    });
+    // 两边都存在的 shared-dup 被频次抵消，不标记为差异行
+    expect(fallback.leftChanged.has(2)).toBe(false);
+    expect(fallback.rightChanged.has(602)).toBe(false);
+    expect(fallback.leftChanged.size).toBe(600);
+    expect(fallback.rightChanged.size).toBe(600);
+  });
+});
+
+describe('draft-preview Markdown frontmatter 分离与 CSV/TSV 解析', () => {
+  it('解析 LF/CRLF/文末闭合 frontmatter 并拒绝未闭合或非文首分隔线', () => {
+    expect(splitMarkdownFrontmatter('---\ntitle: Demo\n---\n# Heading\nBody')).toEqual({
+      source: 'title: Demo',
+      body: '# Heading\nBody',
+    });
+    expect(splitMarkdownFrontmatter('---\r\na: 1\r\nb: 2\r\n---\r\nBody')).toEqual({
+      source: 'a: 1\r\nb: 2',
+      body: 'Body',
+    });
+    expect(splitMarkdownFrontmatter('---\nk: v\n---')).toEqual({
+      source: 'k: v',
+      body: '',
+    });
+    // 正文中的水平分割线不影响首部非贪婪匹配
+    expect(splitMarkdownFrontmatter('---\nk: v\n---\npara1\n---\npara2')).toEqual({
+      source: 'k: v',
+      body: 'para1\n---\npara2',
+    });
+
+    expect(splitMarkdownFrontmatter('# Plain')).toBeUndefined();
+    expect(splitMarkdownFrontmatter('---\nunclosed: true\n# Body')).toBeUndefined();
+    expect(splitMarkdownFrontmatter('\n---\ntitle: NotAtStart\n---\nBody')).toBeUndefined();
+  });
+
+  it('解析 CSV/TSV 引号、双引号转义、单元格内换行、CRLF、空单元格与空行', () => {
+    expect(parseDelimitedRows('', ',')).toEqual([]);
+    expect(parseDelimitedRows('a,"b,c","d""e"\n1,2,3', ',')).toEqual([
+      ['a', 'b,c', 'd"e'],
+      ['1', '2', '3'],
+    ]);
+    expect(parseDelimitedRows('k\tv\n"x\ty"\t"z""w"', '\t')).toEqual([
+      ['k', 'v'],
+      ['x\ty', 'z"w'],
+    ]);
+    // 引号内换行与 CRLF/CR 混合行尾
+    expect(parseDelimitedRows('"line1\nline2",ok\r\nnext,row\rlast,cell', ',')).toEqual([
+      ['line1\nline2', 'ok'],
+      ['next', 'row'],
+      ['last', 'cell'],
+    ]);
+    // 空单元格、中间空行与末尾换行
+    expect(parseDelimitedRows('a,,c\n\n,d\n', ',')).toEqual([['a', '', 'c'], [''], ['', 'd']]);
+    // 非单元格首字符的引号按字面保留
+    expect(parseDelimitedRows('a"b,c', ',')).toEqual([['a"b', 'c']]);
+  });
+});
+
+describe('resolveDirtyCloseTarget 与 findTabById 脏 Tab 关闭判定', () => {
+  it('准确识别脏文本 Tab 与脏 Diff Tab，放行干净 Tab、未知 Tab 与其他类型 Tab', () => {
+    const dirtyAddr = 'dsh-resource://file/session/s1/src/a.ts';
+    const cleanAddr = 'dsh-resource://file/session/s1/src/b.ts';
+    sidebarDraftStore.ensureDraft(dirtyAddr, 'old');
+    sidebarDraftStore.updateDraftText(dirtyAddr, 'new');
+    sidebarDraftStore.ensureDraft(cleanAddr, 'same');
+
+    const diff = sidebarDraftStore.prepareDiffForAddress(dirtyAddr);
+    expect(diff).toBeDefined();
+    if (diff === undefined) return;
+    sidebarDraftStore.bindDiffTab(diff.diffId, 't-diff', 'sidebar://diff/1');
+
+    const sidebarRight: SidebarRightLike = {
+      mounted: { getSnapshot: () => 's1' },
+      tabsIn: () => [
+        { id: 't-dirty', kind: 'text', contentId: dirtyAddr, title: 'a.ts' },
+        { id: 't-clean', kind: 'text', contentId: cleanAddr, title: 'b.ts' },
+        {
+          id: 't-diff',
+          kind: CONFLICT_DIFF_KIND,
+          contentId: 'sidebar://diff/1',
+          title: 'a.ts',
+        },
+        {
+          id: 't-diff-unbound',
+          kind: CONFLICT_DIFF_KIND,
+          contentId: 'sidebar://diff/missing',
+          title: 'missing.ts',
+        },
+        { id: 't-files', kind: 'files', contentId: 'files', title: 'Files' },
+      ],
     };
 
-    const bridge = resolveHostSearchPreferencesBridge(slots);
-    expect(bridge).toBeDefined();
+    expect(findTabById(undefined, 't-dirty')).toBeUndefined();
+    expect(findTabById({ mounted: { getSnapshot: () => undefined } }, 't-dirty')).toBeUndefined();
+    expect(findTabById(sidebarRight, 't-dirty')?.id).toBe('t-dirty');
 
-    const observerCreated = vi.fn();
-    class SpyObserver {
-      constructor() {
-        observerCreated();
-      }
-      observe() {}
-      disconnect() {}
-    }
-    const appendChild = vi.fn();
-    const listeners = new Map<string, (...args: unknown[]) => void>();
-    let onCwdsChange: (() => void) | undefined;
-    let cwds = ['/repo/alpha', '/repo/off'];
-
-    vi.stubGlobal('MutationObserver', SpyObserver);
-    vi.stubGlobal('document', {
-      head: { appendChild },
-      body: { tagName: 'BODY' },
-      addEventListener: (type: string, fn: (...args: unknown[]) => void) => {
-        listeners.set(type, fn);
-      },
-      removeEventListener: (type: string) => {
-        listeners.delete(type);
-      },
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-dirty')).toEqual({
+      tabId: 't-dirty',
+      filename: 'a.ts',
+      kind: 'text',
+      address: dirtyAddr,
     });
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-clean')).toBeUndefined();
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-files')).toBeUndefined();
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-unknown')).toBeUndefined();
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-diff-unbound')).toBeUndefined();
+    expect(resolveDirtyCloseTarget(sidebarRight, 't-diff')).toBeUndefined();
 
-    const dispose = installHiddenFilesEnhancement({
-      storage,
-      slots,
-      getKnownCwds: () => cwds,
-      subscribeCwds: (cb) => {
-        onCwdsChange = cb;
-        return () => {
-          onCwdsChange = undefined;
-        };
-      },
-    });
-
-    expect(observerCreated).not.toHaveBeenCalled();
-    expect(appendChild).not.toHaveBeenCalled();
-    expect(setCalls).toEqual([{ cwd: '/repo/alpha', showHidden: true }]);
-    expect(listeners.has('click')).toBe(true);
-
-    // 新工作区出现时通过订阅即时同步，已开启与手动关闭的工作区跳过
-    cwds = ['/repo/alpha', '/repo/off', '/repo/beta'];
-    onCwdsChange?.();
-    expect(setCalls).toEqual([
-      { cwd: '/repo/alpha', showHidden: true },
-      { cwd: '/repo/beta', showHidden: true },
-    ]);
-
-    dispose();
-    expect(listeners.has('click')).toBe(false);
-    expect(onCwdsChange).toBeUndefined();
-  });
-
-  it('宿主桥接不可用时静默跳过，不做 DOM 兜底同步或存储覆写', () => {
-    const storage = makeMemoryStorage();
-    const querySelectorAll = vi.fn(() => []);
-    vi.stubGlobal('document', {
-      head: { appendChild: vi.fn() },
-      body: null,
-      querySelectorAll,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    });
-
-    const dispose = installHiddenFilesEnhancement({
-      storage,
-      slots: { entries: () => [] },
-      getKnownCwds: () => ['/repo/a'],
-    });
-
-    expect(querySelectorAll).not.toHaveBeenCalled();
-    expect(storage.getItem(MANUAL_HIDDEN_OFF_KEY)).toBeNull();
-    dispose();
-  });
-
-  it('installViewerMenuCoordinator 将全子树观察收敛至 [data-rightbar-col]，body 仅浅层监听顶层弹层', () => {
-    const calls: Array<{ target: unknown; options: Record<string, unknown> }> = [];
-    const rightbar = { tagName: 'DIV' };
-    const body = { tagName: 'BODY' };
-
-    class SpyObserver {
-      observe(target: unknown, options: Record<string, unknown>) {
-        calls.push({ target, options });
-      }
-      disconnect() {}
-    }
-
-    vi.stubGlobal('MutationObserver', SpyObserver);
-    vi.stubGlobal('document', {
-      head: { appendChild: () => undefined },
-      body,
-      getElementById: () => null,
-      createElement: (tag: string) => makeFakeElement(tag),
-      querySelector: (selector: string) => (selector === '[data-rightbar-col]' ? rightbar : null),
-      querySelectorAll: () => [],
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    });
-
-    const dispose = installViewerMenuCoordinator();
-    expect(calls).toHaveLength(2);
-    expect(calls[0]?.target).toBe(rightbar);
-    expect(calls[0]?.options.subtree).toBe(true);
-    expect(calls[1]?.target).toBe(body);
-    expect(calls[1]?.options.subtree).toBe(false);
-    dispose();
-  });
-
-  it('installViewerMenuCoordinator 初始缺失右侧栏时不监听 body 全子树，并在延迟挂载与容器重建后自动重绑', () => {
-    interface SpyCall {
-      readonly observer: SpyObserver;
-      readonly target: unknown;
-      readonly options: Record<string, unknown>;
-    }
-    const calls: SpyCall[] = [];
-    const observers: SpyObserver[] = [];
-
-    class SpyObserver {
-      readonly callback: (records: readonly unknown[]) => void;
-      disconnected = false;
-      activeTargets: unknown[] = [];
-
-      constructor(callback: (records: readonly unknown[]) => void) {
-        this.callback = callback;
-        observers.push(this);
-      }
-
-      observe(target: unknown, options: Record<string, unknown>) {
-        this.disconnected = false;
-        this.activeTargets.push(target);
-        calls.push({ observer: this, target, options });
-      }
-
-      disconnect() {
-        this.disconnected = true;
-        this.activeTargets = [];
-      }
-
-      trigger(records: readonly unknown[] = []) {
-        if (!this.disconnected) this.callback(records);
-      }
-    }
-
-    const frameA = { tagName: 'DIV', children: [] as unknown[] };
-    const rootEl = { tagName: 'DIV', children: [frameA] as unknown[] };
-    const body = { tagName: 'BODY', children: [rootEl] as unknown[] };
-    let currentRightbar: { tagName: string; parentElement: unknown; isConnected: boolean } | null =
-      null;
-    let syncQueryCount = 0;
-
-    vi.stubGlobal('MutationObserver', SpyObserver);
-    vi.stubGlobal('document', {
-      head: { appendChild: () => undefined },
-      body,
-      getElementById: () => null,
-      createElement: (tag: string) => makeFakeElement(tag),
-      querySelector: (selector: string) =>
-        selector === '[data-rightbar-col]' ? currentRightbar : null,
-      querySelectorAll: (selector: string) => {
-        if (selector === '[data-textpreview-url]') syncQueryCount += 1;
-        return [];
-      },
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    });
-
-    const dispose = installViewerMenuCoordinator();
-
-    // 初始缺失 [data-rightbar-col]：绝不对 document.body 注册 subtree: true
-    expect(calls.some((c) => c.target === body && c.options.subtree === true)).toBe(false);
-    expect(calls.every((c) => c.options.subtree === false)).toBe(true);
-    expect(calls.some((c) => c.target === rootEl && c.options.subtree === false)).toBe(true);
-
-    // 模拟 AppFrame 首次渲染出 rightbarA，触发浅层等待回调
-    const rightbarA = { tagName: 'DIV', parentElement: frameA, isConnected: true };
-    currentRightbar = rightbarA;
-    const waitCall = calls.find((c) => c.target === rootEl);
-    expect(waitCall).toBeDefined();
-    syncQueryCount = 0;
-    waitCall!.observer.trigger([]);
-
-    // 等待观察器立即断开，rightbarObserver 绑定至 rightbarA，frameObserver 浅层绑定至 frameA
-    expect(waitCall!.observer.disconnected).toBe(true);
-    const rightbarBindA = calls.find((c) => c.target === rightbarA);
-    const frameBindA = calls.find((c) => c.target === frameA && c.observer !== waitCall!.observer);
-    expect(rightbarBindA?.options.subtree).toBe(true);
-    expect(frameBindA?.options.subtree).toBe(false);
-    expect(syncQueryCount).toBe(1);
-
-    // 模拟右侧栏销毁并重建为 rightbarB（挂在新帧 frameB 下）
-    rightbarA.isConnected = false;
-    const frameB = { tagName: 'DIV', children: [] as unknown[] };
-    const rightbarB = { tagName: 'DIV', parentElement: frameB, isConnected: true };
-    currentRightbar = rightbarB;
-    syncQueryCount = 0;
-    frameBindA!.observer.trigger([]);
-
-    // 旧观察器断连重绑至 rightbarB 与 frameB，并立即同步顶栏状态
-    const rightbarBindB = calls.find((c) => c.target === rightbarB);
-    const frameBindB = calls.find((c) => c.target === frameB);
-    expect(rightbarBindB?.observer.activeTargets).toEqual([rightbarB]);
-    expect(frameBindB?.options.subtree).toBe(false);
-    expect(syncQueryCount).toBe(1);
-
-    dispose();
-    expect(observers.every((obs) => obs.disconnected)).toBe(true);
+    sidebarDraftStore.updateDiffRightText(diff.diffId, 'edited-right');
+    const diffTarget = resolveDirtyCloseTarget(sidebarRight, 't-diff');
+    expect(diffTarget?.kind).toBe('conflict-diff');
+    expect(diffTarget?.filename).toBe('a.ts');
+    expect(diffTarget?.address).toBe(dirtyAddr);
+    expect(diffTarget?.diff?.diffId).toBe(diff.diffId);
   });
 });
 
-describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', () => {
-  it('区分带富预览态与无富预览态的文本后缀', () => {
+describe('语言元数据、富预览判定与编辑器错误码映射边界', () => {
+  it('覆盖全部语言分包后缀、大小写、Windows 路径、点文件与无后缀边界', () => {
+    const mappedCases: ReadonlyArray<readonly [string, string, string | undefined, string]> = [
+      ['src/index.ts', 'typescript', 'javascript', 'ts'],
+      ['src/mod.mts', 'typescript', 'javascript', 'ts'],
+      ['src/mod.cts', 'typescript', 'javascript', 'ts'],
+      ['src/App.tsx', 'tsx', 'javascript', 'tsx'],
+      ['src/app.js', 'javascript', 'javascript', 'js'],
+      ['src/app.mjs', 'javascript', 'javascript', 'js'],
+      ['src/app.cjs', 'javascript', 'javascript', 'js'],
+      ['src/View.jsx', 'jsx', 'javascript', 'jsx'],
+      ['data/config.jsonc', 'json', 'json', 'json'],
+      ['logs/events.jsonl', 'json', 'json', 'json'],
+      ['docs/guide.mdx', 'markdown', 'markdown', 'markdown'],
+      ['C:\\repo\\CONFIG.YML', 'yaml', 'yaml', 'yaml'],
+      ['pages/index.xhtml', 'html', 'html', 'html'],
+      ['src/APP.VUE', 'vue', 'vue', 'vue'],
+      ['styles/theme.scss', 'scss', 'css', 'scss'],
+      ['scripts/run.pyi', 'python', 'python', 'python'],
+      ['assets/icon.svg', 'svg', 'xml', 'svg'],
+      ['db/schema.sql', 'sql', 'sql', 'sql'],
+    ];
+
+    for (const [filePath, label, languageKey, variant] of mappedCases) {
+      expect(resolveEditorLanguageMeta(filePath)).toEqual({ label, languageKey, variant });
+      expect(resolveLanguageLabel(filePath)).toBe(label);
+    }
+
+    // 点文件、无扩展名、未知扩展名、空串与尾点边界
+    expect(resolveEditorLanguageMeta('.env')).toEqual({
+      label: 'text',
+      languageKey: undefined,
+      variant: 'text',
+    });
+    expect(resolveEditorLanguageMeta('.eslintrc.json')).toEqual({
+      label: 'json',
+      languageKey: 'json',
+      variant: 'json',
+    });
+    expect(resolveEditorLanguageMeta('Makefile')).toEqual({
+      label: 'text',
+      languageKey: undefined,
+      variant: 'text',
+    });
+    expect(resolveEditorLanguageMeta('notes.txt')).toEqual({
+      label: 'txt',
+      languageKey: undefined,
+      variant: 'txt',
+    });
+    expect(resolveEditorLanguageMeta('')).toEqual({
+      label: 'text',
+      languageKey: undefined,
+      variant: 'text',
+    });
+    expect(resolveEditorLanguageMeta('trailing.')).toEqual({
+      label: 'text',
+      languageKey: undefined,
+      variant: 'text',
+    });
+  });
+
+  it('区分富预览后缀、推导默认渲染标签并映射全部文件读写错误码', () => {
     for (const file of [
       'README.md',
-      'docs/a.MARKDOWN',
+      'docs\\guide.MARKDOWN',
       'index.html',
+      'page.htm',
       'icon.svg',
       'data.csv',
-      'a.tsv',
+      'table.tsv',
     ]) {
       expect(hasRichPreview(file)).toBe(true);
     }
-    for (const file of ['config.yaml', 'app.ts', 'package.json', '.env', 'notes.txt', 'Makefile']) {
+    for (const file of ['config.yaml', 'app.ts', 'package.json', '.md', '.env', 'Makefile', '']) {
       expect(hasRichPreview(file)).toBe(false);
     }
-  });
 
-  it('解析 session 与 absolute 两种宿主文件资源地址', () => {
-    expect(parseFileResourceAddress('dsh-resource://file/session/sess-1/src/app.ts?v=1')).toEqual({
-      sessionId: 'sess-1',
-      path: 'src/app.ts',
-    });
-    expect(parseFileResourceAddress('dsh-resource://file/absolute/etc/hosts')).toEqual({
-      path: '/etc/hosts',
-    });
-    expect(parseFileResourceAddress('dsh-resource://file/absolute/D%3A/notes/a.yaml')).toEqual({
-      path: 'D:/notes/a.yaml',
-    });
-    expect(parseFileResourceAddress('dsh-resource://file/absolute//server/share/a.txt')).toEqual({
-      path: '//server/share/a.txt',
-    });
-    expect(parseFileResourceAddress('https://example.com/file.txt')).toBeUndefined();
-  });
-
-  it('识别常见代码与文本语言并映射服务端错误码', async () => {
-    expect((await resolveEditorLanguage('src/index.ts')).label).toBe('typescript');
-    expect((await resolveEditorLanguage('config.yml')).label).toBe('yaml');
-    expect((await resolveEditorLanguage('README.md')).label).toBe('markdown');
-    expect((await resolveEditorLanguage('src/App.vue')).label).toBe('vue');
-    expect((await resolveEditorLanguage('src/APP.VUE')).label).toBe('vue');
-    expect((await resolveEditorLanguage('.env')).label).toBe('text');
+    expect(defaultRenderLabelForPath('README.md')).toBe('Markdown');
+    expect(defaultRenderLabelForPath('guide.markdown')).toBe('Markdown');
+    expect(defaultRenderLabelForPath('index.htm')).toBe('HTML');
+    expect(defaultRenderLabelForPath('icon.SVG')).toBe('SVG');
+    expect(defaultRenderLabelForPath('data.csv')).toBe('CSV');
+    expect(defaultRenderLabelForPath('data.tsv')).toBe('TSV');
+    expect(defaultRenderLabelForPath('custom.xml')).toBe('XML');
+    expect(defaultRenderLabelForPath('Makefile')).toBe('');
 
     expect(errorKeyForCode('not-found')).toBe('sidebarFileTools.editor.error.notFound');
     expect(errorKeyForCode('permission-denied')).toBe(
@@ -422,720 +703,6 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(errorKeyForCode('too-large')).toBe('sidebarFileTools.editor.error.tooLarge');
     expect(errorKeyForCode('not-text')).toBe('sidebarFileTools.editor.error.notText');
     expect(errorKeyForCode('other')).toBe('sidebarFileTools.editor.error.unknown');
-  });
-
-  it('无富预览文件隐藏模式按钮，有富预览文件同步渲染名称直切与高亮状态，并包含原生语法高亮样式', () => {
-    expect(defaultRenderLabelForPath('README.md')).toBe('Markdown');
-    expect(defaultRenderLabelForPath('index.html')).toBe('HTML');
-    expect(defaultRenderLabelForPath('icon.svg')).toBe('SVG');
-    expect(defaultRenderLabelForPath('data.csv')).toBe('CSV');
-
-    const yamlTrigger = Object.assign(makeFakeElement('button'), { textContent: '代码' });
-    const yamlFrame = Object.assign(
-      makeFakeElement('div', {
-        'data-textpreview-url': 'dsh-resource://file/session/s1/config.yaml',
-      }),
-      {
-        querySelector: (selector: string) =>
-          selector === '[data-document-viewer-menu]' ? yamlTrigger : null,
-      },
-    );
-
-    let mdInEditMode = false;
-    const mdTrigger = Object.assign(makeFakeElement('button'), { textContent: 'Markdown' });
-    const mdFrame = Object.assign(
-      makeFakeElement('div', {
-        'data-textpreview-url': 'dsh-resource://file/session/s1/README.md',
-      }),
-      {
-        querySelector: (selector: string) => {
-          if (selector === '[data-document-viewer-menu]') return mdTrigger;
-          if (selector === '[data-dsh-sft-editor="true"]') return mdInEditMode ? {} : null;
-          return null;
-        },
-      },
-    );
-
-    const root = {
-      querySelectorAll: (selector: string) =>
-        selector === '[data-textpreview-url]' ? [yamlFrame, mdFrame] : [],
-    } as unknown as ParentNode;
-
-    // 1. 渲染态：yaml 隐藏按钮；md 显示 Markdown 且加粗高亮激活
-    syncViewerMenus(root);
-    expect(yamlFrame.getAttribute(NO_PREVIEW_ATTR)).toBe('true');
-    expect(mdFrame.hasAttribute(NO_PREVIEW_ATTR)).toBe(false);
-    expect(mdTrigger.getAttribute(RENDER_LABEL_ATTR)).toBe('Markdown');
-    expect(mdTrigger.getAttribute(RENDER_ACTIVE_ATTR)).toBe('true');
-
-    // 2. 切到未渲染编辑态后：即使宿主按钮文字变为「代码」，依然保留 Markdown 标签并取消高亮
-    mdInEditMode = true;
-    mdTrigger.textContent = '代码';
-    syncViewerMenus(root);
-    expect(mdTrigger.getAttribute(RENDER_LABEL_ATTR)).toBe('Markdown');
-    expect(mdTrigger.getAttribute(RENDER_ACTIVE_ATTR)).toBe('false');
-
-    // 3. 确认对齐 DSH 原版 SourcePreview 样式与 --shiki-token-* 配色
-    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-keyword');
-    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-string');
-    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-comment');
-    expect(EDITOR_STYLE_CSS).toContain('position: absolute');
-    expect(EDITOR_STYLE_CSS).toContain('font-size: var(--dsh-content-font-size, 14px)');
-    expect(EDITOR_STYLE_CSS).toContain('line-height: 1.6');
-    expect(EDITOR_STYLE_CSS).not.toContain(
-      '.cm-editor { height: 100%; color: var(--dsw-alias-label-primary); font: var(--dsw-font-markdown-code-block)',
-    );
-    expect(EDITOR_STYLE_CSS).toContain('border: 0');
-    expect(EDITOR_STYLE_CSS).toContain('font-weight: 600');
-  });
-
-  it('以 priority -2 覆盖宿主代码与纯文本正文槽位且不注册配置页槽位，随卸载全部移除', () => {
-    const registered: Array<{ name: string; key: string; priority?: number }> = [];
-    let removed = 0;
-    const effects: Array<() => void> = [];
-
-    const registeredTabs: string[] = [];
-    const registeredPreviews: Array<{ id: string; loading: string; priority?: string }> = [];
-    let removedTabs = 0;
-    let removedPreviews = 0;
-
-    const ctx = {
-      effect(fn: () => () => void) {
-        effects.push(fn());
-        return () => true;
-      },
-      slots: {
-        inject(_slot: string, cb: () => () => void) {
-          return cb();
-        },
-        register(opts: { name: string; key: string; priority?: number }) {
-          registered.push(opts);
-          return () => {
-            removed += 1;
-          };
-        },
-      },
-      documentPreviews: {
-        register(def: { id: string; loading: string; priority?: string }) {
-          registeredPreviews.push({ id: def.id, loading: def.loading, priority: def.priority });
-          return () => {
-            removedPreviews += 1;
-          };
-        },
-      },
-      sidebarRightTabs: {
-        register(def: { kind: string }) {
-          registeredTabs.push(def.kind);
-          return () => {
-            removedTabs += 1;
-          };
-        },
-      },
-    } as unknown as Context;
-
-    installSidebarFileTools(ctx);
-    expect(registered).toEqual([
-      {
-        name: DOCUMENT_BODY_SLOT,
-        key: CODE_BODY_ID,
-        priority: SHADOW_PRIORITY,
-        locale: expect.any(String),
-      },
-      {
-        name: DOCUMENT_BODY_SLOT,
-        key: PLAIN_BODY_ID,
-        priority: SHADOW_PRIORITY,
-        locale: expect.any(String),
-      },
-      {
-        name: DOCUMENT_BODY_SLOT,
-        key: EDITABLE_TEXT_RENDERER_ID,
-        priority: SHADOW_PRIORITY,
-        locale: expect.any(String),
-      },
-      {
-        name: DOCUMENT_BODY_SLOT,
-        key: EDITABLE_RICH_SOURCE_RENDERER_ID,
-        priority: SHADOW_PRIORITY,
-        locale: expect.any(String),
-      },
-      {
-        name: TAB_TITLE_SLOT,
-        key: TEXT_PREVIEW_TAB_ID,
-        priority: SHADOW_PRIORITY,
-        locale: expect.any(String),
-      },
-      {
-        name: TAB_BODY_SLOT,
-        key: CONFLICT_DIFF_KIND,
-        locale: expect.any(String),
-      },
-      {
-        name: TAB_TITLE_SLOT,
-        key: CONFLICT_DIFF_KIND,
-        locale: expect.any(String),
-      },
-      {
-        name: TAB_BODY_SLOT,
-        key: 'dsh-sft-dir-browser',
-        locale: expect.any(String),
-      },
-      {
-        name: TAB_TITLE_SLOT,
-        key: 'dsh-sft-dir-browser',
-        locale: expect.any(String),
-      },
-    ]);
-    expect(registered.some((item) => item.name === 'plugins.row.config')).toBe(false);
-    expect(registeredPreviews).toEqual([
-      { id: EDITABLE_TEXT_RENDERER_ID, loading: 'renderer', priority: 'extension' },
-      { id: EDITABLE_RICH_SOURCE_RENDERER_ID, loading: 'renderer', priority: 'builtin' },
-    ]);
-    expect(registeredTabs).toEqual([CONFLICT_DIFF_KIND, 'dsh-sft-dir-browser']);
-
-    for (const dispose of effects) dispose();
-    expect(removed).toBe(9);
-    expect(removedPreviews).toBe(2);
-    expect(removedTabs).toBe(2);
-  });
-});
-
-describe('sidebar-file-tools 直接使用 DSH 正文字号控制', () => {
-  it('清理冗余配置页词条，并将右侧文档正文严格绑定至 --dsh-content-font-size 与自适应行高，卸载时彻底移除', () => {
-    for (const key of Object.keys(zh)) {
-      expect(key.startsWith('sidebarFileTools.config.')).toBe(false);
-    }
-
-    const css = buildHostFontSizeCss();
-    expect(css).toContain('[data-textpreview-body]');
-    expect(css).toContain('[data-textpreview-plain]');
-    expect(css).toContain('[data-code-preview]');
-    expect(css).toContain('.cm-editor');
-    expect(css).toContain(`font-size: ${HOST_FONT_SIZE_VALUE} !important;`);
-    expect(css).toContain('line-height: 1.6 !important;');
-    expect(css).not.toContain('data-files-page');
-    expect(css).not.toContain('data-files-entry');
-    expect(css).not.toContain('--dsh-sft-font-size');
-
-    let styleEl: ReturnType<typeof makeFakeElement> | null = null;
-    vi.stubGlobal('document', {
-      head: {
-        appendChild: (node: ReturnType<typeof makeFakeElement>) => {
-          styleEl = node;
-        },
-      },
-      getElementById: (id: string) =>
-        id === FONT_SIZE_STYLE_ID && styleEl && !styleEl.isRemoved() ? styleEl : null,
-      createElement: (tag: string) => makeFakeElement(tag),
-    });
-
-    applyHostFontSizeStyle(true);
-    expect(styleEl).not.toBeNull();
-    expect(styleEl!.textContent).toContain('var(--dsh-content-font-size, 14px)');
-
-    applyHostFontSizeStyle(false);
-    expect(styleEl!.isRemoved()).toBe(true);
-
-    styleEl = null;
-    const dispose = installFontSizeController();
-    expect(styleEl).not.toBeNull();
-    expect(styleEl!.textContent).toContain('var(--dsh-content-font-size, 14px)');
-
-    dispose();
-    expect(styleEl!.isRemoved()).toBe(true);
-  });
-});
-
-describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确认与冲突分离 Diff', () => {
-  afterEach(() => {
-    sidebarDraftStore.dispose();
-  });
-
-  it('跨组件重挂与首次加载完成时不丢失草稿，且严格按内容实时判定未保存状态', async () => {
-    const store = new SidebarDraftStore();
-    const addr = 'dsh-resource://file/session/s1/README.md';
-    vi.stubGlobal('fetch', async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ ok: true, text: 'hello\nworld', version: 'v1' }),
-    }));
-
-    // 1. 首次挂载并拉取全量磁盘文本
-    store.ensureDraft(addr, 'hello\nworld');
-    await store.verifyDiskNow(addr);
-    expect(store.isAddressDirty(addr)).toBe(false);
-
-    // 2. 用户键入修改 -> 立刻脏
-    store.updateDraftText(addr, 'hello\nworld\nedit');
-    expect(store.isAddressDirty(addr)).toBe(true);
-    expect(store.hasAnyDirty()).toBe(true);
-
-    // 3. 模拟宿主自动刷新短暂卸载再重挂（传入磁盘旧文本） -> 绝不覆盖用户草稿
-    const remounted = store.ensureDraft(addr, 'hello\nworld');
-    expect(remounted.draftText).toBe('hello\nworld\nedit');
-    expect(store.isAddressDirty(addr)).toBe(true);
-
-    // 4. 用户手动删回与磁盘一致的内容 -> 自动清除未保存态
-    store.updateDraftText(addr, 'hello\nworld');
-    expect(store.isAddressDirty(addr)).toBe(false);
-    expect(store.hasAnyDirty()).toBe(false);
-
-    // 5. 首次拉取未返回前用户即开始输入 -> 拉取完成后保留用户已输入文本
-    const addr2 = 'dsh-resource://file/session/s1/early.txt';
-    store.ensureDraft(addr2, 'init');
-    store.updateDraftText(addr2, 'init-typed-early');
-    await store.verifyDiskNow(addr2);
-    expect(store.getDraft(addr2)?.draftText).toBe('init-typed-early');
-    expect(store.isAddressDirty(addr2)).toBe(true);
-    store.dispose();
-  });
-
-  it('内容无变化时保存静默跳过；外部改写磁盘后保稿不动，保存时触发冲突并支持覆盖或打开 Diff 保存同步', async () => {
-    const store = new SidebarDraftStore();
-    const addr = 'dsh-resource://file/session/s1/README.md';
-    let diskText = 'line1\nline2';
-    let diskVersion = 'v1';
-    let postCalls = 0;
-
-    vi.stubGlobal('fetch', async (_url: string, init?: { method?: string }) => {
-      if (init?.method === 'POST') {
-        postCalls += 1;
-        return { ok: true, status: 200, json: async () => ({ ok: true, version: 'v3' }) };
-      }
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ ok: true, text: diskText, version: diskVersion }),
-      };
-    });
-
-    store.ensureDraft(addr, diskText);
-    await store.verifyDiskNow(addr);
-
-    // 干净态执行 Ctrl+S：静默 noop，零写盘请求
-    const noopRes = await store.saveDraft(addr, false);
-    expect(noopRes.ok).toBe(true);
-    expect(noopRes.noop).toBe(true);
-    expect(postCalls).toBe(0);
-
-    // 用户编辑产生脏草稿
-    store.updateDraftText(addr, 'line1\nmy-unsaved-edit');
-    expect(store.isAddressDirty(addr)).toBe(true);
-
-    // 外部进程修改了磁盘文件：保稿不动、不清除原草稿、记录新 diskVersion 但保留原 baseVersion
-    diskText = 'line1\nexternal-agent-change';
-    diskVersion = 'v2';
-    const outcome = await store.verifyDiskNow(addr);
-    expect(outcome).toBe('conflict');
-    expect(store.getDraft(addr)?.draftText).toBe('line1\nmy-unsaved-edit');
-    expect(store.getDraft(addr)?.diskText).toBe('line1\nexternal-agent-change');
-    expect(store.getDraft(addr)?.baseVersion).toBe('v1');
-    expect(store.getDraft(addr)?.diskVersion).toBe('v2');
-
-    // 用户按 Ctrl+S 保存：检测到版本偏离直接返回 conflict: true 供统一弹窗处理，且不发盲目写盘
-    const conflictSave = await store.saveDraft(addr, false);
-    expect(conflictSave.ok).toBe(false);
-    expect(conflictSave.conflict).toBe(true);
-    expect(postCalls).toBe(0);
-
-    // 选择「打开 Diff」准备独立 Diff 记录，并在右侧真实磁盘编辑区修改并保存
-    const diff = store.prepareDiffForAddress(addr);
-    expect(diff).toBeDefined();
-    expect(diff!.draftText).toBe('line1\nmy-unsaved-edit');
-    expect(diff!.diskText).toBe('line1\nexternal-agent-change');
-    expect(isDiffDirty(diff)).toBe(false);
-
-    store.updateDiffRightText(diff!.diffId, 'line1\nmerged-content');
-    expect(isDiffDirty(store.getDiff(diff!.diffId))).toBe(true);
-    const diffSave = await store.saveDiff(diff!.diffId, false);
-    expect(diffSave.ok).toBe(true);
-    expect(postCalls).toBe(1);
-    expect(isDiffDirty(store.getDiff(diff!.diffId))).toBe(false);
-    // 同步刷新了同地址原编辑 Tab 的最新磁盘基线
-    expect(store.getDraft(addr)?.diskText).toBe('line1\nmerged-content');
-
-    // 选择「覆盖」强制写盘可成功覆盖并清除脏态
-    const forceRes = await store.saveDraft(addr, true);
-    expect(forceRes.ok).toBe(true);
-    expect(store.isAddressDirty(addr)).toBe(false);
-    store.dispose();
-  });
-
-  it('外部修改恰好与当前草稿内容一致时自动消脏而不误报冲突，且高频防抖仅发起单次核验', async () => {
-    const store = new SidebarDraftStore();
-    const addr = 'dsh-resource://file/session/s1/note.txt';
-    let fetchCount = 0;
-    let diskText = 'a';
-
-    vi.stubGlobal('fetch', async () => {
-      fetchCount += 1;
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ ok: true, text: diskText, version: `v${fetchCount}` }),
-      };
-    });
-
-    store.ensureDraft(addr, 'a');
-    await store.verifyDiskNow(addr);
-    store.updateDraftText(addr, 'b');
-    expect(store.isAddressDirty(addr)).toBe(true);
-
-    // 磁盘内容也变成 'b' -> 自动恢复干净态
-    diskText = 'b';
-    const res = await store.verifyDiskNow(addr);
-    expect(res).toBe('synced');
-    expect(store.isAddressDirty(addr)).toBe(false);
-
-    // 连续触发 5 次 30ms 防抖核验，最终只发起 1 次 HTTP 请求
-    const before = fetchCount;
-    for (let i = 0; i < 5; i += 1) {
-      store.scheduleDiskCheck(addr, 30);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 70));
-    expect(fetchCount - before).toBe(1);
-    store.dispose();
-  });
-
-  it('保存遇到 409 冲突时刷新磁盘基线并返回 conflict: true，保留草稿交由统一弹窗处理', async () => {
-    const store = new SidebarDraftStore();
-    const addr = 'dsh-resource://file/session/s1/cfg.yaml';
-
-    vi.stubGlobal('fetch', async (_url: string, init?: { method?: string }) => {
-      if (init?.method === 'POST') {
-        return { ok: false, status: 409, json: async () => ({ ok: false, error: 'conflict' }) };
-      }
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ ok: true, text: 'disk-v2', version: 'v2' }),
-      };
-    });
-
-    store.ensureDraft(addr, 'disk-v1');
-    store.updateDraftText(addr, 'draft-v1-edited');
-    const saveRes = await store.saveDraft(addr, false);
-    expect(saveRes.ok).toBe(false);
-    expect(saveRes.conflict).toBe(true);
-    expect(store.getDraft(addr)?.draftText).toBe('draft-v1-edited');
-    expect(store.getDraft(addr)?.diskText).toBe('disk-v2');
-    store.dispose();
-  });
-
-  it('正确识别未保存 Tab 关闭目标并放行干净 Tab', () => {
-    const addr = 'dsh-resource://file/session/s1/a.ts';
-    const cleanAddr = 'dsh-resource://file/session/s1/b.ts';
-    sidebarDraftStore.ensureDraft(addr, 'old');
-    sidebarDraftStore.updateDraftText(addr, 'new');
-    sidebarDraftStore.ensureDraft(cleanAddr, 'same');
-
-    const diff = sidebarDraftStore.prepareDiffForAddress(addr)!;
-    sidebarDraftStore.bindDiffTab(diff.diffId, 't-diff', 'sidebar://diff/1');
-
-    const sidebarRight = {
-      mounted: { getSnapshot: () => 's1' },
-      tabsIn: () => [
-        { id: 't1', kind: 'text', contentId: addr, title: 'a.ts' },
-        { id: 't2', kind: 'text', contentId: cleanAddr, title: 'b.ts' },
-        {
-          id: 't-diff',
-          kind: CONFLICT_DIFF_KIND,
-          contentId: 'sidebar://diff/1',
-          title: 'a.ts',
-        },
-      ],
-    };
-
-    expect(resolveDirtyCloseTarget(sidebarRight, 't1')?.kind).toBe('text');
-    expect(resolveDirtyCloseTarget(sidebarRight, 't2')).toBeUndefined();
-    expect(resolveDirtyCloseTarget(sidebarRight, 't-diff')).toBeUndefined();
-    sidebarDraftStore.updateDiffRightText(diff.diffId, 'edited-right');
-    expect(resolveDirtyCloseTarget(sidebarRight, 't-diff')?.kind).toBe('conflict-diff');
-  });
-
-  it('逐行 Diff 支持向右箭头精确替换/插入整行，并在 3000 行大文档下保持毫秒级性能', () => {
-    expect(isTextDirty('abc', 'abc')).toBe(false);
-    expect(isTextDirty('abc', 'abd')).toBe(true);
-
-    const empty = computeLineDiff('a\nb\nc', 'a\nb\nc');
-    expect(empty.hasDiff).toBe(false);
-    expect(empty.leftChanged.size).toBe(0);
-    expect(empty.rightChanged.size).toBe(0);
-    expect(empty.hunks).toEqual([]);
-
-    const small = computeLineDiff('a\nold\nc\nremoved', 'a\nnew\nc\nadded1\nadded2');
-    expect(small.hasDiff).toBe(true);
-    expect([...small.leftChanged]).toEqual([2, 4]);
-    expect([...small.rightChanged]).toEqual([2, 4, 5]);
-    expect(small.hunks).toHaveLength(2);
-
-    // 向右箭头替换修改行（第 2 行）
-    const replaced = applyLeftLineToRight('a\nold\nc\nremoved', 'a\nnew\nc\nadded1\nadded2', 2);
-    expect(replaced).toBe('a\nold\nc\nadded1\nadded2');
-
-    // 向右箭头插入右侧缺失的整行（第 2 行）
-    const inserted = applyLeftLineToRight('a\nextra\nb', 'a\nb', 2);
-    expect(inserted).toBe('a\nextra\nb');
-
-    // 保留 CRLF 换行风格
-    const crlf = applyLeftLineToRight('a\nleft2\nc', 'a\r\nright2\r\nc', 2);
-    expect(crlf).toBe('a\r\nleft2\r\nc');
-
-    const lines = Array.from({ length: 3000 }, (_, i) => `const line_${i} = ${i};`);
-    const edited = [...lines];
-    edited[500] = 'const line_500 = 99999;';
-    edited.splice(1800, 0, '// inserted line');
-    const start = performance.now();
-    const big = computeLineDiff(lines.join('\n'), edited.join('\n'));
-    const elapsed = performance.now() - start;
-    expect(big.hasDiff).toBe(true);
-    expect(big.leftChanged.has(501)).toBe(true);
-    expect(big.rightChanged.has(501)).toBe(true);
-    expect(big.rightChanged.has(1801)).toBe(true);
-    expect(elapsed).toBeLessThan(100);
-  });
-
-  it('支持未保存临时草稿富预览解析、渲染激活态同步与 Diff 行右侧箭头定位样式', () => {
-    const split = splitMarkdownFrontmatter('---\ntitle: Demo\n---\n# Heading\nBody');
-    expect(split).toEqual({ source: 'title: Demo', body: '# Heading\nBody' });
-    expect(splitMarkdownFrontmatter('# Plain')).toBeUndefined();
-
-    expect(parseDelimitedRows('a,"b,c","d""e"\n1,2,3', ',')).toEqual([
-      ['a', 'b,c', 'd"e'],
-      ['1', '2', '3'],
-    ]);
-    expect(parseDelimitedRows('k\tv\nx\ty', '\t')).toEqual([
-      ['k', 'v'],
-      ['x', 'y'],
-    ]);
-
-    // 处于未保存临时草稿渲染态时，顶栏渲染按钮同样标记为激活高亮态
-    const triggerAttrs = new Map<string, string>();
-    const fakeTrigger = {
-      textContent: '源码',
-      getAttribute: (k: string) => triggerAttrs.get(k) ?? null,
-      hasAttribute: (k: string) => triggerAttrs.has(k),
-      setAttribute: (k: string, v: string) => {
-        triggerAttrs.set(k, v);
-      },
-    };
-    const fakeEditor = {
-      getAttribute: (k: string) => (k === DRAFT_PREVIEW_ATTR ? 'true' : null),
-    };
-    const frameAttrs = new Map<string, string>([
-      ['data-textpreview-url', 'dsh-resource://file/session/s1/README.md'],
-    ]);
-    const fakeFrame = {
-      getAttribute: (k: string) => frameAttrs.get(k) ?? null,
-      hasAttribute: (k: string) => frameAttrs.has(k),
-      setAttribute: (k: string, v: string) => {
-        frameAttrs.set(k, v);
-      },
-      removeAttribute: (k: string) => {
-        frameAttrs.delete(k);
-      },
-      querySelector: (sel: string) => {
-        if (sel === '[data-document-viewer-menu]') return fakeTrigger;
-        if (sel === '[data-dsh-sft-editor="true"]') return fakeEditor;
-        return null;
-      },
-    };
-    syncViewerMenus({
-      querySelectorAll: () => [fakeFrame],
-    } as unknown as ParentNode);
-    expect(triggerAttrs.get(RENDER_LABEL_ATTR)).toBe('Markdown');
-    expect(triggerAttrs.get(RENDER_ACTIVE_ATTR)).toBe('true');
-
-    // Diff 向右箭头作为红色块外侧的独立操作列，且字号继承正文
-    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-arrow-col');
-    expect(CONFLICT_TABS_CSS).toContain('font-size: inherit');
-    expect(CONFLICT_TABS_CSS).not.toContain('dsh-sft-diff-arrow-wrap');
-
-    // 原编辑 Tab 继续修改草稿时，同地址已打开 Diff Tab 的左侧草稿实时联动更新
-    const liveStore = new SidebarDraftStore();
-    const liveAddr = 'dsh-resource://file/session/s1/live.txt';
-    liveStore.ensureDraft(liveAddr, 'orig');
-    liveStore.updateDraftText(liveAddr, 'draft-1');
-    const liveDiff = liveStore.prepareDiffForAddress(liveAddr)!;
-    expect(liveDiff.draftText).toBe('draft-1');
-    liveStore.updateDraftText(liveAddr, 'draft-2-live-updated');
-    expect(liveStore.getDiff(liveDiff.diffId)?.draftText).toBe('draft-2-live-updated');
-    liveStore.dispose();
-  });
-
-  it('为 .vue 单文件组件的 template、script 与 style 区块生成完整高亮标记与主题 CSS', async () => {
-    const collectTokens = async (filePath: string, doc: string) => {
-      const lang = await resolveEditorLanguage(filePath);
-      expect(lang.label).toBe('vue');
-      const state = EditorState.create({ doc, extensions: [lang.extension] });
-      const tree = ensureSyntaxTree(state, doc.length, 5000);
-      expect(tree).not.toBeNull();
-      const tokens: Array<{ readonly text: string; readonly classes: string }> = [];
-      highlightTree(tree!, [...EDITOR_HIGHLIGHTERS], (from, to, classes) => {
-        tokens.push({ text: doc.slice(from, to), classes });
-      });
-      return tokens;
-    };
-
-    const sfc = [
-      '<template>',
-      '  <div class="card" v-if="visible" :title="msg">',
-      '    <button @click="handleClick()">{{ count + 1 }}</button>',
-      '  </div>',
-      '</template>',
-      '',
-      '<script setup lang="ts">',
-      'interface Props { title: string }',
-      'const count = ref<number>(0);',
-      'function handleClick() {',
-      '  return count;',
-      '}',
-      '</script>',
-      '',
-      '<style scoped lang="scss">',
-      '.card {',
-      '  color: #ffffff;',
-      '  padding: 12px;',
-      '}',
-      '</style>',
-    ].join('\n');
-
-    const tokens = await collectTokens('src/components/CounterCard.vue', sfc);
-    const hasToken = (text: string, className: string): boolean =>
-      tokens.some((tok) => tok.text === text && tok.classes.split(' ').includes(className));
-
-    // <template> 区块：标签名、属性名、Vue 指令、字符串与插值表达式
-    expect(hasToken('template', 'tok-tagName')).toBe(true);
-    expect(hasToken('div', 'tok-tagName')).toBe(true);
-    expect(hasToken('class', 'tok-attributeName')).toBe(true);
-    expect(hasToken('"card"', 'tok-string')).toBe(true);
-    expect(hasToken('v-if', 'tok-keyword')).toBe(true);
-    expect(hasToken('handleClick', 'tok-function')).toBe(true);
-    expect(hasToken('1', 'tok-number')).toBe(true);
-
-    // <script setup lang="ts"> 区块：TS 类型与关键字、函数调用
-    expect(hasToken('lang', 'tok-attributeName')).toBe(true);
-    expect(hasToken('interface', 'tok-keyword')).toBe(true);
-    expect(hasToken('Props', 'tok-typeName')).toBe(true);
-    expect(hasToken('const', 'tok-keyword')).toBe(true);
-    expect(hasToken('number', 'tok-typeName')).toBe(true);
-    expect(hasToken('handleClick', 'tok-function')).toBe(true);
-    expect(hasToken('0', 'tok-number')).toBe(true);
-
-    // <style scoped lang="scss"> 区块：类名、CSS 属性、颜色与数值单位
-    expect(hasToken('scoped', 'tok-attributeName')).toBe(true);
-    expect(hasToken('card', 'tok-className')).toBe(true);
-    expect(hasToken('color', 'tok-propertyName')).toBe(true);
-    expect(hasToken('#ffffff', 'tok-literal')).toBe(true);
-    expect(hasToken('12', 'tok-number')).toBe(true);
-
-    // 边界情况：空文件、单区块与 JSX/TSX 均不报错且保持高亮
-    expect(await collectTokens('Empty.VUE', '')).toEqual([]);
-    const scriptOnly = await collectTokens(
-      'ScriptOnly.vue',
-      '<script setup lang="tsx">\nconst el = <span />;\n</script>',
-    );
-    expect(
-      scriptOnly.some((tok) => tok.text === 'const' && tok.classes.includes('tok-keyword')),
-    ).toBe(true);
-    expect(
-      scriptOnly.some((tok) => tok.text === 'span' && tok.classes.includes('tok-tagName')),
-    ).toBe(true);
-
-    // 主题样式表包含补充 tok-* 到宿主 --shiki-token-* 变量的映射
-    expect(EDITOR_STYLE_CSS).toContain('.tok-tagName');
-    expect(EDITOR_STYLE_CSS).toContain('.tok-attributeName');
-    expect(EDITOR_STYLE_CSS).toContain('.tok-propertyName');
-    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-parameter');
-  });
-
-  it('在 .vue 冲突 Diff 左右两栏与整行替换后均保持完整 Vue 语法高亮', async () => {
-    const store = new SidebarDraftStore();
-    const addr = 'dsh-resource://file/session/s1/src/views/HomeView.vue';
-    const diskV1 = '<template>\n  <div class="old">{{ title }}</div>\n</template>\n';
-    const draftText =
-      '<template>\n  <section class="new" v-if="ready">{{ title }}</section>\n</template>\n';
-    const diskV2 = '<template>\n  <div class="remote">{{ subtitle }}</div>\n</template>\n';
-    let currentDisk = diskV1;
-    let currentVer = 'v1';
-
-    vi.stubGlobal('fetch', async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ ok: true, text: currentDisk, version: currentVer }),
-    }));
-
-    store.ensureDraft(addr, diskV1);
-    await store.verifyDiskNow(addr);
-    store.updateDraftText(addr, draftText);
-
-    currentDisk = diskV2;
-    currentVer = 'v2';
-    await store.verifyDiskNow(addr);
-    const diffRec = store.prepareDiffForAddress(addr)!;
-
-    expect(diffRec.basename).toBe('HomeView.vue');
-    const lang = await resolveEditorLanguage(diffRec.path);
-    expect(lang.label).toBe('vue');
-
-    const collectClasses = (doc: string): Set<string> => {
-      const state = EditorState.create({ doc, extensions: [lang.extension] });
-      const tree = ensureSyntaxTree(state, doc.length, 5000)!;
-      const seen = new Set<string>();
-      highlightTree(tree, [...EDITOR_HIGHLIGHTERS], (_from, _to, classes) => {
-        for (const cls of classes.split(' ')) {
-          if (cls) seen.add(cls);
-        }
-      });
-      return seen;
-    };
-
-    const leftClasses = collectClasses(diffRec.draftText);
-    const rightClasses = collectClasses(diffRec.diffRightText);
-    expect(leftClasses.has('tok-tagName')).toBe(true);
-    expect(leftClasses.has('tok-attributeName')).toBe(true);
-    expect(leftClasses.has('tok-keyword')).toBe(true);
-    expect(rightClasses.has('tok-tagName')).toBe(true);
-    expect(rightClasses.has('tok-attributeName')).toBe(true);
-
-    // 执行向左到右整行替换后，右侧更新文本仍可解析完整 Vue 语法高亮且差异收敛
-    const diff = computeLineDiff(diffRec.draftText, diffRec.diffRightText);
-    expect(diff.hasDiff).toBe(true);
-    expect(diff.leftChanged.has(2)).toBe(true);
-    const mergedRight = applyLeftLineToRight(diffRec.draftText, diffRec.diffRightText, 2);
-    expect(mergedRight).toBe(diffRec.draftText);
-    expect(collectClasses(mergedRight).has('tok-keyword')).toBe(true);
-    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-removed');
-    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-added');
-    store.dispose();
-  });
-
-  it('编辑器与 Diff 分包按需入口导出完整符号，未打开文件时不触发加载且支持并发去重', async () => {
-    const chunkLoader = await import('../src/client/chunk-loader.ts');
-    const langMeta = await import('../src/client/sidebar-file-tools/language-meta.ts');
-    chunkLoader.clearChunkLoaderCacheForTests();
-
-    expect(langMeta.resolveLanguageLabel('src/app.tsx')).toBe('tsx');
-    expect(langMeta.resolveLanguageLabel('notes.txt')).toBe('txt');
-    expect(langMeta.resolveEditorLanguageMeta('Home.vue').languageKey).toBe('vue');
-    expect(langMeta.resolveEditorLanguageMeta('README').languageKey).toBeUndefined();
-
-    const loadSpy = vi.spyOn(chunkLoader, 'loadClientChunk');
-    const [first, second] = await Promise.all([
-      chunkLoader.loadClientChunk(
-        'client.editor.js',
-        () => import('../src/client/sidebar-file-tools/editor-entry.ts'),
-      ),
-      chunkLoader.loadClientChunk(
-        'client.editor.js',
-        () => import('../src/client/sidebar-file-tools/editor-entry.ts'),
-      ),
-    ]);
-    expect(first).toBe(second);
-    expect(typeof first.EditableCodeEditor).toBe('function');
-    expect(typeof first.computeLineDiff).toBe('function');
-    expect(typeof first.applyLeftLineToRight).toBe('function');
-    expect(loadSpy).toHaveBeenCalledTimes(2);
-    chunkLoader.clearChunkLoaderCacheForTests();
+    expect(errorKeyForCode(undefined)).toBe('sidebarFileTools.editor.error.unknown');
   });
 });

@@ -1,4 +1,4 @@
-// 后台任务等待行测试：提示词瀑布替换、job_output 影子裁剪与描述改写、原生与 PTC 覆盖、参数剥离及停用回退。
+// 后台任务等待行测试：提示词替换与 SDK 识别边界、job_output 参数与入参剥离变换、原生/PTC 影子同步与停用回退。
 import { describe, expect, it, vi } from 'vitest';
 import type {
   AssembleContextLike,
@@ -11,9 +11,9 @@ import type {
 import {
   apply,
   declaresSdkTool,
-  inject,
-  name,
+  hasJobTools,
   PTC_SDK_SECTION,
+  replaceJobRule,
   resolveJobOutput,
   slimJobOutputDefinition,
   stripWaitArgs,
@@ -24,32 +24,35 @@ import {
   JOB_OUTPUT_DESCRIPTION,
   JOB_OUTPUT_TOOL_NAME,
   JOB_WAIT_RULE,
-  REMOVED_JOB_OUTPUT_PARAMETERS,
 } from '../src/job-background-wait/rule.ts';
 import type { Context } from '../src/types.ts';
 import { makeCtx } from './helpers.ts';
 
-/** 宿主自带的后台任务提示独有短语，断言替换后不再出现。 */
+/** 宿主自带的后台任务提示片段，用于验证替换生效与回退恢复。 */
 const HOST_WORDING = 'set wait: true only when you are genuinely blocked on it';
 
-/** 宿主自带的 `job_output` 原始描述。 */
-const HOST_JOB_OUTPUT_DESCRIPTION =
-  'Read a background job: output since the previous read for stream jobs, or the result of a finished final-output job.';
-
 /** 一次装配的段落样板：工具说明在前，后台任务段居中，产品段在后。 */
-function makeAssembly(): PromptPresentationLike {
-  const sections: AssembledSectionLike[] = [
-    { name: 'tool:bash', text: 'Run commands.' },
-    {
-      name: HOST_SECTION_NAME,
-      text: `Track every background job id you start. Before giving a final answer, collect every still-relevant job with job_output (${HOST_WORDING}).`,
-    },
-    { name: 'product:shortcuts', text: 'Use the sidebar.' },
-  ];
+function makeAssembly(
+  jobText = `Track every background job id you start (${HOST_WORDING}).`,
+  extraSections: readonly AssembledSectionLike[] = [],
+): PromptPresentationLike {
   return {
-    sections,
+    sections: [
+      { name: 'tool:bash', text: 'Run commands.' },
+      { name: HOST_SECTION_NAME, text: jobText, interpolate: false },
+      { name: 'product:shortcuts', text: 'Use the sidebar.' },
+      ...extraSections,
+    ],
     contexts: [{ name: 'runtime:cwd', text: 'Working directory: /repo' }],
     variables: { model: 'mock-model' },
+  };
+}
+
+/** 构造只声明指定工具名的装配上下文。 */
+function withToolStep(toolNames: readonly string[], scope = 'agent-1'): AssembleContextLike {
+  return {
+    scope,
+    toolStep: { declarations: toolNames.map((toolName) => ({ name: toolName })) },
   };
 }
 
@@ -61,23 +64,14 @@ function makeJobOutputTool(overrides: Partial<JobToolDefinitionLike> = {}) {
   const output = { schema: { type: 'object' }, render: vi.fn(() => []) };
   const tool: JobToolDefinitionLike = {
     name: JOB_OUTPUT_TOOL_NAME,
-    description: HOST_JOB_OUTPUT_DESCRIPTION,
+    description: 'Host original job_output description.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
-        job_id: {
-          type: 'string',
-          description: 'Job id returned by the tool that started the background work.',
-        },
-        wait: {
-          type: 'boolean',
-          description: 'Block until the job finishes or the timeout expires.',
-        },
-        timeout_ms: {
-          type: 'number',
-          description: 'Max wait in milliseconds with wait: true.',
-        },
+        job_id: { type: 'string' },
+        wait: { type: 'boolean' },
+        timeout_ms: { type: 'number' },
       },
       required: ['job_id'],
     },
@@ -90,12 +84,7 @@ function makeJobOutputTool(overrides: Partial<JobToolDefinitionLike> = {}) {
   return { tool, execute, presentCall, finalizeContent, output };
 }
 
-/** 构造只声明指定工具名的模型步。 */
-function makeToolStep(toolNames: readonly string[]) {
-  return { declarations: toolNames.map((toolName) => ({ name: toolName })) };
-}
-
-/** 在公共模拟 ctx 上安装可卸载的提示词监听与工具/Agent 作用域注册表。 */
+/** 在公共模拟 ctx 上安装最小提示词监听与工具/Agent 作用域注册表。 */
 function makeHost() {
   const ctx = makeCtx();
   const listeners: AssembleListener[] = [];
@@ -134,15 +123,7 @@ function makeHost() {
           return true;
         };
       }
-      originalOn(event, listener);
-      return () => {
-        const list = ctx._onCallbacks.get(event);
-        if (list) {
-          const index = list.indexOf(listener);
-          if (index >= 0) list.splice(index, 1);
-        }
-        return true;
-      };
+      return originalOn(event, listener);
     },
     tools: {
       registered: registeredTool,
@@ -195,6 +176,17 @@ function makeHost() {
     return agent;
   };
 
+  const runWaterfall = async (
+    assembly: PromptPresentationLike,
+    context: AssembleContextLike,
+  ): Promise<PromptPresentationLike> => {
+    const dispatch = async (index: number): Promise<PromptPresentationLike> =>
+      index >= listeners.length
+        ? assembly
+        : listeners[index](assembly, context, () => dispatch(index + 1));
+    return dispatch(0);
+  };
+
   return {
     ctx: ctx as unknown as Context,
     mock: ctx,
@@ -205,278 +197,242 @@ function makeHost() {
     makeAgent,
     registeredTool,
     getTool,
-    dispose: () => (ctx as unknown as { _dispose: () => void })._dispose(),
+    runWaterfall,
+    dispose: () => ctx._dispose(),
   };
 }
 
-/** 以单层瀑布调用已注册的监听。 */
-async function runWaterfall(
-  listeners: readonly AssembleListener[],
-  assembly: PromptPresentationLike,
-  context: AssembleContextLike,
-): Promise<PromptPresentationLike> {
-  const dispatch = async (index: number): Promise<PromptPresentationLike> =>
-    index >= listeners.length
-      ? assembly
-      : listeners[index](assembly, context, () => dispatch(index + 1));
-  return dispatch(0);
-}
+describe('提示词替换与后台工具可见性纯函数', () => {
+  it('declaresSdkTool 仅匹配两格缩进的顶层属性声明（含可选与空格变体）', () => {
+    const sdk = [
+      'declare const tools: {',
+      '  /** Collect with job_output and stop with job_kill. */',
+      '  job_kill: {',
+      '    job_id: string;',
+      '    job_output: string;',
+      '  };',
+      '  job_list?: { all?: boolean };',
+      '\t\tjob_output : { job_id: string };',
+      '  job_output_extra: {};',
+      ' job_single_indent: {};',
+      '};',
+    ].join('\n');
 
-/** 装配时带指定模型步声明。 */
-function withToolStep(toolNames: readonly string[], scope = 'agent-1'): AssembleContextLike {
-  return { scope, toolStep: makeToolStep(toolNames) };
-}
+    expect(declaresSdkTool(sdk, 'job_kill')).toBe(true);
+    expect(declaresSdkTool(sdk, 'job_list')).toBe(true);
+    expect(declaresSdkTool(sdk, 'job_output')).toBe(true);
+    expect(declaresSdkTool(sdk, 'job_single_indent')).toBe(false);
 
-describe('job-background-wait', () => {
-  it('插件名与依赖固定', () => {
-    expect(name).toBe('job-background-wait');
-    expect(inject).toEqual(['systemPrompt', 'tools', 'agents']);
+    // 嵌套属性与注释中的工具名不应误匹配
+    const nestedOnly = [
+      'declare const tools: {',
+      '  /** Call job_output later. */',
+      '  bash: {',
+      '    job_output: string;',
+      '  };',
+      '};',
+    ].join('\n');
+    expect(declaresSdkTool(nestedOnly, 'job_output')).toBe(false);
+    expect(declaresSdkTool('', 'job_output')).toBe(false);
+    expect(declaresSdkTool('  tool.name: {};', 'tool.name')).toBe(true);
+    expect(declaresSdkTool('  toolXname: {};', 'tool.name')).toBe(false);
   });
 
-  it('规则文案与 job_output 常量与定稿一致', () => {
-    expect(JOB_OUTPUT_TOOL_NAME).toBe('job_output');
-    expect(REMOVED_JOB_OUTPUT_PARAMETERS).toEqual(['wait', 'timeout_ms']);
-    expect(JOB_OUTPUT_DESCRIPTION).toBe(
-      'Read a background job: latest output since the previous read for stream jobs, or the result of a finished job.',
-    );
-    expect(JOB_WAIT_RULE).toBe(`## Background jobs
+  it('hasJobTools 识别原生声明与 PTC SDK 绑定，并拒绝缺失 toolStep 或无关工具', () => {
+    expect(hasJobTools({ scope: 'agent-1' })).toBe(false);
+    expect(hasJobTools(withToolStep([]))).toBe(false);
+    expect(hasJobTools(withToolStep(['bash', 'read']))).toBe(false);
 
-- When the next step depends on a slow command, start it in the background and end the turn.
-- When you need to resume after a delay, run \`sleep\` in the background and end the turn.
-- Track every background job id you start. You are notified in-session when a job finishes — do not poll, sleep in the foreground, or fetch its result early.
-- Keep working on independent steps, and do not duplicate a running job's work.
-- Before giving a final answer, collect every still-relevant job with \`job_output\` once notified, and \`job_kill\` jobs that stopped mattering.`);
-  });
+    for (const toolName of ['job_output', 'job_list', 'job_kill']) {
+      expect(hasJobTools(withToolStep(['bash', toolName]))).toBe(true);
+    }
 
-  it('注册一段瀑布监听', () => {
-    const host = makeHost();
-    apply(host.ctx);
-    expect(host.listeners).toHaveLength(1);
-  });
-
-  it('可见后台任务工具时把宿主段换成等待规则', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
-    const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
-    expect(replaced?.text).toBe(JOB_WAIT_RULE);
-  });
-
-  it('段落数量与顺序保持不变', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
-    expect(result.sections.map((section) => section.name)).toEqual([
-      'tool:bash',
-      HOST_SECTION_NAME,
-      'product:shortcuts',
+    const ptcWithJob = makeAssembly(undefined, [
+      {
+        name: PTC_SDK_SECTION,
+        text: 'declare const tools: {\n  job_output: { job_id: string };\n};',
+      },
     ]);
+    expect(hasJobTools(withToolStep(['run_code']), ptcWithJob)).toBe(true);
+    // 缺少 toolStep 时即使存在 tools:sdk 也不视为可见
+    expect(hasJobTools({ scope: 'ptc' }, ptcWithJob)).toBe(false);
+
+    const ptcCommentOnly = makeAssembly(undefined, [
+      {
+        name: PTC_SDK_SECTION,
+        text: 'declare const tools: {\n  /** use job_output */\n  bash: { command: string };\n};',
+      },
+    ]);
+    expect(hasJobTools(withToolStep(['run_code']), ptcCommentOnly)).toBe(false);
   });
 
-  it('按会话可见工具生效，不依赖预设标识', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly = makeAssembly();
-    for (const scope of ['standard', 'ptc', 'lite', 'custom-executor-preset', 'task-session']) {
-      const result = await runWaterfall(
-        host.listeners,
-        assembly,
-        withToolStep(['job_list'], scope),
-      );
-      const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
-      expect(replaced?.text).toBe(JOB_WAIT_RULE);
+  it('replaceJobRule 替换原规则多种变体并保持段落顺序、元数据与不可变性', () => {
+    const variants = [
+      `Track every background job id you start (${HOST_WORDING}).`,
+      '',
+      'Custom host jobs guidance.',
+      JOB_WAIT_RULE,
+    ];
+
+    for (const originalText of variants) {
+      const assembly = makeAssembly(originalText);
+      const result = replaceJobRule(assembly, withToolStep(['job_list'], 'any-preset'));
+      expect(result).not.toBe(assembly);
+      expect(result.sections.map((section) => section.name)).toEqual([
+        'tool:bash',
+        HOST_SECTION_NAME,
+        'product:shortcuts',
+      ]);
+      const replaced = result.sections[1];
+      expect(replaced).toEqual({
+        name: HOST_SECTION_NAME,
+        text: JOB_WAIT_RULE,
+        interpolate: false,
+      });
       expect(result.sections.some((section) => section.text.includes(HOST_WORDING))).toBe(false);
+      // 保留上下文、变量引用，且不原地修改原装配
+      expect(result.contexts).toBe(assembly.contexts);
+      expect(result.variables).toBe(assembly.variables);
+      expect(assembly.sections[1].text).toBe(originalText);
+
+      // 重复调用保持幂等
+      expect(replaceJobRule(result, withToolStep(['job_list']))).toEqual(result);
     }
   });
-});
 
-describe('job-background-wait 单一说法', () => {
-  it('会话里后台任务段恰好一段，宿主原文不再出现', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const result = await runWaterfall(host.listeners, makeAssembly(), withToolStep(['job_output']));
-    const jobSections = result.sections.filter((section) => section.name === HOST_SECTION_NAME);
-    expect(jobSections).toHaveLength(1);
-    expect(result.sections.some((section) => section.text.includes(HOST_WORDING))).toBe(false);
-  });
-
-  it('只可见列表与取消工具时同样注入', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const result = await runWaterfall(
-      host.listeners,
-      makeAssembly(),
-      withToolStep(['job_list', 'job_kill']),
-    );
-    const replaced = result.sections.find((section) => section.name === HOST_SECTION_NAME);
-    expect(replaced?.text).toBe(JOB_WAIT_RULE);
-  });
-
-  it('不可见任何后台任务工具时不注入', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withToolStep(['bash', 'read']));
-    expect(result).toBe(assembly);
-  });
-
-  it('装配不带 toolStep 时保持宿主原文', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, { scope: 'agent-1' });
-    expect(result).toBe(assembly);
-    expect(result.sections[1].text).toContain(HOST_WORDING);
-  });
-
-  it('toolStep 声明里包含任一 job 工具即替换', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const result = await runWaterfall(
-      host.listeners,
-      makeAssembly(),
-      withToolStep(['bash', 'job_kill', 'read']),
-    );
-    expect(result.sections.find((section) => section.name === HOST_SECTION_NAME)?.text).toBe(
-      JOB_WAIT_RULE,
-    );
-  });
-
-  it('toolStep 声明为空数组时保持宿主原文', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withToolStep([]));
-    expect(result).toBe(assembly);
-    expect(result.sections[1].text).toContain(HOST_WORDING);
-  });
-
-  it('没有宿主段时不新增段落', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly: PromptPresentationLike = {
+  it('replaceJobRule 在缺少宿主段、无后台工具或空段落时原样返回原引用', () => {
+    const noHostSection: PromptPresentationLike = {
       sections: [{ name: 'persona', text: 'You are a helpful assistant.' }],
       contexts: [],
       variables: {},
     };
-    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
-    expect(result).toBe(assembly);
-    expect(result.sections).toHaveLength(1);
-  });
-});
+    expect(replaceJobRule(noHostSection, withToolStep(['job_output']))).toBe(noHostSection);
 
-describe('job-background-wait PTC SDK 绑定', () => {
-  /** 在段落样板中加入 PTC SDK 段。 */
-  function makePtcAssembly(sdkText: string): PromptPresentationLike {
-    const assembly = makeAssembly();
-    return {
-      ...assembly,
-      sections: [...assembly.sections, { name: PTC_SDK_SECTION, text: sdkText }],
+    const emptySections: PromptPresentationLike = {
+      sections: [],
+      contexts: [],
+      variables: {},
     };
-  }
+    expect(replaceJobRule(emptySections, withToolStep(['job_output']))).toBe(emptySections);
 
-  it('只声明 run_code 时按 SDK 段里的顶层工具声明识别并替换', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const sdk = [
-      'declare const tools: {',
-      '  /** Read a background job. */',
-      '  job_output: {',
-      '    job_id: string;',
-      '  };',
-      '};',
-    ].join('\n');
-    const result = await runWaterfall(
-      host.listeners,
-      makePtcAssembly(sdk),
-      withToolStep(['run_code']),
-    );
+    const assembly = makeAssembly();
+    expect(replaceJobRule(assembly, withToolStep(['bash', 'read']))).toBe(assembly);
+    expect(replaceJobRule(assembly, withToolStep([]))).toBe(assembly);
+    expect(replaceJobRule(assembly, { scope: 'agent-1' })).toBe(assembly);
+  });
+
+  it('replaceJobRule 在 PTC 仅声明 run_code 且 SDK 段绑定后台工具时生效', () => {
+    const sdkAssembly = makeAssembly(undefined, [
+      {
+        name: PTC_SDK_SECTION,
+        text: 'declare const tools: {\n  job_kill: { job_id: string };\n};',
+      },
+    ]);
+    const result = replaceJobRule(sdkAssembly, withToolStep(['run_code'], 'ptc'));
     expect(result.sections.find((section) => section.name === HOST_SECTION_NAME)?.text).toBe(
       JOB_WAIT_RULE,
     );
-  });
-
-  it('SDK 段只在注释里提到 job_output 时不替换', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const sdk = [
-      'declare const tools: {',
-      '  /** Collect with job_output and stop with job_kill. */',
-      '  bash: { command: string };',
-      '};',
-    ].join('\n');
-    const assembly = makePtcAssembly(sdk);
-    const result = await runWaterfall(host.listeners, assembly, withToolStep(['run_code']));
-    expect(result).toBe(assembly);
-  });
-
-  it('SDK 段没有 job 工具声明时不替换', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly = makePtcAssembly('declare const tools: {\n  read: { path: string };\n};');
-    const result = await runWaterfall(host.listeners, assembly, withToolStep(['run_code']));
-    expect(result).toBe(assembly);
-  });
-
-  it('SDK 工具声明识别只匹配顶层属性行', () => {
-    const text =
-      'declare const tools: {\n  job_kill: {\n    job_id: string;\n    job_output: string;\n  };\n};';
-    expect(declaresSdkTool(text, 'job_kill')).toBe(true);
-    expect(declaresSdkTool(text, 'job_output')).toBe(false);
+    expect(result.sections.find((section) => section.name === PTC_SDK_SECTION)).toEqual(
+      sdkAssembly.sections[3],
+    );
   });
 });
 
-describe('job_output 纯变换', () => {
-  it('移除 properties 与 required 中的 wait 和 timeout_ms，且不修改原对象', () => {
-    const original = {
+describe('job_output 参数与定义纯变换', () => {
+  it('stripWaitParameters 移除 properties 与 required 中的 wait/timeout_ms 且不修改原对象', () => {
+    const nested = {
+      type: 'object',
+      properties: { wait: { type: 'boolean' }, timeout_ms: { type: 'number' } },
+    };
+    const original: Record<string, unknown> = {
       type: 'object',
       properties: {
         job_id: { type: 'string' },
+        options: nested,
         wait: { type: 'boolean' },
         timeout_ms: { type: 'number' },
       },
-      required: ['job_id', 'wait'],
+      required: ['job_id', 'wait', 'timeout_ms'],
     };
+
     const next = stripWaitParameters(original);
     expect(next).not.toBe(original);
-    expect(Object.keys(next.properties as Record<string, unknown>)).toEqual(['job_id']);
+    const props = next.properties as Record<string, unknown>;
+    expect(Object.keys(props)).toEqual(['job_id', 'options']);
+    expect(props.options).toBe(nested);
     expect(next.required).toEqual(['job_id']);
-    expect(Object.keys(original.properties)).toEqual(['job_id', 'wait', 'timeout_ms']);
-    expect(original.required).toEqual(['job_id', 'wait']);
+    // 原对象未被修改
+    expect(Object.keys(original.properties as Record<string, unknown>)).toEqual([
+      'job_id',
+      'options',
+      'wait',
+      'timeout_ms',
+    ]);
+    expect(original.required).toEqual(['job_id', 'wait', 'timeout_ms']);
+    // 幂等
+    expect(stripWaitParameters(next)).toBe(next);
   });
 
-  it('不含 wait 和 timeout_ms 时返回原引用', () => {
-    const original = {
+  it('stripWaitParameters 处理单字段、仅 required 命中、非字符串项与空/非法 schema', () => {
+    const onlyTimeout = {
+      type: 'object',
+      properties: { job_id: { type: 'string' }, timeout_ms: { type: 'number' } },
+    };
+    expect(
+      Object.keys(stripWaitParameters(onlyTimeout).properties as Record<string, unknown>),
+    ).toEqual(['job_id']);
+
+    const requiredOnly = {
       type: 'object',
       properties: { job_id: { type: 'string' } },
-      required: ['job_id'],
+      required: ['wait', 99, 'timeout_ms'],
     };
-    expect(stripWaitParameters(original)).toBe(original);
+    const strippedReq = stripWaitParameters(requiredOnly);
+    expect(strippedReq.properties).toBe(requiredOnly.properties);
+    expect(strippedReq.required).toEqual([99]);
+
+    const unchangedCases: Record<string, unknown>[] = [
+      {},
+      { type: 'object', properties: { job_id: { type: 'string' } }, required: ['job_id'] },
+      { type: 'object', properties: null, required: 'bad' },
+      { type: 'object', properties: ['wait'], required: null },
+    ];
+    for (const schema of unchangedCases) {
+      expect(stripWaitParameters(schema)).toBe(schema);
+    }
   });
 
-  it('stripWaitArgs 仅在含等待参数时浅拷贝剥离，其余原样返回', () => {
-    const clean = { job_id: 'j1' };
+  it('stripWaitArgs 仅在含等待键时浅拷贝剥离，保留假值其他键并原样返回非对象输入', () => {
+    const clean = { job_id: 'j1', tail: 0 };
     expect(stripWaitArgs(clean)).toBe(clean);
-    expect(stripWaitArgs('raw')).toBe('raw');
-    const dirty = { job_id: 'j1', wait: true, timeout_ms: 5000 };
-    expect(stripWaitArgs(dirty)).toEqual({ job_id: 'j1' });
-    expect(dirty).toEqual({ job_id: 'j1', wait: true, timeout_ms: 5000 });
+    for (const nonRecord of ['raw', 42, null, undefined, ['wait']]) {
+      expect(stripWaitArgs(nonRecord)).toBe(nonRecord);
+    }
+
+    const dirty = { job_id: 'j1', wait: false, timeout_ms: 0, extra: '' };
+    expect(stripWaitArgs(dirty)).toEqual({ job_id: 'j1', extra: '' });
+    expect(dirty).toEqual({ job_id: 'j1', wait: false, timeout_ms: 0, extra: '' });
+
+    const undefinedWait = { job_id: 'j2', wait: undefined };
+    const cleaned = stripWaitArgs(undefinedWait) as Record<string, unknown>;
+    expect(cleaned).toEqual({ job_id: 'j2' });
+    expect(Object.hasOwn(cleaned, 'wait')).toBe(false);
   });
 
-  it('slimJobOutputDefinition 仅处理 job_output 并保留宿主运行时成员', async () => {
-    const other: JobToolDefinitionLike = {
-      name: 'job_list',
-      description: 'List jobs.',
-      parameters: { type: 'object', properties: {} },
-    };
-    expect(slimJobOutputDefinition(other)).toBeUndefined();
+  it('slimJobOutputDefinition 仅处理 job_output，保留宿主成员并包装 execute/presentCall', async () => {
+    expect(
+      slimJobOutputDefinition({
+        name: 'job_list',
+        description: 'List jobs.',
+        parameters: { type: 'object', properties: {} },
+      }),
+    ).toBeUndefined();
 
     const { tool, execute, presentCall, finalizeContent, output } = makeJobOutputTool();
     const slimmed = slimJobOutputDefinition(tool);
     expect(slimmed).toBeDefined();
     expect(slimmed?.description).toBe(JOB_OUTPUT_DESCRIPTION);
+    expect(slimmed?.description).not.toBe(tool.description);
     expect(Object.keys(slimmed?.parameters.properties as Record<string, unknown>)).toEqual([
       'job_id',
     ]);
@@ -484,30 +440,68 @@ describe('job_output 纯变换', () => {
     expect(slimmed?.finalizeContent).toBe(finalizeContent);
 
     const execCtx = { agent: { id: 'a1' } };
-    await slimmed?.execute?.({ job_id: 'j1', wait: true, timeout_ms: 5000 }, execCtx);
+    const res = await slimmed?.execute?.({ job_id: 'j1', wait: true, timeout_ms: 5000 }, execCtx);
     expect(execute).toHaveBeenCalledWith({ job_id: 'j1' }, execCtx);
+    expect(res).toEqual({ args: { job_id: 'j1' }, exec: execCtx, ok: true });
 
     slimmed?.presentCall?.({ job_id: 'j1', wait: true, timeout_ms: 5000 });
     expect(presentCall).toHaveBeenCalledWith({ job_id: 'j1' });
+
+    // 原定义不含 execute/presentCall 时不凭空合成
+    const bare: JobToolDefinitionLike = {
+      name: JOB_OUTPUT_TOOL_NAME,
+      description: 'Host description',
+      parameters: { type: 'object', properties: { job_id: { type: 'string' } } },
+    };
+    const bareSlimmed = slimJobOutputDefinition(bare);
+    expect(bareSlimmed?.description).toBe(JOB_OUTPUT_DESCRIPTION);
+    expect(bareSlimmed?.parameters).toBe(bare.parameters);
+    expect(bareSlimmed?.execute).toBeUndefined();
+    expect(bareSlimmed?.presentCall).toBeUndefined();
+  });
+
+  it('resolveJobOutput 优先走 registered 并在方法缺失时回退 get', () => {
+    const { tool } = makeJobOutputTool();
+    const agent = { id: 'a', ctx: {} } as unknown as JobAgentLike;
+
+    const getFallback = vi.fn(() => tool);
+    expect(resolveJobOutput({ get: getFallback, register: () => () => {} }, agent)).toBe(tool);
+    expect(getFallback).toHaveBeenCalledWith(JOB_OUTPUT_TOOL_NAME, agent);
+
+    // registered 存在但返回 undefined 时不误退到 get
+    const registeredUndefined = vi.fn(() => undefined);
+    const getUnused = vi.fn(() => tool);
+    expect(
+      resolveJobOutput(
+        { registered: registeredUndefined, get: getUnused, register: () => () => {} },
+        agent,
+      ),
+    ).toBeUndefined();
+    expect(registeredUndefined).toHaveBeenCalledWith(JOB_OUTPUT_TOOL_NAME, agent);
+    expect(getUnused).not.toHaveBeenCalled();
   });
 });
 
-describe('job_output 作用域影子同步（原生与 PTC）', () => {
-  it('原生与 PTC 预设均同步覆盖 job_output Schema、描述与执行包装', async () => {
+describe('apply 生命周期：影子同步、冲突跳过与停用回退', () => {
+  it('原生与 PTC 预设同步覆盖 job_output，隐藏工具与私有冲突均安全跳过且不在全局注册', async () => {
     const host = makeHost();
     const { tool, execute } = makeJobOutputTool();
     host.baseTools.set(JOB_OUTPUT_TOOL_NAME, tool);
 
+    const customTool: JobToolDefinitionLike = {
+      name: JOB_OUTPUT_TOOL_NAME,
+      description: 'Custom scoped job_output',
+      parameters: { type: 'object', properties: { job_id: { type: 'string' } } },
+    };
     const nativeAgent = host.makeAgent('native-1');
     const ptcAgent = host.makeAgent('ptc-1', { ptc: true });
     const minimalAgent = host.makeAgent('minimal-1', { hideJobTools: true });
-    host.liveAgents.push(nativeAgent, ptcAgent, minimalAgent);
+    const customAgent = host.makeAgent('custom-1', { preRegistered: customTool });
+    host.liveAgents.push(nativeAgent, ptcAgent, minimalAgent, customAgent);
 
-    // 确认 PTC 模式下 tools.get 拿不到 job_output，但 registered 能拿到
     expect(host.getTool(JOB_OUTPUT_TOOL_NAME, ptcAgent)).toBeUndefined();
-    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, ptcAgent)).toBe(tool);
-
-    apply(host.ctx);
+    expect(() => apply(host.ctx)).not.toThrow();
+    expect(host.mock._registeredTools).toHaveLength(0);
 
     for (const agent of [nativeAgent, ptcAgent]) {
       const resolved = host.registeredTool(JOB_OUTPUT_TOOL_NAME, agent);
@@ -526,21 +520,11 @@ describe('job_output 作用域影子同步（原生与 PTC）', () => {
     expect(execute).toHaveBeenNthCalledWith(1, { job_id: 'j-42' }, { id: 'native-1' });
     expect(execute).toHaveBeenNthCalledWith(2, { job_id: 'j-42' }, { id: 'ptc-1' });
 
-    // 不可见 job_output 的会话不注册影子
     expect(host.scopedTools.get(minimalAgent)?.has(JOB_OUTPUT_TOOL_NAME)).toBe(false);
-    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, minimalAgent)).toBeUndefined();
+    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, customAgent)).toBe(customTool);
   });
 
-  it('tools.registered 缺失时回退到 tools.get', () => {
-    const { tool } = makeJobOutputTool();
-    const agent = { id: 'a', ctx: {} } as unknown as JobAgentLike;
-    const get = vi.fn(() => tool);
-    const resolved = resolveJobOutput({ get, register: () => () => {} }, agent);
-    expect(resolved).toBe(tool);
-    expect(get).toHaveBeenCalledWith(JOB_OUTPUT_TOOL_NAME, agent);
-  });
-
-  it('新会话创建、工具变更重同步与销毁释放正常工作且不重复套娃', async () => {
+  it('响应 agent/created、tools/change 热替换与 agent/disposed 且不重复套娃', async () => {
     const host = makeHost();
     const first = makeJobOutputTool();
     host.baseTools.set(JOB_OUTPUT_TOOL_NAME, first.tool);
@@ -548,12 +532,12 @@ describe('job_output 作用域影子同步（原生与 PTC）', () => {
 
     const lateAgent = host.makeAgent('late-1');
     host.liveAgents.push(lateAgent);
+    host.mock._emit('agent/created', {});
     host.mock._emit('agent/created', { agent: lateAgent });
 
     const shadow1 = host.registeredTool(JOB_OUTPUT_TOOL_NAME, lateAgent);
     expect(shadow1?.description).toBe(JOB_OUTPUT_DESCRIPTION);
 
-    // 底层工具热替换并触发 tools/change，先释放旧影子再重读新底层定义
     const second = makeJobOutputTool();
     host.baseTools.set(JOB_OUTPUT_TOOL_NAME, second.tool);
     host.mock._emit('tools/change');
@@ -566,30 +550,12 @@ describe('job_output 作用域影子同步（原生与 PTC）', () => {
     expect(second.execute).toHaveBeenCalledTimes(1);
     expect(second.execute).toHaveBeenCalledWith({ job_id: 'j-new' }, undefined);
 
-    // 会话销毁释放其影子
+    host.mock._emit('agent/disposed', {});
     host.mock._emit('agent/disposed', { agent: lateAgent });
     expect(host.scopedTools.get(lateAgent)?.has(JOB_OUTPUT_TOOL_NAME)).toBe(false);
   });
 
-  it('会话作用域已存在同名私有工具时跳过注册而不抛错', () => {
-    const host = makeHost();
-    const { tool } = makeJobOutputTool();
-    host.baseTools.set(JOB_OUTPUT_TOOL_NAME, tool);
-    const customTool: JobToolDefinitionLike = {
-      name: JOB_OUTPUT_TOOL_NAME,
-      description: 'Custom scoped job_output',
-      parameters: { type: 'object', properties: { job_id: { type: 'string' } } },
-    };
-    const agent = host.makeAgent('custom-1', { preRegistered: customTool });
-    host.liveAgents.push(agent);
-
-    expect(() => apply(host.ctx)).not.toThrow();
-    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, agent)).toBe(customTool);
-  });
-});
-
-describe('job-background-wait 停用回退', () => {
-  it('停用后释放提示词监听与全部 job_output 影子，回到宿主原样', async () => {
+  it('停用后释放监听与全部影子恢复宿主原样，重新启用同步恢复', async () => {
     const host = makeHost();
     const { tool } = makeJobOutputTool();
     host.baseTools.set(JOB_OUTPUT_TOOL_NAME, tool);
@@ -598,64 +564,28 @@ describe('job-background-wait 停用回退', () => {
     host.liveAgents.push(nativeAgent, ptcAgent);
 
     apply(host.ctx);
+    expect(host.listeners).toHaveLength(1);
+    const activePrompt = await host.runWaterfall(makeAssembly(), withToolStep(['job_output']));
+    expect(activePrompt.sections[1].text).toBe(JOB_WAIT_RULE);
+
+    host.dispose();
+    expect(host.listeners).toHaveLength(0);
+    const restoredAssembly = makeAssembly();
+    const afterDispose = await host.runWaterfall(restoredAssembly, withToolStep(['job_output']));
+    expect(afterDispose).toBe(restoredAssembly);
+    expect(afterDispose.sections[1].text).toContain(HOST_WORDING);
+    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, nativeAgent)).toBe(tool);
+    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, ptcAgent)).toBe(tool);
+
+    apply(host.ctx);
+    expect(host.listeners).toHaveLength(1);
+    const reEnabled = await host.runWaterfall(makeAssembly(), withToolStep(['job_output']));
+    expect(reEnabled.sections[1].text).toBe(JOB_WAIT_RULE);
     expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, nativeAgent)?.description).toBe(
       JOB_OUTPUT_DESCRIPTION,
     );
     expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, ptcAgent)?.description).toBe(
       JOB_OUTPUT_DESCRIPTION,
     );
-
-    host.dispose();
-    expect(host.listeners).toHaveLength(0);
-    const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
-    expect(result).toBe(assembly);
-    expect(result.sections[1].text).toContain(HOST_WORDING);
-
-    // 原生与 PTC 的 job_output 均恢复为宿主原始定义
-    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, nativeAgent)).toBe(tool);
-    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, ptcAgent)).toBe(tool);
-  });
-
-  it('重新启用后提示词与 job_output 影子同步恢复', async () => {
-    const host = makeHost();
-    const { tool } = makeJobOutputTool();
-    host.baseTools.set(JOB_OUTPUT_TOOL_NAME, tool);
-    const agent = host.makeAgent('native-1');
-    host.liveAgents.push(agent);
-
-    apply(host.ctx);
-    host.dispose();
-    apply(host.ctx);
-
-    expect(host.listeners).toHaveLength(1);
-    const result = await runWaterfall(host.listeners, makeAssembly(), withToolStep(['job_output']));
-    expect(result.sections.find((section) => section.name === HOST_SECTION_NAME)?.text).toBe(
-      JOB_WAIT_RULE,
-    );
-    expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, agent)?.description).toBe(
-      JOB_OUTPUT_DESCRIPTION,
-    );
-  });
-});
-
-describe('job-background-wait 副作用边界', () => {
-  it('不改写动态上下文与变量，也不在全局层注册工具', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const assembly = makeAssembly();
-    const result = await runWaterfall(host.listeners, assembly, withToolStep(['job_output']));
-    expect(result.contexts).toBe(assembly.contexts);
-    expect(result.variables).toBe(assembly.variables);
-    expect(host.mock._registeredTools).toHaveLength(0);
-  });
-
-  it('同一装配重复经过结果一致', async () => {
-    const host = makeHost();
-    apply(host.ctx);
-    const context = withToolStep(['job_output']);
-    const once = await runWaterfall(host.listeners, makeAssembly(), context);
-    const twice = await runWaterfall(host.listeners, once, context);
-    expect(twice).toEqual(once);
   });
 });

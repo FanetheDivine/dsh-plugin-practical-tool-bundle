@@ -5,13 +5,39 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
-const root = process.env.RDT_PROFILE_DIR ?? dirname(fileURLToPath(import.meta.url));
+const root = process.env.RDT_PROFILE_DIR;
+if (!root) throw new Error('RDT_PROFILE_DIR 必填：禁止默认写回仓库脚本目录');
 const url = process.env.RDT_GUI_URL;
-if (!url) throw new Error('RDT_GUI_URL 必填：先 eval $(bash gui-up.sh <profile名>)');
+if (!url) throw new Error('RDT_GUI_URL 必填：先 eval "$(bash gui-up.sh <profile名>)"');
+const dshHome = process.env.DSH_HOME;
+if (!dshHome) throw new Error('DSH_HOME 必填：必须指向独立隔离的 DSH_HOME');
+const workspaceDir = process.env.RDT_WORKSPACE;
+if (!workspaceDir) throw new Error('RDT_WORKSPACE 必填：必须指向独立隔离的测试工作区');
+const repoDir = process.env.RDT_REPO;
+if (!repoDir) throw new Error('RDT_REPO 必填：必须提供插件仓库路径以校验隔离性');
+
+{
+  const norm = (p) => {
+    const r = resolve(p).replace(/\\+/g, '/').replace(/\/+$/, '');
+    return process.platform === 'win32' ? r.toLowerCase() : r;
+  };
+  const overlaps = (a, b) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  const userDsh = norm(join(homedir(), '.dsh'));
+  const homeNorm = norm(dshHome);
+  const rootNorm = norm(root);
+  const ws = norm(workspaceDir);
+  const rp = norm(repoDir);
+  if (overlaps(homeNorm, userDsh) || overlaps(rootNorm, userDsh)) {
+    throw new Error(`拒绝执行：隔离目录 (${dshHome} / ${root}) 严禁与用户目录 (${userDsh}) 重叠`);
+  }
+  if (overlaps(ws, rp) || overlaps(rootNorm, rp)) {
+    throw new Error(`拒绝执行：工作区或 profile 目录严禁与项目仓库 (${repoDir}) 重叠`);
+  }
+}
 const shots = process.env.RDT_SHOTS ?? join(root, 'shots');
 mkdirSync(shots, { recursive: true });
 
@@ -51,7 +77,10 @@ const browser = await chromium.launch({
   channel: 'chrome',
   headless: process.env.RDT_HEADLESS !== '0',
 });
-const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+const context = await browser.newContext({
+  viewport: { width: 1280, height: 1000 },
+  locale: 'zh-CN',
+});
 const page = await context.newPage();
 page.setDefaultTimeout(20000);
 
@@ -155,6 +184,7 @@ async function sendMockPrompt(text) {
           .filter((line) => line.trim() !== '').length
       : 0;
   const before = countRequests();
+  const beforeReplies = await page.getByText('mock：已收到').count();
   const composer = page.locator('[data-composer-input]');
   const box = await composer.boundingBox();
   if (box === null) throw new Error('输入框不可见');
@@ -165,8 +195,10 @@ async function sendMockPrompt(text) {
   await send.click();
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
-    if (countRequests() > before) {
-      await page.getByText('mock：已收到').last().waitFor({ state: 'visible', timeout: 5000 });
+    if (
+      countRequests() > before &&
+      (await page.getByText('mock：已收到').count()) > beforeReplies
+    ) {
       return countRequests();
     }
     await page.waitForTimeout(200);
@@ -174,52 +206,41 @@ async function sendMockPrompt(text) {
   throw new Error('等待 mock provider 响应超时');
 }
 
-/** 读取最近一次写入的会话文件中的请求工具定义列表；会话写入有延迟时需要轮询。 */
-function latestRequestTools() {
-  const base = join(root, 'test-sessions');
-  if (!existsSync(base)) return [];
-  let latest;
-  let latestTime = -1;
-  for (const slug of readdirSync(base)) {
-    const slugDir = join(base, slug);
-    if (!statSync(slugDir).isDirectory()) continue;
-    for (const sessionId of readdirSync(slugDir)) {
-      const file = join(slugDir, sessionId, 'session.v4.jsonl');
-      if (!existsSync(file)) continue;
-      const time = statSync(file).mtimeMs;
-      if (time > latestTime) {
-        latestTime = time;
-        latest = file;
-      }
-    }
+/** 读取 requests.jsonl 中最近一次模型请求的条目数与工具定义列表（每轮请求 1 行，无去重偏差）。 */
+function latestMockRequestTools() {
+  const requestsPath = join(root, 'requests.jsonl');
+  if (!existsSync(requestsPath)) return { count: 0, tools: [] };
+  const lines = readFileSync(requestsPath, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '');
+  if (lines.length === 0) return { count: 0, tools: [] };
+  try {
+    const last = JSON.parse(lines[lines.length - 1]);
+    const tools = (last.tools ?? []).filter((tool) => typeof tool?.name === 'string');
+    return { count: lines.length, tools };
+  } catch {
+    return { count: lines.length, tools: [] };
   }
-  if (latest === undefined) return [];
-  let tools = [];
-  for (const line of readFileSync(latest, 'utf8').split('\n')) {
-    if (line.trim() === '') continue;
-    try {
-      const event = JSON.parse(line);
-      if (event.type !== 'request/header') continue;
-      tools = (event.data?.header?.tools ?? []).filter((tool) => typeof tool?.name === 'string');
-    } catch {
-      // 忽略尚未写完的尾部行
-    }
-  }
-  return tools;
 }
 
-/** 读取最近一次写入的会话文件中的请求工具名。 */
+/** 读取最近一次请求的工具定义列表。 */
+function latestRequestTools() {
+  return latestMockRequestTools().tools;
+}
+
+/** 读取最近一次请求的工具名。 */
 function latestRequestToolNames() {
   return latestRequestTools().map((tool) => tool.name);
 }
 
-/** 等待最近请求的工具名满足断言条件。 */
-async function waitForRequestTools(predicate, timeout = 15000) {
+/** 等待最近请求的工具名满足断言条件（minRequestCount 防止读到上一轮结果）。 */
+async function waitForRequestTools(predicate, timeout = 15000, minRequestCount = 0) {
   const deadline = Date.now() + timeout;
   let last = [];
   while (Date.now() < deadline) {
-    last = latestRequestToolNames();
-    if (predicate(last)) return last;
+    const snap = latestMockRequestTools();
+    last = snap.tools.map((tool) => tool.name);
+    if (snap.count > minRequestCount && predicate(last)) return last;
     await page.waitForTimeout(200);
   }
   throw new Error(`请求工具列表未满足条件：${JSON.stringify(last)}`);
@@ -274,7 +295,7 @@ function writeReport() {
     `- Node.js：${env.node ?? process.version}`,
     `- 平台：${env.platform ?? process.platform}`,
     `- 浏览器：Playwright Chrome${process.env.RDT_HEADLESS === '0' ? '（有头）' : '（无头）'}`,
-    '- GUI 访问地址：从 profile 的 `gui-run.log` 与 `gui-env.txt` 读取',
+    '- GUI 访问地址：从 profile 的 `gui-run.log` 读取',
     '',
     '## 后端与装载',
     ...table(backendCases),
@@ -431,10 +452,29 @@ const sweepButton = page.locator('button[aria-label="清理会话"]');
 const restartButton = page.locator('button[aria-label="重启 DSH"]');
 
 const consoleErrors = [];
+/** 故意触发的反向 HTTP 校验（如 400/404/409）会在 Chrome 控制台产生对应状态码日志，此处仅精确消费该次预期日志。 */
+const expectedHttpErrorQueue = [];
 page.on('console', (message) => {
-  if (message.type() === 'error') consoleErrors.push(message.text());
+  if (message.type() !== 'error') return;
+  const text = message.text();
+  const idx = expectedHttpErrorQueue.findIndex(
+    (status) =>
+      text.includes('Failed to load resource: the server responded with a status of') &&
+      text.includes(String(status)),
+  );
+  if (idx >= 0) {
+    expectedHttpErrorQueue.splice(idx, 1);
+    return;
+  }
+  consoleErrors.push(text);
 });
 page.on('pageerror', (error) => consoleErrors.push(error.message));
+
+/** 发起预期返回非 2xx 状态码的反向测试请求，精确登记预期控制台状态日志。 */
+async function apiExpectError(expectedStatus, path, init) {
+  expectedHttpErrorQueue.push(expectedStatus);
+  return api(path, init);
+}
 
 try {
   const resp = await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -443,16 +483,10 @@ try {
   const dismissed = await dismissWelcome(page);
   console.log('GUI 已加载', JSON.stringify({ welcome: dismissed }));
 
-  await check('A3 状态路由报告九行可用', async () => {
+  await check('A3 状态路由报告全部九项功能行激活', async () => {
     const answer = await api('/api/dsh-practical-tools/status');
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
-    assert.equal(rows.sweeper, true, `rows.sweeper 为 ${JSON.stringify(rows.sweeper)}`);
-    assert.equal(
-      rows.agentOptimization,
-      true,
-      `rows.agentOptimization 为 ${JSON.stringify(rows.agentOptimization)}`,
-    );
     const KEYS = [
       'sweeper',
       'reasoningReset',
@@ -464,7 +498,9 @@ try {
       'sidebarFileTools',
       'perfOptimization',
     ];
-    for (const key of KEYS) assert.equal(typeof rows[key], 'boolean', `rows.${key} 应为布尔值`);
+    for (const key of KEYS) {
+      assert.equal(rows[key], true, `rows.${key} 应为 true，实际为 ${JSON.stringify(rows[key])}`);
+    }
     assert.deepEqual(
       Object.keys(rows).sort(),
       [...KEYS].sort(),
@@ -803,6 +839,61 @@ try {
     return { chips: snapshot.chips, tab: await activeRightTab(page) };
   });
 
+  await check('C11 性能优化前端分包注入样式表', async () => {
+    const styleInfo = await page.evaluate(() => {
+      const el = document.getElementById('dsh-perf-optimization-style');
+      return el ? { tag: el.tagName, text: el.textContent ?? '' } : null;
+    });
+    assert(styleInfo, '页面未注入 #dsh-perf-optimization-style 样式表');
+    assert.equal(styleInfo.tag, 'STYLE', '性能优化样式元素应为 <style>');
+    assert(
+      styleInfo.text.includes('transition: none !important'),
+      '性能优化样式缺少 transition: none !important 规则',
+    );
+    return { injected: true, bytes: styleInfo.text.length };
+  });
+
+  await check('C12 侧栏文件能力增强编辑、选区与保存闭环', async () => {
+    // 关闭预览旁文件树并切回「文件」标签，打开隔离工作区根层 config.json 进入 CodeMirror 编辑与保存
+    const filesTab = page.getByRole('tab', { name: '文件' }).first();
+    await filesTab.click();
+    await page.waitForTimeout(400);
+    const configRow = page
+      .locator('li[data-files-entry="file"][data-files-path$="config.json"] > div > button')
+      .first();
+    await configRow.waitFor({ state: 'visible', timeout: 10000 });
+    await configRow.click();
+    const cmContent = page.locator('[data-dsh-sft-cm-host="true"] .cm-content').first();
+    try {
+      await cmContent.waitFor({ state: 'visible', timeout: 15000 });
+    } catch (err) {
+      await page.screenshot({ path: join(shots, 'c12-debug.png'), fullPage: true });
+      throw err;
+    }
+    const configFile = join(workspaceDir, 'config.json');
+    const original = readFileSync(configFile, 'utf8');
+    try {
+      await cmContent.click();
+      await page.keyboard.press('Control+End');
+      const marker = `\n// rdt-edit-${Date.now()}`;
+      await page.keyboard.type(marker);
+      await page.waitForTimeout(300);
+      await page.keyboard.press('Control+s');
+      const deadline = Date.now() + 10000;
+      let persisted = '';
+      while (Date.now() < deadline) {
+        persisted = readFileSync(configFile, 'utf8');
+        if (persisted.includes(marker.trim())) break;
+        await page.waitForTimeout(200);
+      }
+      assert(persisted.includes(marker.trim()), 'CodeMirror 编辑后按 Ctrl+S 未写入隔离工作区磁盘');
+      await page.screenshot({ path: join(shots, 'c12-editor-save.png'), fullPage: true });
+      return { editorMounted: true, saved: true };
+    } finally {
+      writeFileSync(configFile, original, 'utf8');
+    }
+  });
+
   await check('E1 真实会话、探针快照与工具写入压力', async () => {
     // 重新加载页面，关闭前序用例打开的文件栏与搜索态，回到新会话界面。
     const reloaded = await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -824,7 +915,12 @@ try {
         (probe.features?.workdirShadowsRegistered ?? 0) > 0,
       15000,
     );
-    assert.equal(afterTurn.activeListeners, 4, `活跃监听数为 ${afterTurn.activeListeners}`);
+    const expectedListeners = process.platform === 'win32' ? 4 : 3;
+    assert.equal(
+      afterTurn.activeListeners,
+      expectedListeners,
+      `活跃监听数为 ${afterTurn.activeListeners}`,
+    );
     assert.equal(afterTurn.errors, 0, `探针错误数 ${afterTurn.errors}`);
     assert(afterTurn.features.slimShadowsRegistered > 0, '精简工具 Schema 未注册影子');
     assert(afterTurn.features.jobShadowsRegistered > 0, '后台任务等待规范未注册影子');
@@ -841,17 +937,33 @@ try {
     assert.equal(body.registered, 100 * body.agents, '临时工具注册次数不符');
     assert(body.durationMs < 1000, `压力动作耗时 ${body.durationMs}ms`);
     const probe = body.probe ?? {};
-    assert.equal(probe.activeListeners, 4, `压力后活跃监听数为 ${probe.activeListeners}`);
+    assert.equal(
+      probe.activeListeners,
+      expectedListeners,
+      `压力后活跃监听数为 ${probe.activeListeners}`,
+    );
     assert.equal(probe.batchesScheduled, 1, `批次安排数 ${probe.batchesScheduled}`);
     assert.equal(probe.batchesFlushed, 1, `批次刷新数 ${probe.batchesFlushed}`);
-    assert.equal(probe.listenerRuns, 4, `监听调用数 ${probe.listenerRuns}`);
-    assert.equal(probe.maxListenersPerBatch, 4, `单批最大监听数 ${probe.maxListenersPerBatch}`);
-    assert.deepEqual(probe.syncs, {
-      slimToolSchema: 1,
-      jobBackgroundWait: 1,
-      bashInsteadOfPwsh: 1,
-      changeWorkdir: 1,
-    });
+    assert.equal(probe.listenerRuns, expectedListeners, `监听调用数 ${probe.listenerRuns}`);
+    assert.equal(
+      probe.maxListenersPerBatch,
+      expectedListeners,
+      `单批最大监听数 ${probe.maxListenersPerBatch}`,
+    );
+    const expectedSyncs =
+      process.platform === 'win32'
+        ? {
+            slimToolSchema: 1,
+            jobBackgroundWait: 1,
+            bashInsteadOfPwsh: 1,
+            changeWorkdir: 1,
+          }
+        : {
+            slimToolSchema: 1,
+            jobBackgroundWait: 1,
+            changeWorkdir: 1,
+          };
+    assert.deepEqual(probe.syncs, expectedSyncs);
     assert(probe.toolsChangeEvents >= 200, `事件计数 ${probe.toolsChangeEvents} 小于 200`);
     assert(probe.suppressedEvents > 0, '压力批次未记录屏蔽事件');
     assert.equal(probe.errors, 0, `压力批次错误数 ${probe.errors}`);
@@ -872,6 +984,9 @@ try {
   });
 
   await check('E2 完全权限挂载并释放 Git Bash 替换', async () => {
+    if (process.platform !== 'win32') {
+      return { skippedNonWindows: true };
+    }
     const baseline = await readProbe();
     const beforeMounts = baseline.features?.bashMounts ?? 0;
     const beforeDecorations = baseline.features?.bashDecorations ?? 0;
@@ -886,10 +1001,12 @@ try {
     await dialog.getByRole('button', { name: '启用完全权限', exact: true }).click();
 
     const immediateTools = await (async () => {
+      const r0 = latestMockRequestTools().count;
       await sendMockPrompt('full access immediate tool list');
       return waitForRequestTools(
         (names) => names.includes('read') && !names.includes('pwsh'),
         15000,
+        r0,
       );
     })();
     const mounted = await waitForProbe(
@@ -908,10 +1025,12 @@ try {
     );
     assert(!immediateTools.includes('pwsh'), '切到完全权限后的首次请求仍包含 pwsh');
 
+    const r1 = latestMockRequestTools().count;
     await sendMockPrompt('full access settled tool list');
     const fullTools = await waitForRequestTools(
       (names) => names.includes('bash') && !names.includes('pwsh'),
       15000,
+      r1,
     );
     const fullToolDefs = latestRequestTools();
     const fullBash = fullToolDefs.find((t) => t.name === 'bash');
@@ -930,10 +1049,12 @@ try {
       .click();
     await page.waitForTimeout(300);
     await page.getByRole('menuitem', { name: '工作区内修改', exact: true }).click();
+    const r2 = latestMockRequestTools().count;
     await sendMockPrompt('workspace write tool list');
     const restrictedTools = await waitForRequestTools(
       (names) => names.includes('pwsh') && !names.includes('bash'),
       15000,
+      r2,
     );
     const restrictedToolDefs = latestRequestTools();
     const restrictedPwsh = restrictedToolDefs.find((t) => t.name === 'pwsh');
@@ -1017,13 +1138,12 @@ try {
         (probe.features?.slimShadowsReleased ?? 0) > baselineReleased,
       15000,
     );
-    if (existsSync(configPath)) {
-      assert.match(
-        readFileSync(configPath, 'utf8'),
-        /slimToolSchema:\s*false/,
-        '关闭配置未持久化到 profile 补丁',
-      );
-    }
+    assert(existsSync(configPath), `profile 补丁文件不存在：${configPath}`);
+    assert.match(
+      readFileSync(configPath, 'utf8'),
+      /slimToolSchema:\s*false/,
+      '关闭配置未持久化到 profile 补丁',
+    );
     await page.screenshot({ path: join(shots, 'e3-config-off.png'), fullPage: true });
 
     await page.getByRole('switch', { name: '精简工具 Schema' }).click();
@@ -1042,13 +1162,12 @@ try {
         (probe.features?.slimShadowsRegistered ?? 0) > baselineRegistered,
       15000,
     );
-    if (existsSync(configPath)) {
-      assert.doesNotMatch(
-        readFileSync(configPath, 'utf8'),
-        /slimToolSchema:\s*false/,
-        '重新开启后 profile 仍保留关闭值',
-      );
-    }
+    assert(existsSync(configPath), `profile 补丁文件不存在：${configPath}`);
+    assert.doesNotMatch(
+      readFileSync(configPath, 'utf8'),
+      /slimToolSchema:\s*false/,
+      '重新开启后 profile 仍保留关闭值',
+    );
     await page.screenshot({ path: join(shots, 'e3-config-on.png'), fullPage: true });
     return {
       listenersOff: off.activeListeners,
@@ -1058,17 +1177,8 @@ try {
     };
   });
 
-  await check('C4 控制台无 error', async () => {
-    assert.deepEqual(
-      consoleErrors,
-      [],
-      `控制台有 ${consoleErrors.length} 条 error：${consoleErrors[0] ?? ''}`,
-    );
-    return { errors: 0 };
-  });
-
   await check('B1 清理会话路由拒绝空请求体', async () => {
-    const answer = await api('/api/dsh-practical-tools/sweep', {
+    const answer = await apiExpectError(400, '/api/dsh-practical-tools/sweep', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',
@@ -1115,41 +1225,78 @@ try {
   });
 
   await check('B5 已删除的调度状态路由返回 404', async () => {
-    const answer = await api('/api/dsh-practical-tools/lark-super-agent/status');
+    const answer = await apiExpectError(404, '/api/dsh-practical-tools/lark-super-agent/status');
     assert.equal(answer.status, 404, `调度状态路由返回 HTTP ${answer.status}`);
     return { status: answer.status };
   });
 
-  await check('B6 官方功能路由返回六项明细', async () => {
+  await check('B6 官方功能路由读写与参数校验', async () => {
     const answer = await api('/api/dsh-practical-tools/official-features');
     assert.equal(answer.status, 200, `官方功能路由返回 HTTP ${answer.status}`);
     assert.equal(answer.body?.ok, true, '官方功能路由应回答 ok:true');
     assert.equal(typeof answer.body?.writable, 'boolean', '官方功能路由缺少 writable');
     assert(Array.isArray(answer.body?.features), '官方功能路由缺少 features 列表');
     assert.equal(answer.body.features.length, 6, '官方功能明细数量不为 6');
+
+    const badPost = await apiExpectError(400, '/api/dsh-practical-tools/official-features', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'invalid-id', enabled: true }),
+    });
+    assert.equal(badPost.status, 400, `非法功能切换应返回 400，实际 ${badPost.status}`);
+    assert.equal(badPost.body?.error, 'invalid-request', '非法功能切换应返回 invalid-request');
     return {
       writable: answer.body.writable,
       features: answer.body.features.length,
+      invalidStatus: badPost.status,
     };
   });
 
-  await check('B7 压缩参数配置路由返回可用状态', async () => {
+  await check('B7 压缩参数配置路由读写与参数校验', async () => {
     const answer = await api('/api/dsh-practical-tools/compaction-config');
     assert.equal(answer.status, 200, `压缩参数配置路由返回 HTTP ${answer.status}`);
     assert.equal(answer.body?.ok, true, '压缩参数配置路由应回答 ok:true');
     assert.equal(answer.body?.available, true, '压缩参数配置路由应报告 available:true');
     assert.equal(typeof answer.body?.config?.thresholdRatio, 'number', '缺少 thresholdRatio');
     assert.equal(typeof answer.body?.config?.retainRatio, 'number', '缺少 retainRatio');
+
+    const badPost = await apiExpectError(400, '/api/dsh-practical-tools/compaction-config', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ thresholdRatio: 0.2, retainRatio: 0.8 }),
+    });
+    assert.equal(badPost.status, 400, `非法压缩参数应返回 400，实际 ${badPost.status}`);
+
+    const orig = answer.body.config;
+    if (answer.body.writable === true) {
+      const updated = await api('/api/dsh-practical-tools/compaction-config', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ thresholdRatio: 0.5, retainRatio: 0.1 }),
+      });
+      assert.equal(updated.status, 200, `保存压缩参数返回 HTTP ${updated.status}`);
+      assert.equal(updated.body?.ok, true, '保存压缩参数应回答 ok:true');
+      const restored = await api('/api/dsh-practical-tools/compaction-config', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          thresholdRatio: orig.thresholdRatio,
+          retainRatio: orig.retainRatio,
+        }),
+      });
+      assert.equal(restored.status, 200, `恢复压缩参数返回 HTTP ${restored.status}`);
+    }
     return {
       available: answer.body.available,
       writable: answer.body.writable,
-      thresholdRatio: answer.body.config.thresholdRatio,
-      retainRatio: answer.body.config.retainRatio,
+      thresholdRatio: orig.thresholdRatio,
+      retainRatio: orig.retainRatio,
+      invalidStatus: badPost.status,
     };
   });
 
   await check('B8 已移除的 Worktree 配置路由返回 404 且官方配置页仅含两区块', async () => {
-    const answer = await api('/api/dsh-practical-tools/worktree-config');
+    const answer = await apiExpectError(404, '/api/dsh-practical-tools/worktree-config');
     assert.equal(answer.status, 404, `worktree-config 路由应返回 404，实际 ${answer.status}`);
     // B8 执行前当前停留在Agent优化子页，点面包屑返回插件包明细页再进入官方插件配置。
     const back = page.getByRole('button', { name: 'DSH 实用工具组合包' }).first();
@@ -1183,6 +1330,157 @@ try {
     );
     await page.screenshot({ path: join(shots, 'b8-official-config.png'), fullPage: true });
     return { worktreeStatus: answer.status, sections: 2 };
+  });
+
+  await check('B9 侧栏文件能力增强读写与 /ops/* 路由闭环', async () => {
+    assert(workspaceDir, 'RDT_WORKSPACE 未设置，无法验证隔离工作区文件操作路由');
+    const stamp = Date.now();
+    const createdRel = `rdt-ops-probe-${stamp}.txt`;
+    const renamedName = `rdt-ops-renamed-${stamp}.txt`;
+    let cleanupPath;
+    try {
+      const createRes = await api('/api/dsh-practical-tools/sidebar-file-tools/ops/create', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ parentPath: workspaceDir, relativePath: createdRel, kind: 'file' }),
+      });
+      assert.equal(createRes.status, 200, `ops/create 返回 HTTP ${createRes.status}`);
+      assert.equal(createRes.body?.ok, true, 'ops/create 应返回 ok:true');
+      const createdPath = createRes.body.createdPath;
+      cleanupPath = createdPath;
+
+      const read1 = await api(
+        `/api/dsh-practical-tools/sidebar-file-tools/file?path=${encodeURIComponent(createdPath)}`,
+      );
+      assert.equal(read1.status, 200, `file GET 返回 HTTP ${read1.status}`);
+      assert.equal(read1.body?.ok, true, 'file GET 应返回 ok:true');
+
+      const writeRes = await api('/api/dsh-practical-tools/sidebar-file-tools/file', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          path: createdPath,
+          content: 'hello isolated dsh\nsecond line\n',
+          expectedVersion: read1.body.version,
+        }),
+      });
+      assert.equal(writeRes.status, 200, `file POST 返回 HTTP ${writeRes.status}`);
+      assert.equal(writeRes.body?.ok, true, 'file POST 应返回 ok:true');
+
+      const staleRes = await apiExpectError(
+        409,
+        '/api/dsh-practical-tools/sidebar-file-tools/file',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            path: createdPath,
+            content: 'stale write',
+            expectedVersion: 'stale-version-token',
+          }),
+        },
+      );
+      assert.equal(staleRes.status, 409, `过期版本写入应返回 409，实际 ${staleRes.status}`);
+
+      const read2 = await api(
+        `/api/dsh-practical-tools/sidebar-file-tools/file?path=${encodeURIComponent(createdPath)}`,
+      );
+      assert.equal(read2.body?.text, 'hello isolated dsh\nsecond line\n', '写入内容未落盘');
+
+      const renameRes = await api('/api/dsh-practical-tools/sidebar-file-tools/ops/rename', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: createdPath, newName: renamedName }),
+      });
+      assert.equal(renameRes.status, 200, `ops/rename 返回 HTTP ${renameRes.status}`);
+      const renamedPath = renameRes.body?.newPath;
+      assert(renamedPath?.endsWith(renamedName), `重命名路径异常：${renamedPath}`);
+      cleanupPath = renamedPath;
+
+      const listRes = await api(
+        `/api/dsh-practical-tools/sidebar-file-tools/ops/list?path=${encodeURIComponent(workspaceDir)}`,
+      );
+      assert.equal(listRes.status, 200, `ops/list 返回 HTTP ${listRes.status}`);
+      assert(
+        (listRes.body?.entries ?? []).some((item) => item.name === renamedName),
+        'ops/list 未包含重命名后的文件',
+      );
+
+      const resolveRes = await api('/api/dsh-practical-tools/sidebar-file-tools/ops/resolve', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ input: renamedPath, baseDir: workspaceDir }),
+      });
+      assert.equal(resolveRes.status, 200, `ops/resolve 返回 HTTP ${resolveRes.status}`);
+      assert.equal(resolveRes.body?.ok, true, 'ops/resolve 应返回 ok:true');
+      assert.equal(resolveRes.body?.kind, 'file', 'ops/resolve 应识别目标为文件');
+
+      const deleteRes = await api('/api/dsh-practical-tools/sidebar-file-tools/ops/delete', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: renamedPath }),
+      });
+      assert.equal(deleteRes.status, 200, `ops/delete 返回 HTTP ${deleteRes.status}`);
+      assert.equal(deleteRes.body?.ok, true, 'ops/delete 应返回 ok:true');
+      cleanupPath = undefined;
+      return { createdPath, renamedPath, conflictStatus: staleRes.status };
+    } finally {
+      if (cleanupPath) {
+        await api('/api/dsh-practical-tools/sidebar-file-tools/ops/delete', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ path: cleanupPath }),
+        }).catch(() => {});
+      }
+    }
+  });
+
+  await check('C9 重启按钮确认对话框打开与取消交互', async () => {
+    await restartButton.click();
+    const dialog = page.locator('[role="dialog"], [role="alertdialog"]').last();
+    await dialog.waitFor({ state: 'visible', timeout: 10000 });
+    const cancelBtn = dialog.getByRole('button', { name: /取消|Cancel/i }).first();
+    await cancelBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await cancelBtn.click();
+    await dialog.waitFor({ state: 'hidden', timeout: 10000 });
+    return { opened: true, canceled: true };
+  });
+
+  await check('C10 清理会话按钮弹层打开、二次确认态与 Escape 关闭交互', async () => {
+    await sweepButton.click();
+    const menu = page.getByRole('menu', { name: /清理会话|Sweep/i }).first();
+    await menu.waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(
+      await sweepButton.getAttribute('aria-expanded'),
+      'true',
+      '打开清理弹层后按钮 aria-expanded 应为 true',
+    );
+    const actionBtn = menu.getByRole('menuitem').first();
+    await actionBtn.waitFor({ state: 'visible', timeout: 5000 });
+    let armedText = null;
+    if (await actionBtn.isEnabled()) {
+      await actionBtn.click();
+      await page.waitForTimeout(150);
+      armedText = (await actionBtn.innerText()).trim();
+      assert.match(armedText, /再点一次确认|Click again/i, `二次确认文案不符：${armedText}`);
+    }
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden', timeout: 5000 });
+    assert.equal(
+      await sweepButton.getAttribute('aria-expanded'),
+      'false',
+      '按 Escape 关闭弹层后按钮 aria-expanded 应恢复 false',
+    );
+    return { opened: true, armedText, closedByEscape: true };
+  });
+
+  await check('C4 全流程控制台无 error', async () => {
+    assert.deepEqual(
+      consoleErrors,
+      [],
+      `控制台有 ${consoleErrors.length} 条 error：${consoleErrors[0] ?? ''}`,
+    );
+    return { errors: 0 };
   });
 } catch (e) {
   console.error(e);

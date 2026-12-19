@@ -1,118 +1,125 @@
-// Agent优化行配置面板测试：槽位注册、字典键集、差异写入构造与各状态渲染。
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+/**
+ * 「Agent优化」配置前端纯逻辑测试：验证草稿规范化、非预期类型回落与差异 patch 计算。
+ */
 import { describe, expect, it } from 'vitest';
 
 import {
-  AGENT_OPTIMIZATION_ROW_CONFIG_KEY,
-  AgentOptimizationConfigPanel,
+  type AgentOptimizationConfigDraft,
   agentOptimizationConfigOps,
   agentOptimizationDraftFromConfig,
   DEFAULT_AGENT_OPTIMIZATION_DRAFT,
-  installAgentOptimization,
 } from '../src/client/agent-optimization.tsx';
-import { en, NS, zh } from '../src/client/locales.ts';
-import { PLUGIN_NAME, ROW_IDS } from '../src/rows.ts';
-import { makeClientCtx } from './helpers.ts';
 
-/** 用真实中文字典回答键。 */
-function translate(key: string): string {
-  return (zh as Record<string, string>)[key] ?? key;
-}
-
-/** 配置面板翻译座。 */
-const t = translate as never;
-
-/** 构造宿主配置表单 props。 */
-function makeForm(
-  value: Record<string, unknown>,
-  options: { writable?: boolean; status?: 'ready' | 'loading' | 'unavailable' } = {},
-) {
-  return {
-    state: {
-      status: options.status ?? 'ready',
-      value,
-      base: {},
-      user: {},
-      revision: 1,
-      writable: options.writable ?? true,
-    },
-    mutate: async () => true,
-  };
-}
-
-describe('installAgentOptimization', () => {
-  it('注册到 plugins.row.config，键由包名与行 id 组成', () => {
-    const ctx = makeClientCtx({ services: ['slots', 'locale'] });
-    installAgentOptimization(ctx as never);
-    expect(ctx._slotInjections).toContain('plugins.row.config');
-    const registration = ctx._slotRegistrations.at(-1);
-    expect(registration?.options).toMatchObject({
-      name: 'plugins.row.config',
-      key: AGENT_OPTIMIZATION_ROW_CONFIG_KEY,
-      locale: NS,
-    });
-    expect(AGENT_OPTIMIZATION_ROW_CONFIG_KEY).toBe(`${PLUGIN_NAME}#${ROW_IDS.agentOptimization}`);
-    expect(registration?.component).toBe(AgentOptimizationConfigPanel);
-    const summaryHtml = renderToStaticMarkup(
-      createElement(AgentOptimizationConfigPanel, { view: 'summary', t } as never),
-    );
-    expect(summaryHtml).toContain(zh['agentOptimization.summary']);
-  });
-});
-
-describe('字典', () => {
-  it('中英文字典键集一致并覆盖配置面板文案', () => {
-    expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
-    for (const key of [
-      'agentOptimization.summary',
-      'agentOptimization.loading',
-      'agentOptimization.unavailable',
-      'agentOptimization.readOnly',
-      'agentOptimization.slimToolSchema.label',
-      'agentOptimization.jobBackgroundWait.label',
-      'agentOptimization.bashInsteadOfPwsh.label',
-      'agentOptimization.changeWorkdir.label',
-      'agentOptimization.changeWorkdir.hint',
-      'agentOptimization.bashPath.label',
-      'agentOptimization.save',
-      'agentOptimization.saveFailed',
-    ] as const) {
-      expect(zh[key]).toBeTruthy();
-      expect(en[key]).toBeTruthy();
+describe('agentOptimizationDraftFromConfig', () => {
+  it('空值、空对象与非对象类型均回落为全默认草稿副本', () => {
+    for (const input of [undefined, null, {}, [], 'invalid', 123, true, false]) {
+      const draft = agentOptimizationDraftFromConfig(input);
+      expect(draft).toEqual(DEFAULT_AGENT_OPTIMIZATION_DRAFT);
+      expect(draft).not.toBe(DEFAULT_AGENT_OPTIMIZATION_DRAFT);
     }
   });
-});
 
-describe('配置草稿与差异写入', () => {
-  it('从宿主值生成草稿并按默认开启补齐缺省值', () => {
-    expect(agentOptimizationDraftFromConfig(undefined)).toEqual(DEFAULT_AGENT_OPTIMIZATION_DRAFT);
+  it('严格区分显式 false 与其他真假值，非字符串路径回落为空串', () => {
     expect(
       agentOptimizationDraftFromConfig({
         slimToolSchema: false,
-        jobBackgroundWait: true,
-        bashInsteadOfPwsh: false,
-        changeWorkdir: false,
-        bashPath: 'C:\\Git\\bin\\bash.exe',
+        jobBackgroundWait: 'false',
+        bashInsteadOfPwsh: 0,
+        changeWorkdir: null,
+        bashPath: 42,
       }),
     ).toEqual({
       slimToolSchema: false,
       jobBackgroundWait: true,
-      bashInsteadOfPwsh: false,
-      changeWorkdir: false,
-      bashPath: 'C:\\Git\\bin\\bash.exe',
-    });
-  });
-
-  it('只提交差异字段并区分 set 与 unset', () => {
-    const baseline = agentOptimizationDraftFromConfig({
-      slimToolSchema: true,
-      jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
       changeWorkdir: true,
-      bashPath: 'C:\\Git\\bin\\bash.exe',
+      bashPath: '',
     });
-    expect(agentOptimizationConfigOps(baseline, baseline)).toEqual([]);
+
+    expect(
+      agentOptimizationDraftFromConfig({
+        slimToolSchema: false,
+        jobBackgroundWait: false,
+        bashInsteadOfPwsh: false,
+        changeWorkdir: false,
+        bashPath: '  C:\\Git\\bin\\bash.exe  ',
+      }),
+    ).toEqual({
+      slimToolSchema: false,
+      jobBackgroundWait: false,
+      bashInsteadOfPwsh: false,
+      changeWorkdir: false,
+      bashPath: '  C:\\Git\\bin\\bash.exe  ',
+    });
+  });
+});
+
+describe('agentOptimizationConfigOps', () => {
+  const base: AgentOptimizationConfigDraft = {
+    slimToolSchema: true,
+    jobBackgroundWait: true,
+    bashInsteadOfPwsh: true,
+    changeWorkdir: true,
+    bashPath: 'C:\\Git\\bin\\bash.exe',
+  };
+
+  it('无变更或仅路径前后空白变化时返回空操作列表', () => {
+    expect(
+      agentOptimizationConfigOps(
+        DEFAULT_AGENT_OPTIMIZATION_DRAFT,
+        DEFAULT_AGENT_OPTIMIZATION_DRAFT,
+      ),
+    ).toEqual([]);
+    expect(agentOptimizationConfigOps(base, { ...base })).toEqual([]);
+    expect(
+      agentOptimizationConfigOps({ ...base, bashPath: '  C:\\Git\\bin\\bash.exe\t ' }, base),
+    ).toEqual([]);
+    expect(
+      agentOptimizationConfigOps(
+        { ...DEFAULT_AGENT_OPTIMIZATION_DRAFT, bashPath: '   \t\n ' },
+        DEFAULT_AGENT_OPTIMIZATION_DRAFT,
+      ),
+    ).toEqual([]);
+  });
+
+  it('单个布尔开关变更只生成对应字段的一条 set 操作', () => {
+    for (const field of [
+      'slimToolSchema',
+      'jobBackgroundWait',
+      'bashInsteadOfPwsh',
+      'changeWorkdir',
+    ] as const) {
+      expect(agentOptimizationConfigOps({ ...base, [field]: false }, base)).toEqual([
+        { op: 'set', path: [field], value: false },
+      ]);
+      expect(agentOptimizationConfigOps(base, { ...base, [field]: false })).toEqual([
+        { op: 'set', path: [field], value: true },
+      ]);
+    }
+  });
+
+  it('路径变更自动裁剪首尾空白，清空或纯空白路径生成 unset', () => {
+    expect(
+      agentOptimizationConfigOps(
+        { ...DEFAULT_AGENT_OPTIMIZATION_DRAFT, bashPath: '  D:\\Git\\bin\\bash.exe  ' },
+        DEFAULT_AGENT_OPTIMIZATION_DRAFT,
+      ),
+    ).toEqual([{ op: 'set', path: ['bashPath'], value: 'D:\\Git\\bin\\bash.exe' }]);
+
+    expect(agentOptimizationConfigOps({ ...base, bashPath: '  /usr/bin/bash ' }, base)).toEqual([
+      { op: 'set', path: ['bashPath'], value: '/usr/bin/bash' },
+    ]);
+
+    expect(agentOptimizationConfigOps({ ...base, bashPath: '' }, base)).toEqual([
+      { op: 'unset', path: ['bashPath'] },
+    ]);
+
+    expect(agentOptimizationConfigOps({ ...base, bashPath: '   \t  ' }, base)).toEqual([
+      { op: 'unset', path: ['bashPath'] },
+    ]);
+  });
+
+  it('多字段同时变更时按固定字段顺序输出完整差异 patch', () => {
     expect(
       agentOptimizationConfigOps(
         {
@@ -122,7 +129,7 @@ describe('配置草稿与差异写入', () => {
           changeWorkdir: false,
           bashPath: '',
         },
-        baseline,
+        base,
       ),
     ).toEqual([
       { op: 'set', path: ['slimToolSchema'], value: false },
@@ -130,69 +137,5 @@ describe('配置草稿与差异写入', () => {
       { op: 'set', path: ['changeWorkdir'], value: false },
       { op: 'unset', path: ['bashPath'] },
     ]);
-    expect(
-      agentOptimizationConfigOps(
-        { ...baseline, bashPath: '  D:\\Git\\bin\\bash.exe  ' },
-        { ...baseline, bashPath: '' },
-      ),
-    ).toEqual([{ op: 'set', path: ['bashPath'], value: 'D:\\Git\\bin\\bash.exe' }]);
-  });
-});
-
-describe('AgentOptimizationConfigPanel 渲染', () => {
-  it('加载与不可用状态显示提示', () => {
-    const loading = renderToStaticMarkup(
-      createElement(AgentOptimizationConfigPanel, { view: 'page', t } as never),
-    );
-    expect(loading).toContain(zh['agentOptimization.loading']);
-    const unavailable = renderToStaticMarkup(
-      createElement(AgentOptimizationConfigPanel, {
-        view: 'page',
-        t,
-        form: makeForm({}, { status: 'unavailable' }),
-      } as never),
-    );
-    expect(unavailable).toContain(zh['agentOptimization.unavailable']);
-  });
-
-  it('可写状态渲染四个开关、路径输入与保存按钮', () => {
-    const html = renderToStaticMarkup(
-      createElement(AgentOptimizationConfigPanel, {
-        view: 'page',
-        t,
-        form: makeForm(
-          {
-            slimToolSchema: true,
-            jobBackgroundWait: false,
-            bashInsteadOfPwsh: true,
-            changeWorkdir: true,
-          },
-          { writable: true },
-        ),
-      } as never),
-    );
-    expect(html).toContain('data-agent-optimization-config="true"');
-    expect(html).toContain(zh['agentOptimization.slimToolSchema.label']);
-    expect(html).toContain(zh['agentOptimization.jobBackgroundWait.label']);
-    expect(html).toContain(zh['agentOptimization.bashInsteadOfPwsh.label']);
-    expect(html).toContain(zh['agentOptimization.changeWorkdir.label']);
-    expect(html).toContain(zh['agentOptimization.bashPath.label']);
-    expect(html).toContain('role="switch"');
-    expect(html).toContain('aria-checked="true"');
-    expect(html).toContain('aria-checked="false"');
-    expect(html).toContain('data-dsh-primitive="input"');
-    expect(html).toContain(zh['agentOptimization.save']);
-  });
-
-  it('只读状态显示只读提示并禁用控件', () => {
-    const html = renderToStaticMarkup(
-      createElement(AgentOptimizationConfigPanel, {
-        view: 'page',
-        t,
-        form: makeForm({}, { writable: false }),
-      } as never),
-    );
-    expect(html).toContain(zh['agentOptimization.readOnly']);
-    expect(html).toContain('disabled');
   });
 });

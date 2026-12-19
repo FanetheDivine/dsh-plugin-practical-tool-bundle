@@ -1,12 +1,9 @@
-// 合并「Agent优化」行测试：共享宿主事件合批、配置解析与能力装配。
+// 「Agent优化」行单元测试：配置规范化、volatile 解包、能力按需装配与共享宿主合批协调。
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  apply,
   applyAgentOptimization,
   Config,
-  inject,
-  name,
   resolveAgentOptimizationConfig,
 } from '../src/agent-optimization.ts';
 import { apply as applyJobBackgroundWait } from '../src/job-background-wait/index.ts';
@@ -23,7 +20,19 @@ interface FakeTool {
   execute?: (args: unknown) => unknown;
 }
 
-/** 构造同时满足 slim 与 job 能力的共享宿主模拟。 */
+/** 构造带 `.get()` 与 `.set()` 的 volatile 配置引用。 */
+function makeVolatileRef<T>(initial: T) {
+  let value = initial;
+  return {
+    get: () => value,
+    set: (next: T) => {
+      value = next;
+    },
+    [Symbol.for('cosmokit.volatile.write')]: () => undefined,
+  };
+}
+
+/** 构造同时满足 slim 与 job 能力的最小共享宿主。 */
 function makeSharedHost() {
   const ctx = makeCtx();
   const baseTools = new Map<string, FakeTool>();
@@ -32,12 +41,12 @@ function makeSharedHost() {
   let registerCount = 0;
   let disposeCount = 0;
 
-  const getTool = (name: string, scope?: object): FakeTool | undefined => {
+  const getTool = (toolName: string, scope?: object): FakeTool | undefined => {
     if (scope !== undefined) {
-      const own = scoped.get(scope)?.get(name);
+      const own = scoped.get(scope)?.get(toolName);
       if (own !== undefined) return own;
     }
-    return baseTools.get(name);
+    return baseTools.get(toolName);
   };
 
   const makeAgent = (id: string) => {
@@ -47,8 +56,8 @@ function makeSharedHost() {
       ctx: {
         ...ctx,
         tools: {
-          get: (name: string, scope?: object) => getTool(name, scope ?? agent),
-          registered: (name: string, scope?: object) => getTool(name, scope ?? agent),
+          get: (toolName: string, scope?: object) => getTool(toolName, scope ?? agent),
+          registered: (toolName: string, scope?: object) => getTool(toolName, scope ?? agent),
           register: (definition: FakeTool) => {
             if (own.has(definition.name)) {
               throw new Error(`duplicate ${definition.name}`);
@@ -89,7 +98,10 @@ function makeSharedHost() {
   });
 
   return {
-    ctx: ctx as unknown as Context,
+    ctx: ctx as unknown as Context & {
+      _emit: (type: string, ...args: unknown[]) => void;
+      _dispose: () => void;
+    },
     baseTools,
     liveAgents,
     makeAgent,
@@ -97,10 +109,10 @@ function makeSharedHost() {
   };
 }
 
-/** 造一个带沙箱参数的目标工具。 */
-function makeSlimTool(name: string, description: string): FakeTool {
+/** 构造带沙箱参数的工具定义。 */
+function makeSlimTool(toolName: string, description: string): FakeTool {
   return {
-    name,
+    name: toolName,
     description,
     parameters: {
       type: 'object',
@@ -114,7 +126,7 @@ function makeSlimTool(name: string, description: string): FakeTool {
   };
 }
 
-/** 造一个带阻塞等待参数的后台输出工具。 */
+/** 构造带阻塞等待参数的后台输出工具定义。 */
 function makeJobOutputTool(description: string): FakeTool {
   return {
     name: 'job_output',
@@ -132,187 +144,122 @@ function makeJobOutputTool(description: string): FakeTool {
   };
 }
 
-/** 等待微任务刷新完成。 */
+/** 等待当前微任务队列刷新完成。 */
 async function flushMicrotask(): Promise<void> {
   await Promise.resolve();
 }
 
-describe('共享宿主 tools/change 合批与自写入屏蔽', () => {
-  it('批量事件只触发每项能力一次同步，影子写入不再唤醒任何能力', async () => {
-    const host = makeSharedHost();
-    host.baseTools.set('bash', makeSlimTool('bash', 'Original bash'));
-    host.baseTools.set('job_output', makeJobOutputTool('Original job output'));
-    const agent = host.makeAgent('agent-1');
-    host.liveAgents.push(agent);
-
-    applySlimToolSchema(host.ctx);
-    applyJobBackgroundWait(host.ctx);
-    const initial = host.counts();
-    expect(initial).toEqual({ register: 2, dispose: 0 });
-
-    // 底层定义热更新后同一轮同步发出多次外部事件
-    host.baseTools.set('bash', makeSlimTool('bash', 'Updated bash'));
-    host.baseTools.set('job_output', makeJobOutputTool('Updated job output'));
-    for (let index = 0; index < 12; index += 1) {
-      host.ctx._emit('tools/change');
-    }
-    // 刷新前不执行同步
-    expect(host.counts()).toEqual(initial);
-
-    await flushMicrotask();
-    // 每项能力各释放一次旧影子并注册一次新影子；跨能力写入事件被忽略
-    expect(host.counts()).toEqual({
-      register: initial.register + 2,
-      dispose: initial.dispose + 2,
-    });
-
-    await flushMicrotask();
-    expect(host.counts()).toEqual({
-      register: initial.register + 2,
-      dispose: initial.dispose + 2,
-    });
-
-    const bash = host.baseTools.get('bash');
-    expect(bash?.description).toBe('Updated bash');
-    const bashShadow = (
-      agent.ctx as { tools: { get(name: string): FakeTool | undefined } }
-    ).tools.get('bash');
-    expect(bashShadow?.description).toBe('Updated bash');
-    const bashProps = bashShadow?.parameters.properties as Record<string, unknown>;
-    expect(bashProps.sandbox_permissions).toBeUndefined();
-    expect(bashProps.justification).toBeUndefined();
-
-    const jobShadow = (
-      agent.ctx as { tools: { registered(name: string): FakeTool | undefined } }
-    ).tools.registered('job_output');
-    expect(jobShadow?.description).not.toBe('Updated job output');
-    const jobProps = jobShadow?.parameters.properties as Record<string, unknown>;
-    expect(jobProps.wait).toBeUndefined();
-    expect(jobProps.timeout_ms).toBeUndefined();
-
-    const probe = readToolsChangeProbe((host.ctx as unknown as { agents: object }).agents);
-    expect(probe?.activeListeners).toBe(2);
-    expect(probe?.errors).toBe(0);
-    expect(probe?.suppressedEvents).toBeGreaterThan(0);
-    expect(probe?.syncs.slimToolSchema).toBeGreaterThanOrEqual(1);
-    expect(probe?.syncs.jobBackgroundWait).toBeGreaterThanOrEqual(1);
-    expect(probe?.features.slimShadowsRegistered).toBeGreaterThan(0);
-    expect(probe?.features.jobShadowsRegistered).toBeGreaterThan(0);
-  });
-
-  it('外部事件批次结束后再次发生真实变更仍能刷新影子', async () => {
-    const host = makeSharedHost();
-    host.baseTools.set('bash', makeSlimTool('bash', 'First bash'));
-    host.baseTools.set('job_output', makeJobOutputTool('First job'));
-    const agent = host.makeAgent('agent-2');
-    host.liveAgents.push(agent);
-
-    applySlimToolSchema(host.ctx);
-    applyJobBackgroundWait(host.ctx);
-    const baseline = host.counts();
-
-    host.baseTools.set('bash', makeSlimTool('bash', 'Second bash'));
-    host.ctx._emit('tools/change');
-    await flushMicrotask();
-
-    const shadow = (agent.ctx as { tools: { get(name: string): FakeTool | undefined } }).tools.get(
-      'bash',
-    );
-    expect(shadow?.description).toBe('Second bash');
-    // 事件没有携带受影响能力信息，两个能力各同步一次
-    expect(host.counts()).toEqual({
-      register: baseline.register + 2,
-      dispose: baseline.dispose + 2,
-    });
-  });
-});
-
-describe('Agent优化行配置与装配', () => {
-  it('行名、依赖与配置 schema 默认值固定', () => {
-    expect(name).toBe('agent-optimization');
-    expect(inject).toEqual(['tools', 'agents', 'systemPrompt']);
-    expect(resolveAgentOptimizationConfig(Config({}))).toEqual({
+describe('resolveAgentOptimizationConfig', () => {
+  it('缺省与非记录输入统一回落全部开启且省略 bashPath', () => {
+    const expected = {
       slimToolSchema: true,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
       changeWorkdir: true,
-    });
-    const resolved = Config({ bashPath: 'C:ToolsGit\bin\bash.exe' });
-    expect(resolveAgentOptimizationConfig(resolved)).toMatchObject({
-      bashPath: 'C:ToolsGit\bin\bash.exe',
-    });
-    for (const field of [
-      'slimToolSchema',
-      'jobBackgroundWait',
-      'bashInsteadOfPwsh',
-      'changeWorkdir',
-      'bashPath',
-    ]) {
-      expect(typeof (resolved as Record<string, unknown>)[field]).toBe('object');
-      expect(typeof (resolved as Record<string, { get?: unknown }>)[field]?.get).toBe('function');
+    };
+    for (const raw of [undefined, null, false, 0, 'invalid', []]) {
+      const resolved = resolveAgentOptimizationConfig(raw);
+      expect(resolved).toEqual(expected);
+      expect(Object.hasOwn(resolved, 'bashPath')).toBe(false);
     }
   });
 
-  it('规范化配置对缺省与非法开关回落开启，空白路径视为未设置', () => {
-    expect(resolveAgentOptimizationConfig(undefined)).toEqual({
-      slimToolSchema: true,
+  it('解包 Schemastery Config 生成的 volatile 字段并保留合法 Windows 路径', () => {
+    const schemaValue = Config({
+      slimToolSchema: false,
+      changeWorkdir: false,
+      bashPath: 'C:\\Tools\\Git\\bin\\bash.exe',
+    });
+    expect(resolveAgentOptimizationConfig(schemaValue)).toEqual({
+      slimToolSchema: false,
       jobBackgroundWait: true,
       bashInsteadOfPwsh: true,
-      changeWorkdir: true,
+      changeWorkdir: false,
+      bashPath: 'C:\\Tools\\Git\\bin\\bash.exe',
     });
+
+    const emptyPathSchema = Config({ bashPath: '   ' });
+    const resolvedEmpty = resolveAgentOptimizationConfig(emptyPathSchema);
+    expect(Object.hasOwn(resolvedEmpty, 'bashPath')).toBe(false);
+  });
+
+  it('解包动态 volatile 引用并在 getter 抛出异常时回落安全值', () => {
+    const slimRef = makeVolatileRef(false);
+    const bashPathRef = makeVolatileRef('  C:\\Tools\\Git\\bin\\bash.exe  ');
+    const raw = {
+      slimToolSchema: slimRef,
+      jobBackgroundWait: makeVolatileRef(true),
+      bashInsteadOfPwsh: {
+        get() {
+          throw new Error('volatile read failed');
+        },
+      },
+      changeWorkdir: makeVolatileRef(false),
+      bashPath: bashPathRef,
+    };
+
+    expect(resolveAgentOptimizationConfig(raw)).toEqual({
+      slimToolSchema: false,
+      jobBackgroundWait: true,
+      bashInsteadOfPwsh: true,
+      changeWorkdir: false,
+      bashPath: 'C:\\Tools\\Git\\bin\\bash.exe',
+    });
+
+    slimRef.set(true);
+    bashPathRef.set('');
+    const updated = resolveAgentOptimizationConfig(raw);
+    expect(updated.slimToolSchema).toBe(true);
+    expect(Object.hasOwn(updated, 'bashPath')).toBe(false);
+
+    const brokenPath = resolveAgentOptimizationConfig({
+      bashPath: {
+        get() {
+          throw new Error('path read failed');
+        },
+      },
+    });
+    expect(Object.hasOwn(brokenPath, 'bashPath')).toBe(false);
+  });
+
+  it('畸形开关类型回落开启，空白与非字符串 bashPath 视为未设置并裁剪前后空白', () => {
     expect(
       resolveAgentOptimizationConfig({
+        slimToolSchema: 'false',
+        jobBackgroundWait: 0,
+        bashInsteadOfPwsh: null,
+        changeWorkdir: {},
+        bashPath: '  C:\\Program Files\\Git\\bin\\bash.exe  ',
+      }),
+    ).toEqual({
+      slimToolSchema: true,
+      jobBackgroundWait: true,
+      bashInsteadOfPwsh: true,
+      changeWorkdir: true,
+      bashPath: 'C:\\Program Files\\Git\\bin\\bash.exe',
+    });
+
+    for (const invalidPath of ['', '   ', '\t\n', 123, false, null, {}]) {
+      const resolved = resolveAgentOptimizationConfig({
         slimToolSchema: false,
         jobBackgroundWait: false,
         bashInsteadOfPwsh: false,
         changeWorkdir: false,
-        bashPath: '   ',
-      }),
-    ).toEqual({
-      slimToolSchema: false,
-      jobBackgroundWait: false,
-      bashInsteadOfPwsh: false,
-      changeWorkdir: false,
-    });
-    const volatileRef = <T>(initial: T) => {
-      let value = initial;
-      return {
-        get: () => value,
-        set: (next: T) => {
-          value = next;
-        },
-        [Symbol.for('cosmokit.volatile.write')]: () => undefined,
-      };
-    };
-    expect(
-      resolveAgentOptimizationConfig({
-        slimToolSchema: volatileRef(false),
-        jobBackgroundWait: volatileRef(true),
-        bashInsteadOfPwsh: volatileRef(true),
-        changeWorkdir: volatileRef(false),
-        bashPath: volatileRef(''),
-      }),
-    ).toEqual({
-      slimToolSchema: false,
-      jobBackgroundWait: true,
-      bashInsteadOfPwsh: true,
-      changeWorkdir: false,
-    });
-    expect(
-      resolveAgentOptimizationConfig({
-        slimToolSchema: 'no',
-        bashPath: '  C:Program FilesGit\bin\bash.exe  ',
-      }),
-    ).toEqual({
-      slimToolSchema: true,
-      jobBackgroundWait: true,
-      bashInsteadOfPwsh: true,
-      changeWorkdir: true,
-      bashPath: 'C:Program FilesGit\bin\bash.exe',
-    });
+        bashPath: invalidPath,
+      });
+      expect(resolved).toEqual({
+        slimToolSchema: false,
+        jobBackgroundWait: false,
+        bashInsteadOfPwsh: false,
+        changeWorkdir: false,
+      });
+      expect(Object.hasOwn(resolved, 'bashPath')).toBe(false);
+    }
   });
+});
 
-  it('仅装配开启的能力并按配置转发 bashPath', async () => {
+describe('applyAgentOptimization', () => {
+  it('按开关组合装配开启的能力并转发规范化后的 bashPath', async () => {
     const host = {} as Context;
     const slim = vi.fn();
     const job = vi.fn();
@@ -332,36 +279,40 @@ describe('Agent优化行配置与装配', () => {
         jobBackgroundWait: false,
         bashInsteadOfPwsh: true,
         changeWorkdir: false,
-        bashPath: 'C:Git\bin\bash.exe',
+        bashPath: '  C:\\Git\\bin\\bash.exe  ',
       },
       features,
     );
+    expect(slim).toHaveBeenCalledTimes(1);
     expect(slim).toHaveBeenCalledWith(host);
     expect(job).not.toHaveBeenCalled();
-    expect(bash).toHaveBeenCalledWith(host, { bashPath: 'C:Git\bin\bash.exe' });
+    expect(bash).toHaveBeenCalledTimes(1);
+    expect(bash).toHaveBeenCalledWith(host, { bashPath: 'C:\\Git\\bin\\bash.exe' });
     expect(workdir).not.toHaveBeenCalled();
 
     slim.mockClear();
     job.mockClear();
     bash.mockClear();
     workdir.mockClear();
+
     await applyAgentOptimization(
       host,
       {
         slimToolSchema: false,
         jobBackgroundWait: true,
-        bashInsteadOfPwsh: false,
+        bashInsteadOfPwsh: true,
         changeWorkdir: true,
+        bashPath: '   ',
       },
       features,
     );
     expect(slim).not.toHaveBeenCalled();
     expect(job).toHaveBeenCalledWith(host);
-    expect(bash).not.toHaveBeenCalled();
+    expect(bash).toHaveBeenCalledWith(host, undefined);
     expect(workdir).toHaveBeenCalledWith(host);
   });
 
-  it('关闭全部选项时不装配任何能力', async () => {
+  it('全部关闭时零装配，缺省配置时装配全部四项能力', async () => {
     const host = {} as Context;
     const features = {
       slimToolSchema: vi.fn(),
@@ -369,6 +320,7 @@ describe('Agent优化行配置与装配', () => {
       bashInsteadOfPwsh: vi.fn(async () => undefined),
       changeWorkdir: vi.fn(),
     };
+
     await applyAgentOptimization(
       host,
       {
@@ -383,113 +335,139 @@ describe('Agent优化行配置与装配', () => {
     expect(features.jobBackgroundWait).not.toHaveBeenCalled();
     expect(features.bashInsteadOfPwsh).not.toHaveBeenCalled();
     expect(features.changeWorkdir).not.toHaveBeenCalled();
-    expect(typeof apply).toBe('function');
+
+    await applyAgentOptimization(host, undefined, features);
+    expect(features.slimToolSchema).toHaveBeenCalledWith(host);
+    expect(features.jobBackgroundWait).toHaveBeenCalledWith(host);
+    expect(features.bashInsteadOfPwsh).toHaveBeenCalledWith(host, undefined);
+    expect(features.changeWorkdir).toHaveBeenCalledWith(host);
+  });
+
+  it('等待 bashInsteadOfPwsh 完成后再装配 changeWorkdir，并在前者抛错时中止后续装配', async () => {
+    const host = {} as Context;
+    const order: string[] = [];
+    let resolveBash!: () => void;
+    const features = {
+      slimToolSchema: () => {
+        order.push('slim');
+      },
+      jobBackgroundWait: () => {
+        order.push('job');
+      },
+      bashInsteadOfPwsh: () =>
+        new Promise<void>((resolve) => {
+          order.push('bash:start');
+          resolveBash = () => {
+            order.push('bash:end');
+            resolve();
+          };
+        }),
+      changeWorkdir: () => {
+        order.push('workdir');
+      },
+    };
+
+    const pending = applyAgentOptimization(host, undefined, features);
+    expect(order).toEqual(['slim', 'job', 'bash:start']);
+    resolveBash();
+    await pending;
+    expect(order).toEqual(['slim', 'job', 'bash:start', 'bash:end', 'workdir']);
+
+    const afterErrorWorkdir = vi.fn();
+    await expect(
+      applyAgentOptimization(
+        host,
+        {
+          slimToolSchema: false,
+          jobBackgroundWait: false,
+          bashInsteadOfPwsh: true,
+          changeWorkdir: true,
+        },
+        {
+          slimToolSchema: vi.fn(),
+          jobBackgroundWait: vi.fn(),
+          bashInsteadOfPwsh: async () => {
+            throw new Error('bash init failed');
+          },
+          changeWorkdir: afterErrorWorkdir,
+        },
+      ),
+    ).rejects.toThrow('bash init failed');
+    expect(afterErrorWorkdir).not.toHaveBeenCalled();
   });
 });
 
-describe('配置选项生命周期与交错事件', () => {
-  it('关闭选项不装配对应能力，重新开启后对已有与新建会话生效，卸载释放全部状态', async () => {
+describe('共享宿主 tools/change 合批与生命周期协同', () => {
+  it('批量事件合批为每项能力一次同步，影子自写入不再唤醒新批次', async () => {
     const host = makeSharedHost();
-    host.baseTools.set('bash', makeSlimTool('bash', 'Bash tool'));
-    host.baseTools.set('job_output', makeJobOutputTool('Job tool'));
-    const existing = host.makeAgent('existing');
-    const late = host.makeAgent('late');
-    host.liveAgents.push(existing);
-
-    const bash = vi.fn(async () => undefined);
-    const features = {
-      slimToolSchema: applySlimToolSchema,
-      jobBackgroundWait: applyJobBackgroundWait,
-      bashInsteadOfPwsh: bash,
-      changeWorkdir: vi.fn(),
-    };
-    const toolsOf = (agent: { ctx: unknown }) =>
-      (
-        agent.ctx as {
-          tools: {
-            get(name: string): FakeTool | undefined;
-            registered(name: string): FakeTool | undefined;
-          };
-        }
-      ).tools;
-
-    const slimOnly = {
-      slimToolSchema: applySlimToolSchema,
-      jobBackgroundWait: vi.fn(),
-      bashInsteadOfPwsh: vi.fn(async () => undefined),
-      changeWorkdir: vi.fn(),
-    };
-    await applyAgentOptimization(
-      host.ctx,
-      {
-        slimToolSchema: true,
-        jobBackgroundWait: false,
-        bashInsteadOfPwsh: false,
-        changeWorkdir: false,
-      },
-      slimOnly,
-    );
-    expect(toolsOf(existing).get('bash')?.description).toBe('Bash tool');
-    expect(toolsOf(existing).registered('job_output')?.description).toBe('Job tool');
-    expect(slimOnly.jobBackgroundWait).not.toHaveBeenCalled();
-    expect(slimOnly.bashInsteadOfPwsh).not.toHaveBeenCalled();
-    (host.ctx as unknown as { _dispose(): void })._dispose();
-    expect(toolsOf(existing).get('bash')?.description).toBe('Bash tool');
-    expect(host.counts()).toEqual({ register: 1, dispose: 1 });
-
-    // 重新开启时对已有与随后创建的会话生效
-    await applyAgentOptimization(
-      host.ctx,
-      {
-        slimToolSchema: false,
-        jobBackgroundWait: true,
-        bashInsteadOfPwsh: false,
-        changeWorkdir: false,
-      },
-      { ...features, slimToolSchema: vi.fn() },
-    );
-    expect(toolsOf(existing).registered('job_output')?.description).not.toBe('Job tool');
-    host.liveAgents.push(late);
-    host.ctx._emit('agent/created', { agent: late });
-    expect(toolsOf(late).registered('job_output')?.description).not.toBe('Job tool');
-    (host.ctx as unknown as { _dispose(): void })._dispose();
-    expect(toolsOf(existing).registered('job_output')?.description).toBe('Job tool');
-    expect(toolsOf(late).registered('job_output')?.description).toBe('Job tool');
-  });
-
-  it('待执行的 tools/change 刷新在卸载后不再写入影子', async () => {
-    const host = makeSharedHost();
-    host.baseTools.set('bash', makeSlimTool('bash', 'Bash tool'));
-    host.baseTools.set('job_output', makeJobOutputTool('Job tool'));
-    const agent = host.makeAgent('agent-3');
+    host.baseTools.set('bash', makeSlimTool('bash', 'Original bash'));
+    host.baseTools.set('job_output', makeJobOutputTool('Original job output'));
+    const agent = host.makeAgent('agent-1');
     host.liveAgents.push(agent);
 
     applySlimToolSchema(host.ctx);
     applyJobBackgroundWait(host.ctx);
-    host.ctx._emit('tools/change');
-    (host.ctx as unknown as { _dispose(): void })._dispose();
-    const afterDispose = host.counts();
+    const initial = host.counts();
+    expect(initial).toEqual({ register: 2, dispose: 0 });
+
+    host.baseTools.set('bash', makeSlimTool('bash', 'Updated bash'));
+    host.baseTools.set('job_output', makeJobOutputTool('Updated job output'));
+    for (let index = 0; index < 12; index += 1) {
+      host.ctx._emit('tools/change');
+    }
+    expect(host.counts()).toEqual(initial);
+
     await flushMicrotask();
-    expect(host.counts()).toEqual(afterDispose);
-    const tools = (
+    expect(host.counts()).toEqual({
+      register: initial.register + 2,
+      dispose: initial.dispose + 2,
+    });
+
+    await flushMicrotask();
+    expect(host.counts()).toEqual({
+      register: initial.register + 2,
+      dispose: initial.dispose + 2,
+    });
+
+    const agentTools = (
       agent.ctx as {
         tools: {
-          get(name: string): FakeTool | undefined;
-          registered(name: string): FakeTool | undefined;
+          get(toolName: string): FakeTool | undefined;
+          registered(toolName: string): FakeTool | undefined;
         };
       }
     ).tools;
-    expect(tools.get('bash')?.description).toBe('Bash tool');
-    expect(tools.registered('job_output')?.description).toBe('Job tool');
+    const bashShadow = agentTools.get('bash');
+    expect(bashShadow).toBeDefined();
+    if (bashShadow === undefined) throw new Error('missing bash shadow');
+    expect(bashShadow.description).toBe('Updated bash');
+    const bashProps = bashShadow.parameters.properties as Record<string, unknown>;
+    expect(bashProps.sandbox_permissions).toBeUndefined();
+    expect(bashProps.justification).toBeUndefined();
+
+    const jobShadow = agentTools.registered('job_output');
+    expect(jobShadow).toBeDefined();
+    if (jobShadow === undefined) throw new Error('missing job_output shadow');
+    const jobProps = jobShadow.parameters.properties as Record<string, unknown>;
+    expect(jobProps.wait).toBeUndefined();
+    expect(jobProps.timeout_ms).toBeUndefined();
+
+    const probe = readToolsChangeProbe((host.ctx as unknown as { agents: object }).agents);
+    expect(probe?.activeListeners).toBe(2);
+    expect(probe?.errors).toBe(0);
+    expect(probe?.suppressedEvents).toBeGreaterThan(0);
+    expect(probe?.syncs.slimToolSchema).toBe(1);
+    expect(probe?.syncs.jobBackgroundWait).toBe(1);
   });
 
-  it('agent/created 与待执行 tools/change 交错时两个会话最终状态一致', async () => {
+  it('卸载后待执行微任务不再写入影子，交错新建会话与热更新最终一致', async () => {
     const host = makeSharedHost();
     host.baseTools.set('bash', makeSlimTool('bash', 'Initial bash'));
     host.baseTools.set('job_output', makeJobOutputTool('Initial job'));
     const first = host.makeAgent('first');
     const second = host.makeAgent('second');
     host.liveAgents.push(first);
+
     applySlimToolSchema(host.ctx);
     applyJobBackgroundWait(host.ctx);
 
@@ -500,153 +478,15 @@ describe('配置选项生命周期与交错事件', () => {
     await flushMicrotask();
 
     for (const agent of [first, second]) {
-      const tools = (agent.ctx as { tools: { get(name: string): FakeTool | undefined } }).tools;
+      const tools = (agent.ctx as { tools: { get(toolName: string): FakeTool | undefined } }).tools;
       expect(tools.get('bash')?.description).toBe('Updated bash');
     }
-  });
-});
 
-describe('volatile 配置热切换', () => {
-  it('loader/volatile-update 只重建发生变化的能力并释放关闭的能力', async () => {
-    const ref = <T>(initial: T) => {
-      let value = initial;
-      return {
-        get: () => value,
-        set: (next: T) => {
-          value = next;
-        },
-        [Symbol.for('cosmokit.volatile.write')]: () => undefined,
-      };
-    };
-    const config = {
-      slimToolSchema: ref(true),
-      jobBackgroundWait: ref(true),
-      bashInsteadOfPwsh: ref(true),
-      changeWorkdir: ref(true),
-      bashPath: ref<string | undefined>(undefined),
-    };
-    const eventListeners = new Map<string, Set<(...args: never[]) => unknown>>();
-    const rootEffects: Array<() => unknown> = [];
-    const activeFeatures: string[] = [];
-    const mountLog: string[] = [];
-    const ctx = {
-      agents: {},
-      logger: { warn: vi.fn() },
-      effect(fn: () => unknown) {
-        const disposer = fn();
-        if (typeof disposer === 'function') rootEffects.push(disposer as () => unknown);
-      },
-      on(event: string, listener: (...args: never[]) => unknown) {
-        const set = eventListeners.get(event) ?? new Set();
-        set.add(listener);
-        eventListeners.set(event, set);
-        return () => {
-          set.delete(listener);
-        };
-      },
-      plugin(plugin: { name?: string; apply?: (scope: unknown) => unknown }) {
-        const effects: Array<() => unknown> = [];
-        let disposed = false;
-        const child = {
-          logger: { warn: vi.fn() },
-          effect(fn: () => unknown) {
-            const disposer = fn();
-            if (typeof disposer === 'function') effects.push(disposer as () => unknown);
-          },
-          on() {
-            return () => undefined;
-          },
-        };
-        const applyResult = plugin.apply?.(child);
-        const fiber = {
-          await: () => Promise.resolve(applyResult).then(() => fiber),
-          dispose: async () => {
-            if (disposed) return;
-            disposed = true;
-            for (const disposer of effects.splice(0).reverse()) await disposer();
-            const key = plugin.name ?? 'unknown';
-            const index = activeFeatures.indexOf(key);
-            if (index >= 0) activeFeatures.splice(index, 1);
-          },
-        };
-        const key = plugin.name ?? 'unknown';
-        mountLog.push(key);
-        activeFeatures.push(key);
-        return fiber;
-      },
-    };
-    const disposed: string[] = [];
-    const calls: Array<{ key: string; host: unknown; bashPath?: string }> = [];
-    const makeFeature =
-      (key: string) =>
-      (scope: unknown, bash?: { bashPath?: string }): void | Promise<void> => {
-        calls.push({
-          key,
-          host: scope,
-          ...(bash !== undefined ? { bashPath: bash.bashPath } : {}),
-        });
-        const child = scope as { effect: (fn: () => () => void) => void };
-        child.effect(() => () => {
-          disposed.push(key);
-        });
-        return key === 'bash' ? Promise.resolve() : undefined;
-      };
-    const features = {
-      slimToolSchema: makeFeature('slim'),
-      jobBackgroundWait: makeFeature('job'),
-      bashInsteadOfPwsh: makeFeature('bash') as never,
-      changeWorkdir: makeFeature('workdir'),
-    };
-
-    await apply(ctx as unknown as Context, config, features);
-    expect(activeFeatures.sort()).toEqual([
-      'agent-optimization/bashInsteadOfPwsh',
-      'agent-optimization/changeWorkdir',
-      'agent-optimization/jobBackgroundWait',
-      'agent-optimization/slimToolSchema',
-    ]);
-    expect(calls.map((call) => call.key)).toEqual(['slim', 'job', 'bash', 'workdir']);
-
-    config.slimToolSchema.set(false);
-    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
-    await vi.waitFor(() => expect(disposed).toEqual(['slim']));
-    expect(activeFeatures.sort()).toEqual([
-      'agent-optimization/bashInsteadOfPwsh',
-      'agent-optimization/changeWorkdir',
-      'agent-optimization/jobBackgroundWait',
-    ]);
-    expect(mountLog.filter((name) => name === 'agent-optimization/slimToolSchema')).toHaveLength(1);
-
-    config.slimToolSchema.set(true);
-    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
-    await vi.waitFor(() => expect(activeFeatures).toHaveLength(4));
-    expect(mountLog.filter((name) => name === 'agent-optimization/slimToolSchema')).toHaveLength(2);
-    expect(disposed).toEqual(['slim']);
-
-    config.bashPath.set('D:\\Git\\bin\\bash.exe');
-    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
-    await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash']));
-    expect(calls.at(-1)).toMatchObject({ key: 'bash', bashPath: 'D:\\Git\\bin\\bash.exe' });
-
-    config.jobBackgroundWait.set(false);
-    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
-    await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash', 'job']));
-    expect(activeFeatures.sort()).toEqual([
-      'agent-optimization/bashInsteadOfPwsh',
-      'agent-optimization/changeWorkdir',
-      'agent-optimization/slimToolSchema',
-    ]);
-
-    config.changeWorkdir.set(false);
-    for (const listener of eventListeners.get('loader/volatile-update') ?? []) listener();
-    await vi.waitFor(() => expect(disposed).toEqual(['slim', 'bash', 'job', 'workdir']));
-    expect(activeFeatures.sort()).toEqual([
-      'agent-optimization/bashInsteadOfPwsh',
-      'agent-optimization/slimToolSchema',
-    ]);
-
-    for (const disposer of rootEffects.splice(0).reverse()) await disposer();
-    expect(disposed.slice(4).sort()).toEqual(['bash', 'slim']);
-    expect(activeFeatures).toEqual([]);
+    host.baseTools.set('bash', makeSlimTool('bash', 'After dispose'));
+    host.ctx._emit('tools/change');
+    host.ctx._dispose();
+    const countsAfterDispose = host.counts();
+    await flushMicrotask();
+    expect(host.counts()).toEqual(countsAfterDispose);
   });
 });

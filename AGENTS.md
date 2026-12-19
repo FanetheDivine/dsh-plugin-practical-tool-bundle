@@ -41,7 +41,7 @@ DSH 插件 `dsh-plugin-practical-tool-bundle`（中文标题「DSH实用工具�
 | 3 | `speckit-clarify` | 必做 |
 | 4 | `speckit-plan` | 必做 |
 | 5 | `speckit-tasks` | 必做 |
-| 6 | `speckit-analyze` | 按需；变更涉及范围广或改动较多时改为必做 |
+| 6 | `speckit-analyze` | 变更涉及代码、前端、测试或大范围改动时必做；纯文档小改按需 |
 | 7 | `speckit-implement` | 必做 |
 | 8 | `speckit-worktree-finish` | 用户验收或放弃后执行 |
 | — | `speckit-intake` | 处理 `issue` 时 |
@@ -69,6 +69,7 @@ DSH 插件 `dsh-plugin-practical-tool-bundle`（中文标题「DSH实用工具�
 
 # 发布前检查
 
+- 交付与合并前 MUST 通过质量门禁，规则见[宪章](./.specify/constitution.md)原则 II 与原则 IV。
 - 全部跟踪文件只包含公网 URL 与仓库内路径，规则见[宪章](./.specify/constitution.md)原则 V。
 - 密码、令牌、私钥与本机专属路径不得进入提交，包含提交历史。
 

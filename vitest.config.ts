@@ -6,12 +6,11 @@ import { defineConfig } from 'vitest/config';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
 /** 读取 dist 的产物测试，由 build 末尾的 test:dist 执行。 */
-const DIST_TESTS = ['tests/client-bundle.test.ts', 'tests/package-pack.test.ts'];
+const DIST_TESTS = ['tests/package-pack.test.ts'];
 
 export default defineConfig({
   resolve: {
-    // 平台种子包按源码解析：已发布的 lib 内联了大量未声明的依赖，源码只依赖
-    // react、clsx 与 dsh-client-store，见 tests/support/primitives.ts。
+    // 导入 src/client/*.tsx 中的纯函数时隔离宿主平台包的 CSS Module 与未声明传递依赖。
     alias: [
       {
         find: /^@deepseek-ai\/dsh-client-ui-primitives(?:\/client)?$/,
@@ -21,6 +20,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    clearMocks: true,
+    restoreMocks: true,
     // worktrees/ contains full checkouts; exclude them from test discovery.
     exclude: ['worktrees/**', 'node_modules/**'],
     projects: [

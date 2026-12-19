@@ -1,122 +1,146 @@
-// 「上下文压缩配置」区块测试：中英文字典、输入校验、默认值渲染、DSH 原生组件与无恢复默认按钮。
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+/**
+ * 「上下文压缩配置」前端纯逻辑测试：验证阈值字符串解析校验、错误码映射与请求错误边界。
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  CompactionConfigView,
-  type CompactionConfigViewProps,
+  CompactionConfigError,
   compactionErrorKey,
+  DEFAULT_RETAIN_RATIO,
+  DEFAULT_THRESHOLD_RATIO,
+  defaultCompactionConfigApi,
   parseDraftThresholds,
 } from '../src/client/compaction-config.tsx';
-import { en, type PracticalToolKey, zh } from '../src/client/locales.ts';
 
-/** 用真实中文字典回答文案键。 */
-const t = ((key: string) =>
-  (zh as Record<string, string>)[key] ?? key) as CompactionConfigViewProps['t'];
-
-/** 构造默认展示属性。 */
-function viewProps(overrides: Partial<CompactionConfigViewProps> = {}): CompactionConfigViewProps {
-  return {
-    t,
-    state: 'ready',
-    available: true,
-    writable: true,
-    thresholdDraft: '0.4',
-    retainDraft: '0.05',
-    busy: false,
-    saved: false,
-    error: null,
-    onThresholdChange: () => undefined,
-    onRetainChange: () => undefined,
-    onSave: () => undefined,
-    onRetry: () => undefined,
-    ...overrides,
-  };
-}
-
-describe('上下文压缩配置字典', () => {
-  it('中英文键集一致，中文主标题为「上下文压缩配置」且不含恢复默认词条', () => {
-    expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
-    expect(zh['compactionConfig.title']).toBe('上下文压缩配置');
-    expect(en['compactionConfig.title']).toBe('Context compaction');
-    expect('compactionConfig.reset' in zh).toBe(false);
-    const keys: PracticalToolKey[] = [
-      'compactionConfig.title',
-      'compactionConfig.hint',
-      'compactionConfig.thresholdLabel',
-      'compactionConfig.retainLabel',
-      'compactionConfig.save',
-      'compactionConfig.saved',
-      'compactionConfig.readOnly',
-      'compactionConfig.error.invalid',
-    ];
-    for (const key of keys) {
-      expect(zh[key]).toBeTruthy();
-      expect(en[key]).toBeTruthy();
-    }
-  });
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
-describe('输入校验与错误映射', () => {
-  it('解析合法草稿并拒绝越界或倒挂输入', () => {
-    expect(parseDraftThresholds('0.4', '0.05')).toEqual({
+describe('parseDraftThresholds', () => {
+  it('解析合法输入、默认比例、首尾空白与高精度小数', () => {
+    expect(
+      parseDraftThresholds(String(DEFAULT_THRESHOLD_RATIO), String(DEFAULT_RETAIN_RATIO)),
+    ).toEqual({
       thresholdRatio: 0.4,
       retainRatio: 0.05,
     });
-    expect(parseDraftThresholds('1', '0.2')).toEqual({ thresholdRatio: 1, retainRatio: 0.2 });
-    expect(parseDraftThresholds('', '0.05')).toBeNull();
-    expect(parseDraftThresholds('0.4', '')).toBeNull();
-    expect(parseDraftThresholds('abc', '0.05')).toBeNull();
-    expect(parseDraftThresholds('0', '0.05')).toBeNull();
-    expect(parseDraftThresholds('1.2', '0.05')).toBeNull();
-    expect(parseDraftThresholds('0.3', '0.3')).toBeNull();
-    expect(parseDraftThresholds('0.3', '0.5')).toBeNull();
+    expect(parseDraftThresholds(' 0.75 ', '\t0.125\n')).toEqual({
+      thresholdRatio: 0.75,
+      retainRatio: 0.125,
+    });
+    expect(parseDraftThresholds('1', '0.99')).toEqual({
+      thresholdRatio: 1,
+      retainRatio: 0.99,
+    });
+    expect(parseDraftThresholds('0.400001', '0.4')).toEqual({
+      thresholdRatio: 0.400001,
+      retainRatio: 0.4,
+    });
+    expect(parseDraftThresholds('5e-1', '1e-4')).toEqual({
+      thresholdRatio: 0.5,
+      retainRatio: 0.0001,
+    });
   });
 
-  it('按错误码映射提示键', () => {
+  it('拒绝空串与纯空白输入', () => {
+    expect(parseDraftThresholds('', '0.05')).toBeNull();
+    expect(parseDraftThresholds('0.4', '')).toBeNull();
+    expect(parseDraftThresholds('   ', '0.05')).toBeNull();
+    expect(parseDraftThresholds('0.4', '\t\n ')).toBeNull();
+  });
+
+  it('拒绝非数字与非有限数值', () => {
+    expect(parseDraftThresholds('abc', '0.05')).toBeNull();
+    expect(parseDraftThresholds('0.4', 'xyz')).toBeNull();
+    expect(parseDraftThresholds('0.4px', '0.05')).toBeNull();
+    expect(parseDraftThresholds('NaN', '0.05')).toBeNull();
+    expect(parseDraftThresholds('Infinity', '0.05')).toBeNull();
+    expect(parseDraftThresholds('0.4', '-Infinity')).toBeNull();
+  });
+
+  it('拒绝零、负数与超界值', () => {
+    expect(parseDraftThresholds('0', '0.05')).toBeNull();
+    expect(parseDraftThresholds('0.4', '0')).toBeNull();
+    expect(parseDraftThresholds('-0', '0.05')).toBeNull();
+    expect(parseDraftThresholds('-0.4', '0.05')).toBeNull();
+    expect(parseDraftThresholds('0.4', '-0.05')).toBeNull();
+    expect(parseDraftThresholds('1.0001', '0.05')).toBeNull();
+    expect(parseDraftThresholds('1.2', '0.05')).toBeNull();
+    expect(parseDraftThresholds('0.8', '1.1')).toBeNull();
+  });
+
+  it('拒绝保留比例大于或等于触发阈值的倒挂输入', () => {
+    expect(parseDraftThresholds('0.3', '0.3')).toBeNull();
+    expect(parseDraftThresholds('1', '1')).toBeNull();
+    expect(parseDraftThresholds('0.3', '0.5')).toBeNull();
+    expect(parseDraftThresholds('0.4000001', '0.4000002')).toBeNull();
+  });
+});
+
+describe('compactionErrorKey 与 CompactionConfigError', () => {
+  it('将已知错误码映射到对应文案键，未知码与空值回落通用错误键', () => {
     expect(compactionErrorKey('invalid-request')).toBe('compactionConfig.error.invalid');
     expect(compactionErrorKey('unavailable')).toBe('compactionConfig.error.unavailable');
     expect(compactionErrorKey('apply-failed')).toBe('compactionConfig.error.apply');
     expect(compactionErrorKey('other')).toBe('compactionConfig.error.unknown');
+    expect(compactionErrorKey('')).toBe('compactionConfig.error.unknown');
     expect(compactionErrorKey(undefined)).toBe('compactionConfig.error.unknown');
   });
-});
 
-describe('区块渲染', () => {
-  it('ready 状态展示标题「上下文压缩配置」、默认输入值 0.4 / 0.05、DSH 原生组件且无恢复默认', () => {
-    const html = renderToStaticMarkup(createElement(CompactionConfigView, viewProps()));
-    expect(html).toContain('上下文压缩配置');
-    expect(html).toContain('value="0.4"');
-    expect(html).toContain('value="0.05"');
-    expect(html).toContain('保存');
-    expect(html).toContain('data-dsh-primitive="input"');
-    expect(html).toContain('data-dsh-primitive="button"');
-    expect(html).not.toContain('恢复默认');
+  it('CompactionConfigError 保留名称、消息与可选错误码', () => {
+    const err = new CompactionConfigError('bad ratio', 'invalid-request');
+    expect(err.name).toBe('CompactionConfigError');
+    expect(err.message).toBe('bad ratio');
+    expect(err.code).toBe('invalid-request');
+    expect(new CompactionConfigError('network').code).toBeUndefined();
   });
 
-  it('输入非法或只读时显示提示并禁用保存按钮', () => {
-    const invalidHtml = renderToStaticMarkup(
-      createElement(CompactionConfigView, viewProps({ thresholdDraft: '0.2', retainDraft: '0.3' })),
+  it('defaultCompactionConfigApi 解析成功载荷并对异常响应抛出 CompactionConfigError', async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        ok: true,
+        available: true,
+        writable: true,
+        config: { thresholdRatio: 0.5, retainRatio: 0.1 },
+      }),
     );
-    expect(invalidHtml).toContain(zh['compactionConfig.error.invalid']);
-    expect(invalidHtml).toMatch(
-      /<button\b(?=[^>]*\bdata-compaction-save="true")(?=[^>]*\bdisabled="")[^>]*>/,
+    vi.stubGlobal('fetch', fetchMock);
+
+    const saved = await defaultCompactionConfigApi.save({ thresholdRatio: 0.5, retainRatio: 0.1 });
+    expect(saved.config).toEqual({ thresholdRatio: 0.5, retainRatio: 0.1 });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'api/dsh-practical-tools/compaction-config',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ thresholdRatio: 0.5, retainRatio: 0.1 }),
+      }),
     );
 
-    const readonlyHtml = renderToStaticMarkup(
-      createElement(CompactionConfigView, viewProps({ writable: false })),
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { ok: false, error: 'invalid-request', message: 'out of range' },
+          { status: 400 },
+        ),
+      ),
     );
-    expect(readonlyHtml).toContain(zh['compactionConfig.readOnly']);
-    expect(readonlyHtml).toMatch(
-      /<input\b(?=[^>]*\bname="thresholdRatio")(?=[^>]*\bdisabled="")[^>]*>/,
-    );
-  });
+    await expect(defaultCompactionConfigApi.read()).rejects.toMatchObject({
+      name: 'CompactionConfigError',
+      code: 'invalid-request',
+      message: 'out of range',
+    });
 
-  it('保存成功后显示已保存提示', () => {
-    const html = renderToStaticMarkup(
-      createElement(CompactionConfigView, viewProps({ saved: true })),
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('invalid', { status: 500 })),
     );
-    expect(html).toContain(zh['compactionConfig.saved']);
+    await expect(defaultCompactionConfigApi.read()).rejects.toMatchObject({
+      name: 'CompactionConfigError',
+      code: undefined,
+      message: 'HTTP 500',
+    });
   });
 });

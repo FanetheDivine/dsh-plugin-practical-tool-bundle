@@ -6,14 +6,14 @@
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
-| `setup-env.sh` 报「无法确定宿主版本」 | 未设 `RDT_DSH_VERSION`，`package.json` 没有 `@deepseek-ai/dsh-agent`，`dsh` 也不在 PATH | 设置 `RDT_DSH_VERSION`，或安装 `dsh`，或在 `package.json` 声明该依赖 |
+| `setup-env.sh` 报版本锁定错误 | `package.json` 的 `@deepseek-ai/dsh-*` 版本不唯一，或 `RDT_DSH_VERSION` 与其不一致 | 确保 `package.json` 全部 `@deepseek-ai/dsh-*` 锁定同一版本，并移除不匹配的 `RDT_DSH_VERSION` |
 | 本地宿主启动报 `user patch-layer watching requires the Cordis HMR service` | 旧版宿主的依赖按 caret 范围解析到之后发布的不兼容版本 | `setup-env.sh` 用 `npm i --before=<宿主发布时间>` 安装。手动安装时同样加这个参数 |
-| 驱动报 `readEnv`、`reading 'session'` 等 TypeError | 加载了全局宿主而非本地宿主 | 先执行 `setup-env.sh` 打印的 `export PATH=... RDT_DSH_PKG=...` |
+| 驱动报 `readEnv`、`reading 'session'` 等 TypeError | 加载了全局宿主而非本地宿主 | 先执行 `eval "$(bash setup-env.sh --export ...)"` 导入隔离 `PATH`、`DSH_HOME` 与 `RDT_DSH_PKG` |
 | 启动报 `.credentials.yaml must be a string` | 旧版宿主读取了新版宿主写的凭据文件 | 隔离配置把 `credentials.path` 指向 profile 目录 |
 | 旧版宿主报 `profile does not exist` | 旧版没有 `--from-default-profile` | `setup-env.sh` 按 web 模板写 profile 的 `package.json` |
 | mock provider 加载失败 | 旧版 loader 不接受裸路径 | 插件行的 `name` 用 `file:///` 开头的 URL |
 | GUI 启动报 `EADDRINUSE`，多个插件未激活 | GUI 端口被占用 | `gui-up.sh` 检测到期望端口被占用时改为 `--port 0` 由系统分配空闲端口，实际端口导出为 `RDT_GUI_PORT` |
-| 安装过程很慢 | 宿主依赖数百个包 | 首次安装需要数十分钟，之后复用 `~/.dsh-local` |
+| 安装过程很慢 | 宿主依赖数百个包 | 首次在临时缓存目录安装需等待拉取，同版本后续复用 `<RDT_HOST_CACHE>/dsh-<版本>` |
 
 ## 宿主契约
 
@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | loader 中按行 id 找不到条目 | bundle 行带组路径前缀，例如 `include:session-sweeper` | 先按完整 id 查，再按 `:${行 id}` 后缀匹配 |
 | `entry.fiber.state` 判断失效 | `FiberState` 是 `const enum`，运行时没有值 | 按序号：`2` 已激活，`3` 加载失败 |
-| 状态路由九行都是 `null` | 宿主 loader 服务不可用 | 确认 `ctx.get('loader')`；前端对 `null` 保持当前界面 |
+| 状态路由全部九项都是 `null` | 宿主 loader 服务不可用 | 确认 `ctx.get('loader')`；前端对 `null` 保持当前界面 |
 | 状态路由某行为 `false` | 该行被停用，或 fiber 未进入 ACTIVE | 查 profile 的 `cordis.patch.yml` 与行入口的 `apply` |
 | 工作区报 `missing or foreign unit header`，会话控制器等服务一直等待 | `workspace.json` 的 `version` 写在了顶层 | 写成 `unit: { name: 'workspace', version: 2 }` |
 | GUI 停在「正在加载工作区」 | `workspace.json` 的路径或时间戳格式错误 | `path` 用反斜杠 Windows 路径，时间戳用 ISO 字符串 |
@@ -65,7 +65,7 @@
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 打开 GUI 先出现「预览版说明」或「内测声明」弹窗 | 欢迎弹窗只在配置的版本号与宿主常量完全一致时隐藏 | `setup-env.sh` 从宿主读取该常量写入配置；`browser-test.mjs` 会自动点「继续」 |
-| 找不到两个侧栏按钮 | 状态路由未回答 `true`，界面块尚未挂载 | 等一个 3 秒轮询周期；检查 A3；确认行 fiber 已激活 |
+| 找不到两个侧栏按钮 | 状态路由未回答 `true`，界面块尚未挂载 | 等一个 10 秒轮询周期；检查 A3；确认行 fiber 已激活 |
 | 按钮存在但标签不是中文 | 宿主 locale 为英文，`aria-label` 取自英文字典 | 让 profile 使用中文 locale，或按 `locale/<语言>.json` 调整选择器 |
 | 手机标记为 `failed` | 手机样式路由不可用，或远程页面取样式失败 | 检查 B4 与 `mobile-touch-ui` 行状态 |
 | 手机断点下 44px 断言失败 | 宿主侧栏类名改版，锚点未命中 | 对照宿主 DOM 更新 `assets/mobile.css` 的 `[class*="…"]` 锚点 |

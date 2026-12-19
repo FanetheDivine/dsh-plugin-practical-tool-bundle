@@ -1,23 +1,69 @@
-// 实机测试后端驱动：启动 profile，校验插件九行在 loader 中启用，已删除的行不在 loader。
-// 用法：在 profile 目录运行 node run-test.mjs；RDT_KEEPALIVE=1 时结束后保留运行时。
-// env：RDT_REPO 必填；RDT_PROFILE_DIR 默认脚本所在目录；RDT_PROFILE 默认目录名；RDT_DSH_PKG 默认全局宿主。
-// 结果写入 results.json，全部通过时退出码为 0。
-// HTTP 状态路由与各功能路由由 browser-test.mjs 在已登录页面内校验。
+// 实机测试后端驱动：在隔离 DSH 环境中启动 profile，校验隔离约束、版本对齐与全部 11 行（根行 + 10 功能行）激活。
+// 用法：在隔离 profile 目录运行 node run-test.mjs；RDT_KEEPALIVE=1 时结束后保留运行时。
+// env：RDT_REPO、RDT_DSH_PKG、DSH_HOME、RDT_WORKSPACE 必填（均由 setup-env.sh 导出）。
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-const root = process.env.RDT_PROFILE_DIR ?? dirname(fileURLToPath(import.meta.url));
+const root = process.env.RDT_PROFILE_DIR;
+if (!root) throw new Error('RDT_PROFILE_DIR 必填：禁止默认写回仓库脚本目录');
 const REPO = process.env.RDT_REPO;
-if (!REPO) throw new Error('RDT_REPO 必填：插件仓库绝对路径，例如 <drive>:/path/to/<repo>');
-const PLUGIN = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8')).name;
-const dshPkg =
-  process.env.RDT_DSH_PKG ??
-  join(execSync('npm root -g', { encoding: 'utf8' }).trim(), '@deepseek-ai', 'dsh', 'package.json');
+if (!REPO) throw new Error('RDT_REPO 必填：插件仓库绝对路径');
+const dshPkg = process.env.RDT_DSH_PKG;
+if (!dshPkg)
+  throw new Error('RDT_DSH_PKG 必填：必须指向隔离安装的同版本 @deepseek-ai/dsh/package.json');
+const dshHome = process.env.DSH_HOME;
+if (!dshHome) throw new Error('DSH_HOME 必填：必须指向独立隔离的 DSH_HOME');
+const workspace = process.env.RDT_WORKSPACE;
+if (!workspace) throw new Error('RDT_WORKSPACE 必填：必须指向独立隔离的测试工作区');
+
+/** 规范化路径用于隔离不变量比较。 */
+function normalizeForCompare(target) {
+  const normalized = resolve(target).replace(/\\+/g, '/').replace(/\/+$/, '');
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+/** 判断两个路径是否存在相等或包含关系。 */
+function overlaps(a, b) {
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+const userDsh = normalizeForCompare(join(homedir(), '.dsh'));
+const repoNorm = normalizeForCompare(REPO);
+const rootNorm = normalizeForCompare(root);
+assert(
+  !overlaps(normalizeForCompare(dshHome), userDsh),
+  `DSH_HOME (${dshHome}) 严禁与用户目录 (${userDsh}) 重叠`,
+);
+assert(
+  !overlaps(rootNorm, userDsh) && !overlaps(rootNorm, repoNorm),
+  `RDT_PROFILE_DIR (${root}) 严禁与用户目录或项目仓库重叠`,
+);
+assert(
+  !overlaps(normalizeForCompare(workspace), repoNorm),
+  `RDT_WORKSPACE (${workspace}) 严禁与项目仓库 (${REPO}) 重叠`,
+);
+
+const repoPkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
+const PLUGIN = repoPkg.name;
+const lockedDshVersions = new Set(
+  ['dependencies', 'devDependencies', 'optionalDependencies']
+    .flatMap((field) => Object.entries(repoPkg[field] ?? {}))
+    .filter(([name]) => name.startsWith('@deepseek-ai/dsh-'))
+    .map(([, version]) => String(version)),
+);
+assert.equal(lockedDshVersions.size, 1, '仓库 package.json 中 @deepseek-ai/dsh-* 版本不唯一');
+const [expectedDshVersion] = [...lockedDshVersions];
+const actualDshVersion = JSON.parse(readFileSync(dshPkg, 'utf8')).version;
+assert.equal(
+  actualDshVersion,
+  expectedDshVersion,
+  `隔离宿主版本 (${actualDshVersion}) 与插件锁定版本 (${expectedDshVersion}) 不一致`,
+);
 
 // 清理上一轮的结果，避免失败时读取旧文件
 for (const f of ['results.json', 'fatal.txt'])
@@ -29,7 +75,7 @@ const { createLaunchEnvironmentSnapshot } = await import(
 );
 const { runProfile } = await loadRunProfile(join(dirname(dshPkg), 'lib'));
 
-/** 加载宿主的 runProfile。新版宿主提供 lib/profile-boot.js，旧版只有带 hash 的 profile-boot-*.js。 */
+/** 加载宿主的 runProfile。 */
 async function loadRunProfile(libDir) {
   const files = readdirSync(libDir)
     .filter((f) => /^profile-boot.*\.js$/.test(f))
@@ -56,7 +102,7 @@ const results = [];
 /** cordis fiber 状态：2 为已激活，3 为 apply 抛错。 */
 const FIBER_ACTIVE = 2;
 
-/** 根行与九行：loader 行 id 与入口模块名。 */
+/** 根行与 10 个功能行：loader 行 id 与入口模块名。 */
 const ROWS = [
   { key: 'root', id: PLUGIN, name: PLUGIN },
   { key: 'sweeper', id: 'session-sweeper', name: `${PLUGIN}/sweeper` },
@@ -66,6 +112,7 @@ const ROWS = [
   { key: 'mobile', id: 'mobile-touch-ui', name: `${PLUGIN}/mobile` },
   { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
   { key: 'sidebarFileTools', id: 'sidebar-file-tools', name: `${PLUGIN}/sidebar-file-tools` },
+  { key: 'perfOptimization', id: 'perf-optimization', name: `${PLUGIN}/perf-optimization` },
   { key: 'presetLite', id: 'preset-lite', name: `${PLUGIN}/lite-preset` },
   { key: 'agentOptimization', id: 'agent-optimization', name: `${PLUGIN}/agent-optimization` },
 ];
@@ -96,19 +143,20 @@ try {
   results.push({
     label: 'ENV',
     status: 'INFO',
-    dshVersion: JSON.parse(readFileSync(dshPkg, 'utf8')).version,
+    dshVersion: actualDshVersion,
     node: process.version,
     platform: process.platform,
     profile: process.env.DSH_PROFILE,
+    isolatedHome: dshHome,
+    workspace,
   });
 
-  /** 条目 id 带组路径前缀，例如 bundle 行落在 include:<行 id>；先按完整 id 查，再按最后一段匹配。 */
   const findEntry = (id) => {
     const entries = [...app.loader.entries()];
     return entries.find((e) => e.id === id) ?? entries.find((e) => e.id.endsWith(`:${id}`));
   };
 
-  await check('A1 根行与九行在 loader 中启用', async () => {
+  await check('A1 根行与十行在 loader 中启用', async () => {
     const active = {};
     for (const row of ROWS) {
       const entry = findEntry(row.id);
@@ -136,23 +184,12 @@ try {
     return { version: version(installed), sha };
   });
 
-  await check('A3 已删除的行不在 loader', async () => {
+  await check('A2b 已删除的行不在 loader', async () => {
     const ids = [...app.loader.entries()].map((e) => e.id);
     const found = ids.filter((id) => REMOVED_ROWS.some((r) => id === r || id.endsWith(`:${r}`)));
     assert.deepEqual(found, [], `loader 中仍有已删除的行：${found.join(', ')}`);
     return { entries: ids.length };
   });
-
-  /** 状态路由的验证命令；在已启动的 GUI 中由 browser-test.mjs 执行。 */
-  const scripts = join(REPO, '.dsh', 'skills', 'real-device-test', 'scripts');
-  const profile = process.env.DSH_PROFILE;
-  const verification = [
-    `eval $(bash "${join(scripts, 'gui-up.sh')}" ${profile})`,
-    `cd "${REPO}" && node "${join(scripts, 'browser-test.mjs')}"`,
-  ];
-  results.push({ label: '验证路径', status: 'INFO', commands: verification });
-  console.log('验证路径（HTTP 状态路由与前端）:');
-  for (const line of verification) console.log(`  ${line}`);
 
   writeFileSync(join(root, 'results.json'), JSON.stringify(results, null, 2));
   const pass = results.filter((r) => r.status === 'PASS').length;
