@@ -37,9 +37,9 @@ description: "Task list for 081-path-bar-copy implementation"
 
 **Independent Test**: `pnpm format && pnpm run full-check` 退出码 `0`。
 
-- [ ] T004 [P] 更新 `docs/how-it-works.md` 中「文件能力增强」的路径栏交互描述
-- [ ] T005 [P] 在 `CHANGELOG.md` 补充本次路径栏选中复制修复条目
-- [ ] T006 运行 `pnpm format && pnpm run full-check`，确认构建与打包测试全部通过
+- [X] T004 [P] 更新 `docs/how-it-works.md` 中「文件能力增强」的路径栏交互描述
+- [X] T005 [P] 在 `CHANGELOG.md` 补充本次路径栏选中复制修复条目
+- [X] T006 运行 `pnpm format && pnpm run full-check`，确认构建与打包测试全部通过
 
 **Checkpoint**: 文档与变更记录同步完成且全量门禁通过；本阶段形成 1 个实施 commit。
 
