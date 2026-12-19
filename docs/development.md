@@ -130,6 +130,7 @@
 | `tests/client-sidebar-text-quote.test.ts` | 文本引用序列化/解析、行列换算、Markdown 源码反查、浮窗坐标与跳转协调纯逻辑 |
 | `tests/client-sidebar-file-tools.test.ts` | `SidebarDraftStore`、`line-diff`、frontmatter/CSV 解析与脏 Tab 判定边界 |
 | `tests/client-sidebar-file-ops.test.ts` | 路径规范化、重命名默认选区、粘贴来源仲裁、草稿路径迁移与隐藏文件状态纯逻辑 |
+| `tests/client-path-bar-edit.test.ts` | 顶部路径栏聚焦/失焦值复位、标签路径读取优先级与提交状态机边界 |
 | `tests/package-pack.test.ts` | 最小发布防线：`npm pack --dry-run` 校验全量构建产物、资产与元数据进出包边界（产物测试） |
 | `tests/pack-report.test.ts` | `npm pack --json` 多形态报告解析边界 |
 | `tests/dependency-versions.test.ts` | `@deepseek-ai/dsh-*` 依赖锁定版本、`peerDependencies` 下界与 `minimumReleaseAgeExclude` 校验 |
