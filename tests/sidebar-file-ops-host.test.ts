@@ -248,21 +248,13 @@ describe('sidebar-file-tools host file ops service', () => {
     expect(delDir.ok).toBe(true);
     if (delDir.ok) expect(delDir.kind).toBe('directory');
 
-    // 软链接仅删链接本身（Windows 若缺权限创建符号链接则跳过该断言分支）
+    // 软链接仅删链接本身
     const linkPath = path.join(ws, 'ext-link');
-    let symlinkCreated = false;
-    try {
-      await symlink(outside, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
-      symlinkCreated = true;
-    } catch {
-      symlinkCreated = false;
-    }
-    if (symlinkCreated) {
-      const delLink = await service.delete({ sessionId: 's1', path: linkPath });
-      expect(delLink.ok).toBe(true);
-      if (delLink.ok) expect(delLink.kind).toBe('symlink');
-      expect(await readFile(path.join(outside, 'safe.txt'), 'utf8')).toBe('preserve');
-    }
+    await symlink(outside, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+    const delLink = await service.delete({ sessionId: 's1', path: linkPath });
+    expect(delLink.ok).toBe(true);
+    if (delLink.ok) expect(delLink.kind).toBe('symlink');
+    expect(await readFile(path.join(outside, 'safe.txt'), 'utf8')).toBe('preserve');
   });
 
   it('支持任意目录列表（含工作区外目录）与路径解析', async () => {

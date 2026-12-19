@@ -495,7 +495,7 @@ describe('applySwap', () => {
     const slow = {
       name: 'git-bash-executor',
       apply: async () => {
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        await Promise.resolve();
       },
     };
     const host = makeHost([]);

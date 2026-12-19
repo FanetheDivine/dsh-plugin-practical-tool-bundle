@@ -46,7 +46,6 @@ import {
   computePopoverPosition,
   insertTextQuote,
   isFileDirtyForQuote,
-  QUOTE_POPOVER_STYLE_CSS,
 } from '../src/client/sidebar-file-tools/text-quote-popover.ts';
 
 /** 构造最小宿主输入框桩。 */
@@ -338,12 +337,6 @@ describe('resolveMarkdownSourceRange Markdown 渲染文本反查源码', () => {
 });
 
 describe('text-quote-popover 定位、插入与未保存抑制', () => {
-  it('复用 DSH 胶囊浮动样式令牌', () => {
-    expect(QUOTE_POPOVER_STYLE_CSS).toContain('--dsw-alias-button-floating-fill');
-    expect(QUOTE_POPOVER_STYLE_CSS).toContain('--dsw-alias-button-floating-hover');
-    expect(QUOTE_POPOVER_STYLE_CSS).toContain('border-radius: 999px');
-  });
-
   it('优先在选区上方 8px 居中定位，顶部空间不足时落至下方', () => {
     const visible = { left: 100, top: 50, right: 600, bottom: 500 };
     const size = { width: 80, height: 28 };

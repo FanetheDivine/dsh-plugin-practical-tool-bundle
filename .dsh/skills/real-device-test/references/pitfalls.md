@@ -6,14 +6,15 @@
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
-| `setup-env.sh` 报「无法确定宿主版本」 | 未设 `RDT_DSH_VERSION`，`package.json` 没有 `@deepseek-ai/dsh-agent`，`dsh` 也不在 PATH | 设置 `RDT_DSH_VERSION`，或安装 `dsh`，或在 `package.json` 声明该依赖 |
+| `setup-env.sh` 报版本锁定错误 | `package.json` 的 `@deepseek-ai/dsh-*` 版本不唯一，或 `RDT_DSH_VERSION` 与其不一致 | 确保 `package.json` 全部 `@deepseek-ai/dsh-*` 锁定同一确切版本，并移除不匹配的 `RDT_DSH_VERSION` |
+| `setup-env.sh` 或 `register-workspace.mjs` 报隔离校验失败 | `DSH_HOME` 指向 `~/.dsh`，或测试工作区与插件仓库/worktree 重叠 | 使用 `setup-env.sh --export` 生成的默认临时目录，勿将仓库目录作为工作区 |
 | 本地宿主启动报 `user patch-layer watching requires the Cordis HMR service` | 旧版宿主的依赖按 caret 范围解析到之后发布的不兼容版本 | `setup-env.sh` 用 `npm i --before=<宿主发布时间>` 安装。手动安装时同样加这个参数 |
-| 驱动报 `readEnv`、`reading 'session'` 等 TypeError | 加载了全局宿主而非本地宿主 | 先执行 `setup-env.sh` 打印的 `export PATH=... RDT_DSH_PKG=...` |
-| 启动报 `.credentials.yaml must be a string` | 旧版宿主读取了新版宿主写的凭据文件 | 隔离配置把 `credentials.path` 指向 profile 目录 |
+| 驱动报 `RDT_DSH_PKG 必填` 或 TypeError | 未导入隔离环境变量 | 先执行 `eval "$(bash .dsh/skills/real-device-test/scripts/setup-env.sh --export "$(pwd)")"` |
+| 启动报 `.credentials.yaml must be a string` | 旧版宿主读取了新版宿主写的凭据文件 | 隔离配置把 `credentials.path` 指向独立 profile 目录 |
 | 旧版宿主报 `profile does not exist` | 旧版没有 `--from-default-profile` | `setup-env.sh` 按 web 模板写 profile 的 `package.json` |
 | mock provider 加载失败 | 旧版 loader 不接受裸路径 | 插件行的 `name` 用 `file:///` 开头的 URL |
-| GUI 启动报 `EADDRINUSE`，多个插件未激活 | GUI 端口被占用 | `gui-up.sh` 检测到期望端口被占用时改为 `--port 0` 由系统分配空闲端口，实际端口导出为 `RDT_GUI_PORT` |
-| 安装过程很慢 | 宿主依赖数百个包 | 首次安装需要数十分钟，之后复用 `~/.dsh-local` |
+| GUI 期望端口被占用 | 其他进程正在监听该端口 | `gui-up.sh` 用 Node 检测占用后自动改为 `--port 0`，以导出的 `$RDT_GUI_PORT` 为准 |
+| 首次隔离宿主安装耗时较长 | 宿主依赖数百个包 | 首次在临时缓存目录安装需等待拉取，同版本后续复用 `<RDT_HOST_CACHE>/dsh-<版本>` |
 
 ## 宿主契约
 
@@ -34,7 +35,7 @@
 | Node 直接请求 `/api/dsh-practical-tools/*` 返回 401 | 路由位于宿主的 `/api` 认证围栏内 | 在已登录页面内 `fetch`，或使用 `RDT_GUI_URL` 打开页面 |
 | 页面内 `fetch('/api/...')` 返回 401 | 页面未从 `gui-up.sh` 导出的带 token 地址打开 | 用 `RDT_GUI_URL` 打开，不要手输端口 |
 | 清理路由返回 503 | Workspace registry 尚未就绪 | 等 GUI 完成加载再执行 B2 |
-| 清理路由删除范围超出预期 | 清理会归档未置顶会话并永久删除全部已归档日志 | 只在一次性 profile 中执行；不要指向真实 profile |
+| 清理路由删除范围超出预期 | 清理会归档未置顶会话并永久删除全部已归档日志 | 只在 `setup-env.sh` 创建的隔离 profile 中执行 |
 | `mobile.css` 返回 500 或带 `unavailable` 注释 | `assets/mobile.css` 未随包发布 | 检查 `package.json` 的 `files` 与构建产物 |
 | `restart/info` 缺少 `runtime` | 宿主版本早于运行形态字段 | 按 `web` 处理，或先升级本地宿主 |
 

@@ -9,7 +9,35 @@ import { type ClientChunkFile, loadClientChunk } from './chunk-loader.ts';
 const STATUS_API = 'api/dsh-practical-tools/status';
 
 /** 状态轮询间隔：页面可见时每 10 秒一次。 */
-const WATCH_INTERVAL = 10000;
+export const WATCH_INTERVAL = 10000;
+
+/** 外部浏览器环境依赖（测试可通过显式 DI 注入）。 */
+export interface RowWatchEnv {
+  readonly isHidden: () => boolean;
+  readonly addListener: (
+    target: 'document' | 'window',
+    type: string,
+    listener: () => void,
+  ) => () => void;
+  readonly setInterval: (callback: () => void, ms: number) => unknown;
+  readonly clearInterval: (handle: unknown) => void;
+  readonly fetch: typeof fetch;
+}
+
+/** 构造默认的浏览器环境实现。 */
+function defaultRowWatchEnv(): RowWatchEnv {
+  return {
+    isHidden: () => document.visibilityState === 'hidden',
+    addListener: (target, type, listener) => {
+      const host = target === 'document' ? document : window;
+      host.addEventListener(type, listener);
+      return () => host.removeEventListener(type, listener);
+    },
+    setInterval: (callback, ms) => globalThis.setInterval(callback, ms),
+    clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>),
+    fetch: (input, init) => globalThis.fetch(input, init),
+  };
+}
 
 /** 状态路由返回的一行。`null` 表示宿主未给出结论。 */
 type Availability = boolean | null;
@@ -126,9 +154,12 @@ const CHUNKS: readonly Chunk[] = [
 ];
 
 /** 同源读取状态路由；任何失败都返回 undefined，表示本轮无法判断。 */
-async function fetchStatus(signal: AbortSignal): Promise<StatusPayload | undefined> {
+async function fetchStatus(
+  fetchImpl: typeof fetch,
+  signal: AbortSignal,
+): Promise<StatusPayload | undefined> {
   try {
-    const response = await fetch(STATUS_API, {
+    const response = await fetchImpl(STATUS_API, {
       method: 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
@@ -145,9 +176,11 @@ async function fetchStatus(signal: AbortSignal): Promise<StatusPayload | undefin
  * 启动状态循环。
  * 已挂载的块只在状态明确为 false 时卸载，取不到结论时保持现状。
  * @param ctx - 前端上下文，子插件挂在它下面。
+ * @param envOverride - 可选环境依赖覆盖，用于纯 Node 单元测试。
  * @returns 卸载函数。
  */
-export function startRowWatch(ctx: Context): () => void {
+export function startRowWatch(ctx: Context, envOverride?: Partial<RowWatchEnv>): () => void {
+  const env: RowWatchEnv = { ...defaultRowWatchEnv(), ...envOverride };
   const mounted = new Map<ChunkKey, Fiber>();
   const mounting = new Map<ChunkKey, PendingMount>();
   const controller = new AbortController();
@@ -228,7 +261,7 @@ export function startRowWatch(ctx: Context): () => void {
     }
     running = true;
     try {
-      const payload = await fetchStatus(controller.signal);
+      const payload = await fetchStatus(env.fetch, controller.signal);
       if (payload !== undefined) reconcile(payload);
     } finally {
       running = false;
@@ -239,24 +272,24 @@ export function startRowWatch(ctx: Context): () => void {
     }
   };
 
-  const timer = setInterval(() => {
-    if (document.visibilityState !== 'hidden') void check();
+  const timer = env.setInterval(() => {
+    if (!env.isHidden()) void check();
   }, WATCH_INTERVAL);
 
   const eager = (): void => {
-    if (document.visibilityState !== 'hidden') void check();
+    if (!env.isHidden()) void check();
   };
-  document.addEventListener('visibilitychange', eager);
-  window.addEventListener('focus', eager);
+  const offVisibility = env.addListener('document', 'visibilitychange', eager);
+  const offFocus = env.addListener('window', 'focus', eager);
 
   void check();
 
   return () => {
     disposed = true;
     controller.abort();
-    clearInterval(timer);
-    document.removeEventListener('visibilitychange', eager);
-    window.removeEventListener('focus', eager);
+    env.clearInterval(timer);
+    offVisibility();
+    offFocus();
     for (const pending of mounting.values()) pending.cancelled = true;
     mounting.clear();
     for (const fiber of mounted.values()) void fiber.dispose();

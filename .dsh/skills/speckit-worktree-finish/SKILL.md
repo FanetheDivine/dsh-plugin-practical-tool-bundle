@@ -43,7 +43,7 @@ You **MUST** consider the user input before proceeding (if not empty). Input con
 
 Run inside `WORKTREE_PATH`:
 
-1. Quality gates: `pnpm format && pnpm check` (typecheck → lint → test → build). Fix failures before continuing.
+1. Quality gates: satisfy `.specify/constitution.md` Principles II and IV (`pnpm format && pnpm run full-check`, plus isolated real-device verification when frontend or host-communication behavior changed). Fix failures before continuing.
 2. CHANGELOG: per principle III of `.specify/constitution.md`, branches other than `main`
    add their `CHANGELOG.md` entry when pushing. Add an entry under `## Unreleased` describing the
    feature, if not already present.
@@ -57,8 +57,7 @@ Run inside `WORKTREE_PATH`:
    It reports `MERGED`, `INSTALLED`, `BASE_COMMIT` and `SYNCED` in the JSON output.
 
    - Exit 0 with `MERGED=false`: the branch already contains the base; continue.
-   - Exit 0 with `MERGED=true`: the merge and the dependency install are done; run the quality
-     gates again before committing.
+   - Exit 0 with `MERGED=true`: the merge and the dependency install are done; run `pnpm format && pnpm run full-check` again before committing.
    - Exit 3: the merge left conflicts. Resolve them under the Spec Kit process — update the
      artifacts the conflict touches and record the work as its own commit — then rerun the script
      until it exits 0.
@@ -87,10 +86,10 @@ Run inside `WORKTREE_PATH`:
 
    Record the PR number. If `gh` is unavailable, give the user the compare URL from the push
    output and stop, leaving the worktree and both branches in place.
-7. Wait for CI as a background job:
+7. Wait for CI as a background job with no deadline:
 
    ```bash
-   gh pr checks "<PR>" --watch --fail-fast --interval 15
+   .specify/scripts/wait-pr-checks.sh "<PR>"
    ```
 
    Exit 0 means every check passed. Any other code means a failing check: read
@@ -99,25 +98,11 @@ Run inside `WORKTREE_PATH`:
 8. Wait for feedback, conflicts and the merge as one background job:
 
    ```bash
-   base=$(gh pr view "<PR>" --json reviews,comments --jq '(.reviews | length) + (.comments | length)')
-   start=$(date +%s)
-   while :; do
-     snapshot=$(gh pr view "<PR>" --json state,mergedAt,mergeable,reviewDecision,reviews,comments --template '{{.state}}|{{if .mergedAt}}{{.mergedAt}}{{else}}none{{end}}|{{.mergeable}}|{{.reviewDecision}}|{{len .reviews}}|{{len .comments}}')
-     IFS='|' read -r state merged_at mergeable review_decision reviews comments <<<"$snapshot"
-     if [[ "$state" == "MERGED" ]]; then echo MERGED; break; fi
-     if [[ "$state" == "CLOSED" ]]; then echo "CLOSED $merged_at"; break; fi
-     if [[ "$mergeable" == "CONFLICTING" ]]; then echo CONFLICTING; break; fi
-     if [[ "$review_decision" == "CHANGES_REQUESTED" ]]; then echo FEEDBACK; break; fi
-     if (( reviews + comments > base )); then echo FEEDBACK; break; fi
-     if (( $(date +%s) - start < 300 )); then sleep 10; else sleep 30; fi
-   done
+   .specify/scripts/wait-pr-merge.sh "<PR>"
    ```
 
-   The loop has no deadline and makes one `gh pr view` call per iteration. Each iteration checks the
-   merge state first, then the conflict state, then feedback, so a merge that lands while feedback is
-   pending wins. The interval is 10 seconds for the first 5 minutes and 30 seconds afterwards; the
-   window starts when the loop starts. As with the other snippets, substitute the recorded PR number
-   for `"<PR>"`.
+   Both wait scripts obey `.specify/constitution.md` Principle VII (restrained single-line output on
+   start, state change, and terminal result). Substitute the recorded PR number for `"<PR>"`.
 
    - `MERGED`: continue to step 9.
    - `CLOSED ...`: the PR was closed without merging; report and stop without cleanup.

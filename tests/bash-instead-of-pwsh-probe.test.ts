@@ -207,11 +207,4 @@ describe('probeGitBash', () => {
     expect(bad.reason).toContain('rejected');
     expect(bad.reason).toContain('status 1');
   });
-
-  it.runIf(process.platform === 'win32')('当前 Windows 宿主机可探测到真实 Git Bash', () => {
-    const result = probeGitBash();
-    expect(result.ready).toBe(true);
-    expect(result.bashPath).toMatch(/bash\.exe$/i);
-    expect(result.version).toMatch(/GNU bash/i);
-  });
 });

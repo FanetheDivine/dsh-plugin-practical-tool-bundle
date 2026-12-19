@@ -1,17 +1,17 @@
 // 实机测试 mock provider：无网络，固定回复一条文本。
 // 模型：mock-model。用途：让 GUI 能完成一次模型回合，不调用任何工具。
-// 每次请求都追加到 profile 目录的 requests.jsonl，供事后核对请求内容。
-import { execSync } from 'node:child_process';
+// 每次请求都追加到隔离 profile 目录的 requests.jsonl，供事后核对请求内容。
 import { appendFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-/** profile 目录。脚本复制到 profile 目录后运行，env 可覆盖。 */
-const root = process.env.RDT_PROFILE_DIR ?? dirname(fileURLToPath(import.meta.url));
-const dshPkg =
-  process.env.RDT_DSH_PKG ??
-  join(execSync('npm root -g', { encoding: 'utf8' }).trim(), '@deepseek-ai', 'dsh', 'package.json');
+/** profile 目录。脚本复制到隔离 profile 目录后运行，env 可覆盖。 */
+export const root = process.env.RDT_PROFILE_DIR ?? dirname(fileURLToPath(import.meta.url));
+const dshPkg = process.env.RDT_DSH_PKG;
+if (!dshPkg) {
+  throw new Error('RDT_DSH_PKG 必填：mock-provider 禁止回退到全局 @deepseek-ai/dsh');
+}
 const require = createRequire(dshPkg);
 const { LlmAdapter } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')));
 
@@ -29,6 +29,7 @@ function textOf(messages) {
 
 export function apply(ctx) {
   class Mock extends LlmAdapter {
+    calls = [];
     providerInfo(id) {
       return { id, name: 'Real device test mock' };
     }
@@ -46,6 +47,7 @@ export function apply(ctx) {
         };
         return;
       }
+      this.calls.push(o);
       try {
         appendFileSync(
           join(root, 'requests.jsonl'),
@@ -68,4 +70,5 @@ export function apply(ctx) {
   }
   const adapter = new Mock();
   ctx.llm.registerAdapter(['mock'], adapter);
+  ctx.provide('rdtMock', adapter);
 }
