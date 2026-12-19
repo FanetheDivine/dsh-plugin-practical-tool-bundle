@@ -30,7 +30,7 @@
 
 | 编号 | 驱动 | 断言 |
 | --- | --- | --- |
-| A1 | `run-test.mjs` | 根行与九行的 loader 条目存在，入口模块名正确，`disabled === false`，`fiber.state === 2` |
+| A1 | `run-test.mjs` | 隔离不变量、宿主版本对齐、根行与全部功能行的 loader 条目存在且入口模块名正确，`disabled === false`，`fiber.state === 2` |
 | A2 | `run-test.mjs` | 已安装版本与 `dist/index.mjs` 哈希和仓库一致 |
 | A2b | `run-test.mjs` | 旧三行 `slim-tool-schema`、`job-background-wait`、`bash-instead-of-pwsh` 不在 loader |
 | A3 | `browser-test.mjs` | `GET /api/dsh-practical-tools/status` 返回九行布尔值，`rows.sweeper === true`、`rows.agentOptimization === true` |
@@ -115,7 +115,7 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 
 ## 报告结构
 
-`browser-test.mjs` 在 profile 目录生成 `report.md`，默认保留现场。
+`browser-test.mjs` 在隔离 profile 目录生成 `report.md`。
 
 ```markdown
 # 实机测试报告 <插件版本> <commit>
@@ -123,6 +123,8 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 ## 环境
 - 宿主版本：
 - profile：
+- 隔离 DSH_HOME：
+- 隔离测试工作区：
 - 浏览器：
 
 ## A 装载

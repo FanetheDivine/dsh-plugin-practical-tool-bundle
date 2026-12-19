@@ -65,16 +65,18 @@
 | --- | --- |
 | `pnpm dev` | 监听并构建 |
 | `pnpm build` | 打包、生成类型声明并运行 `test:dist` |
+| `pnpm build:types` | 生成 `dist/` 类型声明文件 |
 | `pnpm check` | 依次运行类型检查、lint 和 `test:code` |
+| `pnpm run full-check` | 依次运行 `check` 与 `build`（含 `test:dist`，与 CI 一致） |
 | `pnpm typecheck` | 类型检查 |
 | `pnpm lint` | biome 检查 |
 | `pnpm lint:fix` | biome 检查并自动修复 |
 | `pnpm format` | biome 格式化 |
 | `pnpm test:code` | 只运行源码测试 |
 | `pnpm test:dist` | 只运行产物测试，要求 `dist` 新鲜 |
-| `pnpm run release` | 检查并发布新版本 |
+| `pnpm run release` | 格式化、运行 `full-check` 并发布新版本 |
 
-代码质量门禁是 `pnpm check`；`test:code` 与 `test:dist` 用于局部验证。
+日常本地快速验证用 `pnpm check`；交付与合并门禁见[宪章](../.specify/constitution.md)原则 IV。`test:code` 与 `test:dist` 用于局部验证。
 
 ## CI
 
@@ -115,26 +117,35 @@
 | `tests/client-compaction-config.test.ts` | 上下文压缩配置区块、字典与输入校验 |
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
-| `tests/client-mobile.test.ts` | 本地 link 与远程 fetch 注入 |
-| `tests/client-perf-optimization.test.ts` | 性能优化分包样式注入、终端标签页保持挂载与停用清理 |
-| `tests/client-status.test.ts` | 10 秒状态轮询与分包按需装卸、竞态取消 |
+| `tests/client-status.test.ts` | 10 秒状态轮询、行状态变更通知与分包按需装卸、竞态取消 |
 | `tests/client-chunk-loader.test.ts` | 客户端分包按需加载器并发去重、缓存与失败重试 |
 | `tests/client-language-loader.test.ts` | 10 种语言分包按需映射、纯文本先行热注入与降级 |
-| `tests/client-sidebar-hover-mention.test.ts` | 右侧文件树纯 CSS 伪元素 `@` 提及拼写、宿主引用写入与点击隔离 |
-| `tests/client-selection-info.test.ts` | 编辑态选区信息：Unicode 码点计数、行列格式、中英文文案、工具栏样式与编辑器选区回调 |
-| `tests/client-bundle.test.ts` | `dist/client.js` 与 22 个 `dist/client.*.js` 分包的注册契约（产物测试） |
-| `tests/package-pack.test.ts` | 包内容：入口、按需分包、assets、图标与 locale（产物测试） |
-| `tests/pack-report.test.ts` | `npm pack --json` 的两种报告形状 |
-| `tests/metadata.test.ts` | 元数据的结构、键集与清单声明 |
+| `tests/client-sidebar-hover-mention.test.ts` | 右侧文件树 `@` 提及拼写、宿主引用写入与点击隔离 |
+| `tests/client-sidebar-text-quote.test.ts` | 选中文本引用：引用标签拼写、源码行列反查与越界钳制 |
+| `tests/client-sidebar-file-tools.test.ts` | 文件能力增强：大文件限制、409 冲突、字号配置读写与编辑器模型 |
+| `tests/client-sidebar-file-ops.test.ts` | 文件树右键、行内编辑与子文件夹新 Tab 打开的逻辑与路径校验 |
+| `tests/client-path-bar-edit.test.ts` | 上方路径栏编辑：路径规范化、校验与跳转逻辑 |
+| `tests/client-editor-comment.test.ts` | 编辑态注释切换逻辑 |
+| `tests/client-editor-shortcut-host.test.ts` | 宿主快捷键注册表接管与降级逻辑 |
+| `tests/client-selection-info.test.ts` | 编辑态选区信息：Unicode 码点计数、行列格式、边界钳制 |
+| `tests/sidebar-file-tools-host.test.ts` | 文件能力增强后端读写与编码校验 |
+| `tests/sidebar-file-ops-host.test.ts` | `/ops/*` 文件操作路由：目录浏览、重命名、删除、根目录保护与隔离临时目录边界 |
+| `tests/package-pack.test.ts` | 最小发布防线：`npm pack --dry-run` 校验全量构建产物、`exports` 目标、元数据与进出包边界（产物测试） |
+| `tests/pack-report.test.ts` | `npm pack --json` 多形态报告解析与非法输入边界 |
 | `tests/dependency-versions.test.ts` | `dsh-*` 开发依赖精确版本一致、`peerDependencies` 下界与锁定版本一致并列入 `minimumReleaseAgeExclude` |
-| `tests/dist-freshness.test.ts` | 产物新鲜度判定 |
-| `tests/worktree-extension.test.ts` | worktree 脚本的创建、复用、放弃与清理 |
-| `tests/sync-main.test.ts` | 主工作区同步与 `--prepare` 整理 |
-| `tests/helpers.ts` | 模拟宿主与客户端 `ctx` |
+| `tests/dist-freshness.test.ts` | 基于单一事实源派生全量构建产物的缺失与过期边界判定 |
+| `tests/helpers.ts` | 最小后端 `ctx` 桩 |
+| `tests/support/dist-freshness.ts` | 从 `tsdown.config.ts` 与 `package.json` `exports` 动态派生全量构建产物清单 |
+| `tests/support/pack-report.ts` | 归一化 npm 11/12 的 `npm pack --json` 输出 |
+| `tests/support/primitives.ts` | 为前端纯逻辑测试提供最小环境类型与无副作用桩导出 |
 
-测试要求见[宪章](../.specify/constitution.md)原则 II。文案与元数据的规范见 [i18n.md](./i18n.md)。
+测试原则与分层硬约束见[宪章](../.specify/constitution.md)原则 II。文案与元数据的规范见 [i18n.md](./i18n.md)。
 
-vitest 拆成 `code` 与 `dist` 两个 project。产物测试读取 `dist`，由 `build` 末尾的 `test:dist` 执行；`test:code` 不读取 `dist`。
+测试分层：
+
+- `pnpm test:code`：纯 Node 环境下的插件函数输入输出与边界单元测试，以及 `@deepseek-ai/dsh-*` 依赖版本锁定校验。
+- `pnpm test:dist`：由 `build` 末尾执行，校验 `npm pack` 进出包清单、元数据与全量产物新鲜度。
+- 四重隔离实机端到端测试：验证宿主装载、前后端 HTTP 通信、前端 UI 交互与控制台零报错，流程见 [real-device-test](../.dsh/skills/real-device-test/SKILL.md)。
 
 纯文档流程变更不新增测试文件时，仍须运行质量门禁。专项验收步骤记录在对应 spec 的 `quickstart.md`。
 
@@ -180,11 +191,9 @@ DSH 从 `.dsh/skills/` 加载 `speckit-*` skill，在对话框输入 `/` 调用�
 - [speckit-implement](../.dsh/skills/speckit-implement/SKILL.md)：实现前复核与新未决项处理。
 - [speckit-intake](../.dsh/skills/speckit-intake/SKILL.md)：issue 记录、判定与分流。
 
-## 维护 worktree 脚本
+## 维护 worktree 与轮询脚本
 
-worktree 脚本在 `.specify/scripts/`，配置在 `.specify/worktree-config.yml`。
-
-脚本行为由 `tests/worktree-extension.test.ts` 与 `tests/sync-main.test.ts` 覆盖。
+worktree 与 CI 轮询脚本在 `.specify/scripts/`，配置在 `.specify/worktree-config.yml`。输出规范见[宪章](../.specify/constitution.md)原则 VII。
 
 - `spec-number-lib.sh`：编号解析与同号分支匹配。
 - `check-spec-number.sh`：交付前的编号唯一性校验。
@@ -192,6 +201,9 @@ worktree 脚本在 `.specify/scripts/`，配置在 `.specify/worktree-config.yml
 - `sync-main.sh`：主工作区 `main` 同步。
 - `sync-baseline.sh`：把 `origin/main` 合入当前分支。
 - `finish-worktree.sh`：清理 worktree 与分支。
+- `wait-pr-checks.sh`：克制输出等待 PR CI 检查完成或快速失败。
+- `wait-pr-merge.sh`：克制输出等待 PR 合并、关闭、冲突或评审反馈。
+- `wait-ci-run.sh`：克制输出等待 GitHub Actions workflow run 完成。
 
 ## 文件地图
 

@@ -76,10 +76,10 @@
 
 **Independent Test**: 逐文件核查零冲突、零失效引用。
 
-- [ ] T018 [US4] 升级 `.specify/constitution.md` 至 v3.0.0：保留原则 I/III/VI 的组合包约束，重构原则 II 为「测试原则」，更新原则 IV 交付门禁为 `pnpm format && pnpm run full-check`，新增原则 VII「脚本输出克制」，在 Governance 增加「Spec 阶段门禁」对照表
-- [ ] T019 [P] [US4] 同步 `.specify/templates/tasks-template.md`、`.dsh/skills/speckit-tasks/SKILL.md`、`.dsh/skills/speckit-worktree-finish/SKILL.md` 与 `.dsh/skills/release/SKILL.md`
-- [ ] T020 [P] [US4] 同步 `.dsh/skills/real-device-test/SKILL.md`、`.dsh/skills/real-device-test/references/cases.md`、`.dsh/skills/real-device-test/references/pitfalls.md`
-- [ ] T021 [P] [US4] 按 `data-model.md` 第 5 节单一归属映射同步 `docs/development.md`、`docs/i18n.md` 与 `docs/known-risks.md`
+- [X] T018 [US4] 升级 `.specify/constitution.md` 至 v3.0.0：保留原则 I/III/VI 的组合包约束，重构原则 II 为「测试原则」，更新原则 IV 交付门禁为 `pnpm format && pnpm run full-check`，新增原则 VII「脚本输出克制」，在 Governance 增加「Spec 阶段门禁」对照表
+- [X] T019 [P] [US4] 同步 `.specify/templates/tasks-template.md`、`.dsh/skills/speckit-tasks/SKILL.md`、`.dsh/skills/speckit-worktree-finish/SKILL.md` 与 `.dsh/skills/release/SKILL.md`
+- [X] T020 [P] [US4] 同步 `.dsh/skills/real-device-test/SKILL.md`、`.dsh/skills/real-device-test/references/cases.md`、`.dsh/skills/real-device-test/references/pitfalls.md`
+- [X] T021 [P] [US4] 按 `data-model.md` 第 5 节单一归属映射同步 `docs/development.md`、`docs/i18n.md` 与 `docs/known-risks.md`
 
 **Checkpoint**: 治理文档、技能与开发者文档完全对齐。
 
