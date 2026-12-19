@@ -23,9 +23,9 @@ description: "Task list for 081-path-bar-copy implementation"
 
 **Independent Test**: 运行 `pnpm vitest run tests/client-sidebar-file-ops.test.ts`，新增与既有路径栏测试全部通过。
 
-- [ ] T001 [US1] [US2] 重构 `src/client/sidebar-file-tools/path-bar-edit.tsx`：更新 `PATH_BAR_CSS` 为未聚焦透明边框与悬停高亮、聚焦主色边框及原标签隐藏规则；导出并更新 `PathBarEditor`（移除挂载聚焦与末尾光标设置，支持 `Enter`、`Escape`、`blur`、`focus` 偏离与 `currentPath` 变化重置）；将 `installPathBarEdit` 改为收敛在 `[data-rightbar-col]` 的观察器常驻同步挂载并支持完整清理
-- [ ] T002 [US1] [US2] 在 `tests/client-sidebar-file-ops.test.ts` 补充并更新测试：覆盖 `PATH_BAR_CSS` 两态样式与隐藏规则、`installPathBarEdit` 自动同步挂载/路径更新/卸载清理与观察器作用域约束、以及 `PathBarEditor` 选区保留和各时机值重置行为
-- [ ] T003 [US1] [US2] 运行 `pnpm format && pnpm check`，确认类型检查、lint 与全部代码单元测试通过
+- [X] T001 [US1] [US2] 重构 `src/client/sidebar-file-tools/path-bar-edit.tsx`：更新 `PATH_BAR_CSS` 为未聚焦透明边框与悬停高亮、聚焦主色边框及原标签隐藏规则；导出并更新 `PathBarEditor`（移除挂载聚焦与末尾光标设置，支持 `Enter`、`Escape`、`blur`、`focus` 偏离与 `currentPath` 变化重置）；将 `installPathBarEdit` 改为收敛在 `[data-rightbar-col]` 的观察器常驻同步挂载并支持完整清理
+- [X] T002 [US1] [US2] 在 `tests/client-sidebar-file-ops.test.ts` 补充并更新测试：覆盖 `PATH_BAR_CSS` 两态样式与隐藏规则、`installPathBarEdit` 自动同步挂载/路径更新/卸载清理与观察器作用域约束、以及 `PathBarEditor` 选区保留和各时机值重置行为
+- [X] T003 [US1] [US2] 运行 `pnpm format && pnpm check`，确认类型检查、lint 与全部代码单元测试通过
 
 **Checkpoint**: 核心功能修复与单测通过；本阶段形成 1 个实施 commit。
 

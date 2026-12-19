@@ -666,12 +666,20 @@ describe('US5: 应用内复制与系统剪贴板仲裁及粘贴联动', () => {
 });
 
 describe('Phase 10–11 回归：实机验收修复（I-003..I-013）', () => {
-  it('路径栏样式严格排除文件树行 [data-files-entry]，并包含悬停内边距与全宽紧凑输入框', () => {
+  it('路径栏样式严格排除文件树行 [data-files-entry]，并保持未聚焦透明悬停、聚焦主色边框与全宽紧凑输入框', () => {
     expect(PATH_BAR_CSS).toContain('[data-files-path]:not([data-files-entry])');
     expect(PATH_BAR_CSS).toContain('[data-files-path]:not([data-files-entry]):hover');
     expect(PATH_BAR_CSS).not.toMatch(/\[data-files-path\](?!:not\(\[data-files-entry\]\))/);
     expect(PATH_BAR_CSS).toContain('padding: 4px 8px;');
+    expect(PATH_BAR_CSS).toContain(
+      '[data-dsh-sft-path-edit] + [data-files-path]:not([data-files-entry])',
+    );
+    expect(PATH_BAR_CSS).toContain('[data-dsh-sft-path-edit] + [data-textpreview-path]');
     expect(PATH_BAR_CSS).toContain('[data-dsh-sft-path-edit] > span');
+    expect(PATH_BAR_CSS).toContain('background: transparent;');
+    expect(PATH_BAR_CSS).toContain('border: 1px solid transparent;');
+    expect(PATH_BAR_CSS).toContain('[data-dsh-sft-path-edit] > span:hover');
+    expect(PATH_BAR_CSS).toContain('[data-dsh-sft-path-edit] > span:focus-within');
     expect(PATH_BAR_CSS).toContain('width: 100%;');
     expect(PATH_BAR_CSS).toContain('font-size: 12px;');
   });
