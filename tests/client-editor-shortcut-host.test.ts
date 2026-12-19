@@ -17,29 +17,28 @@ import {
   isCommentShortcutBinding,
 } from '../src/client/sidebar-file-tools/host-shortcut-bridge.ts';
 
-class FakeElement {}
-
-interface FakeEl extends FakeElement {
+interface FakeEl extends Element {
   readonly classList: Set<string>;
   readonly parentElement: FakeEl | null;
   closest(selector: string): FakeEl | null;
 }
 
 function makeEl(classes: readonly string[], parent: FakeEl | null = null): FakeEl {
-  const el = Object.create(FakeElement.prototype) as FakeEl;
   const classList = new Set(classes);
-  el.classList = classList;
-  el.parentElement = parent;
-  el.closest = (selector: string): FakeEl | null => {
-    const className = selector.startsWith('.') ? selector.slice(1) : selector;
-    let current: FakeEl | null = el;
-    while (current !== null) {
-      if (current.classList.has(className)) return current;
-      current = current.parentElement;
-    }
-    return null;
+  const el = {
+    classList,
+    parentElement: parent,
+    closest(selector: string): FakeEl | null {
+      const className = selector.startsWith('.') ? selector.slice(1) : selector;
+      let current: FakeEl | null = el;
+      while (current !== null) {
+        if (current.classList.has(className)) return current;
+        current = current.parentElement;
+      }
+      return null;
+    },
   };
-  return el;
+  return el as unknown as FakeEl;
 }
 
 interface FakeHostShortcutStore {
@@ -98,7 +97,6 @@ afterEach(() => {
 
 describe('编辑器正文桥接', () => {
   it('以 .cm-content 元素注册与注销注释切换回调，并识别内部子节点目标', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const child = makeEl(['cm-line'], content);
     const toggle = vi.fn(() => true);
@@ -116,7 +114,6 @@ describe('编辑器正文桥接', () => {
   });
 
   it('忽略未注册编辑器正文、查找面板输入框与非元素目标', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const registered = makeEl(['cm-content']);
     const unregister = registerEditorCommentToggle(registered, () => true);
@@ -142,7 +139,6 @@ describe('编辑器正文桥接', () => {
   });
 
   it('回调返回 false 时仍视为已消费且内容不变', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const toggle = vi.fn(() => false);
     const unregister = registerEditorCommentToggle(content, toggle);
@@ -170,7 +166,6 @@ describe('宿主注释快捷键绑定识别', () => {
 
 describe('宿主 shortcuts.open 命令包装', () => {
   it('编辑器正文聚焦时返回 handled 并在 run 中执行注释切换，不调用原命令', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const child = makeEl(['cm-line'], content);
     const toggle = vi.fn(() => true);
@@ -191,7 +186,6 @@ describe('宿主 shortcuts.open 命令包装', () => {
   });
 
   it('只读或无注释语法回调返回 false 时仍消费按键且不调用原命令', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const toggle = vi.fn(() => false);
     const unregister = registerEditorCommentToggle(content, toggle);
@@ -210,7 +204,6 @@ describe('宿主 shortcuts.open 命令包装', () => {
   });
 
   it('焦点在编辑器外或存在模态弹窗时委派原命令', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const outside = makeEl(['files-tree']);
     const toggle = vi.fn(() => true);
@@ -233,7 +226,6 @@ describe('宿主 shortcuts.open 命令包装', () => {
   });
 
   it('编辑器查找输入框与外部输入框目标不命中正文桥接并保持宿主默认', () => {
-    vi.stubGlobal('Element', FakeElement);
     const editor = makeEl(['cm-editor']);
     const content = makeEl(['cm-content'], editor);
     const search = makeEl(['cm-search'], editor);
@@ -257,7 +249,6 @@ describe('宿主 shortcuts.open 命令包装', () => {
   });
 
   it('宿主命令有效绑定不是注释键位时不包装，改绑后自动包装并在改回时还原', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const unregister = registerEditorCommentToggle(content, () => true);
     const store = createHostStore({ code: 'KeyH', modifiers: ['control'] });
@@ -281,7 +272,6 @@ describe('宿主 shortcuts.open 命令包装', () => {
   });
 
   it('resolve 仅返回执行回调且不直接切换，重复按键由宿主跳过 run', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const toggle = vi.fn(() => true);
     const unregister = registerEditorCommentToggle(content, toggle);
@@ -302,7 +292,6 @@ describe('宿主 shortcuts.open 命令包装', () => {
   });
 
   it('停用时还原原命令并断开目录订阅', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const unregister = registerEditorCommentToggle(content, () => true);
     const store = createHostStore({ code: 'Slash', modifiers: ['control'] });
@@ -320,7 +309,6 @@ describe('宿主 shortcuts.open 命令包装', () => {
   });
 
   it('宿主重新注册命令对象后自动包装新命令并在停用时还原', () => {
-    vi.stubGlobal('Element', FakeElement);
     const content = makeEl(['cm-content']);
     const toggle = vi.fn(() => true);
     const unregister = registerEditorCommentToggle(content, toggle);

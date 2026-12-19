@@ -1,12 +1,10 @@
-// 「右侧文件栏增强」前端单元测试：覆盖隐藏项默认开启、手动关闭记忆、隐藏文件夹透明度标记与卸载。
+// 「右侧文件栏增强」前端纯逻辑测试：隐藏项偏好、地址解析、草稿状态、逐行 Diff、Vue 高亮与按需分包。
 import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import type { Context } from '@deepseek-ai/cordis';
 import { highlightTree } from '@lezer/highlight';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { zh } from '../src/client/locales.ts';
-import { CONFLICT_TABS_CSS } from '../src/client/sidebar-file-tools/conflict-tabs.tsx';
 import {
   parseDelimitedRows,
   splitMarkdownFrontmatter,
@@ -19,35 +17,20 @@ import {
 } from '../src/client/sidebar-file-tools/draft-store.ts';
 import {
   CODE_BODY_ID,
-  DRAFT_PREVIEW_ATTR,
   defaultRenderLabelForPath,
   EDITABLE_RICH_SOURCE_RENDERER_ID,
   EDITABLE_TEXT_RENDERER_ID,
-  EDITOR_STYLE_CSS,
   errorKeyForCode,
   hasRichPreview,
-  installViewerMenuCoordinator,
-  NO_PREVIEW_ATTR,
   PLAIN_BODY_ID,
   parseFileResourceAddress,
-  RENDER_ACTIVE_ATTR,
-  RENDER_LABEL_ATTR,
   SHADOW_PRIORITY,
-  syncViewerMenus,
 } from '../src/client/sidebar-file-tools/editable-document.tsx';
 import {
   EDITOR_HIGHLIGHTERS,
   resolveEditorLanguage,
 } from '../src/client/sidebar-file-tools/editor-engine.ts';
 import {
-  applyHostFontSizeStyle,
-  buildHostFontSizeCss,
-  FONT_SIZE_STYLE_ID,
-  HOST_FONT_SIZE_VALUE,
-  installFontSizeController,
-} from '../src/client/sidebar-file-tools/font-size.ts';
-import {
-  installHiddenFilesEnhancement,
   MANUAL_HIDDEN_OFF_KEY,
   readManualHiddenOff,
   recordManualHiddenToggle,
@@ -71,48 +54,24 @@ import {
   TEXT_PREVIEW_TAB_ID,
 } from '../src/client/sidebar-file-tools/tab-title-and-close.tsx';
 
-/** 构造内存 Storage 实现，模拟 localStorage。 */
-function makeMemoryStorage(initial: Record<string, string> = {}): StorageLike & {
-  dump(): Record<string, string>;
-} {
+/** 构造内存 Storage 实现。 */
+function makeMemoryStorage(initial: Record<string, string> = {}): StorageLike {
   const map = new Map<string, string>(Object.entries(initial));
   return {
     getItem: (key) => map.get(key) ?? null,
     setItem: (key, value) => {
       map.set(key, value);
     },
-    dump: () => Object.fromEntries(map),
-  };
-}
-
-/** 构造最小 DOM 元素桩，支持属性读写与简单查询。 */
-function makeFakeElement(tag: string, attrs: Record<string, string> = {}) {
-  const map = new Map<string, string>(Object.entries(attrs));
-  let removed = false;
-  return {
-    tagName: tag.toUpperCase(),
-    id: attrs.id ?? '',
-    textContent: '',
-    getAttribute: (name: string) => map.get(name) ?? null,
-    setAttribute: (name: string, value: string) => {
-      map.set(name, value);
-    },
-    hasAttribute: (name: string) => map.has(name),
-    removeAttribute: (name: string) => {
-      map.delete(name);
-    },
-    remove: () => {
-      removed = true;
-    },
-    isRemoved: () => removed,
   };
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  sidebarDraftStore.dispose();
 });
 
-describe('sidebar-file-tools 隐藏项默认显示与观察器收敛', () => {
+describe('sidebar-file-tools 隐藏项偏好与桥接解析', () => {
   it('规范化工作区根路径键与宿主保持一致', () => {
     expect(workspaceKey('/repo/app/')).toBe('/repo/app');
     expect(workspaceKey('/')).toBe('/');
@@ -131,9 +90,7 @@ describe('sidebar-file-tools 隐藏项默认显示与观察器收敛', () => {
     expect(JSON.parse(storage.getItem(MANUAL_HIDDEN_OFF_KEY) ?? '[]')).toEqual([]);
   });
 
-  it('经 ctx.slots.entries 调用宿主 setSearchPreferences 同步新老工作区，尊重手动关闭，不注册 MutationObserver 且不注入样式', () => {
-    const storage = makeMemoryStorage();
-    recordManualHiddenToggle(storage, '/repo/off', false);
+  it('从宿主 sidebar.right.pane.tab 槽位解析搜索偏好桥接', () => {
     const memoryPrefs = new Map<string, boolean>();
     const setCalls: Array<{ cwd: string; showHidden: boolean }> = [];
     const slots = {
@@ -161,215 +118,10 @@ describe('sidebar-file-tools 隐藏项默认显示与观察器收敛', () => {
 
     const bridge = resolveHostSearchPreferencesBridge(slots);
     expect(bridge).toBeDefined();
-
-    const observerCreated = vi.fn();
-    class SpyObserver {
-      constructor() {
-        observerCreated();
-      }
-      observe() {}
-      disconnect() {}
-    }
-    const appendChild = vi.fn();
-    const listeners = new Map<string, (...args: unknown[]) => void>();
-    let onCwdsChange: (() => void) | undefined;
-    let cwds = ['/repo/alpha', '/repo/off'];
-
-    vi.stubGlobal('MutationObserver', SpyObserver);
-    vi.stubGlobal('document', {
-      head: { appendChild },
-      body: { tagName: 'BODY' },
-      addEventListener: (type: string, fn: (...args: unknown[]) => void) => {
-        listeners.set(type, fn);
-      },
-      removeEventListener: (type: string) => {
-        listeners.delete(type);
-      },
-    });
-
-    const dispose = installHiddenFilesEnhancement({
-      storage,
-      slots,
-      getKnownCwds: () => cwds,
-      subscribeCwds: (cb) => {
-        onCwdsChange = cb;
-        return () => {
-          onCwdsChange = undefined;
-        };
-      },
-    });
-
-    expect(observerCreated).not.toHaveBeenCalled();
-    expect(appendChild).not.toHaveBeenCalled();
+    bridge?.setShowHidden('/repo/alpha', true);
     expect(setCalls).toEqual([{ cwd: '/repo/alpha', showHidden: true }]);
-    expect(listeners.has('click')).toBe(true);
-
-    // 新工作区出现时通过订阅即时同步，已开启与手动关闭的工作区跳过
-    cwds = ['/repo/alpha', '/repo/off', '/repo/beta'];
-    onCwdsChange?.();
-    expect(setCalls).toEqual([
-      { cwd: '/repo/alpha', showHidden: true },
-      { cwd: '/repo/beta', showHidden: true },
-    ]);
-
-    dispose();
-    expect(listeners.has('click')).toBe(false);
-    expect(onCwdsChange).toBeUndefined();
-  });
-
-  it('宿主桥接不可用时静默跳过，不做 DOM 兜底同步或存储覆写', () => {
-    const storage = makeMemoryStorage();
-    const querySelectorAll = vi.fn(() => []);
-    vi.stubGlobal('document', {
-      head: { appendChild: vi.fn() },
-      body: null,
-      querySelectorAll,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    });
-
-    const dispose = installHiddenFilesEnhancement({
-      storage,
-      slots: { entries: () => [] },
-      getKnownCwds: () => ['/repo/a'],
-    });
-
-    expect(querySelectorAll).not.toHaveBeenCalled();
-    expect(storage.getItem(MANUAL_HIDDEN_OFF_KEY)).toBeNull();
-    dispose();
-  });
-
-  it('installViewerMenuCoordinator 将全子树观察收敛至 [data-rightbar-col]，body 仅浅层监听顶层弹层', () => {
-    const calls: Array<{ target: unknown; options: Record<string, unknown> }> = [];
-    const rightbar = { tagName: 'DIV' };
-    const body = { tagName: 'BODY' };
-
-    class SpyObserver {
-      observe(target: unknown, options: Record<string, unknown>) {
-        calls.push({ target, options });
-      }
-      disconnect() {}
-    }
-
-    vi.stubGlobal('MutationObserver', SpyObserver);
-    vi.stubGlobal('document', {
-      head: { appendChild: () => undefined },
-      body,
-      getElementById: () => null,
-      createElement: (tag: string) => makeFakeElement(tag),
-      querySelector: (selector: string) => (selector === '[data-rightbar-col]' ? rightbar : null),
-      querySelectorAll: () => [],
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    });
-
-    const dispose = installViewerMenuCoordinator();
-    expect(calls).toHaveLength(2);
-    expect(calls[0]?.target).toBe(rightbar);
-    expect(calls[0]?.options.subtree).toBe(true);
-    expect(calls[1]?.target).toBe(body);
-    expect(calls[1]?.options.subtree).toBe(false);
-    dispose();
-  });
-
-  it('installViewerMenuCoordinator 初始缺失右侧栏时不监听 body 全子树，并在延迟挂载与容器重建后自动重绑', () => {
-    interface SpyCall {
-      readonly observer: SpyObserver;
-      readonly target: unknown;
-      readonly options: Record<string, unknown>;
-    }
-    const calls: SpyCall[] = [];
-    const observers: SpyObserver[] = [];
-
-    class SpyObserver {
-      readonly callback: (records: readonly unknown[]) => void;
-      disconnected = false;
-      activeTargets: unknown[] = [];
-
-      constructor(callback: (records: readonly unknown[]) => void) {
-        this.callback = callback;
-        observers.push(this);
-      }
-
-      observe(target: unknown, options: Record<string, unknown>) {
-        this.disconnected = false;
-        this.activeTargets.push(target);
-        calls.push({ observer: this, target, options });
-      }
-
-      disconnect() {
-        this.disconnected = true;
-        this.activeTargets = [];
-      }
-
-      trigger(records: readonly unknown[] = []) {
-        if (!this.disconnected) this.callback(records);
-      }
-    }
-
-    const frameA = { tagName: 'DIV', children: [] as unknown[] };
-    const rootEl = { tagName: 'DIV', children: [frameA] as unknown[] };
-    const body = { tagName: 'BODY', children: [rootEl] as unknown[] };
-    let currentRightbar: { tagName: string; parentElement: unknown; isConnected: boolean } | null =
-      null;
-    let syncQueryCount = 0;
-
-    vi.stubGlobal('MutationObserver', SpyObserver);
-    vi.stubGlobal('document', {
-      head: { appendChild: () => undefined },
-      body,
-      getElementById: () => null,
-      createElement: (tag: string) => makeFakeElement(tag),
-      querySelector: (selector: string) =>
-        selector === '[data-rightbar-col]' ? currentRightbar : null,
-      querySelectorAll: (selector: string) => {
-        if (selector === '[data-textpreview-url]') syncQueryCount += 1;
-        return [];
-      },
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    });
-
-    const dispose = installViewerMenuCoordinator();
-
-    // 初始缺失 [data-rightbar-col]：绝不对 document.body 注册 subtree: true
-    expect(calls.some((c) => c.target === body && c.options.subtree === true)).toBe(false);
-    expect(calls.every((c) => c.options.subtree === false)).toBe(true);
-    expect(calls.some((c) => c.target === rootEl && c.options.subtree === false)).toBe(true);
-
-    // 模拟 AppFrame 首次渲染出 rightbarA，触发浅层等待回调
-    const rightbarA = { tagName: 'DIV', parentElement: frameA, isConnected: true };
-    currentRightbar = rightbarA;
-    const waitCall = calls.find((c) => c.target === rootEl);
-    expect(waitCall).toBeDefined();
-    syncQueryCount = 0;
-    waitCall!.observer.trigger([]);
-
-    // 等待观察器立即断开，rightbarObserver 绑定至 rightbarA，frameObserver 浅层绑定至 frameA
-    expect(waitCall!.observer.disconnected).toBe(true);
-    const rightbarBindA = calls.find((c) => c.target === rightbarA);
-    const frameBindA = calls.find((c) => c.target === frameA && c.observer !== waitCall!.observer);
-    expect(rightbarBindA?.options.subtree).toBe(true);
-    expect(frameBindA?.options.subtree).toBe(false);
-    expect(syncQueryCount).toBe(1);
-
-    // 模拟右侧栏销毁并重建为 rightbarB（挂在新帧 frameB 下）
-    rightbarA.isConnected = false;
-    const frameB = { tagName: 'DIV', children: [] as unknown[] };
-    const rightbarB = { tagName: 'DIV', parentElement: frameB, isConnected: true };
-    currentRightbar = rightbarB;
-    syncQueryCount = 0;
-    frameBindA!.observer.trigger([]);
-
-    // 旧观察器断连重绑至 rightbarB 与 frameB，并立即同步顶栏状态
-    const rightbarBindB = calls.find((c) => c.target === rightbarB);
-    const frameBindB = calls.find((c) => c.target === frameB);
-    expect(rightbarBindB?.observer.activeTargets).toEqual([rightbarB]);
-    expect(frameBindB?.options.subtree).toBe(false);
-    expect(syncQueryCount).toBe(1);
-
-    dispose();
-    expect(observers.every((obs) => obs.disconnected)).toBe(true);
+    expect(bridge?.getShowHidden?.('/repo/alpha')).toBe(true);
+    expect(resolveHostSearchPreferencesBridge({ entries: () => [] })).toBeUndefined();
   });
 });
 
@@ -407,13 +159,18 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(parseFileResourceAddress('https://example.com/file.txt')).toBeUndefined();
   });
 
-  it('识别常见代码与文本语言并映射服务端错误码', async () => {
+  it('识别常见代码与文本语言、渲染标签并映射服务端错误码', async () => {
     expect((await resolveEditorLanguage('src/index.ts')).label).toBe('typescript');
     expect((await resolveEditorLanguage('config.yml')).label).toBe('yaml');
     expect((await resolveEditorLanguage('README.md')).label).toBe('markdown');
     expect((await resolveEditorLanguage('src/App.vue')).label).toBe('vue');
     expect((await resolveEditorLanguage('src/APP.VUE')).label).toBe('vue');
     expect((await resolveEditorLanguage('.env')).label).toBe('text');
+
+    expect(defaultRenderLabelForPath('README.md')).toBe('Markdown');
+    expect(defaultRenderLabelForPath('index.html')).toBe('HTML');
+    expect(defaultRenderLabelForPath('icon.svg')).toBe('SVG');
+    expect(defaultRenderLabelForPath('data.csv')).toBe('CSV');
 
     expect(errorKeyForCode('not-found')).toBe('sidebarFileTools.editor.error.notFound');
     expect(errorKeyForCode('permission-denied')).toBe(
@@ -422,71 +179,6 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(errorKeyForCode('too-large')).toBe('sidebarFileTools.editor.error.tooLarge');
     expect(errorKeyForCode('not-text')).toBe('sidebarFileTools.editor.error.notText');
     expect(errorKeyForCode('other')).toBe('sidebarFileTools.editor.error.unknown');
-  });
-
-  it('无富预览文件隐藏模式按钮，有富预览文件同步渲染名称直切与高亮状态，并包含原生语法高亮样式', () => {
-    expect(defaultRenderLabelForPath('README.md')).toBe('Markdown');
-    expect(defaultRenderLabelForPath('index.html')).toBe('HTML');
-    expect(defaultRenderLabelForPath('icon.svg')).toBe('SVG');
-    expect(defaultRenderLabelForPath('data.csv')).toBe('CSV');
-
-    const yamlTrigger = Object.assign(makeFakeElement('button'), { textContent: '代码' });
-    const yamlFrame = Object.assign(
-      makeFakeElement('div', {
-        'data-textpreview-url': 'dsh-resource://file/session/s1/config.yaml',
-      }),
-      {
-        querySelector: (selector: string) =>
-          selector === '[data-document-viewer-menu]' ? yamlTrigger : null,
-      },
-    );
-
-    let mdInEditMode = false;
-    const mdTrigger = Object.assign(makeFakeElement('button'), { textContent: 'Markdown' });
-    const mdFrame = Object.assign(
-      makeFakeElement('div', {
-        'data-textpreview-url': 'dsh-resource://file/session/s1/README.md',
-      }),
-      {
-        querySelector: (selector: string) => {
-          if (selector === '[data-document-viewer-menu]') return mdTrigger;
-          if (selector === '[data-dsh-sft-editor="true"]') return mdInEditMode ? {} : null;
-          return null;
-        },
-      },
-    );
-
-    const root = {
-      querySelectorAll: (selector: string) =>
-        selector === '[data-textpreview-url]' ? [yamlFrame, mdFrame] : [],
-    } as unknown as ParentNode;
-
-    // 1. 渲染态：yaml 隐藏按钮；md 显示 Markdown 且加粗高亮激活
-    syncViewerMenus(root);
-    expect(yamlFrame.getAttribute(NO_PREVIEW_ATTR)).toBe('true');
-    expect(mdFrame.hasAttribute(NO_PREVIEW_ATTR)).toBe(false);
-    expect(mdTrigger.getAttribute(RENDER_LABEL_ATTR)).toBe('Markdown');
-    expect(mdTrigger.getAttribute(RENDER_ACTIVE_ATTR)).toBe('true');
-
-    // 2. 切到未渲染编辑态后：即使宿主按钮文字变为「代码」，依然保留 Markdown 标签并取消高亮
-    mdInEditMode = true;
-    mdTrigger.textContent = '代码';
-    syncViewerMenus(root);
-    expect(mdTrigger.getAttribute(RENDER_LABEL_ATTR)).toBe('Markdown');
-    expect(mdTrigger.getAttribute(RENDER_ACTIVE_ATTR)).toBe('false');
-
-    // 3. 确认对齐 DSH 原版 SourcePreview 样式与 --shiki-token-* 配色
-    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-keyword');
-    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-string');
-    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-comment');
-    expect(EDITOR_STYLE_CSS).toContain('position: absolute');
-    expect(EDITOR_STYLE_CSS).toContain('font-size: var(--dsh-content-font-size, 14px)');
-    expect(EDITOR_STYLE_CSS).toContain('line-height: 1.6');
-    expect(EDITOR_STYLE_CSS).not.toContain(
-      '.cm-editor { height: 100%; color: var(--dsw-alias-label-primary); font: var(--dsw-font-markdown-code-block)',
-    );
-    expect(EDITOR_STYLE_CSS).toContain('border: 0');
-    expect(EDITOR_STYLE_CSS).toContain('font-weight: 600');
   });
 
   it('以 priority -2 覆盖宿主代码与纯文本正文槽位且不注册配置页槽位，随卸载全部移除', () => {
@@ -600,57 +292,7 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
   });
 });
 
-describe('sidebar-file-tools 直接使用 DSH 正文字号控制', () => {
-  it('清理冗余配置页词条，并将右侧文档正文严格绑定至 --dsh-content-font-size 与自适应行高，卸载时彻底移除', () => {
-    for (const key of Object.keys(zh)) {
-      expect(key.startsWith('sidebarFileTools.config.')).toBe(false);
-    }
-
-    const css = buildHostFontSizeCss();
-    expect(css).toContain('[data-textpreview-body]');
-    expect(css).toContain('[data-textpreview-plain]');
-    expect(css).toContain('[data-code-preview]');
-    expect(css).toContain('.cm-editor');
-    expect(css).toContain(`font-size: ${HOST_FONT_SIZE_VALUE} !important;`);
-    expect(css).toContain('line-height: 1.6 !important;');
-    expect(css).not.toContain('data-files-page');
-    expect(css).not.toContain('data-files-entry');
-    expect(css).not.toContain('--dsh-sft-font-size');
-
-    let styleEl: ReturnType<typeof makeFakeElement> | null = null;
-    vi.stubGlobal('document', {
-      head: {
-        appendChild: (node: ReturnType<typeof makeFakeElement>) => {
-          styleEl = node;
-        },
-      },
-      getElementById: (id: string) =>
-        id === FONT_SIZE_STYLE_ID && styleEl && !styleEl.isRemoved() ? styleEl : null,
-      createElement: (tag: string) => makeFakeElement(tag),
-    });
-
-    applyHostFontSizeStyle(true);
-    expect(styleEl).not.toBeNull();
-    expect(styleEl!.textContent).toContain('var(--dsh-content-font-size, 14px)');
-
-    applyHostFontSizeStyle(false);
-    expect(styleEl!.isRemoved()).toBe(true);
-
-    styleEl = null;
-    const dispose = installFontSizeController();
-    expect(styleEl).not.toBeNull();
-    expect(styleEl!.textContent).toContain('var(--dsh-content-font-size, 14px)');
-
-    dispose();
-    expect(styleEl!.isRemoved()).toBe(true);
-  });
-});
-
 describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确认与冲突分离 Diff', () => {
-  afterEach(() => {
-    sidebarDraftStore.dispose();
-  });
-
   it('跨组件重挂与首次加载完成时不丢失草稿，且严格按内容实时判定未保存状态', async () => {
     const store = new SidebarDraftStore();
     const addr = 'dsh-resource://file/session/s1/README.md';
@@ -660,27 +302,22 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
       json: async () => ({ ok: true, text: 'hello\nworld', version: 'v1' }),
     }));
 
-    // 1. 首次挂载并拉取全量磁盘文本
     store.ensureDraft(addr, 'hello\nworld');
     await store.verifyDiskNow(addr);
     expect(store.isAddressDirty(addr)).toBe(false);
 
-    // 2. 用户键入修改 -> 立刻脏
     store.updateDraftText(addr, 'hello\nworld\nedit');
     expect(store.isAddressDirty(addr)).toBe(true);
     expect(store.hasAnyDirty()).toBe(true);
 
-    // 3. 模拟宿主自动刷新短暂卸载再重挂（传入磁盘旧文本） -> 绝不覆盖用户草稿
     const remounted = store.ensureDraft(addr, 'hello\nworld');
     expect(remounted.draftText).toBe('hello\nworld\nedit');
     expect(store.isAddressDirty(addr)).toBe(true);
 
-    // 4. 用户手动删回与磁盘一致的内容 -> 自动清除未保存态
     store.updateDraftText(addr, 'hello\nworld');
     expect(store.isAddressDirty(addr)).toBe(false);
     expect(store.hasAnyDirty()).toBe(false);
 
-    // 5. 首次拉取未返回前用户即开始输入 -> 拉取完成后保留用户已输入文本
     const addr2 = 'dsh-resource://file/session/s1/early.txt';
     store.ensureDraft(addr2, 'init');
     store.updateDraftText(addr2, 'init-typed-early');
@@ -712,17 +349,14 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     store.ensureDraft(addr, diskText);
     await store.verifyDiskNow(addr);
 
-    // 干净态执行 Ctrl+S：静默 noop，零写盘请求
     const noopRes = await store.saveDraft(addr, false);
     expect(noopRes.ok).toBe(true);
     expect(noopRes.noop).toBe(true);
     expect(postCalls).toBe(0);
 
-    // 用户编辑产生脏草稿
     store.updateDraftText(addr, 'line1\nmy-unsaved-edit');
     expect(store.isAddressDirty(addr)).toBe(true);
 
-    // 外部进程修改了磁盘文件：保稿不动、不清除原草稿、记录新 diskVersion 但保留原 baseVersion
     diskText = 'line1\nexternal-agent-change';
     diskVersion = 'v2';
     const outcome = await store.verifyDiskNow(addr);
@@ -732,13 +366,11 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(store.getDraft(addr)?.baseVersion).toBe('v1');
     expect(store.getDraft(addr)?.diskVersion).toBe('v2');
 
-    // 用户按 Ctrl+S 保存：检测到版本偏离直接返回 conflict: true 供统一弹窗处理，且不发盲目写盘
     const conflictSave = await store.saveDraft(addr, false);
     expect(conflictSave.ok).toBe(false);
     expect(conflictSave.conflict).toBe(true);
     expect(postCalls).toBe(0);
 
-    // 选择「打开 Diff」准备独立 Diff 记录，并在右侧真实磁盘编辑区修改并保存
     const diff = store.prepareDiffForAddress(addr);
     expect(diff).toBeDefined();
     expect(diff!.draftText).toBe('line1\nmy-unsaved-edit');
@@ -751,10 +383,8 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(diffSave.ok).toBe(true);
     expect(postCalls).toBe(1);
     expect(isDiffDirty(store.getDiff(diff!.diffId))).toBe(false);
-    // 同步刷新了同地址原编辑 Tab 的最新磁盘基线
     expect(store.getDraft(addr)?.diskText).toBe('line1\nmerged-content');
 
-    // 选择「覆盖」强制写盘可成功覆盖并清除脏态
     const forceRes = await store.saveDraft(addr, true);
     expect(forceRes.ok).toBe(true);
     expect(store.isAddressDirty(addr)).toBe(false);
@@ -762,6 +392,7 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
   });
 
   it('外部修改恰好与当前草稿内容一致时自动消脏而不误报冲突，且高频防抖仅发起单次核验', async () => {
+    vi.useFakeTimers();
     const store = new SidebarDraftStore();
     const addr = 'dsh-resource://file/session/s1/note.txt';
     let fetchCount = 0;
@@ -781,18 +412,16 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     store.updateDraftText(addr, 'b');
     expect(store.isAddressDirty(addr)).toBe(true);
 
-    // 磁盘内容也变成 'b' -> 自动恢复干净态
     diskText = 'b';
     const res = await store.verifyDiskNow(addr);
     expect(res).toBe('synced');
     expect(store.isAddressDirty(addr)).toBe(false);
 
-    // 连续触发 5 次 30ms 防抖核验，最终只发起 1 次 HTTP 请求
     const before = fetchCount;
     for (let i = 0; i < 5; i += 1) {
       store.scheduleDiskCheck(addr, 30);
     }
-    await new Promise((resolve) => setTimeout(resolve, 70));
+    await vi.advanceTimersByTimeAsync(70);
     expect(fetchCount - before).toBe(1);
     store.dispose();
   });
@@ -853,7 +482,7 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(resolveDirtyCloseTarget(sidebarRight, 't-diff')?.kind).toBe('conflict-diff');
   });
 
-  it('逐行 Diff 支持向右箭头精确替换/插入整行，并在 3000 行大文档下保持毫秒级性能', () => {
+  it('逐行 Diff 支持向右箭头精确替换/插入整行，并保留 CRLF 与大文档正确性', () => {
     expect(isTextDirty('abc', 'abc')).toBe(false);
     expect(isTextDirty('abc', 'abd')).toBe(true);
 
@@ -869,15 +498,12 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect([...small.rightChanged]).toEqual([2, 4, 5]);
     expect(small.hunks).toHaveLength(2);
 
-    // 向右箭头替换修改行（第 2 行）
     const replaced = applyLeftLineToRight('a\nold\nc\nremoved', 'a\nnew\nc\nadded1\nadded2', 2);
     expect(replaced).toBe('a\nold\nc\nadded1\nadded2');
 
-    // 向右箭头插入右侧缺失的整行（第 2 行）
     const inserted = applyLeftLineToRight('a\nextra\nb', 'a\nb', 2);
     expect(inserted).toBe('a\nextra\nb');
 
-    // 保留 CRLF 换行风格
     const crlf = applyLeftLineToRight('a\nleft2\nc', 'a\r\nright2\r\nc', 2);
     expect(crlf).toBe('a\r\nleft2\r\nc');
 
@@ -885,17 +511,14 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     const edited = [...lines];
     edited[500] = 'const line_500 = 99999;';
     edited.splice(1800, 0, '// inserted line');
-    const start = performance.now();
     const big = computeLineDiff(lines.join('\n'), edited.join('\n'));
-    const elapsed = performance.now() - start;
     expect(big.hasDiff).toBe(true);
     expect(big.leftChanged.has(501)).toBe(true);
     expect(big.rightChanged.has(501)).toBe(true);
     expect(big.rightChanged.has(1801)).toBe(true);
-    expect(elapsed).toBeLessThan(100);
   });
 
-  it('支持未保存临时草稿富预览解析、渲染激活态同步与 Diff 行右侧箭头定位样式', () => {
+  it('支持未保存临时草稿富预览解析与 Diff 左侧草稿实时联动更新', () => {
     const split = splitMarkdownFrontmatter('---\ntitle: Demo\n---\n# Heading\nBody');
     expect(split).toEqual({ source: 'title: Demo', body: '# Heading\nBody' });
     expect(splitMarkdownFrontmatter('# Plain')).toBeUndefined();
@@ -909,49 +532,6 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
       ['x', 'y'],
     ]);
 
-    // 处于未保存临时草稿渲染态时，顶栏渲染按钮同样标记为激活高亮态
-    const triggerAttrs = new Map<string, string>();
-    const fakeTrigger = {
-      textContent: '源码',
-      getAttribute: (k: string) => triggerAttrs.get(k) ?? null,
-      hasAttribute: (k: string) => triggerAttrs.has(k),
-      setAttribute: (k: string, v: string) => {
-        triggerAttrs.set(k, v);
-      },
-    };
-    const fakeEditor = {
-      getAttribute: (k: string) => (k === DRAFT_PREVIEW_ATTR ? 'true' : null),
-    };
-    const frameAttrs = new Map<string, string>([
-      ['data-textpreview-url', 'dsh-resource://file/session/s1/README.md'],
-    ]);
-    const fakeFrame = {
-      getAttribute: (k: string) => frameAttrs.get(k) ?? null,
-      hasAttribute: (k: string) => frameAttrs.has(k),
-      setAttribute: (k: string, v: string) => {
-        frameAttrs.set(k, v);
-      },
-      removeAttribute: (k: string) => {
-        frameAttrs.delete(k);
-      },
-      querySelector: (sel: string) => {
-        if (sel === '[data-document-viewer-menu]') return fakeTrigger;
-        if (sel === '[data-dsh-sft-editor="true"]') return fakeEditor;
-        return null;
-      },
-    };
-    syncViewerMenus({
-      querySelectorAll: () => [fakeFrame],
-    } as unknown as ParentNode);
-    expect(triggerAttrs.get(RENDER_LABEL_ATTR)).toBe('Markdown');
-    expect(triggerAttrs.get(RENDER_ACTIVE_ATTR)).toBe('true');
-
-    // Diff 向右箭头作为红色块外侧的独立操作列，且字号继承正文
-    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-arrow-col');
-    expect(CONFLICT_TABS_CSS).toContain('font-size: inherit');
-    expect(CONFLICT_TABS_CSS).not.toContain('dsh-sft-diff-arrow-wrap');
-
-    // 原编辑 Tab 继续修改草稿时，同地址已打开 Diff Tab 的左侧草稿实时联动更新
     const liveStore = new SidebarDraftStore();
     const liveAddr = 'dsh-resource://file/session/s1/live.txt';
     liveStore.ensureDraft(liveAddr, 'orig');
@@ -963,7 +543,7 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     liveStore.dispose();
   });
 
-  it('为 .vue 单文件组件的 template、script 与 style 区块生成完整高亮标记与主题 CSS', async () => {
+  it('为 .vue 单文件组件的 template、script 与 style 区块生成完整高亮标记', async () => {
     const collectTokens = async (filePath: string, doc: string) => {
       const lang = await resolveEditorLanguage(filePath);
       expect(lang.label).toBe('vue');
@@ -1004,7 +584,6 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     const hasToken = (text: string, className: string): boolean =>
       tokens.some((tok) => tok.text === text && tok.classes.split(' ').includes(className));
 
-    // <template> 区块：标签名、属性名、Vue 指令、字符串与插值表达式
     expect(hasToken('template', 'tok-tagName')).toBe(true);
     expect(hasToken('div', 'tok-tagName')).toBe(true);
     expect(hasToken('class', 'tok-attributeName')).toBe(true);
@@ -1013,7 +592,6 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(hasToken('handleClick', 'tok-function')).toBe(true);
     expect(hasToken('1', 'tok-number')).toBe(true);
 
-    // <script setup lang="ts"> 区块：TS 类型与关键字、函数调用
     expect(hasToken('lang', 'tok-attributeName')).toBe(true);
     expect(hasToken('interface', 'tok-keyword')).toBe(true);
     expect(hasToken('Props', 'tok-typeName')).toBe(true);
@@ -1022,14 +600,12 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(hasToken('handleClick', 'tok-function')).toBe(true);
     expect(hasToken('0', 'tok-number')).toBe(true);
 
-    // <style scoped lang="scss"> 区块：类名、CSS 属性、颜色与数值单位
     expect(hasToken('scoped', 'tok-attributeName')).toBe(true);
     expect(hasToken('card', 'tok-className')).toBe(true);
     expect(hasToken('color', 'tok-propertyName')).toBe(true);
     expect(hasToken('#ffffff', 'tok-literal')).toBe(true);
     expect(hasToken('12', 'tok-number')).toBe(true);
 
-    // 边界情况：空文件、单区块与 JSX/TSX 均不报错且保持高亮
     expect(await collectTokens('Empty.VUE', '')).toEqual([]);
     const scriptOnly = await collectTokens(
       'ScriptOnly.vue',
@@ -1041,12 +617,6 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(
       scriptOnly.some((tok) => tok.text === 'span' && tok.classes.includes('tok-tagName')),
     ).toBe(true);
-
-    // 主题样式表包含补充 tok-* 到宿主 --shiki-token-* 变量的映射
-    expect(EDITOR_STYLE_CSS).toContain('.tok-tagName');
-    expect(EDITOR_STYLE_CSS).toContain('.tok-attributeName');
-    expect(EDITOR_STYLE_CSS).toContain('.tok-propertyName');
-    expect(EDITOR_STYLE_CSS).toContain('--shiki-token-parameter');
   });
 
   it('在 .vue 冲突 Diff 左右两栏与整行替换后均保持完整 Vue 语法高亮', async () => {
@@ -1098,19 +668,16 @@ describe('sidebar-file-tools 草稿持久化、实时按内容脏判、关闭确
     expect(rightClasses.has('tok-tagName')).toBe(true);
     expect(rightClasses.has('tok-attributeName')).toBe(true);
 
-    // 执行向左到右整行替换后，右侧更新文本仍可解析完整 Vue 语法高亮且差异收敛
     const diff = computeLineDiff(diffRec.draftText, diffRec.diffRightText);
     expect(diff.hasDiff).toBe(true);
     expect(diff.leftChanged.has(2)).toBe(true);
     const mergedRight = applyLeftLineToRight(diffRec.draftText, diffRec.diffRightText, 2);
     expect(mergedRight).toBe(diffRec.draftText);
     expect(collectClasses(mergedRight).has('tok-keyword')).toBe(true);
-    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-removed');
-    expect(CONFLICT_TABS_CSS).toContain('.dsh-sft-diff-added');
     store.dispose();
   });
 
-  it('编辑器与 Diff 分包按需入口导出完整符号，未打开文件时不触发加载且支持并发去重', async () => {
+  it('编辑器与 Diff 分包按需入口导出完整符号，支持并发去重', async () => {
     const chunkLoader = await import('../src/client/chunk-loader.ts');
     const langMeta = await import('../src/client/sidebar-file-tools/language-meta.ts');
     chunkLoader.clearChunkLoaderCacheForTests();

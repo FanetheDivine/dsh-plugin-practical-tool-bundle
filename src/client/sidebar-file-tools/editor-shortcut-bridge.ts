@@ -25,10 +25,13 @@ export function registerEditorCommentToggle(
 
 /** 从事件目标向上解析已注册的插件编辑器正文内容元素。 */
 function findEditorContent(target: EventTarget | null): Element | undefined {
-  if (target === null || typeof Element === 'undefined' || !(target instanceof Element)) {
+  if (target === null || typeof (target as Element).closest !== 'function') {
     return undefined;
   }
-  const content = target.closest('.cm-content');
+  if (typeof Element !== 'undefined' && !(target instanceof Element)) {
+    return undefined;
+  }
+  const content = (target as Element).closest('.cm-content');
   if (content === null || !toggles.has(content)) return undefined;
   return content;
 }
