@@ -89,9 +89,9 @@
 
 **Purpose**: 更新 `CHANGELOG.md`，运行 `pnpm format && pnpm run full-check`、非 TTY 轮询脚本验证与四重隔离真实宿主端到端验证。
 
-- [ ] T022 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次变更条目
-- [ ] T023 运行 `pnpm format && pnpm run full-check` 并核查退出码为 0
-- [ ] T024 按 `quickstart.md` 第 2 节执行非 TTY 轮询脚本契约验证，按第 3 节执行四重隔离真实 DSH 端到端实机验证并清理临时运行目录，确认 `~/.dsh` 与项目仓库零污染
+- [X] T022 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次变更条目
+- [X] T023 运行 `pnpm format && pnpm run full-check` 并核查退出码为 0
+- [X] T024 按 `quickstart.md` 第 2 节执行非 TTY 轮询脚本契约验证，按第 3 节执行四重隔离真实 DSH 端到端实机验证并清理临时运行目录，确认 `~/.dsh` 与项目仓库零污染
 
 ---
 
