@@ -33,37 +33,37 @@
       "import": "./dist/index.mjs"
     },
     "./sweeper": {
-      "types": "./dist/sweeper.d.ts",
+      "types": "./dist/sweeper/index.d.ts",
       "import": "./dist/sweeper.mjs"
     },
     "./sweeper/locale/*.json": "./rows/sweeper/locale/*.json",
     "./sweeper/icon": "./rows/sweeper/icon.svg",
     "./reasoning-reset": {
-      "types": "./dist/reasoning-reset.d.ts",
+      "types": "./dist/reasoning-reset/index.d.ts",
       "import": "./dist/reasoning-reset.mjs"
     },
     "./reasoning-reset/locale/*.json": "./rows/reasoning-reset/locale/*.json",
     "./reasoning-reset/icon": "./rows/reasoning-reset/icon.svg",
     "./claude-skills": {
-      "types": "./dist/claude-skills.d.ts",
+      "types": "./dist/claude-skills/index.d.ts",
       "import": "./dist/claude-skills.mjs"
     },
     "./claude-skills/locale/*.json": "./rows/claude-skills/locale/*.json",
     "./claude-skills/icon": "./rows/claude-skills/icon.svg",
     "./restart": {
-      "types": "./dist/restart.d.ts",
+      "types": "./dist/restart/index.d.ts",
       "import": "./dist/restart.mjs"
     },
     "./restart/locale/*.json": "./rows/restart/locale/*.json",
     "./restart/icon": "./rows/restart/icon.svg",
     "./mobile": {
-      "types": "./dist/mobile.d.ts",
+      "types": "./dist/mobile/index.d.ts",
       "import": "./dist/mobile.mjs"
     },
     "./mobile/locale/*.json": "./rows/mobile/locale/*.json",
     "./mobile/icon": "./rows/mobile/icon.svg",
     "./official-features": {
-      "types": "./dist/official-features.d.ts",
+      "types": "./dist/official-features/index.d.ts",
       "import": "./dist/official-features.mjs"
     },
     "./official-features/locale/*.json": "./rows/official-features/locale/*.json",
@@ -75,11 +75,11 @@
     "./agent-optimization/locale/*.json": "./rows/agent-optimization/locale/*.json",
     "./agent-optimization/icon": "./rows/agent-optimization/icon.svg",
     "./codex-behavior": {
-      "types": "./dist/codex-behavior.d.ts",
+      "types": "./dist/codex-behavior/index.d.ts",
       "import": "./dist/codex-behavior.mjs"
     },
     "./lite-send-message": {
-      "types": "./dist/lite-send-message.d.ts",
+      "types": "./dist/lite-send-message/index.d.ts",
       "import": "./dist/lite-send-message.mjs"
     },
     "./lite-preset": {
@@ -89,13 +89,13 @@
     "./lite-preset/locale/*.json": "./rows/lite-preset/locale/*.json",
     "./lite-preset/icon": "./rows/lite-preset/icon.svg",
     "./sidebar-file-tools": {
-      "types": "./dist/sidebar-file-tools.d.ts",
+      "types": "./dist/sidebar-file-tools/index.d.ts",
       "import": "./dist/sidebar-file-tools.mjs"
     },
     "./sidebar-file-tools/locale/*.json": "./rows/sidebar-file-tools/locale/*.json",
     "./sidebar-file-tools/icon": "./rows/sidebar-file-tools/icon.svg",
     "./perf-optimization": {
-      "types": "./dist/perf-optimization.d.ts",
+      "types": "./dist/perf-optimization/index.d.ts",
       "import": "./dist/perf-optimization.mjs"
     },
     "./perf-optimization/locale/*.json": "./rows/perf-optimization/locale/*.json",

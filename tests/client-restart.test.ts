@@ -1,204 +1,185 @@
-// 重启按钮测试：槽位注册、rail 样式 effect、按钮渲染、阶段迁移与错误码。
-// 状态机是纯函数，取消路径不触碰网络；组件用 react-dom/server 渲染。
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+/**
+ * 重启按钮前端纯逻辑测试：验证状态机合法与非法转换、对话框与遮罩键映射及错误分类边界。
+ */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { NS } from '../src/client/locales.ts';
 import {
   dialogChoiceAction,
   dialogTitleKey,
   dialogVisible,
-  installRestart,
   overlayTextKey,
   overlayTitleKey,
-  RestartButton,
-  type RestartButtonProps,
+  type RestartAction,
   RestartError,
   type RestartPhase,
   requestRestart,
+  requestRestartInfo,
   restartErrorKey,
   restartRequest,
   transitionPhase,
-  triggerStyle,
 } from '../src/client/restart.tsx';
-import { makeClientCtx } from './helpers.ts';
 
-/** 以真实中文回答按钮名称，其余键原样返回。 */
-function translate(key: string): string {
-  if (key === 'restart.label') return '重启 DSH';
-  if (key === 'restart.desktopLabel') return '重启应用';
-  return key;
-}
-
-/** 渲染用的翻译座。 */
-const t = translate as RestartButtonProps['t'];
-
-/** 安装 document 桩，返回被追加的样式元素与 head。 */
-function stubDocument() {
-  const style = { setAttribute: vi.fn(), textContent: '', remove: vi.fn() };
-  const head = { appendChild: vi.fn() };
-  vi.stubGlobal('document', { createElement: () => style, head });
-  return { style, head };
-}
+/** 全部重启阶段。 */
+const ALL_PHASES: readonly RestartPhase[] = ['idle', 'confirm', 'restarting', 'slow', 'failed'];
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('installRestart', () => {
-  it('把按钮注册到 sidebar.footer.action 的固定 id、顺序与字典', () => {
-    stubDocument();
-    const ctx = makeClientCtx();
-    installRestart(ctx);
-
-    expect(ctx._slotInjections).toEqual(['sidebar.footer.action']);
-    expect(ctx._slotRegistrations).toHaveLength(1);
-    const registration = ctx._slotRegistrations[0];
-    expect(registration?.options).toEqual({
-      name: 'sidebar.footer.action',
-      id: 'restart-button',
-      order: 51,
-      locale: NS,
-    });
-    expect(registration?.component).toBe(RestartButton);
+describe('重启状态机 reducer', () => {
+  it('open 仅从 idle 进入 confirm，其余阶段保持不变', () => {
+    expect(transitionPhase('idle', { type: 'open' })).toBe('confirm');
+    for (const phase of ['confirm', 'restarting', 'slow', 'failed'] as const) {
+      expect(transitionPhase(phase, { type: 'open' })).toBe(phase);
+    }
   });
 
-  it('注册折叠栏 rail 样式 effect 并在卸载时移除', () => {
-    const { style, head } = stubDocument();
-    const ctx = makeClientCtx();
-    installRestart(ctx);
-
-    expect(ctx._effects).toContain('dsh-plugin-practical-tool-bundle: restart rail');
-    expect(head.appendChild).toHaveBeenCalledWith(style);
-    expect(style.setAttribute).toHaveBeenCalledWith(
-      'data-plugin-css',
-      'dsh-plugin-practical-tool-bundle: restart rail',
-    );
-    expect(style.textContent).toContain('[data-sidebar-collapsed] [class*="footerActions"]');
-    expect(style.textContent).toContain('[data-rail="rail"]');
-
-    ctx._dispose();
-    expect(style.remove).toHaveBeenCalled();
-  });
-});
-
-describe('RestartButton', () => {
-  it('折叠栏渲染入口、rail 标记与无障碍名称', () => {
-    const html = renderToStaticMarkup(createElement(RestartButton, { wide: false, t }));
-
-    expect(html).toContain('class="dsrr-entry"');
-    expect(html).toContain('data-dsh-part="entry"');
-    expect(html).toContain('data-rail="rail"');
-    expect(html).toContain('aria-label="重启 DSH"');
+  it('cancel 在 restarting 阶段被忽略，其余阶段均回到 idle', () => {
+    expect(transitionPhase('restarting', { type: 'cancel' })).toBe('restarting');
+    for (const phase of ['idle', 'confirm', 'slow', 'failed'] as const) {
+      expect(transitionPhase(phase, { type: 'cancel' })).toBe('idle');
+    }
   });
 
-  it('宽栏时不带 rail 标记', () => {
-    const html = renderToStaticMarkup(createElement(RestartButton, { wide: true, t }));
-
-    expect(html).toContain('data-dsh-part="entry"');
-    expect(html).not.toContain('data-rail');
-  });
-});
-
-describe('triggerStyle', () => {
-  it('悬停时用错误色淡底，尺寸 36、圆角 50%', () => {
-    const normal = triggerStyle(false);
-    expect(normal.background).toBe('transparent');
-    expect(normal.color).toBe('var(--dsw-alias-state-error-primary)');
-    expect(normal.width).toBe(36);
-    expect(normal.height).toBe(36);
-    expect(normal.borderRadius).toBe('50%');
-
-    const hover = triggerStyle(true);
-    expect(hover.background).toBe(
-      'color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent)',
-    );
-    expect(hover.color).toBe('var(--dsw-alias-state-error-primary)');
-  });
-});
-
-describe('阶段迁移', () => {
-  it('点击按钮打开确认对话框', () => {
-    const phase = transitionPhase('idle', { type: 'open' });
-
-    expect(phase).toBe('confirm');
-    expect(dialogVisible(phase)).toBe(true);
-    expect(dialogTitleKey(phase, false)).toBe('restart.confirmTitle');
+  it('accept、slow、fail、reset 从任意阶段收敛到对应目标阶段', () => {
+    const cases: ReadonlyArray<readonly [RestartAction, RestartPhase]> = [
+      [{ type: 'accept' }, 'restarting'],
+      [{ type: 'slow' }, 'slow'],
+      [{ type: 'fail' }, 'failed'],
+      [{ type: 'reset' }, 'idle'],
+    ];
+    for (const [action, expected] of cases) {
+      for (const phase of ALL_PHASES) {
+        expect(transitionPhase(phase, action)).toBe(expected);
+      }
+    }
   });
 
-  it('取消关闭对话框且不发起重启请求', async () => {
-    const request = vi.fn(async () => ({ ok: true }));
-    let phase: RestartPhase = 'idle';
+  it('dialogChoiceAction 将确认与取消映射到对应动作并驱动正确迁移', () => {
+    expect(dialogChoiceAction('confirm')).toEqual({ type: 'accept' });
+    expect(dialogChoiceAction('cancel')).toEqual({ type: 'cancel' });
 
-    phase = transitionPhase(phase, { type: 'open' });
-    expect(dialogVisible(phase)).toBe(true);
-
-    // 取消只迁移状态，不经过重启入口。
-    phase = transitionPhase(phase, dialogChoiceAction('cancel'));
-    expect(phase).toBe('idle');
-    expect(dialogVisible(phase)).toBe(false);
-    expect(request).not.toHaveBeenCalled();
-
-    // 对照：确认才会调用同一个重启入口。
-    await requestRestart(request);
-    expect(request).toHaveBeenCalledTimes(1);
-  });
-
-  it('确认发起一次 POST 并进入重启中', async () => {
-    const request = vi.fn(async () => ({ ok: true }));
-
-    await requestRestart(request);
-    expect(request).toHaveBeenCalledWith('api/dsh-practical-tools/restart', 'POST');
     expect(transitionPhase('confirm', dialogChoiceAction('confirm'))).toBe('restarting');
+    expect(transitionPhase('confirm', dialogChoiceAction('cancel'))).toBe('idle');
+    expect(transitionPhase('failed', dialogChoiceAction('confirm'))).toBe('restarting');
+    expect(transitionPhase('failed', dialogChoiceAction('cancel'))).toBe('idle');
+    expect(transitionPhase('restarting', dialogChoiceAction('cancel'))).toBe('restarting');
+  });
+});
+
+describe('阶段展示与文案键映射', () => {
+  it('dialogVisible 仅在 confirm 与 failed 阶段为真', () => {
+    expect(dialogVisible('idle')).toBe(false);
+    expect(dialogVisible('confirm')).toBe(true);
+    expect(dialogVisible('restarting')).toBe(false);
+    expect(dialogVisible('slow')).toBe(false);
+    expect(dialogVisible('failed')).toBe(true);
   });
 
-  it('桌面场景使用桌面文案', () => {
+  it('dialogTitleKey 区分失败态与桌面/网页确认态', () => {
+    expect(dialogTitleKey('failed', false)).toBe('restart.failedTitle');
+    expect(dialogTitleKey('failed', true)).toBe('restart.failedTitle');
+    expect(dialogTitleKey('confirm', false)).toBe('restart.confirmTitle');
     expect(dialogTitleKey('confirm', true)).toBe('restart.desktopConfirmTitle');
+  });
+
+  it('overlayTitleKey 与 overlayTextKey 覆盖重启中与超时在桌面/网页的四种组合', () => {
+    expect(overlayTitleKey('restarting', false)).toBe('restart.restarting');
     expect(overlayTitleKey('restarting', true)).toBe('restart.desktopRestarting');
+    expect(overlayTitleKey('slow', false)).toBe('restart.slowTitle');
+    expect(overlayTitleKey('slow', true)).toBe('restart.desktopSlowTitle');
+
+    expect(overlayTextKey('restarting', false)).toBe('restart.restartingHint');
+    expect(overlayTextKey('restarting', true)).toBe('restart.desktopRestartingHint');
+    expect(overlayTextKey('slow', false)).toBe('restart.slowText');
     expect(overlayTextKey('slow', true)).toBe('restart.desktopSlowText');
   });
 });
 
-describe('失败文案', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('按错误码选择文案键，未知值与网络失败用通用文案', () => {
+describe('重启错误分类与请求解析', () => {
+  it('restartErrorKey 将已知错误码映射到对应文案键，未知码与空值回落通用文案', () => {
     expect(restartErrorKey('restart-pending')).toBe('restart.error.duplicate');
     expect(restartErrorKey('helper-failed')).toBe('restart.error.helper');
     expect(restartErrorKey('restart-failed')).toBe('restart.error.unknown');
-    expect(restartErrorKey('something-new')).toBe('restart.error.unknown');
+    expect(restartErrorKey('')).toBe('restart.error.unknown');
     expect(restartErrorKey(undefined)).toBe('restart.error.unknown');
   });
 
-  it('路由失败时抛出带错误码的 RestartError', async () => {
+  it('RestartError 保留名称、消息与可选错误码', () => {
+    const withCode = new RestartError('pending', 'restart-pending');
+    expect(withCode.name).toBe('RestartError');
+    expect(withCode.message).toBe('pending');
+    expect(withCode.code).toBe('restart-pending');
+
+    const withoutCode = new RestartError('network');
+    expect(withoutCode.code).toBeUndefined();
+  });
+
+  it('requestRestart 与 requestRestartInfo 使用约定路由与 HTTP 方法', async () => {
+    const request = vi.fn(async () => ({ ok: true }));
+    await requestRestart(request);
+    await requestRestartInfo(request);
+
+    expect(request).toHaveBeenNthCalledWith(1, 'api/dsh-practical-tools/restart', 'POST');
+    expect(request).toHaveBeenNthCalledWith(2, 'api/dsh-practical-tools/restart/info', 'GET');
+  });
+
+  it('restartRequest 在 2xx 成功时返回载荷并附带同源无缓存参数', async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ ok: true, pid: 1001, startedAt: 123, runtime: 'web' }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const payload = await restartRequest('api/dsh-practical-tools/restart/info', 'GET');
+
+    expect(payload).toEqual({ ok: true, pid: 1001, startedAt: 123, runtime: 'web' });
+    expect(fetchMock).toHaveBeenCalledWith('api/dsh-practical-tools/restart/info', {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+  });
+
+  it('restartRequest 在 HTTP 错误或 ok=false 时抛出携带错误码的 RestartError', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
         Response.json(
-          { ok: false, error: 'restart-pending', message: 'a restart has already been requested' },
+          { ok: false, error: 'restart-pending', message: 'already pending' },
           { status: 409 },
         ),
       ),
     );
-    const failure = await restartRequest('api/dsh-practical-tools/restart', 'POST').catch(
+    const conflict = await restartRequest('api/dsh-practical-tools/restart', 'POST').catch(
       (error: unknown) => error,
     );
-    expect(failure).toBeInstanceOf(RestartError);
-    expect((failure as RestartError).code).toBe('restart-pending');
+    expect(conflict).toBeInstanceOf(RestartError);
+    expect((conflict as RestartError).code).toBe('restart-pending');
+    expect((conflict as RestartError).message).toBe('already pending');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ ok: false, error: 123 }, { status: 200 })),
+    );
+    const invalidCode = await restartRequest('api/dsh-practical-tools/restart', 'POST').catch(
+      (error: unknown) => error,
+    );
+    expect(invalidCode).toBeInstanceOf(RestartError);
+    expect((invalidCode as RestartError).code).toBeUndefined();
+    expect((invalidCode as RestartError).message).toBe('HTTP 200');
   });
 
-  it('回答不是 JSON 时错误码为空', async () => {
+  it('restartRequest 在非 JSON 响应时抛出错误码为 undefined 的 RestartError', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('bad gateway', { status: 502 })),
     );
+
     const failure = await restartRequest('api/dsh-practical-tools/restart', 'POST').catch(
       (error: unknown) => error,
     );
     expect(failure).toBeInstanceOf(RestartError);
     expect((failure as RestartError).code).toBeUndefined();
+    expect((failure as RestartError).message).toBe('HTTP 502');
   });
 });

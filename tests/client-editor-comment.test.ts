@@ -2,7 +2,8 @@
 import { history, undo } from '@codemirror/commands';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState, type Extension } from '@codemirror/state';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { clearChunkLoaderCacheForTests } from '../src/client/chunk-loader.ts';
 import {
   COMMENT_KEY_BINDINGS,
   commentLanguageData,
@@ -27,6 +28,10 @@ const NO_COMMENT_EXTENSIONS = new Set([
   'csv',
   'tsv',
 ]);
+
+afterEach(() => {
+  clearChunkLoaderCacheForTests();
+});
 
 describe('注释语法解析', () => {
   it('按后缀返回语言注释语法', () => {
@@ -82,14 +87,17 @@ describe('注释语法解析', () => {
       line: '//',
       block: { open: '/*', close: '*/' },
     });
-    expect(resolveCommentTokens('C:\\repo\\DOCKERFILE')).toEqual({ line: '#' });
+    expect(resolveCommentTokens('Workspace\\Repo\\DOCKERFILE')).toEqual({ line: '#' });
   });
 
-  it('纯文本与无注释语法的后缀返回 undefined', () => {
+  it('纯文本、空路径、目录路径与未登记隐藏文件返回 undefined', () => {
     expect(resolveCommentTokens('notes.txt')).toBeUndefined();
     expect(resolveCommentTokens('app.log')).toBeUndefined();
     expect(resolveCommentTokens('data.csv')).toBeUndefined();
     expect(resolveCommentTokens('changes.diff')).toBeUndefined();
+    expect(resolveCommentTokens('')).toBeUndefined();
+    expect(resolveCommentTokens('dir/')).toBeUndefined();
+    expect(resolveCommentTokens('.unknown')).toBeUndefined();
   });
 
   it('覆盖全部已知可编辑后缀', () => {
@@ -241,7 +249,7 @@ describe('编辑态行注释切换', () => {
     expect(result.state.doc.toString()).toBe('plain text');
   });
 
-  it('多光标按各自选区独立切换方向', () => {
+  it('多光标按各自选区独立切换方向，同行重叠多光标仅修改一次', () => {
     const doc = '// foo\nbar';
     const selection = EditorSelection.create([
       EditorSelection.cursor(0),
@@ -250,6 +258,13 @@ describe('编辑态行注释切换', () => {
     const initial = makeState(doc, 'app.ts', selection);
     const changed = runToggle(initial).state;
     expect(changed.doc.toString()).toBe('foo\n// bar');
+
+    const sameLine = makeState(
+      'const a = 1;',
+      'app.ts',
+      EditorSelection.create([EditorSelection.cursor(1), EditorSelection.cursor(8)]),
+    );
+    expect(runToggle(sameLine).state.doc.toString()).toBe('// const a = 1;');
   });
 
   it('一次快捷键切换作为一个撤销步骤', () => {
@@ -260,12 +275,13 @@ describe('编辑态行注释切换', () => {
     expect(runUndo(changed).doc.toString()).toBe(doc);
   });
 
-  it('键位列表包含 Ctrl/Cmd 斜杠、问号与 Shift 斜杠组合', () => {
+  it('键位列表包含 Ctrl/Cmd 斜杠、问号与 Shift 斜杠组合并全部绑定到 toggleComment', () => {
     expect(COMMENT_KEY_BINDINGS.map((binding) => binding.key)).toEqual([
       'Mod-/',
       'Mod-?',
       'Mod-Shift-/',
     ]);
+    expect(COMMENT_KEY_BINDINGS.every((binding) => binding.run === toggleComment)).toBe(true);
   });
 });
 
@@ -297,20 +313,32 @@ describe('语言注释语法与块注释切换', () => {
     expect(runToggle(wrapped).state.doc.toString()).toBe(doc);
   });
 
-  it('HTML 有选区时包裹实际选中文本并往返恢复', () => {
+  it('HTML 有选区与反向选区时包裹实际选中文本并保持方向往返恢复', () => {
     const doc = '<div>hello world</div>';
     const initial = makeState(doc, 'index.html', EditorSelection.range(5, 16));
     const wrapped = runToggle(initial).state;
     expect(wrapped.doc.toString()).toBe('<div><!-- hello world --></div>');
     expect(runToggle(wrapped).state.doc.toString()).toBe(doc);
+
+    const reversed = makeState(doc, 'index.html', EditorSelection.range(16, 5));
+    const reversedWrapped = runToggle(reversed).state;
+    expect(reversedWrapped.doc.toString()).toBe('<div><!-- hello world --></div>');
+    expect(reversedWrapped.selection.main.anchor).toBeGreaterThan(
+      reversedWrapped.selection.main.head,
+    );
+    expect(runToggle(reversedWrapped).state.doc.toString()).toBe(doc);
   });
 
-  it('CSS、XML 与 Markdown 使用块注释且跨行选区保持选中文本', () => {
+  it('CSS、XML、Markdown 与空行块注释包裹并往返恢复', () => {
     const cssDoc = 'color: red;';
     const css = makeState(cssDoc, 'style.css', EditorSelection.cursor(0));
     const cssWrapped = runToggle(css).state;
     expect(cssWrapped.doc.toString()).toBe('/* color: red; */');
     expect(runToggle(cssWrapped).state.doc.toString()).toBe(cssDoc);
+
+    const emptyCss = makeState('', 'style.css', EditorSelection.cursor(0));
+    const emptyWrapped = runToggle(emptyCss).state;
+    expect(emptyWrapped.doc.toString()).toBe('/*  */');
 
     const xmlDoc = '<a/>';
     const xml = makeState(xmlDoc, 'config.xml', EditorSelection.cursor(0));
@@ -344,7 +372,7 @@ describe('语言注释语法与块注释切换', () => {
     expect(runToggle(wrapped).state.doc.toString()).toBe('<div>hello</div>');
   });
 
-  it('多选区块注释各自独立切换方向', () => {
+  it('多选区块注释各自独立切换方向，同行重复选区仅包裹一次', () => {
     const doc = '<!-- foo -->\n<div>bar</div>';
     const selection = EditorSelection.create([
       EditorSelection.cursor(6),
@@ -353,6 +381,13 @@ describe('语言注释语法与块注释切换', () => {
     const initial = makeState(doc, 'index.html', selection);
     const changed = runToggle(initial).state;
     expect(changed.doc.toString()).toBe('foo\n<!-- <div>bar</div> -->');
+
+    const dup = makeState(
+      'color: red;',
+      'style.css',
+      EditorSelection.create([EditorSelection.cursor(1), EditorSelection.cursor(5)]),
+    );
+    expect(runToggle(dup).state.doc.toString()).toBe('/* color: red; */');
   });
 });
 

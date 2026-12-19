@@ -400,6 +400,29 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
   },
 ];
 
+/** 宿主入口清单：键名对应 `dist/<name>.mjs`，值为源码路径。 */
+export const HOST_ENTRIES = {
+  index: 'src/index.ts',
+  sweeper: 'src/sweeper/index.ts',
+  'reasoning-reset': 'src/reasoning-reset/index.ts',
+  'claude-skills': 'src/claude-skills/index.ts',
+  restart: 'src/restart/index.ts',
+  mobile: 'src/mobile/index.ts',
+  'official-features': 'src/official-features/index.ts',
+  'codex-behavior': 'src/codex-behavior/index.ts',
+  'lite-send-message': 'src/lite-send-message/index.ts',
+  'lite-preset': 'src/lite-preset.ts',
+  'agent-optimization': 'src/agent-optimization.ts',
+  'sidebar-file-tools': 'src/sidebar-file-tools/index.ts',
+  'perf-optimization': 'src/perf-optimization/index.ts',
+} as const satisfies Record<string, string>;
+
+/** 全部浏览器构建产物文件名（主入口与按需分包）。 */
+export const CLIENT_BUNDLE_FILES: readonly string[] = [
+  'client.js',
+  ...CLIENT_CHUNKS.map((spec) => spec.fileName),
+];
+
 /**
  * 两组构建：
  * 1) 每个宿主入口一个 dist/<name>.mjs。宿主依赖保持 external，
@@ -409,21 +432,7 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
 export default defineConfig([
   {
     name: `${CLIENT_ID}/host`,
-    entry: {
-      index: 'src/index.ts',
-      sweeper: 'src/sweeper/index.ts',
-      'reasoning-reset': 'src/reasoning-reset/index.ts',
-      'claude-skills': 'src/claude-skills/index.ts',
-      restart: 'src/restart/index.ts',
-      mobile: 'src/mobile/index.ts',
-      'official-features': 'src/official-features/index.ts',
-      'codex-behavior': 'src/codex-behavior/index.ts',
-      'lite-send-message': 'src/lite-send-message/index.ts',
-      'lite-preset': 'src/lite-preset.ts',
-      'agent-optimization': 'src/agent-optimization.ts',
-      'sidebar-file-tools': 'src/sidebar-file-tools/index.ts',
-      'perf-optimization': 'src/perf-optimization/index.ts',
-    },
+    entry: { ...HOST_ENTRIES },
     outDir: 'dist',
     format: ['esm'],
     platform: 'node',

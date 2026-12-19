@@ -51,19 +51,13 @@ function readInstalledDshDependencies(pkg: PackageManifest): Map<string, string>
 
 /** 读取 pnpm-workspace.yaml 中 minimumReleaseAgeExclude 列表的条目。 */
 function readMinimumReleaseAgeExclude(): string[] {
-  const lines = readFileSync(path.join(ROOT, 'pnpm-workspace.yaml'), 'utf8').split(/\r?\n/);
-  const start = lines.findIndex((line) => /^minimumReleaseAgeExclude:\s*$/.test(line));
-  if (start < 0) return [];
-  const entries: string[] = [];
-  for (const line of lines.slice(start + 1)) {
-    const item = /^\s+-\s+['"]?([^'"\s]+)['"]?\s*$/.exec(line);
-    if (item) {
-      entries.push(item[1]);
-      continue;
-    }
-    if (line.trim() !== '' && !/^\s/.test(line)) break;
-  }
-  return entries;
+  const workspace = parseYaml(readFileSync(path.join(ROOT, 'pnpm-workspace.yaml'), 'utf8')) as {
+    minimumReleaseAgeExclude?: unknown;
+  } | null;
+  if (!Array.isArray(workspace?.minimumReleaseAgeExclude)) return [];
+  return workspace.minimumReleaseAgeExclude.filter(
+    (entry): entry is string => typeof entry === 'string',
+  );
 }
 
 /** 读取 pnpm-lock.yaml 中已解析的 `@deepseek-ai/*` 包（`<包名>@<版本>`）。 */

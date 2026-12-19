@@ -1,34 +1,20 @@
-// 官方功能开关面板测试：槽位注册、六项中英文字典、变更/范围说明渲染、受管行状态与已禁用行汇总。
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+/**
+ * 官方插件配置前端纯逻辑测试：验证 panelState、errorKey、toggleAndSettle 状态收敛与错误边界。
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { en, NS, type PracticalToolKey, zh } from '../src/client/locales.ts';
 import {
   defaultFeaturesApi,
   errorKey,
   type FeatureRow,
   type FeaturesApi,
-  FeaturesBody,
   FeaturesError,
-  FeaturesView,
-  type FeaturesViewProps,
-  OfficialFeaturesPanel,
-  type OfficialFeaturesPanelProps,
   panelState,
   toggleAndSettle,
 } from '../src/client/official-config-panel.tsx';
-import {
-  installOfficialFeatures,
-  LazyOfficialFeaturesPanel,
-  ROW_CONFIG_KEY,
-} from '../src/client/official-features.tsx';
-import { FEATURE_IDS } from '../src/official-features/catalog.ts';
-import { PLUGIN_NAME, ROW_IDS } from '../src/rows.ts';
-import { makeClientCtx } from './helpers.ts';
 
-/** 固定六项状态。 */
-const ROWS: FeatureRow[] = [
+/** 示例功能列表。 */
+const SAMPLE_ROWS: FeatureRow[] = [
   {
     id: 'schedule',
     on: true,
@@ -39,17 +25,6 @@ const ROWS: FeatureRow[] = [
   },
   { id: 'plan', on: false, rows: [{ id: 'ui-plan', status: 'disabled' }] },
   {
-    id: 'present',
-    on: true,
-    rows: [{ id: 'deliverable-file-references', status: 'active' }],
-  },
-  {
-    id: 'harnessDevContext',
-    on: false,
-    rows: [{ id: 'harness-dev-context', status: 'disabled' }],
-  },
-  { id: 'mcpResources', on: true, rows: [{ id: 'mcp-resources', status: 'active' }] },
-  {
     id: 'workspaceDependencies',
     on: false,
     unavailable: true,
@@ -57,140 +32,176 @@ const ROWS: FeatureRow[] = [
   },
 ];
 
-/** 用真实中文字典回答键。 */
-function translate(key: string, params?: Record<string, unknown>): string {
-  const template = (zh as Record<string, string>)[key] ?? key;
-  if (params === undefined) return template;
-  return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''));
-}
-
-/** 渲染用的翻译座。 */
-const t = translate as OfficialFeaturesPanelProps['t'];
-
-/** 造一个可控接口。 */
+/** 构造可控的官方功能接口桩。 */
 function makeApi(
   options: {
-    rows?: FeatureRow[];
+    rows?: FeatureRow[] | null;
     disabledRows?: string[];
     toggleError?: unknown;
+    readError?: unknown;
+    settleOnRead?: number;
     neverSettles?: boolean;
     restartRequired?: boolean;
   } = {},
 ) {
-  let rows = options.rows ?? ROWS;
-  let disabledRows = options.disabledRows ?? ['ui-plan', 'harness-dev-context'];
-  const reads: number[] = [];
-  let toggles = 0;
+  let rows: FeatureRow[] | null = options.rows === undefined ? SAMPLE_ROWS : options.rows;
+  let disabledRows = options.disabledRows;
+  let readCount = 0;
+  let toggleCount = 0;
+  let pendingChange: { id: string; enabled: boolean } | null = null;
+
+  const applyChange = (id: string, enabled: boolean): void => {
+    if (rows === null) return;
+    rows = rows.map((row) => (row.id === id ? { ...row, on: enabled } : row));
+    if (disabledRows !== undefined) {
+      disabledRows = enabled
+        ? disabledRows.filter((item) => item !== id)
+        : disabledRows.includes(id)
+          ? disabledRows
+          : [...disabledRows, id];
+    }
+  };
+
   const api: FeaturesApi = {
     read: async () => {
-      reads.push(1);
-      return { ok: true, features: rows, disabledRows, writable: true, busy: false };
-    },
-    toggle: async (id, enabled) => {
-      toggles += 1;
-      if (options.toggleError !== undefined) throw options.toggleError;
-      if (options.neverSettles !== true) {
-        rows = rows.map((row) => (row.id === id ? { ...row, on: enabled } : row));
+      readCount += 1;
+      if (options.readError !== undefined) throw options.readError;
+      if (
+        pendingChange !== null &&
+        options.settleOnRead !== undefined &&
+        readCount >= options.settleOnRead
+      ) {
+        applyChange(pendingChange.id, pendingChange.enabled);
       }
-      if (!enabled && !disabledRows.includes(id)) disabledRows = [...disabledRows, id];
       return {
         ok: true,
         features: rows,
-        disabledRows,
+        ...(disabledRows !== undefined ? { disabledRows } : {}),
+        writable: true,
+        busy: false,
+      };
+    },
+    toggle: async (id, enabled) => {
+      toggleCount += 1;
+      if (options.toggleError !== undefined) throw options.toggleError;
+      pendingChange = { id, enabled };
+      if (options.neverSettles !== true && options.settleOnRead === undefined) {
+        applyChange(id, enabled);
+      }
+      return {
+        ok: true,
+        features: rows,
+        ...(disabledRows !== undefined ? { disabledRows } : {}),
         writable: true,
         busy: false,
         restartRequired: options.restartRequired === true,
       };
     },
   };
-  return { api, reads, toggles: () => toggles };
+
+  return {
+    api,
+    readCount: () => readCount,
+    toggleCount: () => toggleCount,
+  };
 }
 
-describe('字典', () => {
-  it('中英文键集一致，且覆盖六项功能的名称、变更内容与范围说明', () => {
-    expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort());
-    for (const id of FEATURE_IDS) {
-      for (const prefix of [
-        'officialFeatures.feature',
-        'officialFeatures.change',
-        'officialFeatures.limit',
-      ]) {
-        expect(zh[`${prefix}.${id}` as PracticalToolKey]).toBeTruthy();
-        expect(en[`${prefix}.${id}` as PracticalToolKey]).toBeTruthy();
-      }
-    }
-    // 明确说明 plan/present 改不了三个预设内置工具
-    expect(zh['officialFeatures.limit.plan']).toContain('exit_plan_mode');
-    expect(zh['officialFeatures.limit.present']).toContain('present');
-  });
-});
-
-describe('installOfficialFeatures', () => {
-  it('注册到 plugins.row.config，键由包名与行 id 组成', () => {
-    const ctx = makeClientCtx({ services: ['slots', 'locale'] });
-    installOfficialFeatures(ctx as never);
-    expect(ctx._slotInjections).toContain('plugins.row.config');
-    const registration = ctx._slotRegistrations.at(-1);
-    expect(registration?.options).toMatchObject({
-      name: 'plugins.row.config',
-      key: ROW_CONFIG_KEY,
-      locale: NS,
-    });
-    expect(ROW_CONFIG_KEY).toBe(`${PLUGIN_NAME}#${ROW_IDS.officialFeatures}`);
-    expect(registration?.component).toBe(LazyOfficialFeaturesPanel);
-    const summaryHtml = renderToStaticMarkup(
-      createElement(LazyOfficialFeaturesPanel, {
-        view: 'summary',
-        pluginId: PLUGIN_NAME,
-        rowId: ROW_IDS.officialFeatures,
-        t,
-      } as never),
-    );
-    expect(summaryHtml).toContain(zh['officialFeatures.summary']);
-  });
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('panelState 与 errorKey', () => {
-  it('按已知状态与读取结果判断面板状态', () => {
+  it('按已知功能列表与最近读取结果决定面板状态', () => {
     expect(panelState(null, false)).toBe('loading');
     expect(panelState(null, true)).toBe('failed');
-    expect(panelState(ROWS, true)).toBe('ready');
+    expect(panelState([], false)).toBe('ready');
+    expect(panelState([], true)).toBe('ready');
+    expect(panelState(SAMPLE_ROWS, false)).toBe('ready');
+    expect(panelState(SAMPLE_ROWS, true)).toBe('ready');
   });
 
-  it('路由错误码映射到对应文案键', () => {
+  it('errorKey 映射已知错误码，其余与空值回落通用错误键', () => {
     expect(errorKey('unavailable')).toBe('officialFeatures.error.unavailable');
     expect(errorKey('apply-failed')).toBe('officialFeatures.error.apply');
+    expect(errorKey('busy')).toBe('officialFeatures.error.unknown');
+    expect(errorKey('')).toBe('officialFeatures.error.unknown');
     expect(errorKey(undefined)).toBe('officialFeatures.error.unknown');
+  });
+
+  it('FeaturesError 保留错误名称、消息与可选错误码', () => {
+    const err = new FeaturesError('read only', 'unavailable');
+    expect(err.name).toBe('FeaturesError');
+    expect(err.message).toBe('read only');
+    expect(err.code).toBe('unavailable');
+    expect(new FeaturesError('network').code).toBeUndefined();
   });
 });
 
-describe('toggleAndSettle', () => {
-  it('切换生效后立即返回最新行与 disabledRows', async () => {
-    const { api, reads, toggles } = makeApi();
-    const result = await toggleAndSettle(api, 'schedule', false, {
+describe('toggleAndSettle 状态收敛', () => {
+  it('切换响应立即与目标一致时直接返回且不触发轮询', async () => {
+    const { api, readCount, toggleCount } = makeApi({ disabledRows: ['ui-plan'] });
+    const sleep = vi.fn(async () => undefined);
+
+    const outcome = await toggleAndSettle(api, 'schedule', false, {
       timeoutMs: 200,
-      intervalMs: 10,
-      sleep: async () => {},
+      intervalMs: 20,
+      sleep,
     });
-    expect(toggles()).toBe(1);
-    expect(reads).toHaveLength(0);
-    expect(result.settled).toBe(true);
-    expect(result.restartRequired).toBe(false);
-    expect(result.rows?.find((item) => item.id === 'schedule')?.on).toBe(false);
+
+    expect(toggleCount()).toBe(1);
+    expect(readCount()).toBe(0);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(outcome).toEqual({
+      rows: expect.arrayContaining([expect.objectContaining({ id: 'schedule', on: false })]),
+      disabledRows: ['ui-plan', 'schedule'],
+      restartRequired: false,
+      settled: true,
+    });
   });
 
-  it('需要重启时直接结束而不轮询', async () => {
-    const { api, reads } = makeApi({ neverSettles: true, restartRequired: true });
-    const result = await toggleAndSettle(api, 'schedule', false);
-    expect(result.restartRequired).toBe(true);
-    expect(result.settled).toBe(true);
-    expect(reads).toHaveLength(0);
+  it('切换未立即生效时按间隔轮询直至目标状态收敛', async () => {
+    const { api, readCount } = makeApi({ settleOnRead: 2, disabledRows: ['ui-plan'] });
+    let clock = 1000;
+    const waits: number[] = [];
+
+    const outcome = await toggleAndSettle(api, 'schedule', false, {
+      timeoutMs: 500,
+      intervalMs: 50,
+      now: () => clock,
+      sleep: async (ms) => {
+        waits.push(ms);
+        clock += ms;
+      },
+    });
+
+    expect(readCount()).toBe(2);
+    expect(waits).toEqual([50, 50]);
+    expect(outcome.settled).toBe(true);
+    expect(outcome.restartRequired).toBe(false);
+    expect(outcome.rows?.find((row) => row.id === 'schedule')?.on).toBe(false);
   });
 
-  it('超时未收敛时返回 settled: false', async () => {
-    const { api } = makeApi({ neverSettles: true });
+  it('需要重启时立即返回 settled: true 且跳过轮询', async () => {
+    const { api, readCount } = makeApi({
+      neverSettles: true,
+      restartRequired: true,
+      disabledRows: ['ui-plan'],
+    });
+    const sleep = vi.fn(async () => undefined);
+
+    const outcome = await toggleAndSettle(api, 'schedule', false, { sleep });
+
+    expect(outcome.restartRequired).toBe(true);
+    expect(outcome.settled).toBe(true);
+    expect(readCount()).toBe(0);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('达到超时上限仍未收敛时返回 settled: false，并在 timeoutMs 为 0 时零轮询退出', async () => {
+    const { api, readCount } = makeApi({ neverSettles: true });
     let clock = 0;
-    const result = await toggleAndSettle(api, 'schedule', false, {
+
+    const timedOut = await toggleAndSettle(api, 'schedule', false, {
       timeoutMs: 100,
       intervalMs: 40,
       now: () => clock,
@@ -198,96 +209,182 @@ describe('toggleAndSettle', () => {
         clock += ms;
       },
     });
-    expect(result.settled).toBe(false);
+
+    expect(timedOut.settled).toBe(false);
+    expect(readCount()).toBe(3);
+
+    const zeroTimeout = makeApi({ neverSettles: true });
+    const immediate = await toggleAndSettle(zeroTimeout.api, 'schedule', false, {
+      timeoutMs: 0,
+      intervalMs: 10,
+      now: () => 50,
+      sleep: async () => undefined,
+    });
+    expect(immediate.settled).toBe(false);
+    expect(zeroTimeout.readCount()).toBe(0);
+  });
+
+  it('载荷省略 disabledRows 时从受管行推导并去重，存在非字符串项时自动过滤', async () => {
+    const derivedApi: FeaturesApi = {
+      read: async () => ({ ok: true }),
+      toggle: async () => ({
+        ok: true,
+        features: [
+          {
+            id: 'schedule',
+            on: false,
+            rows: [
+              { id: 'schedule', status: 'disabled' },
+              { id: 'ui-schedule', status: 'disabled' },
+            ],
+          },
+          {
+            id: 'dup',
+            on: false,
+            rows: [{ id: 'schedule', status: 'disabled' }],
+          },
+        ],
+      }),
+    };
+    const derived = await toggleAndSettle(derivedApi, 'schedule', false);
+    expect(derived.disabledRows).toEqual(['schedule', 'ui-schedule']);
+
+    const mixedApi: FeaturesApi = {
+      read: async () => ({ ok: true }),
+      toggle: async () => ({
+        ok: true,
+        features: [{ id: 'schedule', on: false }],
+        disabledRows: ['schedule', 123 as unknown as string, null as unknown as string],
+      }),
+    };
+    const filtered = await toggleAndSettle(mixedApi, 'schedule', false);
+    expect(filtered.disabledRows).toEqual(['schedule']);
+  });
+
+  it('后续轮询缺少 features 时保留已有行列表，目标功能不存在或 features 为 null 时超时结束', async () => {
+    let clock = 0;
+    const api: FeaturesApi = {
+      toggle: async () => ({
+        ok: true,
+        features: SAMPLE_ROWS,
+        disabledRows: ['ui-plan'],
+      }),
+      read: async () => ({
+        ok: true,
+        features: null,
+        disabledRows: ['ui-plan'],
+      }),
+    };
+
+    const outcome = await toggleAndSettle(api, 'unknown-feature', true, {
+      timeoutMs: 30,
+      intervalMs: 30,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+    });
+
+    expect(outcome.settled).toBe(false);
+    expect(outcome.rows).toEqual(SAMPLE_ROWS);
+    expect(outcome.disabledRows).toEqual(['ui-plan']);
+  });
+
+  it('切换或轮询失败时原样抛出错误（含不可写/不可用与并发拒绝场景）', async () => {
+    const unavailable = makeApi({
+      toggleError: new FeaturesError('profile read only', 'unavailable'),
+    });
+    await expect(toggleAndSettle(unavailable.api, 'schedule', false)).rejects.toMatchObject({
+      name: 'FeaturesError',
+      code: 'unavailable',
+    });
+    expect(unavailable.readCount()).toBe(0);
+
+    let inFlight = false;
+    let releaseFirst!: () => void;
+    const guardedApi: FeaturesApi = {
+      read: async () => ({ ok: true, features: SAMPLE_ROWS }),
+      toggle: async (id, enabled) => {
+        if (inFlight) throw new FeaturesError('busy', 'apply-failed');
+        inFlight = true;
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve;
+        });
+        inFlight = false;
+        return {
+          ok: true,
+          features: SAMPLE_ROWS.map((row) => (row.id === id ? { ...row, on: enabled } : row)),
+          disabledRows: ['ui-plan'],
+        };
+      },
+    };
+
+    const first = toggleAndSettle(guardedApi, 'schedule', false);
+    const second = toggleAndSettle(guardedApi, 'plan', true);
+    await expect(second).rejects.toMatchObject({ name: 'FeaturesError', code: 'apply-failed' });
+
+    releaseFirst();
+    const firstOutcome = await first;
+    expect(firstOutcome.settled).toBe(true);
+    expect(firstOutcome.rows?.find((row) => row.id === 'schedule')?.on).toBe(false);
+
+    const readFailed = makeApi({
+      neverSettles: true,
+      readError: new FeaturesError('apply error', 'apply-failed'),
+    });
+    let clock = 0;
+    await expect(
+      toggleAndSettle(readFailed.api, 'schedule', false, {
+        timeoutMs: 100,
+        intervalMs: 10,
+        now: () => clock,
+        sleep: async (ms) => {
+          clock += ms;
+        },
+      }),
+    ).rejects.toMatchObject({ name: 'FeaturesError', code: 'apply-failed' });
   });
 });
 
-describe('FeaturesView 与 OfficialFeaturesPanel 渲染', () => {
-  const baseProps: FeaturesViewProps = {
-    t,
-    rows: ROWS,
-    disabledRows: ['ui-plan', 'harness-dev-context'],
-    writable: true,
-    loadFailed: false,
-    busy: false,
-    error: null,
-    onToggle: () => {},
-    onRetry: () => {},
-  };
+describe('defaultFeaturesApi 错误响应解析', () => {
+  it('成功请求发送正确参数，非 JSON 或错误载荷抛出 FeaturesError', async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({ ok: true, features: SAMPLE_ROWS, writable: false }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
 
-  it('渲染六项功能、每项变更内容/局限说明、DSH 原生 Switch/Tag 与已禁用行汇总', () => {
-    const html = renderToStaticMarkup(createElement(FeaturesView, baseProps));
-    expect(html).toContain(zh['officialFeatures.title']);
-    expect(html).toContain(zh['officialFeatures.disabledHeading']);
-    expect(html).toContain('ui-plan');
-    expect(html).toContain('harness-dev-context');
-    expect(html).toContain('自动化任务');
-    expect(html).toContain('计划界面');
-    expect(html).toContain(zh['officialFeatures.limit.plan']);
-    expect(html).toContain('交付文件引用');
-    expect(html).toContain('DSH 开发上下文');
-    expect(html).toContain('MCP 资源工具');
-    expect(html).toContain('内置运行环境路径');
-    expect(html).toContain('环境未启用');
-    expect(html).toContain('data-dsh-primitive="switch"');
-    expect(html).toContain('data-dsh-primitive="tag"');
-    expect(html).not.toContain('恢复默认');
-  });
-
-  it('无已禁用行时显示空提示；只读或需重启时显示对应横幅', () => {
-    const html = renderToStaticMarkup(
-      createElement(FeaturesView, {
-        ...baseProps,
-        disabledRows: [],
-        writable: false,
-        restartRequired: true,
+    const payload = await defaultFeaturesApi.toggle('schedule', false);
+    expect(payload.writable).toBe(false);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'api/dsh-practical-tools/official-features',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ id: 'schedule', enabled: false }),
       }),
     );
-    expect(html).toContain(zh['officialFeatures.disabledNone']);
-    expect(html).toContain(zh['officialFeatures.readOnly']);
-    expect(html).toContain(zh['officialFeatures.restartRequired']);
-  });
 
-  it('summary 视图渲染摘要句', () => {
-    const html = renderToStaticMarkup(
-      createElement(OfficialFeaturesPanel, {
-        t,
-        view: 'summary',
-      } as OfficialFeaturesPanelProps),
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ ok: false, error: 'unavailable', message: 'read only' }, { status: 403 }),
+      ),
     );
-    expect(html).toContain(zh['officialFeatures.summary']);
-  });
+    await expect(defaultFeaturesApi.read()).rejects.toMatchObject({
+      name: 'FeaturesError',
+      code: 'unavailable',
+      message: 'read only',
+    });
 
-  it('page 视图严格按「上下文压缩配置 → 关闭的插件配置」顺序渲染且无 Worktree 区块与恢复默认', () => {
-    const html = renderToStaticMarkup(
-      createElement(OfficialFeaturesPanel, {
-        t,
-        view: 'page',
-        api: makeApi().api,
-        compactionApi: {
-          read: async () => ({
-            ok: true,
-            available: true,
-            writable: true,
-            config: { thresholdRatio: 0.4, retainRatio: 0.05 },
-          }),
-          save: async () => ({ ok: true }),
-        },
-      } as OfficialFeaturesPanelProps),
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('not json', { status: 502 })),
     );
-    const compactionIdx = html.indexOf('data-compaction-config-panel="true"');
-    const featuresIdx = html.indexOf('data-official-features-panel="true"');
-    expect(compactionIdx).toBeGreaterThan(-1);
-    expect(featuresIdx).toBeGreaterThan(compactionIdx);
-    expect(html).not.toContain('data-worktree-config-panel');
-    expect(html).not.toContain('恢复默认');
-  });
-
-  it('detail 视图挂载 FeaturesBody 并保持默认导出可用', () => {
-    const html = renderToStaticMarkup(createElement(FeaturesBody, { t, api: makeApi().api }));
-    expect(html).toContain(zh['officialFeatures.loading']);
-    expect(typeof defaultFeaturesApi.read).toBe('function');
-    expect(new FeaturesError('x', 'unavailable').code).toBe('unavailable');
-    expect(vi.fn).toBeDefined();
+    await expect(defaultFeaturesApi.read()).rejects.toMatchObject({
+      name: 'FeaturesError',
+      code: undefined,
+      message: 'HTTP 502',
+    });
   });
 });

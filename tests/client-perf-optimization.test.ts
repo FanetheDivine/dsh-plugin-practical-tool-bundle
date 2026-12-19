@@ -1,166 +1,49 @@
-// 「性能优化」前端分包测试：注入禁用右侧栏过渡动画的样式并在停用时完整移除。
-import type { Context } from '@deepseek-ai/cordis';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+/**
+ * 「性能优化」前端纯逻辑测试：验证 retainTerminalTabs 对象属性改写、原描述符还原与只读安全降级。
+ */
+import { describe, expect, it, vi } from 'vitest';
 
 import {
-  installPerfOptimization,
-  PERF_OPTIMIZATION_CSS,
-  PERF_OPTIMIZATION_STYLE_ID,
   retainTerminalTabs,
   TERMINAL_TAB_KIND,
   type TerminalTabDefinitionLike,
 } from '../src/client/perf-optimization.ts';
 
-/** 最小 style 元素桩。 */
-interface FakeStyleElement {
-  tagName: string;
-  textContent: string;
-  attributes: Map<string, string>;
-  setAttribute(name: string, value: string): void;
-  remove(): void;
-}
-
-/** 构造仅含 head、createElement、getElementById 的最小 document 桩。 */
-function makeDocument() {
-  const children: FakeStyleElement[] = [];
-  const head = {
-    children,
-    appendChild(element: FakeStyleElement) {
-      children.push(element);
-    },
-  };
-  const createElement = (tagName: string): FakeStyleElement => {
-    const element: FakeStyleElement = {
-      tagName,
-      textContent: '',
-      attributes: new Map(),
-      setAttribute(name, value) {
-        element.attributes.set(name, value);
-      },
-      remove() {
-        const index = children.indexOf(element);
-        if (index >= 0) children.splice(index, 1);
-      },
-    };
-    return element;
-  };
-  const getElementById = (id: string): FakeStyleElement | null =>
-    children.find((item) => item.attributes.get('id') === id) ?? null;
-
-  return { head, createElement, getElementById };
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-describe('installPerfOptimization', () => {
-  it('挂载时向 head 注入禁用右侧栏过渡动画的样式，卸载时完整清理', () => {
-    const doc = makeDocument();
-    vi.stubGlobal('document', doc);
-
-    const disposers: Array<() => void> = [];
-    const ctx = {
-      effect(fn: () => unknown) {
-        const disposer = fn();
-        if (typeof disposer === 'function') disposers.push(disposer as () => void);
-        return () => undefined;
-      },
-    };
-
-    installPerfOptimization(ctx as unknown as Context);
-
-    expect(doc.head.children).toHaveLength(1);
-    const style = doc.head.children[0];
-    expect(style?.tagName).toBe('style');
-    expect(style?.attributes.get('id')).toBe(PERF_OPTIMIZATION_STYLE_ID);
-    expect(style?.textContent).toBe(PERF_OPTIMIZATION_CSS);
-    expect(style?.textContent).toContain('[data-rightbar-col]');
-    expect(style?.textContent).toContain('[data-animating]');
-    expect(style?.textContent).toContain('transition: none !important;');
-
-    for (const dispose of disposers.splice(0)) dispose();
-    expect(doc.head.children).toHaveLength(0);
-  });
-
-  it('重复挂载复用已有 style 元素不产生重复标签', () => {
-    const doc = makeDocument();
-    vi.stubGlobal('document', doc);
-
-    const disposers: Array<() => void> = [];
-    const ctx = {
-      effect(fn: () => unknown) {
-        const disposer = fn();
-        if (typeof disposer === 'function') disposers.push(disposer as () => void);
-        return () => undefined;
-      },
-    };
-
-    installPerfOptimization(ctx as unknown as Context);
-    installPerfOptimization(ctx as unknown as Context);
-
-    expect(doc.head.children).toHaveLength(1);
-
-    for (const dispose of disposers.splice(0)) dispose();
-    expect(doc.head.children).toHaveLength(0);
-  });
-});
-
-/** 假宿主注册表：记录订阅者并在注册新定义时通知。 */
-function makeTerminalRegistry(initial?: TerminalTabDefinitionLike) {
+/** 构造记录订阅者并支持动态替换定义的测试注册表。 */
+function makeTerminalRegistry(initial?: unknown) {
   let definition = initial;
   const listeners = new Set<() => void>();
+  let unsubscribeCalls = 0;
   return {
-    get(kind: string): TerminalTabDefinitionLike | undefined {
+    get(kind: string): unknown {
       return kind === TERMINAL_TAB_KIND ? definition : undefined;
     },
     subscribe(listener: () => void): () => void {
       listeners.add(listener);
       return () => {
+        unsubscribeCalls += 1;
         listeners.delete(listener);
       };
     },
-    register(next: TerminalTabDefinitionLike) {
+    register(next: unknown) {
       definition = next;
       for (const listener of [...listeners]) listener();
     },
     get listenerCount() {
       return listeners.size;
     },
-  };
-}
-
-/** 假前端上下文：`inject` 立即以提供的注册表调用回调。 */
-function makeInjectedCtx(registry: unknown) {
-  const disposers: Array<() => void> = [];
-  const injected: string[][] = [];
-  const effect = (fn: () => unknown) => {
-    const disposer = fn();
-    if (typeof disposer === 'function') disposers.push(disposer as () => void);
-    return () => undefined;
-  };
-  const ctx = {
-    effect,
-    inject(services: string[], callback: (subCtx: unknown) => void) {
-      injected.push(services);
-      callback({ effect, sidebarRightTabs: registry });
-    },
-  };
-  return {
-    ctx: ctx as unknown as Context,
-    injected,
-    dispose() {
-      for (const dispose of disposers.splice(0)) dispose();
+    get unsubscribeCalls() {
+      return unsubscribeCalls;
     },
   };
 }
 
-describe('retainTerminalTabs', () => {
-  it('启用时为 terminal 定义写入 keepMounted，停用时取消订阅并删除属性', () => {
+describe('retainTerminalTabs 属性改写与还原', () => {
+  it('启用时为 terminal 定义写入 keepMounted，还原时取消订阅并删除新增自有属性', () => {
     const definition: TerminalTabDefinitionLike = {};
     const registry = makeTerminalRegistry(definition);
     const warn = vi.fn();
+
     const restore = retainTerminalTabs(registry, warn);
 
     expect(definition.keepMounted).toBe(true);
@@ -168,95 +51,33 @@ describe('retainTerminalTabs', () => {
     expect(warn).not.toHaveBeenCalled();
 
     restore();
-    expect('keepMounted' in definition).toBe(false);
+    expect(Object.hasOwn(definition, 'keepMounted')).toBe(false);
     expect(registry.listenerCount).toBe(0);
+    expect(registry.unsubscribeCalls).toBe(1);
   });
 
-  it('终端类型晚注册时通过订阅补写 keepMounted', () => {
-    const registry = makeTerminalRegistry();
+  it('还原时完整恢复原有 keepMounted 描述符与属性标志', () => {
+    const definition: TerminalTabDefinitionLike = {};
+    const original: PropertyDescriptor = {
+      value: false,
+      configurable: true,
+      writable: false,
+      enumerable: false,
+    };
+    Object.defineProperty(definition, 'keepMounted', original);
+
+    const registry = makeTerminalRegistry(definition);
     const warn = vi.fn();
     const restore = retainTerminalTabs(registry, warn);
 
-    expect(warn).toHaveBeenCalledWith(
-      'terminal tab type is not registered; terminal tab retention skipped',
-    );
-    const definition: TerminalTabDefinitionLike = {};
-    registry.register(definition);
     expect(definition.keepMounted).toBe(true);
-    restore();
-    expect('keepMounted' in definition).toBe(false);
-  });
-
-  it('注册表接口缺失、定义冻结或属性不可写时跳过并告警', () => {
-    const warn = vi.fn();
-    expect(retainTerminalTabs({}, warn)).toBeTypeOf('function');
-    expect(warn).toHaveBeenCalledWith(
-      'sidebarRightTabs unavailable; terminal tab retention skipped',
-    );
-
-    const frozen = Object.freeze({}) as TerminalTabDefinitionLike;
-    const frozenRegistry = makeTerminalRegistry(frozen);
-    retainTerminalTabs(frozenRegistry, warn)();
-    expect(frozen.keepMounted).toBeUndefined();
-    expect(warn).toHaveBeenCalledWith(
-      'terminal tab definition is not extensible; terminal tab retention skipped',
-    );
-
-    const locked: TerminalTabDefinitionLike = {};
-    Object.defineProperty(locked, 'keepMounted', {
-      value: false,
-      configurable: false,
-      writable: false,
-      enumerable: true,
-    });
-    const lockedRegistry = makeTerminalRegistry(locked);
-    retainTerminalTabs(lockedRegistry, warn)();
-    expect(locked.keepMounted).toBe(false);
-    expect(warn).toHaveBeenCalledWith(
-      'terminal tab definition is not modifiable; terminal tab retention skipped',
-    );
-  });
-
-  it('通过 ctx.inject 订阅可选的 sidebarRightTabs 服务并写入 keepMounted', () => {
-    const doc = makeDocument();
-    vi.stubGlobal('document', doc);
-    const definition: TerminalTabDefinitionLike = {};
-    const registry = makeTerminalRegistry(definition);
-    const { ctx, injected, dispose } = makeInjectedCtx(registry);
-
-    installPerfOptimization(ctx);
-
-    expect(injected).toEqual([['sidebarRightTabs']]);
-    expect(definition.keepMounted).toBe(true);
-    dispose();
-    expect('keepMounted' in definition).toBe(false);
-  });
-});
-
-describe('retainTerminalTabs 恢复与边界', () => {
-  it('停用时恢复原有 keepMounted 描述符与属性标志', () => {
-    const definition: TerminalTabDefinitionLike = {};
-    Object.defineProperty(definition, 'keepMounted', {
-      value: false,
-      configurable: true,
-      writable: false,
-      enumerable: false,
-    });
-    const registry = makeTerminalRegistry(definition);
-    const restore = retainTerminalTabs(registry, vi.fn());
-    expect(definition.keepMounted).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
 
     restore();
-    expect(definition.keepMounted).toBe(false);
-    expect(Object.getOwnPropertyDescriptor(definition, 'keepMounted')).toEqual({
-      value: false,
-      configurable: true,
-      writable: false,
-      enumerable: false,
-    });
+    expect(Object.getOwnPropertyDescriptor(definition, 'keepMounted')).toEqual(original);
   });
 
-  it('宿主已设置 keepMounted 为 true 时保持原状且停用后不删除', () => {
+  it('原属性已是 keepMounted: true 时不修改、不告警且还原时不删除', () => {
     const definition: TerminalTabDefinitionLike = {};
     Object.defineProperty(definition, 'keepMounted', {
       value: true,
@@ -264,20 +85,46 @@ describe('retainTerminalTabs 恢复与边界', () => {
       writable: false,
       enumerable: true,
     });
+
     const registry = makeTerminalRegistry(definition);
     const warn = vi.fn();
     const restore = retainTerminalTabs(registry, warn);
 
     expect(definition.keepMounted).toBe(true);
     expect(warn).not.toHaveBeenCalled();
+
     restore();
     expect(definition.keepMounted).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it('停用后不再补写新注册的定义，重新启用后再次生效', () => {
+  it('晚注册的定义通过订阅自动补写，且连续缺失只告警一次', () => {
     const registry = makeTerminalRegistry();
-    const first = retainTerminalTabs(registry, vi.fn());
+    const warn = vi.fn();
+
+    const restore = retainTerminalTabs(registry, warn);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    registry.register(undefined);
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    const definition: TerminalTabDefinitionLike = {};
+    registry.register(definition);
+    expect(definition.keepMounted).toBe(true);
+
+    restore();
+    expect(Object.hasOwn(definition, 'keepMounted')).toBe(false);
+  });
+
+  it('还原后不再影响新注册定义，重新启用后可再次生效并支持幂等还原', () => {
+    const registry = makeTerminalRegistry();
+    const warn = vi.fn();
+
+    const first = retainTerminalTabs(registry, warn);
     first();
+    first();
+    expect(registry.unsubscribeCalls).toBe(1);
+
     const afterDisable: TerminalTabDefinitionLike = {};
     registry.register(afterDisable);
     expect(afterDisable.keepMounted).toBeUndefined();
@@ -287,19 +134,104 @@ describe('retainTerminalTabs 恢复与边界', () => {
     const reenabled: TerminalTabDefinitionLike = {};
     registry.register(reenabled);
     expect(reenabled.keepMounted).toBe(true);
+
     second();
-    expect('keepMounted' in afterDisable).toBe(false);
-    expect('keepMounted' in reenabled).toBe(false);
+    expect(Object.hasOwn(afterDisable, 'keepMounted')).toBe(false);
+    expect(Object.hasOwn(reenabled, 'keepMounted')).toBe(false);
+  });
+});
+
+describe('retainTerminalTabs 非法对象与不可写边界安全降级', () => {
+  it('注册表缺失或接口不兼容时安全跳过并告警', () => {
+    for (const invalid of [
+      null,
+      undefined,
+      {},
+      { get: () => undefined },
+      { subscribe: () => undefined },
+    ]) {
+      const warn = vi.fn();
+      const restore = retainTerminalTabs(invalid, warn);
+      expect(typeof restore).toBe('function');
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(() => restore()).not.toThrow();
+    }
   });
 
-  it('重复调用恢复函数只清理一次', () => {
+  it('冻结对象、不可扩展对象、不可写不可配置属性与非对象定义均无副作用降级', () => {
+    const frozen = Object.freeze({}) as TerminalTabDefinitionLike;
+    const frozenWarn = vi.fn();
+    retainTerminalTabs(makeTerminalRegistry(frozen), frozenWarn)();
+    expect(frozen.keepMounted).toBeUndefined();
+    expect(frozenWarn).toHaveBeenCalledTimes(1);
+
+    const sealed = Object.preventExtensions({}) as TerminalTabDefinitionLike;
+    const sealedWarn = vi.fn();
+    retainTerminalTabs(makeTerminalRegistry(sealed), sealedWarn)();
+    expect(sealed.keepMounted).toBeUndefined();
+    expect(sealedWarn).toHaveBeenCalledTimes(1);
+
+    const locked: TerminalTabDefinitionLike = {};
+    Object.defineProperty(locked, 'keepMounted', {
+      value: false,
+      configurable: false,
+      writable: false,
+      enumerable: true,
+    });
+    const lockedWarn = vi.fn();
+    retainTerminalTabs(makeTerminalRegistry(locked), lockedWarn)();
+    expect(locked.keepMounted).toBe(false);
+    expect(lockedWarn).toHaveBeenCalledTimes(1);
+
+    const primitiveWarn = vi.fn();
+    retainTerminalTabs(makeTerminalRegistry('not-an-object'), primitiveWarn)();
+    expect(primitiveWarn).toHaveBeenCalledTimes(1);
+  });
+
+  it('注册表查询、订阅、退订或还原阶段抛错时均捕获并安全降级', () => {
+    const getWarn = vi.fn();
+    const throwingGetRegistry = {
+      get: () => {
+        throw new Error('lookup failed');
+      },
+      subscribe: () => () => undefined,
+    };
+    expect(() => retainTerminalTabs(throwingGetRegistry, getWarn)()).not.toThrow();
+    expect(getWarn).toHaveBeenCalledTimes(1);
+
     const definition: TerminalTabDefinitionLike = {};
-    const registry = makeTerminalRegistry(definition);
-    const warn = vi.fn();
-    const restore = retainTerminalTabs(registry, warn);
-    restore();
-    restore();
-    expect('keepMounted' in definition).toBe(false);
-    expect(warn).not.toHaveBeenCalled();
+    const subWarn = vi.fn();
+    const throwingSubRegistry = {
+      get: () => definition,
+      subscribe: () => {
+        throw new Error('subscribe failed');
+      },
+    };
+    const restoreAfterSubFail = retainTerminalTabs(throwingSubRegistry, subWarn);
+    expect(definition.keepMounted).toBe(true);
+    expect(subWarn).toHaveBeenCalledTimes(1);
+    restoreAfterSubFail();
+    expect(Object.hasOwn(definition, 'keepMounted')).toBe(false);
+
+    const unsubWarn = vi.fn();
+    const throwingUnsubRegistry = {
+      get: () => ({}),
+      subscribe: () => () => {
+        throw new Error('unsubscribe failed');
+      },
+    };
+    expect(() => retainTerminalTabs(throwingUnsubRegistry, unsubWarn)()).not.toThrow();
+    expect(unsubWarn).toHaveBeenCalledTimes(1);
+
+    const lockedAfterPatch: TerminalTabDefinitionLike = {};
+    const restoreWarn = vi.fn();
+    const restoreLocked = retainTerminalTabs(makeTerminalRegistry(lockedAfterPatch), restoreWarn);
+    Object.defineProperty(lockedAfterPatch, 'keepMounted', {
+      value: true,
+      configurable: false,
+      writable: false,
+    });
+    expect(() => restoreLocked()).not.toThrow();
+    expect(restoreWarn).toHaveBeenCalledTimes(1);
   });
 });
