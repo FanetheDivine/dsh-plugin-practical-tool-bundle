@@ -85,7 +85,10 @@ const [entry, pdir, logFile, profile, port] = process.argv.slice(1);
 const fd = fs.openSync(logFile, "w");
 const child = spawn(process.execPath, [entry, "--profile", profile, "--no-open", "--port", port], {
   cwd: pdir,
-  env: process.env,
+  env: {
+    ...process.env,
+    DSH_PRACTICAL_TOOLS_PROBE: process.env.DSH_PRACTICAL_TOOLS_PROBE ?? "1",
+  },
   detached: true,
   stdio: ["ignore", fd, fd],
 });

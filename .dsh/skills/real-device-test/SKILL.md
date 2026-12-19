@@ -119,6 +119,7 @@ bash .dsh/skills/real-device-test/scripts/gui-down.sh "$RDT_PROFILE"
 | `RDT_GUI_WAIT` | `90` | 等待 GUI 启动的秒数 |
 | `RDT_GUI_URL` | 由 `gui-up.sh` 导出 | 带 token 的隔离 GUI 地址 |
 | `RDT_GUI_PID` | 由 `gui-up.sh` 导出 | 隔离 GUI 真实进程号 |
+| `DSH_PRACTICAL_TOOLS_PROBE` | `1`（由 `gui-up.sh` 默认注入） | 开放探针 `reset`/`stress` 写操作，用于 E1 压测 |
 | `RDT_SHOTS` | `<RDT_PROFILE_DIR>/shots` | 截图目录 |
 | `RDT_HEADLESS` | 无头 | 设为 `0` 时显示浏览器 |
 | `RDT_KEEPALIVE` | 无 | 设为 `1` 时 `run-test.mjs` 结束后保留运行时 |

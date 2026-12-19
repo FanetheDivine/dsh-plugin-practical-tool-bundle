@@ -99,4 +99,4 @@
 
 **Purpose**: 解决 `issues.md` 中 `I-001` 发现的隔离实机探针写操作环境变量门控问题。
 
-- [ ] T025 [US3] (`I-001`) 在 `.dsh/skills/real-device-test/scripts/gui-up.sh` 启动隔离 GUI 时默认注入 `DSH_PRACTICAL_TOOLS_PROBE=1`，并更新 `.dsh/skills/real-device-test/SKILL.md` 说明
+- [X] T025 [US3] (`I-001`) 在 `.dsh/skills/real-device-test/scripts/gui-up.sh` 启动隔离 GUI 时默认注入 `DSH_PRACTICAL_TOOLS_PROBE=1`，并更新 `.dsh/skills/real-device-test/SKILL.md` 说明
