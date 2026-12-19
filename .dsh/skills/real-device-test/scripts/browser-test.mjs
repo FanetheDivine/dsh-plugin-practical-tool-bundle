@@ -176,7 +176,7 @@ async function selectWorkspaceDraft() {
     if (await trigger.count()) {
       await trigger.first().click();
       await page.waitForTimeout(600);
-      const item = page.getByRole('menuitem').first();
+      const item = page.getByRole('menuitem').filter({ hasNotText: '添加工作区' }).first();
       if (await item.count()) await item.click();
       await page.waitForTimeout(500);
     }
@@ -853,10 +853,10 @@ try {
       throw new Error(`重新打开 GUI 失败：HTTP ${reloaded?.status()}`);
     await page.waitForTimeout(2500);
     await dismissWelcome(page);
-    await selectWorkspaceDraft();
     const reset = await probeRequest({ action: 'reset' });
     assert.equal(reset.status, 200, `重置探针返回 HTTP ${reset.status}`);
     assert.equal(reset.body?.ok, true, `重置探针失败：${reset.text.slice(0, 200)}`);
+    await selectWorkspaceDraft();
     await sendMockPrompt('prepare session');
     await selectWorkspaceDraft();
     await sendMockPrompt('probe stress session');
