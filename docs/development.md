@@ -107,7 +107,7 @@
 | `tests/tool-change-coordinator.test.ts` | `tools/change` 微任务合批、自写入屏蔽、异常恢复、根行监听绑定、Cordis 代理身份与探针计数 |
 | `tests/agent-optimization-probe.test.ts` | 探针 GET 快照、环境门控、参数校验、并发冲突、重置与压力批次 |
 | `tests/client-agent-optimization.test.ts` | 合并行配置面板槽位、字典、差异写入与状态渲染 |
-| `tests/codex-behavior.test.ts` | 简洁模式五段通用行为约束提示词、证据闭环与止损规则 |
+| `tests/codex-behavior.test.ts` | 简洁模式五段通用行为约束提示词、子代理协作、证据闭环与止损规则 |
 | `tests/lite-preset.test.ts` | 简洁模式预设声明、原样注册、`readLimit: 300` 与已裁模块 |
 | `tests/bash-instead-of-pwsh.test.ts` | 本机 Git Bash 执行器、沙箱模式分流、动态切换、描述与报错排查提示 |
 | `tests/bash-instead-of-pwsh-probe.test.ts` | 本机 Git Bash 探针：配置/环境变量/注册表/PATH/常见目录发现、WSL 与 rubash 排除及版本校验 |
