@@ -47,9 +47,9 @@
 
 **Independent Test**: 在非 TTY 管道下以模拟 `WORKTREE_GH` 验证 3 个脚本的启动输出、变化单行、静默未变周期、瞬时错误重试与终态退出码。
 
-- [ ] T011 [P] [US2] 新建 `.specify/scripts/wait-pr-checks.sh`：遵循 `PollingScriptConfig.interval`（默认 `15`）、`maxErrors`（默认 `5`）、`ghBin`（`WORKTREE_GH`）与 `signature` 契约，支持 `no checks reported` 初始空窗与 `fail`/`cancel` 快速失败
-- [ ] T012 [P] [US2] 新建 `.specify/scripts/wait-pr-merge.sh`：遵循 `PollingScriptConfig` 契约（前 300s 间隔 `10`，之后 `30`），stderr 仅在启动与状态变化时输出单行，stdout 输出终态令牌
-- [ ] T013 [P] [US2] 新建 `.specify/scripts/wait-ci-run.sh`：遵循 `PollingScriptConfig` 契约（默认间隔 `15`），按 `status` 签名变化输出单行并按 `conclusion` 退出
+- [X] T011 [P] [US2] 新建 `.specify/scripts/wait-pr-checks.sh`：遵循 `PollingScriptConfig.interval`（默认 `15`）、`maxErrors`（默认 `5`）、`ghBin`（`WORKTREE_GH`）与 `signature` 契约，支持 `no checks reported` 初始空窗与 `fail`/`cancel` 快速失败
+- [X] T012 [P] [US2] 新建 `.specify/scripts/wait-pr-merge.sh`：遵循 `PollingScriptConfig` 契约（前 300s 间隔 `10`，之后 `30`），stderr 仅在启动与状态变化时输出单行，stdout 输出终态令牌
+- [X] T013 [P] [US2] 新建 `.specify/scripts/wait-ci-run.sh`：遵循 `PollingScriptConfig` 契约（默认间隔 `15`），按 `status` 签名变化输出单行并按 `conclusion` 退出
 
 **Checkpoint**: 3 个轮询脚本在非 TTY 模拟测试中零刷屏且退出码准确。
 
