@@ -5,13 +5,55 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = process.env.RDT_PROFILE_DIR ?? dirname(fileURLToPath(import.meta.url));
 const url = process.env.RDT_GUI_URL;
-if (!url) throw new Error('RDT_GUI_URL 必填：先 eval $(bash gui-up.sh <profile名>)');
+const DSH_HOME = process.env.DSH_HOME;
+const REPO = process.env.RDT_REPO;
+const WORKSPACE = process.env.RDT_WORKSPACE;
+const dshPkg = process.env.RDT_DSH_PKG;
+if (!url) throw new Error('RDT_GUI_URL 必填：先 eval "$(bash gui-up.sh <profile名>)"');
+if (!DSH_HOME || !REPO || !WORKSPACE || !dshPkg) {
+  throw new Error(
+    'DSH_HOME、RDT_REPO、RDT_WORKSPACE、RDT_DSH_PKG 必填：先由 setup-env.sh --export 导出',
+  );
+}
+
+/** 规范化路径用于重叠比较。 */
+function normalizePath(target) {
+  const normalized = resolve(target).replace(/\\+/g, '/').replace(/\/+$/, '');
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+/** 判断两个目录是否存在包含或相等关系。 */
+function overlaps(a, b) {
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+const userDsh = normalizePath(join(homedir(), '.dsh'));
+const repoRoots = [normalizePath(REPO)];
+if (process.env.RDT_PRIMARY_REPO) {
+  const primaryNorm = normalizePath(process.env.RDT_PRIMARY_REPO);
+  if (!repoRoots.includes(primaryNorm)) repoRoots.push(primaryNorm);
+}
+const homeNorm = normalizePath(DSH_HOME);
+const wsNorm = normalizePath(WORKSPACE);
+if (overlaps(homeNorm, userDsh)) {
+  throw new Error(`隔离校验失败：DSH_HOME (${DSH_HOME}) 不得与用户目录 (${userDsh}) 重叠`);
+}
+for (const rootNorm of repoRoots) {
+  if (overlaps(homeNorm, rootNorm)) {
+    throw new Error(`隔离校验失败：DSH_HOME (${DSH_HOME}) 严禁与项目仓库 (${rootNorm}) 重叠`);
+  }
+  if (overlaps(wsNorm, rootNorm)) {
+    throw new Error(`隔离校验失败：RDT_WORKSPACE (${WORKSPACE}) 严禁与项目仓库 (${rootNorm}) 重叠`);
+  }
+}
+
 const shots = process.env.RDT_SHOTS ?? join(root, 'shots');
 mkdirSync(shots, { recursive: true });
 
@@ -270,11 +312,12 @@ function writeReport() {
     '## 环境',
     `- 宿主版本：${env.dshVersion ?? 'unknown'}`,
     `- profile：${env.profile ?? process.env.RDT_PROFILE ?? root}`,
-    `- profile 目录：${root}`,
+    `- 隔离 DSH_HOME：${DSH_HOME}`,
+    `- 隔离测试工作区：${WORKSPACE}`,
     `- Node.js：${env.node ?? process.version}`,
     `- 平台：${env.platform ?? process.platform}`,
     `- 浏览器：Playwright Chrome${process.env.RDT_HEADLESS === '0' ? '（有头）' : '（无头）'}`,
-    '- GUI 访问地址：从 profile 的 `gui-run.log` 与 `gui-env.txt` 读取',
+    '- GUI 访问地址：从 profile 的 `gui-run.log` 读取',
     '',
     '## 后端与装载',
     ...table(backendCases),

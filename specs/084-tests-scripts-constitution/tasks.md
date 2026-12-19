@@ -61,10 +61,10 @@
 
 **Independent Test**: 按 `quickstart.md` 第 3 节运行完整隔离实机端到端测试。
 
-- [ ] T014 [US3] 重构 `.dsh/skills/real-device-test/scripts/setup-env.sh`：支持 `--export`，校验 `IsolatedHostCache.root`、`IsolatedRun.dshHome` 与 `IsolatedRun.workspace` 不与 `~/.dsh`、当前仓库或主仓库重叠；安装锁定版本 `0.3.0-rc.2` 独立 `@deepseek-ai/dsh`；将安装日志写入隔离文件并仅输出阶段行；在 `test-workspace` 预置 `README.md`、`src/sample.ts` 与 `notes/hello.txt`
-- [ ] T015 [P] [US3] 重构 `.dsh/skills/real-device-test/scripts/register-workspace.mjs`（硬校验拒绝 `~/.dsh` 与仓库/worktree 重叠，跨平台路径格式）与新建 `.dsh/skills/real-device-test/scripts/gui-down.sh`（按 `IsolatedRun.guiPid` 精确停止隔离 GUI 进程树并清理 `gui.pid`）
-- [ ] T016 [US3] 重构 `.dsh/skills/real-device-test/scripts/gui-up.sh`：校验 `IsolatedRun.dshHome` 与 `RDT_DSH_PKG`，跨平台端口探测，Node `spawn(..., { detached: true })` 直接启动隔离 `dsh` 入口并写入 `IsolatedRun.guiPid`，剥离 ANSI 转义序列提取 URL/token，失败或超时自动调用 `gui-down.sh`
-- [ ] T017 [P] [US3] 重构 `.dsh/skills/real-device-test/scripts/mock-provider.mjs`（强制 `RDT_DSH_PKG`）、`run-test.mjs`（强制隔离校验、版本对齐、组合包根行与九行装载断言）与 `browser-test.mjs`（强制隔离校验、保留本组合包 A3–A4、B1–B8、C1–C8、E1–E3 用例并强化 `console.error` 与 `pageerror` 零报错断言）
+- [X] T014 [US3] 重构 `.dsh/skills/real-device-test/scripts/setup-env.sh`：支持 `--export`，校验 `IsolatedHostCache.root`、`IsolatedRun.dshHome` 与 `IsolatedRun.workspace` 不与 `~/.dsh`、当前仓库或主仓库重叠；安装锁定版本 `0.3.0-rc.2` 独立 `@deepseek-ai/dsh`；将安装日志写入隔离文件并仅输出阶段行；在 `test-workspace` 预置 `README.md`、`src/sample.ts` 与 `notes/hello.txt`
+- [X] T015 [P] [US3] 重构 `.dsh/skills/real-device-test/scripts/register-workspace.mjs`（硬校验拒绝 `~/.dsh` 与仓库/worktree 重叠，跨平台路径格式）与新建 `.dsh/skills/real-device-test/scripts/gui-down.sh`（按 `IsolatedRun.guiPid` 精确停止隔离 GUI 进程树并清理 `gui.pid`）
+- [X] T016 [US3] 重构 `.dsh/skills/real-device-test/scripts/gui-up.sh`：校验 `IsolatedRun.dshHome` 与 `RDT_DSH_PKG`，跨平台端口探测，Node `spawn(..., { detached: true })` 直接启动隔离 `dsh` 入口并写入 `IsolatedRun.guiPid`，剥离 ANSI 转义序列提取 URL/token，失败或超时自动调用 `gui-down.sh`
+- [X] T017 [P] [US3] 重构 `.dsh/skills/real-device-test/scripts/mock-provider.mjs`（强制 `RDT_DSH_PKG`）、`run-test.mjs`（强制隔离校验、版本对齐、组合包根行与九行装载断言）与 `browser-test.mjs`（强制隔离校验、保留本组合包 A3–A4、B1–B8、C1–C8、E1–E3 用例并强化 `console.error` 与 `pageerror` 零报错断言）
 
 **Checkpoint**: 四重隔离实机脚本就绪。
 
