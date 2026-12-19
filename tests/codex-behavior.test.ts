@@ -91,6 +91,11 @@ describe('codex-behavior', () => {
     expect(EXECUTION_AND_DECISIONS).toContain('## Execution and decisions');
     expect(EXECUTION_AND_DECISIONS).toMatch(/at most twice/i);
     expect(EXECUTION_AND_DECISIONS).toMatch(/hard blockers/i);
+    expect(EXECUTION_AND_DECISIONS).toMatch(/subagents for exploration and parallelizable tasks/i);
+    expect(EXECUTION_AND_DECISIONS).toMatch(
+      /send_message.*message a subagent.*wake an idle or failed subagent/i,
+    );
+    expect(EXECUTION_AND_DECISIONS).not.toContain('429');
 
     expect(VERIFICATION_AND_HONESTY).toContain('## Verification and honesty');
     expect(VERIFICATION_AND_HONESTY).toMatch(/real command output and exit code/i);
