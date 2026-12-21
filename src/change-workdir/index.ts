@@ -40,6 +40,11 @@ export const CHANGE_WORKDIR_CHANGED_MESSAGE = 'Working directory changed';
 /** 回到工作区根目录时返回的消息文案。 */
 export const CHANGE_WORKDIR_RESET_MESSAGE = 'Working directory reset to workspace root';
 
+/** 目标目录与当前目录一致时返回的消息文案。 */
+export function formatUnchangedMessage(cwd: string, workspace: string): string {
+  return `You are still in ${cwd}. The workspace root is ${workspace}.`;
+}
+
 /** `change_workdir` 工具参数。 */
 export interface ChangeWorkdirArgs {
   readonly path?: string | undefined;
@@ -199,14 +204,20 @@ export function createChangeWorkdirTool(
       const workspaceRoot = resolveSessionWorkspaceRoot(workingDirectory, agent);
       const currentDirectory = workingDirectory.get(agent.session);
       const rawPath = isRecord(rawArgs) ? rawArgs.path : undefined;
-      const { targetPath, workspacePath } = await resolveWorkspaceTarget(rawPath, workspaceRoot, {
-        currentDirectory,
-        ...(fs !== undefined ? { fs } : {}),
-        ...(exec.signal !== undefined ? { signal: exec.signal } : {}),
-      });
+      const { targetPath, workspacePath, currentPath } = await resolveWorkspaceTarget(
+        rawPath,
+        workspaceRoot,
+        {
+          currentDirectory,
+          ...(fs !== undefined ? { fs } : {}),
+          ...(exec.signal !== undefined ? { signal: exec.signal } : {}),
+        },
+      );
+      const unchanged = targetPath === currentPath;
       const cwd = await workingDirectory.set(agent, targetPath, exec.signal);
-      const message =
-        targetPath === workspacePath
+      const message = unchanged
+        ? formatUnchangedMessage(cwd, workspacePath)
+        : targetPath === workspacePath
           ? CHANGE_WORKDIR_RESET_MESSAGE
           : CHANGE_WORKDIR_CHANGED_MESSAGE;
       return {

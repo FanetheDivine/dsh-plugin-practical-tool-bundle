@@ -31,6 +31,8 @@ export interface ResolvedWorkspaceTarget {
   readonly targetPath: string;
   /** 会话初始工作区根目录的规范绝对路径。 */
   readonly workspacePath: string;
+  /** 调用前会话当前工作目录的规范绝对路径，无效或越界时回退为工作区根目录。 */
+  readonly currentPath: string;
 }
 
 /** 判断规范路径 `candidate` 是否等于 `root` 或位于其子路径下（Windows 忽略盘符与大小写差异）。 */
@@ -287,29 +289,29 @@ export async function resolveWorkspaceTarget(
   }
 
   const workspace = await resolveWorkspaceRoot(workspaceRoot, fs, signal);
+  const currentPath = await resolveRelativeBase(currentDirectory, workspace, fs, signal);
   const trimmed = rawPath?.trim() ?? '';
 
   if (isWorkspaceResetInput(trimmed)) {
-    return { targetPath: workspace.path, workspacePath: workspace.path };
+    return { targetPath: workspace.path, workspacePath: workspace.path, currentPath };
   }
 
   // 1. 先尝试解析为绝对路径
   const absoluteResult = await tryResolveAbsoluteTarget(trimmed, workspace, fs, signal);
   if (absoluteResult.kind === 'ok') {
-    return { targetPath: absoluteResult.path, workspacePath: workspace.path };
+    return { targetPath: absoluteResult.path, workspacePath: workspace.path, currentPath };
   }
 
   // 2. 再尝试基于当前 workingDirectory 解析为相对路径
-  const relativeBase = await resolveRelativeBase(currentDirectory, workspace, fs, signal);
   const relativeResult = await tryResolveRelativeTarget(
     trimmed,
-    relativeBase,
+    currentPath,
     workspace,
     fs,
     signal,
   );
   if (relativeResult.kind === 'ok') {
-    return { targetPath: relativeResult.path, workspacePath: workspace.path };
+    return { targetPath: relativeResult.path, workspacePath: workspace.path, currentPath };
   }
 
   // 3. 均不符合要求时抛出错误（优先保留明确的绝对路径越界/缺失原因）

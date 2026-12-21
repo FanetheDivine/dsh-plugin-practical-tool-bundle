@@ -1,4 +1,4 @@
-// change_workdir 工具测试：工作区复位、宽松子路径解析、初始工作区基准、越界与外指符号链接拦截、错误语义及生命周期。
+// change_workdir 工具测试：无变化提示、工作区复位、宽松子路径解析、初始工作区基准、越界与外指符号链接拦截、错误语义及生命周期。
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -173,10 +173,10 @@ describe('change_workdir 工具与路径解析', () => {
       workspace: ws,
     });
 
-    // 传入 "." 保持当前子目录
+    // 传入 "." 保持当前子目录时返回无变化提示
     const rDot = await tool.execute({ path: '.' }, { agent: host.agent });
     expect(rDot).toEqual({
-      message: CHANGE_WORKDIR_CHANGED_MESSAGE,
+      message: `You are still in ${realpathSync(libDir)}. The workspace root is ${ws}.`,
       cwd: realpathSync(libDir),
       workspace: ws,
     });
@@ -237,6 +237,48 @@ describe('change_workdir 工具与路径解析', () => {
     expect(host.currentCwd()).toBe(realpathSync(subDir));
   });
 
+  it('目标与当前目录一致时返回无变化提示且不产生变更事件', async () => {
+    const ws = createTempDir('dsh-cwd-ws-');
+    const appDir = join(ws, 'packages', 'app');
+    mkdirSync(appDir, { recursive: true });
+    const host = makeWorkdirHost(ws);
+    host.setCurrentCwd(realpathSync(appDir));
+    apply(host.ctx);
+    const tool = requireTool(host.registered);
+
+    const expectedMessage = `You are still in ${realpathSync(appDir)}. The workspace root is ${ws}.`;
+
+    for (const noopInput of [
+      { path: '.' },
+      { path: appDir },
+      { path: appDir.replace(/\\/g, '/') },
+    ]) {
+      const res = await tool.execute(noopInput, { agent: host.agent });
+      expect(res).toEqual({
+        message: expectedMessage,
+        cwd: realpathSync(appDir),
+        workspace: ws,
+      });
+    }
+    expect(host.currentCwd()).toBe(realpathSync(appDir));
+    expect(host.events).toHaveLength(0);
+    expect(host.notices).toHaveLength(0);
+
+    host.setCurrentCwd(ws);
+    const rootMessage = `You are still in ${ws}. The workspace root is ${ws}.`;
+    for (const rootInput of [{ path: '.' }, {}, { path: '' }, { path: '   ' }]) {
+      const res = await tool.execute(rootInput, { agent: host.agent });
+      expect(res).toEqual({
+        message: rootMessage,
+        cwd: ws,
+        workspace: ws,
+      });
+    }
+    expect(host.currentCwd()).toBe(ws);
+    expect(host.events).toHaveLength(0);
+    expect(host.notices).toHaveLength(0);
+  });
+
   it('会话处于 worktree 目录时仍以 session.header.cwd 为工作区边界，相对路径基于当前 worktree 解析', async () => {
     const ws = createTempDir('dsh-cwd-ws-');
     const wtDir = join(ws, 'worktrees', 'feat-1');
@@ -279,12 +321,37 @@ describe('change_workdir 工具与路径解析', () => {
 
     const res = await tool.execute({}, { agent: host.agent });
     expect(res).toEqual({
-      message: CHANGE_WORKDIR_RESET_MESSAGE,
+      message: `You are still in ${ws}. The workspace root is ${ws}.`,
       cwd: ws,
       workspace: ws,
     });
     expect(host.events).toHaveLength(0);
     expect(host.notices).toHaveLength(0);
+  });
+
+  it('实际切换到子目录与复位到根目录仍返回原有文案并记录变更', async () => {
+    const ws = createTempDir('dsh-cwd-ws-');
+    const subDir = join(ws, 'packages');
+    mkdirSync(subDir, { recursive: true });
+    const host = makeWorkdirHost(ws);
+    apply(host.ctx);
+    const tool = requireTool(host.registered);
+
+    const changed = await tool.execute({ path: 'packages' }, { agent: host.agent });
+    expect(changed).toEqual({
+      message: CHANGE_WORKDIR_CHANGED_MESSAGE,
+      cwd: realpathSync(subDir),
+      workspace: ws,
+    });
+    expect(host.events).toEqual([realpathSync(subDir)]);
+
+    const reset = await tool.execute({ path: '..' }, { agent: host.agent });
+    expect(reset).toEqual({
+      message: CHANGE_WORKDIR_RESET_MESSAGE,
+      cwd: ws,
+      workspace: ws,
+    });
+    expect(host.events).toEqual([realpathSync(subDir), ws]);
   });
 
   it('拒绝越界相对路径、工作区外绝对路径、普通文件、不存在目录并输出含 workspaceRoot 的错误信息', async () => {
