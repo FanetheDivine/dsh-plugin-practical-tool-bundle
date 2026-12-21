@@ -32,11 +32,11 @@
 
 **Independent Test**: 比对 `.dsh/skills/speckit-*` 共 11 个目录与模板仓库零差异，无 `speckit-checklist`。
 
-- [ ] T005 [US2] 删除已废弃的 `.dsh/skills/speckit-checklist/SKILL.md` 及目录
-- [ ] T006 [P] [US2] 覆盖同步 `.dsh/skills/speckit-specify/SKILL.md`、`.dsh/skills/speckit-clarify/SKILL.md`、`.dsh/skills/speckit-plan/SKILL.md`、`.dsh/skills/speckit-tasks/SKILL.md`
-- [ ] T007 [P] [US2] 覆盖同步 `.dsh/skills/speckit-analyze/SKILL.md`、`.dsh/skills/speckit-constitution/SKILL.md`、`.dsh/skills/speckit-converge/SKILL.md`、`.dsh/skills/speckit-implement/SKILL.md`
-- [ ] T008 [P] [US2] 覆盖同步 `.dsh/skills/speckit-intake/SKILL.md`、`.dsh/skills/speckit-worktree-create/SKILL.md`、`.dsh/skills/speckit-worktree-finish/SKILL.md`
-- [ ] T009 [US2] 验证 11 个 `.dsh/skills/speckit-*` 技能与模板零差异，且 `.dsh/skills/release/SKILL.md` 与 `.dsh/skills/real-device-test/` 保留包名与组合包用例
+- [X] T005 [US2] 删除已废弃的 `.dsh/skills/speckit-checklist/SKILL.md` 及目录
+- [X] T006 [P] [US2] 覆盖同步 `.dsh/skills/speckit-specify/SKILL.md`、`.dsh/skills/speckit-clarify/SKILL.md`、`.dsh/skills/speckit-plan/SKILL.md`、`.dsh/skills/speckit-tasks/SKILL.md`
+- [X] T007 [P] [US2] 覆盖同步 `.dsh/skills/speckit-analyze/SKILL.md`、`.dsh/skills/speckit-constitution/SKILL.md`、`.dsh/skills/speckit-converge/SKILL.md`、`.dsh/skills/speckit-implement/SKILL.md`
+- [X] T008 [P] [US2] 覆盖同步 `.dsh/skills/speckit-intake/SKILL.md`、`.dsh/skills/speckit-worktree-create/SKILL.md`、`.dsh/skills/speckit-worktree-finish/SKILL.md`
+- [X] T009 [US2] 验证 11 个 `.dsh/skills/speckit-*` 技能与模板零差异，且 `.dsh/skills/release/SKILL.md` 与 `.dsh/skills/real-device-test/` 保留包名与组合包用例
 
 **Checkpoint**: `.dsh/skills/` 全部对齐完成，独立提交本阶段。
 
