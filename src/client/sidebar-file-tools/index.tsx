@@ -1,7 +1,7 @@
 /**
- * 「右侧文件栏增强」前端子插件装配入口：
+ * 「侧栏能力增强」前端子插件装配入口：
  * 按状态路由热装卸隐藏项控制、零 loading 文本二态编辑器、顶部 Tab 未保存实心圆、
- * 全入口统一保存与冲突弹窗、未保存关闭二次确认、独立 Diff Tab 与正文字号联动。
+ * 全入口统一保存与冲突弹窗、未保存关闭二次确认、独立 Diff Tab、正文字号联动与 Shell 卡片剪贴板快捷键。
  */
 import type { Context } from '@deepseek-ai/cordis';
 import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives';
@@ -47,6 +47,7 @@ import {
   type SidebarRightLike,
   TEXT_PREVIEW_TAB_ID,
 } from './tab-title-and-close.tsx';
+import { installTerminalShortcuts } from './terminal-shortcuts.ts';
 import { installTextQuoteIntegration } from './text-quote-integration.tsx';
 import { textQuoteJumpStore } from './text-quote-jump.ts';
 import { installTextQuotePopover } from './text-quote-popover.ts';
@@ -418,6 +419,11 @@ export function installSidebarFileTools(ctx: Context): void {
   ctx.effect(
     () => installFileShortcuts(fileOpsBridge),
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools shortcuts',
+  );
+
+  ctx.effect(
+    () => installTerminalShortcuts(),
+    'dsh-plugin-practical-tool-bundle: sidebar-file-tools terminal shortcuts',
   );
 
   // 挂载依赖宿主 sidebarRight / sidebarRightTabs 的统一保存冲突弹窗、关闭确认与独立 Diff Tab

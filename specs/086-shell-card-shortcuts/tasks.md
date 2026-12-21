@@ -28,13 +28,13 @@ description: "侧栏 Shell 卡片 Ctrl+C/V 快捷键增强与功能行更名实�
 
 > **NOTE**: 遵循宪章原则 II，先编写纯 Node 环境函数边界单测（禁止假 DOM 与自指断言），确认实现前失败，实现后全通。
 
-- [ ] T001 [US1] 编写终端剪贴板快捷键纯函数边界单测（覆盖 `detectTerminalPlatform`、`normalizeShortcutKey`、`decideTerminalClipboardShortcut` 与 `resolveClearSelectionMouseModifiers` 的 Windows/Linux 与 macOS 规则、有/无选区、`Ctrl+Shift+C/V`、只读态、`copyHoldActive` 长按防误中断、IME 组合态、AltGraph/附加修饰键与非 C/V 键放行） in `tests/client-terminal-shortcuts.test.ts`
+- [X] T001 [US1] 编写终端剪贴板快捷键纯函数边界单测（覆盖 `detectTerminalPlatform`、`normalizeShortcutKey`、`decideTerminalClipboardShortcut` 与 `resolveClearSelectionMouseModifiers` 的 Windows/Linux 与 macOS 规则、有/无选区、`Ctrl+Shift+C/V`、只读态、`copyHoldActive` 长按防误中断、IME 组合态、AltGraph/附加修饰键与非 C/V 键放行） in `tests/client-terminal-shortcuts.test.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] 实现 Shell 卡片剪贴板快捷键纯逻辑判定函数（`detectTerminalPlatform`、`normalizeShortcutKey`、`decideTerminalClipboardShortcut`、`resolveClearSelectionMouseModifiers`）与捕获阶段控制器 `installTerminalShortcuts`（含非冒泡 `copy` 选区探测、剪贴板写入与回退、非冒泡 `mousedown`+`mouseup` 选区清除、原生 `paste` 优先与 `clipboard.readText()` 单次降级、复制按住抑制状态、失焦重置与完整卸载清理） in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
-- [ ] T003 [P] [US1] 在 `isTextEditingTarget` 中显式包含 `[data-sidebar-terminal], .xterm`，防止文件树 `Ctrl/Cmd+C` 与 `paste` 监听误抢占终端卡片 in `src/client/sidebar-file-tools/file-shortcuts.ts`
-- [ ] T004 [US1] 在功能行客户端入口注册 `ctx.effect(() => installTerminalShortcuts(), ...)` 实现随行热装卸，并更新顶部职责注释 in `src/client/sidebar-file-tools/index.tsx`
+- [X] T002 [US1] 实现 Shell 卡片剪贴板快捷键纯逻辑判定函数（`detectTerminalPlatform`、`normalizeShortcutKey`、`decideTerminalClipboardShortcut`、`resolveClearSelectionMouseModifiers`）与捕获阶段控制器 `installTerminalShortcuts`（含非冒泡 `copy` 选区探测、剪贴板写入与回退、非冒泡 `mousedown`+`mouseup` 选区清除、原生 `paste` 优先与 `clipboard.readText()` 单次降级、复制按住抑制状态、失焦重置与完整卸载清理） in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
+- [X] T003 [P] [US1] 在 `isTextEditingTarget` 中显式包含 `[data-sidebar-terminal], .xterm`，防止文件树 `Ctrl/Cmd+C` 与 `paste` 监听误抢占终端卡片 in `src/client/sidebar-file-tools/file-shortcuts.ts`
+- [X] T004 [US1] 在功能行客户端入口注册 `ctx.effect(() => installTerminalShortcuts(), ...)` 实现随行热装卸，并更新顶部职责注释 in `src/client/sidebar-file-tools/index.tsx`
 
 **Checkpoint**: `pnpm run check` 通过，新增 `tests/client-terminal-shortcuts.test.ts` 全绿，Shell 卡片剪贴板快捷键增强完成。
 
