@@ -60,9 +60,9 @@
 
 **Purpose**: 全量门禁检查与残留引用校验
 
-- [ ] T013 校验 `specs/` 与 `changelogs/` 之外无 `speckit-checklist`、`checklist-template`、`Open Decisions`、`Review Record` 与本机绝对路径残留
-- [ ] T014 运行 `pnpm format && pnpm run full-check` 并确认退出码为 0 且 `git diff origin/main -- src/` 为空
-- [ ] T015 按 `quickstart.md` 完成全部检查项复核并提交最终验证勾选
+- [X] T013 校验 `specs/` 与 `changelogs/` 之外无 `speckit-checklist`、`checklist-template`、`Open Decisions`、`Review Record` 与本机绝对路径残留
+- [X] T014 运行 `pnpm format && pnpm run full-check` 并确认退出码为 0 且 `git diff origin/main -- src/` 为空
+- [X] T015 按 `quickstart.md` 完成全部检查项复核并提交最终验证勾选
 
 ---
 
