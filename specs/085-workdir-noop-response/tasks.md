@@ -40,12 +40,12 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T002 [US1] [Unit: Function I/O] 更新 `tests/change-workdir.test.ts`：将子目录 `path: "."` 与根目录重复调用断言改为精确无变化文案，并补充根目录 `path: "."`、子目录等价绝对路径与零变更事件用例。
+- [X] T002 [US1] [Unit: Function I/O] 更新 `tests/change-workdir.test.ts`：将子目录 `path: "."` 与根目录重复调用断言改为精确无变化文案，并补充根目录 `path: "."`、子目录等价绝对路径与零变更事件用例。
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] [Unit: Function I/O] 在 `src/change-workdir/path.ts` 中复用 `resolveRelativeBase` 计算当前目录规范路径，并在 `ResolvedWorkspaceTarget` 与 `resolveWorkspaceTarget` 的所有成功分支返回 `currentPath`；无效或越界时回退 `workspacePath`。
-- [ ] T004 [US1] [Unit: Function I/O] 在 `src/change-workdir/index.ts` 中新增 `formatUnchangedMessage(cwd, workspace)` 返回 `You are still in ${cwd}. The workspace root is ${workspace}.`，并在执行器中按 `targetPath === currentPath` 优先返回该文案，保持 `cwd` 与 `workspace` 载荷不变。
+- [X] T003 [US1] [Unit: Function I/O] 在 `src/change-workdir/path.ts` 中复用 `resolveRelativeBase` 计算当前目录规范路径，并在 `ResolvedWorkspaceTarget` 与 `resolveWorkspaceTarget` 的所有成功分支返回 `currentPath`；无效或越界时回退 `workspacePath`。
+- [X] T004 [US1] [Unit: Function I/O] 在 `src/change-workdir/index.ts` 中新增 `formatUnchangedMessage(cwd, workspace)` 返回 `You are still in ${cwd}. The workspace root is ${workspace}.`，并在执行器中按 `targetPath === currentPath` 优先返回该文案，保持 `cwd` 与 `workspace` 载荷不变。
 
 **Checkpoint**: User Story 1 可独立通过 `tests/change-workdir.test.ts` 中无变化场景验证。
 
