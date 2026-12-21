@@ -209,7 +209,7 @@
 - 通过 `ctx.inject(['sidebarRightTabs'], ...)` 读取宿主可选注册表，为 `terminal` 标签页定义写入可配置的 `keepMounted: true`，并订阅注册表变化为晚注册或热重载的定义补写；宿主已设为 `true` 时保持原值。
 - 停用「性能优化」行或卸载插件时取消订阅并将修改过的定义恢复为原属性描述符；注册表接口缺失、定义不可扩展或属性不可写时跳过并输出警告日志。
 
-### 文件能力增强
+### 侧栏能力增强
 
 - 隐藏项默认开启：`hidden-files.ts` 通过 `ctx.slots.entries('sidebar.right.pane.tab')` 读取宿主 `setSearchPreferences` 为未手动关闭的工作区开启 `showHidden`，订阅工作区与会话变动同步新工作区，并记录单工作区手动关闭选择。
 - 正文编辑与草稿持久：向宿主 `ctx.documentPreviews` 注册 `loading: 'renderer'` 正文渲染器（并保留兜底槽位覆盖），避免磁盘变更与保存触发宿主 `loading` 或卸载重挂；草稿状态集中在模块级 `SidebarDraftStore` 中持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点；未保存态点击顶栏「Markdown / HTML / SVG / CSV」按钮可直接原地实时渲染临时草稿（Markdown 复用宿主 `MarkdownText`），切回编辑态完整保留光标与撤销栈。`installViewerMenuCoordinator` 通过 `[data-rightbar-col]` 及其父容器浅层观察感知右侧栏挂载与重建，并在 `document.body` 直接子节点浅层捕获顶层门户弹层。
@@ -220,6 +220,7 @@
 - 悬停引用：`hover-mention.ts` 通过纯 CSS 伪元素挂载在文件树文件与文件夹行的主操作元素（`button::after` / `span::after`）紧邻名称右侧展示 `@`，竖直内边距为 0、字号继承文件名字号并以 `align-self: stretch` 顶满操作区高度，由文档级 `pointermove` 与 `pointerout` 热区检测（纵向覆盖整行高度并加宽水平命中区）在指针悬停 `@` 自身时切换宿主成功色令牌；点击在文档捕获阶段按热区坐标拦截并读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变。
 - 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成带绝对路径与 1-based 行列的引用 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片（标签展示 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`，与宿主 `@` 芯片保持一致）；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 复用已有 Tab 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
 - 文件树操作与路径栏跳转：通过宿主 `ctx.contextMenus.register` 为 `file` 与 `directory` 目标注册新建文件、新建文件夹、复制、粘贴、重命名与删除，直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Input`、`Modal`、`Button`、`PathLabel` 与线性图标。上方 `[data-files-path]:not([data-files-entry])` 与 `[data-textpreview-path]` 常驻展示两态轻量输入框，支持直接选中复制与回车跳转并在提交、取消、失焦、聚焦偏离或路径变化时重置为当前路径；会话当前目录经 `session-cwd.ts` 按宿主 `workingDirectory` 投影优先、初始 `cwd` 回退解析，路径栏、工作区根目录保护、目录浏览与文本引用统一使用该目录。目标为非默认工作区的有效目录时，通过 `dsh-sft-dir-browser` 扩展 Tab 复用宿主 `sidebar.files.tree` 工厂呈现目录树并缓存展开态与静默刷新。重命名同步迁移 `SidebarDraftStore` 并通过 `replaceTab` 原地替换关联 Tab；删除联动关闭关联 Tab 并沿用未保存关闭确认保护。聚焦文件树且非文本输入态时支持 `F2`、`Delete` 与 `Ctrl/Cmd+C/V`，空白区域支持右键根目录菜单与聚焦粘贴。子文件夹行右键菜单提供「在新tab打开」，Ctrl/Cmd+左键点击同样触发；当前会话已有该目录的目录浏览 Tab 时聚焦已有 Tab，否则经 `/ops/resolve` 校验目标后新建；文件行、工作区根目录与页面顶部路径标签不提供该操作。
+- Shell 卡片剪贴板快捷键：`terminal-shortcuts.ts` 在文档捕获阶段拦截焦点位于 `[data-sidebar-terminal]` 内 `.xterm` 的剪贴板快捷键，通过非冒泡 `copy` 事件探测 xterm 真实选区文本，借非冒泡 `mousedown` 与 `mouseup` 清除选区，且以 `.xterm-helper-textarea` 的 `readOnly` 属性判定终端可写态。Windows/Linux 下 `Ctrl+C` 有选区时复制并清除选区（按住未松键期间抑制重复事件防止误发中断）、无选区时放行 `^C` 中断，`Ctrl+Shift+C` 仅复制；`Ctrl+V` 与 `Ctrl+Shift+V` 在可写态仅停止事件传播让浏览器原生 `paste` 直接交由 xterm 完成换行归一化与括号粘贴，若同轮宏任务未触发原生 `paste` 再降级读取 `navigator.clipboard.readText()` 派发合成 `paste`；macOS 下 `Cmd+C`/`Cmd+V` 负责复制粘贴并保持 `Ctrl+C` 中断。只读或已退出终端允许复制并禁止粘贴，停用该行时注销全部监听与回退定时器。
 
 ## 依赖复用
 

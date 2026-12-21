@@ -48,15 +48,15 @@ description: "侧栏 Shell 卡片 Ctrl+C/V 快捷键增强与功能行更名实�
 
 ### Implementation for User Story 2
 
-- [ ] T005 [P] [US2] 更新中文元数据标题为「侧栏能力增强」并在描述中补充右侧栏 Shell 卡片 `Ctrl+C`/`Ctrl+V` 增强说明 in `rows/sidebar-file-tools/locale/zh.json`
-- [ ] T006 [P] [US2] 更新英文元数据标题为 `Sidebar tools` 并在描述中补充 sidebar terminal `Ctrl+C`/`Ctrl+V` enhancement in `rows/sidebar-file-tools/locale/en.json`
-- [ ] T007 [P] [US2] 更新章节标题为 `## 侧栏能力增强` 并补充 Shell 卡片 `Ctrl+C`/`Ctrl+V` 快捷键增强条目 in `README.md`
-- [ ] T008 [P] [US2] 更新功能行列表名称为「侧栏能力增强」 in `AGENTS.md`
-- [ ] T009 [P] [US2] 更新注释中的功能行名称为「侧栏能力增强」并补充终端快捷键摘要 in `cordis.patch.yml`
-- [ ] T010 [P] [US2] 更新章节标题为 `### 侧栏能力增强` 并补充 `terminal-shortcuts.ts` 捕获拦截、选区探测/清除与原生粘贴优先机制说明 in `docs/how-it-works.md`
-- [ ] T011 [P] [US2] 更新测试文件地图名称为「侧栏能力增强」并新增 `tests/client-terminal-shortcuts.test.ts` 条目 in `docs/development.md`
-- [ ] T012 [P] [US2] 更新文件与路由注释中的功能行名称为「侧栏能力增强」 in `src/rows.ts` and `src/client/locales.ts`
-- [ ] T013 [P] [US2] 在 `CHANGELOG.md` 写入本次 Shell 卡片 `Ctrl+C`/`Ctrl+V` 增强与功能行更名变更条目 in `CHANGELOG.md`
+- [X] T005 [P] [US2] 更新中文元数据标题为「侧栏能力增强」并在描述中补充右侧栏 Shell 卡片 `Ctrl+C`/`Ctrl+V` 增强说明 in `rows/sidebar-file-tools/locale/zh.json`
+- [X] T006 [P] [US2] 更新英文元数据标题为 `Sidebar tools` 并在描述中补充 sidebar terminal `Ctrl+C`/`Ctrl+V` enhancement in `rows/sidebar-file-tools/locale/en.json`
+- [X] T007 [P] [US2] 更新章节标题为 `## 侧栏能力增强` 并补充 Shell 卡片 `Ctrl+C`/`Ctrl+V` 快捷键增强条目 in `README.md`
+- [X] T008 [P] [US2] 更新功能行列表名称为「侧栏能力增强」 in `AGENTS.md`
+- [X] T009 [P] [US2] 更新注释中的功能行名称为「侧栏能力增强」并补充终端快捷键摘要 in `cordis.patch.yml`
+- [X] T010 [P] [US2] 更新章节标题为 `### 侧栏能力增强` 并补充 `terminal-shortcuts.ts` 捕获拦截、选区探测/清除与原生粘贴优先机制说明 in `docs/how-it-works.md`
+- [X] T011 [P] [US2] 更新测试文件地图名称为「侧栏能力增强」并新增 `tests/client-terminal-shortcuts.test.ts` 条目 in `docs/development.md`
+- [X] T012 [P] [US2] 更新文件与路由注释中的功能行名称为「侧栏能力增强」 in `src/rows.ts` and `src/client/locales.ts`
+- [X] T013 [P] [US2] 在 `CHANGELOG.md` 写入本次 Shell 卡片 `Ctrl+C`/`Ctrl+V` 增强与功能行更名变更条目 in `CHANGELOG.md`
 
 **Checkpoint**: 全部元数据、用户文档、技术文档与变更日志同步完成，`pnpm format && pnpm run full-check` 通过。
 

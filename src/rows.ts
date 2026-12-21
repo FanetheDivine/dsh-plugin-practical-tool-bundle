@@ -30,13 +30,13 @@ export const OFFICIAL_FEATURES_PATH = `${API_BASE}/official-features`;
 /** 压缩参数配置路由：读取或更新上下文压缩阈值参数。 */
 export const COMPACTION_CONFIG_PATH = `${API_BASE}/compaction-config`;
 
-/** 文件能力增强文件读写路由：读取全量文本或手动保存。 */
+/** 侧栏能力增强文件读写路由：读取全量文本或手动保存。 */
 export const SIDEBAR_FILE_TOOLS_FILE_PATH = `${API_BASE}/sidebar-file-tools/file`;
 
-/** 右侧文件栏增强文件操作路由前缀。 */
+/** 侧栏能力增强文件操作路由前缀。 */
 export const SIDEBAR_FILE_TOOLS_OPS_PREFIX = `${API_BASE}/sidebar-file-tools/ops`;
 
-/** 右侧文件栏增强文件操作子路由。 */
+/** 侧栏能力增强文件操作子路由。 */
 export const SIDEBAR_FILE_TOOLS_OPS_PATHS = {
   rename: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/rename`,
   create: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/create`,
