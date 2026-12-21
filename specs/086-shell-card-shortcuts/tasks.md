@@ -66,8 +66,8 @@ description: "侧栏 Shell 卡片 Ctrl+C/V 快捷键增强与功能行更名实�
 
 **Purpose**: 审查测试与宪章合规性，执行完整构建与产物检查，并在四重隔离同版本真实 DSH 宿主上端到端验证插件装载、中英文更名、Shell 卡片 `Ctrl+C`/`Ctrl+V` 交互、只读/非终端边界与热卸载恢复。
 
-- [ ] T014 审查新增代码与测试是否满足宪章原则 II（零假 DOM、纯函数边界完整）、原则 III（注释与文档单源同步）与原则 V（无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 验证退出码为 0
-- [ ] T015 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/086-shell-card-shortcuts/quickstart.md` 执行四重隔离实机验证（含基准用例与专项验证：中英文行标题、有选区 `Ctrl+C` 复制并清选区、无选区 `Ctrl+C` 中断阻塞进程、`Ctrl+V` 与 `Ctrl+Shift+V` 单次粘贴、退出态只读复制/禁止粘贴、非终端区域隔离、热停用恢复与控制台零报错），清理全部隔离目录并记录实机结论
+- [X] T014 审查新增代码与测试是否满足宪章原则 II（零假 DOM、纯函数边界完整）、原则 III（注释与文档单源同步）与原则 V（无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 验证退出码为 0
+- [X] T015 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/086-shell-card-shortcuts/quickstart.md` 执行四重隔离实机验证（含基准用例与专项验证：中英文行标题、有选区 `Ctrl+C` 复制并清选区、无选区 `Ctrl+C` 中断阻塞进程、`Ctrl+V` 与 `Ctrl+Shift+V` 单次粘贴、退出态只读复制/禁止粘贴、非终端区域隔离、热停用恢复与控制台零报错），清理全部隔离目录并记录实机结论
 
 ---
 
