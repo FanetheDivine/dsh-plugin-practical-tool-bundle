@@ -4,7 +4,9 @@ import {
   decideTerminalClipboardShortcut,
   detectTerminalPlatform,
   normalizeShortcutKey,
+  planTerminalPasteCompletion,
   resolveClearSelectionMouseModifiers,
+  type TerminalPasteCompletionInput,
   type TerminalShortcutInput,
 } from '../src/client/sidebar-file-tools/terminal-shortcuts.ts';
 
@@ -308,6 +310,55 @@ describe('decideTerminalClipboardShortcut - 通用边界', () => {
     expect(
       decideTerminalClipboardShortcut(makeInput({ code: 'KeyA', key: 'a', ctrlKey: true })),
     ).toEqual({ kind: 'passthrough' });
+  });
+});
+
+describe('planTerminalPasteCompletion', () => {
+  /** 构造默认目标可用、原生粘贴已发生的粘贴完成输入。 */
+  function makePasteInput(
+    overrides: Partial<TerminalPasteCompletionInput> = {},
+  ): TerminalPasteCompletionInput {
+    return {
+      nativePasteSeen: true,
+      clipboardText: null,
+      targetReady: true,
+      ...overrides,
+    };
+  }
+
+  it('目标不可用时返回空计划', () => {
+    expect(planTerminalPasteCompletion(makePasteInput({ targetReady: false }))).toEqual([]);
+    expect(
+      planTerminalPasteCompletion(
+        makePasteInput({ targetReady: false, nativePasteSeen: false, clipboardText: 'echo HI' }),
+      ),
+    ).toEqual([]);
+  });
+
+  it('原生粘贴已发生时只清除高亮，不重复写入文本', () => {
+    expect(planTerminalPasteCompletion(makePasteInput())).toEqual(['clear-selection-highlight']);
+    expect(
+      planTerminalPasteCompletion(
+        makePasteInput({ nativePasteSeen: true, clipboardText: 'should-not-paste' }),
+      ),
+    ).toEqual(['clear-selection-highlight']);
+  });
+
+  it('原生粘贴缺失且剪贴板非空时先回退粘贴再清除高亮', () => {
+    for (const clipboardText of ['echo ONE', 'echo ONE\necho TWO', '   ', '\n']) {
+      expect(
+        planTerminalPasteCompletion(makePasteInput({ nativePasteSeen: false, clipboardText })),
+      ).toEqual(['paste-clipboard', 'clear-selection-highlight']);
+    }
+  });
+
+  it('原生粘贴缺失且剪贴板为空或不可读时返回空计划', () => {
+    expect(
+      planTerminalPasteCompletion(makePasteInput({ nativePasteSeen: false, clipboardText: null })),
+    ).toEqual([]);
+    expect(
+      planTerminalPasteCompletion(makePasteInput({ nativePasteSeen: false, clipboardText: '' })),
+    ).toEqual([]);
   });
 });
 
