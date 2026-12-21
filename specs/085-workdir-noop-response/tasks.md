@@ -73,10 +73,10 @@
 
 **Purpose**: 文档同步、质量门禁与收尾核查。
 
-- [ ] T007 [P] 更新 `docs/how-it-works.md` 工作区目录切换工具说明，补充目录未变化时的返回文案与不重复记录变更语义。
-- [ ] T008 [P] 更新 `CHANGELOG.md` 的 `Unreleased / Fixed`，记录 `change_workdir` 无变化提示修复。
-- [ ] T009 运行 `pnpm format && pnpm run full-check`，确认退出码为 0。
-- [ ] T010 复核测试与脚本符合宪章原则 II、IV、VII，确认无前端或通信变更因此无需隔离实机测试。
+- [X] T007 [P] 更新 `docs/how-it-works.md` 工作区目录切换工具说明，补充目录未变化时的返回文案与不重复记录变更语义。
+- [X] T008 [P] 更新 `CHANGELOG.md` 的 `Unreleased / Fixed`，记录 `change_workdir` 无变化提示修复。
+- [X] T009 运行 `pnpm format && pnpm run full-check`，确认退出码为 0。
+- [X] T010 复核测试与脚本符合宪章原则 II、IV、VII，确认无前端或通信变更因此无需隔离实机测试。
 
 ---
 

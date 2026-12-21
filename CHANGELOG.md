@@ -12,3 +12,4 @@
 ### Fixed
 
 - 修复 `package.json` 中 10 个子路径导出的 `types` 声明与 `tsconfig.build.json` 实际生成路径不一致的问题，并调整 `scripts.release` 顺序为先 `pnpm format` 再 `pnpm run full-check`。
+- 修复 `change_workdir` 在解析目标与当前目录一致时仍返回 `Working directory changed` 的问题：现返回 `You are still in <cwd>. The workspace root is <workspace>.`，且不重复记录目录变更。
