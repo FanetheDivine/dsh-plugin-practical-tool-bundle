@@ -38,10 +38,10 @@ description: "Task list for concise mode system prompt file reference format"
 
 **Purpose**: 同步技术文档与变更日志，完成测试合规审查与全量质量门禁
 
-- [ ] T003 [P] 更新 `docs/how-it-works.md` 中 `codex:communication`（order `140`）的说明，补充简洁模式文件绝对路径与 GitHub Markdown 行号引用格式规则
-- [ ] T004 [P] 更新 `docs/development.md` 中 `tests/codex-behavior.test.ts` 的测试条目说明，与当前五段注册、段序、非空预算与卸载释放覆盖保持一致
-- [ ] T005 [P] 更新 `CHANGELOG.md` 的 `## Unreleased` -> `### Changed`，录入简洁模式系统提示词新增标准 Markdown 文件绝对路径与 GitHub Markdown 行号引用规则条目
-- [ ] T006 审查 `src/codex-behavior/prompts.ts`、`tests/codex-behavior.test.ts`、`docs/how-it-works.md`、`docs/development.md` 与 `CHANGELOG.md` 满足宪章原则 II、原则 III 与原则 V，运行 `pnpm format && pnpm run full-check` 并验证退出码为 `0`
+- [X] T003 [P] 更新 `docs/how-it-works.md` 中 `codex:communication`（order `140`）的说明，补充简洁模式文件绝对路径与 GitHub Markdown 行号引用格式规则
+- [X] T004 [P] 更新 `docs/development.md` 中 `tests/codex-behavior.test.ts` 的测试条目说明，与当前五段注册、段序、非空预算与卸载释放覆盖保持一致
+- [X] T005 [P] 更新 `CHANGELOG.md` 的 `## Unreleased` -> `### Changed`，录入简洁模式系统提示词新增标准 Markdown 文件绝对路径与 GitHub Markdown 行号引用规则条目
+- [X] T006 审查 `src/codex-behavior/prompts.ts`、`tests/codex-behavior.test.ts`、`docs/how-it-works.md`、`docs/development.md` 与 `CHANGELOG.md` 满足宪章原则 II、原则 III 与原则 V，运行 `pnpm format && pnpm run full-check` 并验证退出码为 `0`
 
 ---
 
