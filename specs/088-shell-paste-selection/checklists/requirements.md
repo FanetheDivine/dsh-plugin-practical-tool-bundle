@@ -23,8 +23,8 @@
 
 - [x] CHK007 所有验收场景均区分 `[Unit: Function I/O]` 与 `[Real-Device: DSH]`，符合宪章原则 II
 - [x] CHK008 所有成功标准可量化、可验证，且与技术实现解耦
-- [ ] CHK009 完整规格文档获得用户 `Approved` 或 `Waived` 并记录在 `Review Record`
+- [x] CHK009 完整规格文档获得用户 `Approved` 或 `Waived` 并记录在 `Review Record`
 
 ## Notes
 
-- 待用户确认规格后勾选 CHK009 并记录 `Review Record`。
+- 规格已获用户确认并记录 `Review Record`，全部 9 项需求质量检查通过。

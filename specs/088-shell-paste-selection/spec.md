@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Approved
 
 **Input**: User description: "shell里ctrl+v后 粘贴的内容会被选中，粘贴的内容处于被选中的状态，不该如此"
 
@@ -23,7 +23,8 @@
 
 ## Review Record
 
-- 2026-12-22 | Decision: Draft | Scope: current full document | Open items: none | Risks: 依赖宿主 `@xterm/xterm` 的空粘贴事件与括号粘贴模式契约，将在隔离实机阶段分别验证 Git Bash、`cmd.exe` 与 Windows PowerShell
+- 2026-12-22 | Decision: Approved | Scope: current full document | Open items: none | Risks: 依赖宿主 `@xterm/xterm` 的空粘贴事件与括号粘贴模式契约，将在隔离实机阶段分别验证 Git Bash、`cmd.exe` 与 Windows PowerShell
+- 2026-12-22 | Decision: Approved | Scope: user confirmed continue implementation autonomously
 
 ## User Scenarios & Testing *(mandatory)*
 
