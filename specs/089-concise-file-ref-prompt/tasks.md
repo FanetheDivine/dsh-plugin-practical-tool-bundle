@@ -24,11 +24,11 @@ description: "Task list for concise mode system prompt file reference format"
 
 ### Tests for User Story 1
 
-- [ ] T001 [US1] 核查 `tests/codex-behavior.test.ts` 与 `tests/lite-preset.test.ts` 的函数边界测试覆盖（注册名、依赖、段名与段序 `100`–`140`、非空、无插值与禁用品牌名、词数预算 `(500, 700]`、卸载释放 5 次及 `preset-lite` 声明），确认符合宪章原则 II 且不引入提示词原文断言
+- [X] T001 [US1] 核查 `tests/codex-behavior.test.ts` 与 `tests/lite-preset.test.ts` 的函数边界测试覆盖（注册名、依赖、段名与段序 `100`–`140`、非空、无插值与禁用品牌名、词数预算 `(500, 700]`、卸载释放 5 次及 `preset-lite` 声明），确认符合宪章原则 II 且不引入提示词原文断言
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] 更新 `src/codex-behavior/prompts.ts` 的 `COMMUNICATION` 常量与注释，在 `## Communication` 中新增文件引用格式规则（标准 Markdown 链接 `[label](destination)`、不带 `file://` 的文件系统绝对路径与 GitHub Markdown `#L10` / `#L10-L20` 行号片段）
+- [X] T002 [US1] 更新 `src/codex-behavior/prompts.ts` 的 `COMMUNICATION` 常量与注释，在 `## Communication` 中新增文件引用格式规则（标准 Markdown 链接 `[label](destination)`、不带 `file://` 的文件系统绝对路径与 GitHub Markdown `#L10` / `#L10-L20` 行号片段）
 
 **Checkpoint**: `codex-behavior` 提示词更新完成且 `tests/codex-behavior.test.ts`、`tests/lite-preset.test.ts` 通过
 
