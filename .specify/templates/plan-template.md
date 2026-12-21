@@ -1,34 +1,8 @@
 # Implementation Plan: [FEATURE]
 
-**Branch**: `[###-feature-name]` | **Date**: [DATE] | **Spec**: [link]
-
-**Input**: Feature specification from `/specs/[###-feature-name]/spec.md`
-
-**Status**: Draft
+**Branch**: `[###-feature-name]` | **Date**: [DATE] | **Spec**: [spec.md](./spec.md)
 
 **Note**: This template is filled in by the `/speckit-plan` command; its definition describes the execution workflow.
-
-## Open Decisions
-
-<!--
-Status values:
-- Draft: the current full document is not approved or waived.
-- Approved: the user approved the current full document.
-- Waived: the user waived the review and accepted the recorded risks.
-Record each undecided question with a stable id and its dependencies.
--->
-
-- [ ] [D-001] [Question] | Depends on: none | Status: not asked
-
-## Clarifications
-
-### Session [DATE]
-
-- [D-001] Q: [Question] -> A: [Answer]
-
-## Review Record
-
-- [DATE] | Decision: [Approved|Waived] | Scope: current full document | Open items: [none|list] | Risks: [none|list]
 
 ## Summary
 
@@ -72,12 +46,14 @@ Record each undecided question with a stable id and its dependencies.
 
 ```text
 specs/[###-feature]/
+├── spec.md              # Feature specification (/speckit-specify)
+├── research.md          # Exploration & technical research (/speckit-specify, /speckit-plan)
+├── references/          # Cached external docs & UI assets (when applicable)
 ├── plan.md              # This file (/speckit-plan command output)
-├── research.md          # Phase 0 output (/speckit-plan command)
 ├── data-model.md        # Phase 1 output (/speckit-plan command)
 ├── quickstart.md        # Phase 1 output (/speckit-plan command)
 ├── contracts/           # Phase 1 output (/speckit-plan command)
-└── tasks.md             # Phase 2 output (/speckit-tasks command - NOT created by /speckit-plan)
+└── tasks.md             # Task breakdown (/speckit-tasks command)
 ```
 
 ### Source Code (repository root)

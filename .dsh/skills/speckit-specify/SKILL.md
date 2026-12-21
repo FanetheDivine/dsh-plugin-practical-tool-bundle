@@ -1,114 +1,35 @@
 ---
 name: "speckit-specify"
-description: "Create or update the feature specification from a natural language feature description."
-metadata:
-  author: dsh-plugin-practical-tool-bundle
-  source: local
+description: "Explore context, cache external references, and create or update the feature specification."
 ---
 
-## User Input
+# Specify Feature
 
-```text
-$ARGUMENTS
-```
+Explore repository context, cache external references, and produce `specs/<NNN>-<name>/spec.md` and `research.md`.
 
-You **MUST** consider the user input before proceeding (if not empty).
+## Steps
 
-## Outline
+1. Resolve `FEATURE_DIR=specs/<segment>/` and `SPEC_FILE=FEATURE_DIR/spec.md` from the segment after the last `/` of `git branch --show-current`. Stop and instruct the user to run `/speckit-worktree-create` when the segment fails to match `^[0-9]{3,}-`.
 
-The text the user typed after `/speckit-specify` in the triggering message **is** the feature description. Assume you always have it available in this conversation even if `$ARGUMENTS` appears literally below. Do not ask the user to repeat it unless they provided an empty command.
+2. **Explore and cache**:
+   - Inspect relevant source files, project docs, and `.specify/constitution.md`.
+   - Initialize `FEATURE_DIR/research.md` from `.specify/templates/research-template.md` and record findings, constraints, and facts under `Repository Findings`.
+   - Fetch user-provided external docs or UI sources such as Figma URLs, web docs, and screenshots into `FEATURE_DIR/references/` and index them under `External References` in `FEATURE_DIR/research.md`.
+   - Follow `.specify/constitution.md` Principle V (Public References): commit only public URLs and repository-relative paths; for private or restricted sources, record sanitized summaries and omit private URLs.
 
-Generate the specification draft. Formal requirement questions are owned by the mandatory `speckit-clarify` stage; do not conduct the interview here.
+3. **Write `SPEC_FILE`**:
+   - Read `.specify/templates/spec-template.md` and preserve its section order and headings.
+   - Remove inapplicable optional sections.
+   - Focus on WHAT and WHY at the user and business level.
+   - Write testable functional requirements and measurable, technology-agnostic success criteria.
+   - Record reasonable defaults in Assumptions.
 
-1. **Generate a concise short name** (2-4 words) for the feature:
+4. **Clarify requirements**:
+   - Follow `speckit-clarify` rules whenever material ambiguities arise in scope, behavior, or acceptance boundaries.
+   - Update `SPEC_FILE` and `research.md` with each confirmed decision.
 
-   - Analyze the feature description and extract the most meaningful keywords.
-   - Create a 2-4 word short name that captures the essence of the feature.
-   - Use action-noun format when possible.
-   - Preserve technical terms and acronyms.
-   - Keep the name concise but descriptive.
+5. **Self-check**:
+   - Verify that `SPEC_FILE` contains testable requirements, measurable success criteria, clear scope, and defined edge cases.
+   - Fix any gaps or unresolved placeholders in place.
 
-2. **Locate the feature directory** from the current branch:
-
-   ```sh
-   git branch --show-current
-   ```
-
-   The branch MUST have the form `<type>/<NNN>-<name>`; take the part after the last `/`; it MUST
-   match `^[0-9]{3,}-`. The feature directory `FEATURE_DIR` is `specs/<that part>/`. When the
-   branch does not match, stop and tell the user to run `/speckit-worktree-create` first. Work in
-   a feature worktree, never in the primary checkout.
-
-3. **Create the spec feature directory**:
-
-   Read `.specify/templates/spec-template.md` as the spec template.
-
-   - If `<feature directory>/spec.md` exists, update it in place:
-     - Read the current file and keep every section this change does not touch, including `Open Decisions`, `Clarifications`, and `Review Record`.
-     - Rewrite the affected user stories, functional requirements, success criteria, and edge cases.
-     - Append new requirements with fresh `FR-###` numbers and keep existing numbers stable.
-     - Set the document status to `Draft`.
-     - Record the source issue id and the affected sections in `Clarifications`.
-     - Keep still-valid technical decisions and completed task records when plan or tasks are regenerated.
-   - Otherwise create the feature directory and write a spec following the template to `<feature directory>/spec.md`.
-   - Set `SPEC_FILE` to `<feature directory>/spec.md`.
-
-   Create only one feature per invocation.
-
-4. Use the spec template to understand required sections, including `Open Decisions`, `Clarifications`, and `Review Record`.
-
-5. **IF EXISTS**: Load `.specify/constitution.md` for project principles and governance constraints.
-
-6. Build the draft:
-
-   1. Parse the feature description. If it is empty, report: `No feature description provided`.
-   2. Extract actors, actions, data, constraints, goals, and acceptance intent.
-   3. Record each material unanswered requirement as a stable `Open Decisions` item with its recommendation, rationale, and dependencies.
-   4. Fill in assumptions only when a reasonable default does not materially affect scope or acceptance.
-   5. Populate User Scenarios, Functional Requirements, Success Criteria, and Key Entities using the template structure.
-   6. Set the document status to `Draft`.
-
-7. Write the specification to `SPEC_FILE` while preserving section order and headings. Do not ask the user clarification questions in this command.
-
-8. **Specification Quality Validation**:
-
-   1. Create `<feature directory>/checklists/requirements.md` using `.specify/templates/checklist-template.md` as the structure.
-   2. Validate the draft against every checklist item.
-   3. If quality items fail, revise the draft until they pass or the remaining ambiguity is represented as an open decision.
-   4. Unanswered requirements do not block draft completion; they remain visible in `Open Decisions` and block planning until mandatory clarification resolves or explicitly waives them.
-   5. Update the checklist with current pass/fail status after each revision.
-
-## Completion Report
-
-Report:
-
-- `FEATURE_DIR`
-- `SPEC_FILE`
-- Checklist results
-- Open decision count
-- Review status: `Draft`
-
-The next stage is always mandatory:
-
-```text
-/speckit-clarify
-```
-
-Do not proceed to `/speckit-plan` from this command.
-
-## Quick Guidelines
-
-- Focus on **WHAT** users need and **WHY**.
-- Avoid HOW to implement; no technology stack, APIs, or code structure.
-- Written for business stakeholders and developers.
-- Do not embed implementation checklists in the spec.
-- Material gaps belong to `Open Decisions`, not silent guesses.
-- Each requirement remains testable and each success criterion remains measurable.
-- Preserve command names, code identifiers, API field names, and established product names in their original spelling.
-
-## Done When
-
-- [ ] Specification draft is written to `SPEC_FILE`.
-- [ ] Material gaps are recorded in `Open Decisions`.
-- [ ] The requirements checklist is created and validated.
-- [ ] Completion report points to mandatory `speckit-clarify`.
+6. Report `SPEC_FILE` and `FEATURE_DIR/research.md`, then pause for user confirmation before proceeding to `/speckit-plan`.
