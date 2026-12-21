@@ -347,9 +347,7 @@ describe('planTerminalPasteCompletion', () => {
   it('原生粘贴缺失且剪贴板非空时先回退粘贴再清除高亮', () => {
     for (const clipboardText of ['echo ONE', 'echo ONE\necho TWO', '   ', '\n']) {
       expect(
-        planTerminalPasteCompletion(
-          makePasteInput({ nativePasteSeen: false, clipboardText }),
-        ),
+        planTerminalPasteCompletion(makePasteInput({ nativePasteSeen: false, clipboardText })),
       ).toEqual(['paste-clipboard', 'clear-selection-highlight']);
     }
   });
