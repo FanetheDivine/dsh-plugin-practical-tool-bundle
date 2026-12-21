@@ -59,11 +59,11 @@
 
 ### Tests for User Story 2
 
-- [ ] T005 [US2] [Unit: Function I/O] 复核并补充 `tests/change-workdir.test.ts`：验证实际切换到子目录、复位到根目录、错误分支与越界调用均继续返回原有文案或错误码，且目录状态不变。
+- [X] T005 [US2] [Unit: Function I/O] 复核并补充 `tests/change-workdir.test.ts`：验证实际切换到子目录、复位到根目录、错误分支与越界调用均继续返回原有文案或错误码，且目录状态不变。
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] [Unit: Function I/O] 核对 `src/change-workdir/index.ts` 的消息分支顺序：仅 `targetPath === currentPath` 走无变化文案，其余保持工作区根复位与子目录变更文案，所有错误在 `workingDirectory.set()` 之前抛出。
+- [X] T006 [US2] [Unit: Function I/O] 核对 `src/change-workdir/index.ts` 的消息分支顺序：仅 `targetPath === currentPath` 走无变化文案，其余保持工作区根复位与子目录变更文案，所有错误在 `workingDirectory.set()` 之前抛出。
 
 **Checkpoint**: User Story 1 与 User Story 2 均通过 `tests/change-workdir.test.ts` 验证，既有行为无回归。
 

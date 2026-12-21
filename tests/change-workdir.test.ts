@@ -329,6 +329,31 @@ describe('change_workdir 工具与路径解析', () => {
     expect(host.notices).toHaveLength(0);
   });
 
+  it('实际切换到子目录与复位到根目录仍返回原有文案并记录变更', async () => {
+    const ws = createTempDir('dsh-cwd-ws-');
+    const subDir = join(ws, 'packages');
+    mkdirSync(subDir, { recursive: true });
+    const host = makeWorkdirHost(ws);
+    apply(host.ctx);
+    const tool = requireTool(host.registered);
+
+    const changed = await tool.execute({ path: 'packages' }, { agent: host.agent });
+    expect(changed).toEqual({
+      message: CHANGE_WORKDIR_CHANGED_MESSAGE,
+      cwd: realpathSync(subDir),
+      workspace: ws,
+    });
+    expect(host.events).toEqual([realpathSync(subDir)]);
+
+    const reset = await tool.execute({ path: '..' }, { agent: host.agent });
+    expect(reset).toEqual({
+      message: CHANGE_WORKDIR_RESET_MESSAGE,
+      cwd: ws,
+      workspace: ws,
+    });
+    expect(host.events).toEqual([realpathSync(subDir), ws]);
+  });
+
   it('拒绝越界相对路径、工作区外绝对路径、普通文件、不存在目录并输出含 workspaceRoot 的错误信息', async () => {
     const ws = createTempDir('dsh-cwd-ws-');
     const outside = createTempDir('dsh-cwd-out-');
