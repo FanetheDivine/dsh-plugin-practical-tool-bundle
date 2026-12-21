@@ -48,9 +48,9 @@
 
 **Independent Test**: 核对 `AGENTS.md` 与 `docs/development.md` 与新技能、新模板完全一致，且 `specs/`/`changelogs/` 外无旧流程残留引用。
 
-- [ ] T010 [P] [US3] 更新 `AGENTS.md` 的 `# 开发流程`（`## 主流程`、`## 关于 issue 的说明`、`## 提交规则`）与索引描述对齐模板
-- [ ] T011 [P] [US3] 更新 `docs/development.md` 的 `## Spec Kit 流程`、`## 维护 Spec Kit 流程` 与 `## 文件地图` 对齐模板
-- [ ] T012 [US3] 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次迁移变更记录
+- [X] T010 [P] [US3] 更新 `AGENTS.md` 的 `# 开发流程`（`## 主流程`、`## 关于 issue 的说明`、`## 提交规则`）与索引描述对齐模板
+- [X] T011 [P] [US3] 更新 `docs/development.md` 的 `## Spec Kit 流程`、`## 维护 Spec Kit 流程` 与 `## 文件地图` 对齐模板
+- [X] T012 [US3] 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次迁移变更记录
 
 **Checkpoint**: 流程文档与变更日志同步完成，独立提交本阶段。
 

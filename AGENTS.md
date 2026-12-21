@@ -10,7 +10,7 @@ DSH 插件 `dsh-plugin-practical-tool-bundle`（中文标题「DSH实用工具�
 - [README.md](./README.md)：面向用户的功能简介。
 - [how-it-works.md](./docs/how-it-works.md)：行结构、路由与前端装卸。
 - [known-risks.md](./docs/known-risks.md)：已知风险与宿主限制。
-- [development.md](./docs/development.md)：本地开发、命令、测试与文件地图。
+- [development.md](./docs/development.md)：本地开发、命令、测试、Spec Kit 命令一览、worktree 脚本维护与文件地图。
 - [i18n.md](./docs/i18n.md)：插件与行元数据、前端字典的国际化规范。
 
 # 主工作区
@@ -34,17 +34,15 @@ DSH 插件 `dsh-plugin-practical-tool-bundle`（中文标题「DSH实用工具�
 
 ## 主流程
 
-| 步骤 | skill | 触发条件 |
+| 步骤 | skill | 说明 |
 | --- | --- | --- |
-| 1 | `speckit-worktree-create` | 必做 |
-| 2 | `speckit-specify` | 必做 |
-| 3 | `speckit-clarify` | 必做 |
-| 4 | `speckit-plan` | 必做 |
-| 5 | `speckit-tasks` | 必做 |
-| 6 | `speckit-analyze` | 按需；变更涉及范围广或改动较多时改为必做 |
-| 7 | `speckit-implement` | 必做 |
-| 8 | `speckit-worktree-finish` | 用户验收或放弃后执行 |
-| — | `speckit-intake` | 处理 `issue` 时 |
+| 1 | `speckit-worktree-create` |  |
+| 2 | `speckit-specify` |  |
+| 3 | `speckit-plan` |  |
+| 4 | `speckit-tasks` |  |
+| 5 | `speckit-analyze` | 按需；变更涉及范围广或改动较多时改为必做 |
+| 6 | `speckit-implement` |  |
+| 7 | `speckit-worktree-finish` | 用户验收或放弃后执行 |
 
 ## 关于 `issue` 的说明
 
@@ -56,16 +54,11 @@ DSH 插件 `dsh-plugin-practical-tool-bundle`（中文标题「DSH实用工具�
 
 处理 `issue` 时 MUST 遵循 `speckit-intake` 的流程。
 
-`issue` 会被记录在 `issues.md`。
-
 ## 提交规则
 
-- 规划文档在三个门禁节点形成独立 commit，范围包含 `spec.md`、`plan.md`、`tasks.md`、`issues.md` 与设计产物：
-  1. 完整规格获得 `Approved` 或 `Waived` 后提交一次。
-  2. 完整计划获得 `Approved` 或 `Waived` 且 `tasks.md` 就绪后提交一次。
-  3. 中途经 `speckit-intake` 更新文档后、恢复实施前提交一次。
+- 主流程中产生文件变更的每个步骤结束后 MUST commit。
 - `tasks.md` 的每个实施阶段 MUST 对应一个 commit，包含本阶段产出与对应任务的 `[X]` 勾选。
-- 已提交的规划与实施 commit 禁止使用 `git reset` 或交互式 rebase 抹除。
+- 已提交的 commit 禁止使用 `git reset` 或交互式 rebase 抹除。
 
 # 发布前检查
 
