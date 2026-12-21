@@ -44,12 +44,12 @@ description: "侧栏 Shell 卡片粘贴后清除内容选中态实施任务清�
 
 **Independent Test**: 核对 `README.md`、`rows/sidebar-file-tools/locale/{zh,en}.json`、`docs/how-it-works.md`、`docs/known-risks.md` 与 `CHANGELOG.md` 描述与实现一致且无重复归属。
 
-- [ ] T003 [P] 在 Shell 卡片说明中补充粘贴后内容保持普通输入状态 in `README.md`
-- [ ] T004 [P] 在功能行双语描述中补充粘贴后保持普通输入状态 in `rows/sidebar-file-tools/locale/zh.json` and `rows/sidebar-file-tools/locale/en.json`
-- [ ] T005 [P] 更新 Shell 卡片快捷键机制说明，补充空 `paste` 自门控清除 readline 活动选区与隐藏输入框清空逻辑 in `docs/how-it-works.md`
-- [ ] T006 [P] 记录空 `paste` 事件与括号粘贴模式契约的宿主升级风险 in `docs/known-risks.md`
-- [ ] T007 [P] 在 `CHANGELOG.md` 新增本次 Shell 卡片粘贴后选中高亮修复条目 in `CHANGELOG.md`
-- [ ] T008 [P] 更新 `Spec` 检查清单与 `Review Record` 状态 in `specs/088-shell-paste-selection/checklists/requirements.md`
+- [X] T003 [P] 在 Shell 卡片说明中补充粘贴后内容保持普通输入状态 in `README.md`
+- [X] T004 [P] 在功能行双语描述中补充粘贴后保持普通输入状态 in `rows/sidebar-file-tools/locale/zh.json` and `rows/sidebar-file-tools/locale/en.json`
+- [X] T005 [P] 更新 Shell 卡片快捷键机制说明，补充空 `paste` 自门控清除 readline 活动选区与隐藏输入框清空逻辑 in `docs/how-it-works.md`
+- [X] T006 [P] 记录空 `paste` 事件与括号粘贴模式契约的宿主升级风险 in `docs/known-risks.md`
+- [X] T007 [P] 在 `CHANGELOG.md` 新增本次 Shell 卡片粘贴后选中高亮修复条目 in `CHANGELOG.md`
+- [X] T008 [P] 更新 `Spec` 检查清单与 `Review Record` 状态 in `specs/088-shell-paste-selection/checklists/requirements.md`
 
 **Checkpoint**: 全部用户文档、技术文档、元数据与变更日志同步完成。
 
