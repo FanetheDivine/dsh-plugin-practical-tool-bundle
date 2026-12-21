@@ -122,13 +122,14 @@
 | `tests/client-language-loader.test.ts` | 10 种语言分包按需映射、纯文本先行热注入与降级 |
 | `tests/client-sidebar-hover-mention.test.ts` | 右侧文件树 `@` 提及拼写、宿主引用写入与点击隔离 |
 | `tests/client-sidebar-text-quote.test.ts` | 选中文本引用：引用标签拼写、源码行列反查与越界钳制 |
-| `tests/client-sidebar-file-tools.test.ts` | 文件能力增强：大文件限制、409 冲突、字号配置读写与编辑器模型 |
+| `tests/client-sidebar-file-tools.test.ts` | 侧栏能力增强：大文件限制、409 冲突、字号配置读写与编辑器模型 |
 | `tests/client-sidebar-file-ops.test.ts` | 文件树右键、行内编辑与子文件夹新 Tab 打开的逻辑与路径校验 |
+| `tests/client-terminal-shortcuts.test.ts` | 侧栏 Shell 卡片 `Ctrl+C`/`Ctrl+V` 剪贴板快捷键跨平台判定与边界逻辑 |
 | `tests/client-path-bar-edit.test.ts` | 上方路径栏编辑：路径规范化、校验与跳转逻辑 |
 | `tests/client-editor-comment.test.ts` | 编辑态注释切换逻辑 |
 | `tests/client-editor-shortcut-host.test.ts` | 宿主快捷键注册表接管与降级逻辑 |
 | `tests/client-selection-info.test.ts` | 编辑态选区信息：Unicode 码点计数、行列格式、边界钳制 |
-| `tests/sidebar-file-tools-host.test.ts` | 文件能力增强后端读写与编码校验 |
+| `tests/sidebar-file-tools-host.test.ts` | 侧栏能力增强后端读写与编码校验 |
 | `tests/sidebar-file-ops-host.test.ts` | `/ops/*` 文件操作路由：目录浏览、重命名、删除、根目录保护与隔离临时目录边界 |
 | `tests/package-pack.test.ts` | 最小发布防线：`npm pack --dry-run` 校验全量构建产物、`exports` 目标、元数据与进出包边界（产物测试） |
 | `tests/pack-report.test.ts` | `npm pack --json` 多形态报告解析与非法输入边界 |

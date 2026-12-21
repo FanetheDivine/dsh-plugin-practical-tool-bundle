@@ -25,7 +25,7 @@ export function isTextEditingTarget(target: EventTarget | null): boolean {
   if (target instanceof HTMLElement && target.isContentEditable) return true;
   if (
     target.closest(
-      'input, textarea, [contenteditable="true"], [contenteditable=""], .cm-editor, [data-dsh-sft-inline-host], [data-dsh-sft-path-edit]',
+      'input, textarea, [contenteditable="true"], [contenteditable=""], .cm-editor, [data-dsh-sft-inline-host], [data-dsh-sft-path-edit], [data-sidebar-terminal], .xterm',
     ) !== null
   ) {
     return true;
