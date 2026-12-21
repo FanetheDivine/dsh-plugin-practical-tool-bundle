@@ -59,8 +59,8 @@ description: "侧栏 Shell 卡片粘贴后清除内容选中态实施任务清�
 
 **Purpose**: 审查测试与宪章合规性，执行完整构建与产物检查，并在四重隔离同版本 DSH 宿主上端到端验证。
 
-- [ ] T009 审查新增代码与测试是否满足宪章原则 II（零假 DOM、纯函数边界完整）、原则 III（注释与文档单源同步）与原则 V（无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 验证退出码为 0
-- [ ] T010 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/088-shell-paste-selection/quickstart.md` 执行四重隔离实机验证（Git Bash 单行与多行粘贴无高亮且多行不逐行执行、`cmd.exe` 与 Windows PowerShell 无额外转义输入、只读/退出态与非终端区域回归、停用恢复与控制台零报错），清理全部隔离目录并记录实机结论
+- [X] T009 审查新增代码与测试是否满足宪章原则 II（零假 DOM、纯函数边界完整）、原则 III（注释与文档单源同步）与原则 V（无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 验证退出码为 0
+- [X] T010 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/088-shell-paste-selection/quickstart.md` 执行四重隔离实机验证（Git Bash 单行与多行粘贴无高亮且多行不逐行执行、`cmd.exe` 与 Windows PowerShell 无额外转义输入、只读/退出态与非终端区域回归、停用恢复与控制台零报错），清理全部隔离目录并记录实机结论
 
 ---
 
