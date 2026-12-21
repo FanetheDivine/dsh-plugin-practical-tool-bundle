@@ -17,10 +17,10 @@
 
 **Independent Test**: 比对 `.specify/templates/` 全部 5 个文件与模板仓库，diff 为空且无 `checklist-template.md`。
 
-- [ ] T001 [US1] 删除已废弃的 `.specify/templates/checklist-template.md`
-- [ ] T002 [P] [US1] 新增 `.specify/templates/research-template.md` 对齐模板仓库
-- [ ] T003 [P] [US1] 更新 `.specify/templates/spec-template.md` 与 `.specify/templates/plan-template.md` 对齐模板仓库
-- [ ] T004 [US1] 验证 `.specify/templates/` 共 5 个文件与模板仓库零差异
+- [X] T001 [US1] 删除已废弃的 `.specify/templates/checklist-template.md`
+- [X] T002 [P] [US1] 新增 `.specify/templates/research-template.md` 对齐模板仓库
+- [X] T003 [P] [US1] 更新 `.specify/templates/spec-template.md` 与 `.specify/templates/plan-template.md` 对齐模板仓库
+- [X] T004 [US1] 验证 `.specify/templates/` 共 5 个文件与模板仓库零差异
 
 **Checkpoint**: `.specify/templates/` 完全对齐模板，独立提交本阶段。
 
