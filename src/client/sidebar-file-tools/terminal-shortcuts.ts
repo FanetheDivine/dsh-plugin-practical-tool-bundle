@@ -1,6 +1,6 @@
 /**
- * 右侧栏 Shell 卡片剪贴板快捷键增强：导出跨平台按键判定纯函数与捕获阶段控制器，
- * 为 `[data-sidebar-terminal]` 内的 `@xterm/xterm` 提供 `Ctrl+C` 条件复制/中断与 `Ctrl+V` 单次粘贴。
+ * 右侧栏 Shell 卡片剪贴板快捷键增强：导出跨平台按键判定与粘贴完成计划纯函数及捕获阶段控制器，
+ * 为 `[data-sidebar-terminal]` 内的 `@xterm/xterm` 提供 `Ctrl+C` 条件复制/中断与 `Ctrl+V` 单次粘贴并无选中态。
  */
 
 /** 客户端运行平台分类，决定终端剪贴板主修饰键规则。 */
@@ -29,6 +29,16 @@ export type TerminalShortcutDecision =
   | { readonly kind: 'paste'; readonly allowNativePaste: true }
   | { readonly kind: 'suppress' }
   | { readonly kind: 'passthrough' };
+
+/** 终端粘贴完成后按顺序执行的动作。 */
+export type TerminalPasteCompletionStep = 'paste-clipboard' | 'clear-selection-highlight';
+
+/** 终端粘贴完成计划的输入快照。 */
+export interface TerminalPasteCompletionInput {
+  readonly nativePasteSeen: boolean;
+  readonly clipboardText: string | null;
+  readonly targetReady: boolean;
+}
 
 /** 清除终端选区时合成 `mousedown` 需携带的修饰键。 */
 export interface ClearSelectionMouseModifiers {
@@ -117,6 +127,16 @@ export function decideTerminalClipboardShortcut(
 
   if (input.repeat || !input.writable) return { kind: 'suppress' };
   return { kind: 'paste', allowNativePaste: true };
+}
+
+/** 根据原生粘贴观测结果与剪贴板读取结果规划粘贴完成后的动作序列。 */
+export function planTerminalPasteCompletion(
+  input: TerminalPasteCompletionInput,
+): readonly TerminalPasteCompletionStep[] {
+  if (!input.targetReady) return [];
+  if (input.nativePasteSeen) return ['clear-selection-highlight'];
+  if (input.clipboardText === null || input.clipboardText === '') return [];
+  return ['paste-clipboard', 'clear-selection-highlight'];
 }
 
 /** 计算清除 xterm 选区时合成单击 `mousedown` 所需的平台修饰键。 */
@@ -231,13 +251,16 @@ function copyTerminalSelection(text: string, xterm: Element, platform: TerminalP
   clearXtermSelection(xterm, platform);
 }
 
-/** 向 xterm 输入文本框派发合成 `paste` 事件，复用其换行归一化与括号粘贴。 */
+/**
+ * 向 xterm 输入文本框派发合成 `paste` 事件，复用其换行归一化与括号粘贴。
+ * 空文本用于按当前括号粘贴模式发送空括号帧以清除活动选区，并清空输入框残留值。
+ */
 function dispatchSyntheticPaste(textarea: HTMLTextAreaElement, text: string): void {
-  if (text === '' || !textarea.isConnected || textarea.readOnly) return;
+  if (!textarea.isConnected || textarea.readOnly) return;
   if (typeof DataTransfer === 'undefined' || typeof ClipboardEvent === 'undefined') return;
   try {
     const dt = new DataTransfer();
-    dt.setData('text/plain', text);
+    if (text !== '') dt.setData('text/plain', text);
     textarea.dispatchEvent(
       new ClipboardEvent('paste', {
         bubbles: true,
@@ -247,6 +270,23 @@ function dispatchSyntheticPaste(textarea: HTMLTextAreaElement, text: string): vo
     );
   } catch {
     // 忽略受限环境下的合成粘贴异常
+  }
+}
+
+/** 按粘贴完成计划顺序派发回退文本粘贴与空粘贴清除高亮。 */
+function runPasteCompletionSteps(
+  steps: readonly TerminalPasteCompletionStep[],
+  textarea: HTMLTextAreaElement,
+  clipboardText: string | null,
+): void {
+  for (const step of steps) {
+    if (step === 'paste-clipboard') {
+      if (typeof clipboardText === 'string' && clipboardText !== '') {
+        dispatchSyntheticPaste(textarea, clipboardText);
+      }
+      continue;
+    }
+    dispatchSyntheticPaste(textarea, '');
   }
 }
 
@@ -262,10 +302,11 @@ export function installTerminalShortcuts(): () => void {
   let copyHoldActive = false;
   const pendingCleanups = new Set<() => void>();
 
-  const schedulePasteFallback = (root: Element, textarea: HTMLTextAreaElement): void => {
+  const schedulePasteCompletion = (root: Element, textarea: HTMLTextAreaElement): void => {
     let nativePasteSeen = false;
-    const onNativePaste = (): void => {
-      nativePasteSeen = true;
+    const onNativePaste = (event: Event): void => {
+      // 仅浏览器原生粘贴置位，避免合成空粘贴再次触发完成流程
+      if (event.isTrusted) nativePasteSeen = true;
     };
     root.addEventListener('paste', onNativePaste, true);
 
@@ -280,16 +321,31 @@ export function installTerminalShortcuts(): () => void {
     };
     pendingCleanups.add(cleanup);
 
+    const completePaste = (clipboardText: string | null): void => {
+      const steps = planTerminalPasteCompletion({
+        nativePasteSeen,
+        clipboardText,
+        targetReady: !disposed && textarea.isConnected && !textarea.readOnly,
+      });
+      runPasteCompletionSteps(steps, textarea, clipboardText);
+    };
+
     timerId = setTimeout(() => {
       cleanup();
-      if (disposed || nativePasteSeen || !textarea.isConnected || textarea.readOnly) return;
+      if (disposed || !textarea.isConnected || textarea.readOnly) return;
+      if (nativePasteSeen) {
+        completePaste(null);
+        return;
+      }
       const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
-      if (typeof clipboard?.readText !== 'function') return;
+      if (typeof clipboard?.readText !== 'function') {
+        completePaste(null);
+        return;
+      }
       void clipboard
         .readText()
         .then((text) => {
-          if (disposed || typeof text !== 'string' || text === '') return;
-          dispatchSyntheticPaste(textarea, text);
+          completePaste(typeof text === 'string' ? text : null);
         })
         .catch(() => undefined);
     }, 0);
@@ -350,7 +406,7 @@ export function installTerminalShortcuts(): () => void {
     }
     // 仅阻止传播跳过 xterm keydown（避免发送 ^V），保留默认行为让浏览器派发可信原生 paste
     event.stopPropagation();
-    schedulePasteFallback(terminal.root, terminal.textarea);
+    schedulePasteCompletion(terminal.root, terminal.textarea);
   };
 
   const onKeyUp = (event: KeyboardEvent): void => {

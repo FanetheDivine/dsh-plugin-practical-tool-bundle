@@ -28,11 +28,11 @@ description: "侧栏 Shell 卡片粘贴后清除内容选中态实施任务清�
 
 > **NOTE**: 遵循宪章原则 II，先编写纯 Node 环境 `planTerminalPasteCompletion` 边界单测，确认实现前失败，实现后全通。
 
-- [ ] T001 [US1] 编写粘贴完成计划纯函数单测，覆盖 `Paste Completion Plan Input.nativePasteSeen`、`Paste Completion Plan Input.clipboardText`、`Paste Completion Plan Input.targetReady` 组合与 `Paste Completion Step` 输出顺序（不可用目标、原生已粘贴、非空单行/多行/空白文本、空字符串与 `null`） in `tests/client-terminal-shortcuts.test.ts`
+- [X] T001 [US1] 编写粘贴完成计划纯函数单测，覆盖 `Paste Completion Plan Input.nativePasteSeen`、`Paste Completion Plan Input.clipboardText`、`Paste Completion Plan Input.targetReady` 组合与 `Paste Completion Step` 输出顺序（不可用目标、原生已粘贴、非空单行/多行/空白文本、空字符串与 `null`） in `tests/client-terminal-shortcuts.test.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] 实现 `planTerminalPasteCompletion` 纯函数，并将 `terminal-shortcuts.ts` 粘贴完成流程改为可信原生 `paste` 观测、剪辑板回退读取与按计划顺序派发文本/空 `paste` 事件（兼容空文本合成 `paste` 并清空隐藏输入框残留） in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
+- [X] T002 [US1] 实现 `planTerminalPasteCompletion` 纯函数，并将 `terminal-shortcuts.ts` 粘贴完成流程改为可信原生 `paste` 观测、剪辑板回退读取与按计划顺序派发文本/空 `paste` 事件（兼容空文本合成 `paste` 并清空隐藏输入框残留） in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
 
 **Checkpoint**: `pnpm run check` 通过，新增 `planTerminalPasteCompletion` 单测全绿，Shell 卡片粘贴完成流程完成。
 
