@@ -20,7 +20,7 @@
 
 **Purpose**: Confirm the worktree baseline before changing behavior.
 
-- [ ] T001 [P] 确认 `package.json` 脚本可用且 `tests/change-workdir.test.ts` 基线可运行。
+- [X] T001 [P] 确认 `package.json` 脚本可用且 `tests/change-workdir.test.ts` 基线可运行。
 
 ---
 
