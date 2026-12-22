@@ -14,8 +14,17 @@ export interface OpenFolderInNewTabResult {
   readonly errorMessage?: string;
 }
 
-/** 最近一次打开目录右键菜单的目录行路径键，未由目录行触发时为 undefined。 */
-let directoryRowMenuPathKey: string | undefined;
+/** 右侧文件树上下文菜单的合法 DOM 来源分类。 */
+export type FileTreeMenuSourceKind = 'file-row' | 'directory-row' | 'tree-root';
+
+/** 右侧文件树上下文菜单来源快照。 */
+export interface FileTreeMenuSource {
+  readonly kind: FileTreeMenuSourceKind;
+  readonly pathKey: string;
+}
+
+/** 最近一次打开右键菜单的右侧文件树 DOM 来源，非文件树触发时为 undefined。 */
+let activeFileTreeMenuSource: FileTreeMenuSource | undefined;
 
 /** 判断指定路径是否为当前会话的工作区根目录。 */
 export function isWorkspaceRootPath(targetPath: string, cwd: string | undefined): boolean {
@@ -128,51 +137,125 @@ export async function openFolderInNewTab(
   return { ok: true };
 }
 
-/** 从事件目标向上解析目录行规范化路径；非目录行或行内输入宿主返回 undefined。 */
-function resolveDirectoryRowPath(target: EventTarget | null): string | undefined {
-  if (!(target instanceof Element)) return undefined;
-  if (target.closest('[data-dsh-sft-inline-host]') !== null) return undefined;
-  const row = target.closest<HTMLElement>('li[data-files-entry="directory"][data-files-path]');
-  if (row === null) return undefined;
-  const path = row.getAttribute('data-files-path');
-  if (path === null || path.trim() === '') return undefined;
-  return normalizePosixPath(path);
+/** 读取元素上的非空属性值。 */
+function readNonEmptyAttr(element: Element | null, name: string): string | undefined {
+  const value = element?.getAttribute(name);
+  if (value === null || value === undefined || value.trim() === '') return undefined;
+  return value;
+}
+
+/** 从事件目标向上解析右侧文件树菜单来源；非文件树区域、行内编辑宿主或路径输入框返回 undefined。 */
+export function resolveFileTreeMenuSource(
+  target: EventTarget | null,
+): FileTreeMenuSource | undefined {
+  if (typeof Element === 'undefined') return undefined;
+  const element =
+    target instanceof Element
+      ? target
+      : typeof Node !== 'undefined' && target instanceof Node
+        ? target.parentElement
+        : null;
+  if (element === null) return undefined;
+  if (
+    element.closest('[data-dsh-sft-inline-host]') !== null ||
+    element.closest('[data-dsh-sft-path-edit]') !== null
+  ) {
+    return undefined;
+  }
+
+  const row = element.closest<HTMLElement>('li[data-files-entry][data-files-path]');
+  if (row !== null) {
+    const kind = row.getAttribute('data-files-entry');
+    const path = readNonEmptyAttr(row, 'data-files-path');
+    if ((kind === 'file' || kind === 'directory') && path !== undefined) {
+      return {
+        kind: kind === 'file' ? 'file-row' : 'directory-row',
+        pathKey: pathCompareKey(normalizePosixPath(path)),
+      };
+    }
+    return undefined;
+  }
+
+  const rootLabel = element.closest<HTMLElement>('[data-files-path]:not([data-files-entry])');
+  if (rootLabel !== null) {
+    const page = rootLabel.closest('[data-files-page], [data-dsh-sft-dir-page]');
+    if (page === null) return undefined;
+    const rootPath =
+      readNonEmptyAttr(rootLabel, 'title') ??
+      readNonEmptyAttr(page, 'data-dsh-sft-dir-root') ??
+      readNonEmptyAttr(rootLabel, 'data-files-path');
+    if (rootPath !== undefined) {
+      return {
+        kind: 'tree-root',
+        pathKey: pathCompareKey(normalizePosixPath(rootPath)),
+      };
+    }
+  }
+
+  return undefined;
 }
 
 /**
- * 安装目录行右键菜单来源跟踪：捕获阶段记录 `contextmenu` 与键盘菜单键触发的目录行路径。
+ * 安装右侧文件树右键菜单来源跟踪：捕获阶段记录 `contextmenu` 与键盘菜单键触发的 DOM 来源。
  * @param doc - 目标文档，默认使用全局 `document`。
  * @returns 清理函数。
  */
-export function installDirectoryRowMenuSourceTracking(
+export function installFileTreeMenuSourceTracking(
   doc:
     | Pick<Document, 'addEventListener' | 'removeEventListener' | 'activeElement'>
     | undefined = typeof document === 'undefined' ? undefined : document,
 ): () => void {
   if (doc === undefined) return () => {};
   const onContextMenu = (event: Event): void => {
-    const path = resolveDirectoryRowPath(event.target);
-    directoryRowMenuPathKey = path === undefined ? undefined : pathCompareKey(path);
+    activeFileTreeMenuSource = resolveFileTreeMenuSource(event.target);
   };
   const onKeyDown = (event: Event): void => {
     const keyEvent = event as KeyboardEvent;
     const isMenuKey =
       keyEvent.key === 'ContextMenu' || (keyEvent.key === 'F10' && keyEvent.shiftKey);
     if (!isMenuKey) return;
-    const path = resolveDirectoryRowPath(doc.activeElement);
-    directoryRowMenuPathKey = path === undefined ? undefined : pathCompareKey(path);
+    activeFileTreeMenuSource = resolveFileTreeMenuSource(doc.activeElement);
   };
   doc.addEventListener('contextmenu', onContextMenu, true);
   doc.addEventListener('keydown', onKeyDown, true);
   return () => {
     doc.removeEventListener('contextmenu', onContextMenu, true);
     doc.removeEventListener('keydown', onKeyDown, true);
-    directoryRowMenuPathKey = undefined;
+    activeFileTreeMenuSource = undefined;
   };
+}
+
+/** 兼容导出：安装目录行与文件树菜单来源跟踪。 */
+export const installDirectoryRowMenuSourceTracking = installFileTreeMenuSourceTracking;
+
+/** 读取最近一次捕获到的右侧文件树菜单来源快照。 */
+export function getActiveFileTreeMenuSource(): FileTreeMenuSource | undefined {
+  return activeFileTreeMenuSource;
+}
+
+/** 判断菜单来源是否匹配指定类型的文件树目标路径。 */
+export function isFileTreeMenuSourceMatch(
+  source: FileTreeMenuSource | undefined,
+  entryKind: 'file' | 'directory',
+  targetPath: string,
+): boolean {
+  if (source === undefined) return false;
+  const targetKey = pathCompareKey(targetPath);
+  if (source.pathKey !== targetKey) return false;
+  if (entryKind === 'file') return source.kind === 'file-row';
+  return source.kind === 'directory-row' || source.kind === 'tree-root';
+}
+
+/** 判断菜单来源是否为匹配路径的文件树子目录行（用于过滤「在新tab打开」）。 */
+export function isDirectoryRowMenuSourceMatch(
+  source: FileTreeMenuSource | undefined,
+  targetPath: string,
+): boolean {
+  if (source === undefined || source.kind !== 'directory-row') return false;
+  return pathCompareKey(targetPath) === source.pathKey;
 }
 
 /** 判断当前打开的目录右键菜单是否由匹配路径的目录行触发，供菜单动作过滤。 */
 export function isDirectoryRowContextMenuSource(targetPath: string): boolean {
-  if (directoryRowMenuPathKey === undefined) return false;
-  return pathCompareKey(targetPath) === directoryRowMenuPathKey;
+  return isDirectoryRowMenuSourceMatch(activeFileTreeMenuSource, targetPath);
 }

@@ -22,8 +22,11 @@ import {
   notifyFileTreeChanged,
 } from './file-ops-api.ts';
 import {
-  installDirectoryRowMenuSourceTracking,
-  isDirectoryRowContextMenuSource,
+  type FileTreeMenuSource,
+  getActiveFileTreeMenuSource,
+  installFileTreeMenuSourceTracking,
+  isDirectoryRowMenuSourceMatch,
+  isFileTreeMenuSourceMatch,
   isWorkspaceRootPath,
   openFolderInNewTab,
 } from './folder-open.ts';
@@ -246,33 +249,49 @@ function registerOpsMenuIcons(slots: ContextMenuSlotsLike | undefined): () => vo
   };
 }
 
+/** 安装右侧文件树上下文菜单的可选来源读取器（供单测显式注入纯数据来源）。 */
+export interface InstallFileOpsContextMenuOptions {
+  readonly getMenuSource?: () => FileTreeMenuSource | undefined;
+}
+
 /**
  * 安装右侧文件树上下文菜单项。
  * @param contextMenus - 宿主 `ctx.contextMenus` 实例。
  * @param slots - 宿主 `ctx.slots` 实例（用于注册原生菜单图标）。
  * @param bridge - 会话路径、右侧栏控制器与翻译桥接。
+ * @param options - 可选菜单来源读取器，默认读取捕获阶段记录的文件树 DOM 来源。
  * @returns 清理函数。
  */
 export function installFileOpsContextMenu(
   contextMenus: ContextMenusLike | undefined,
   slots: ContextMenuSlotsLike | undefined,
   bridge: FileOpsHostBridge,
+  options?: InstallFileOpsContextMenuOptions,
 ): () => void {
   if (contextMenus === undefined) return () => {};
   const disposers: Array<() => void> = [];
   disposers.push(registerOpsMenuIcons(slots));
-  disposers.push(installDirectoryRowMenuSourceTracking());
+  disposers.push(installFileTreeMenuSourceTracking());
+  const readMenuSource = options?.getMenuSource ?? getActiveFileTreeMenuSource;
 
   const buildActions = (
     target: { readonly sessionId: string; readonly path: string },
     entryKind: 'file' | 'directory',
   ): readonly ContextMenuActionLike[] => {
+    const source = readMenuSource();
+    if (!isFileTreeMenuSourceMatch(source, entryKind, target.path)) {
+      return [];
+    }
     const cwd = bridge.getSessionCwd(target.sessionId);
     const isRoot = entryKind === 'directory' && isWorkspaceRootPath(target.path, cwd);
     const targetDir = entryKind === 'directory' ? target.path : parentDirectoryOf(target.path);
     const actions: ContextMenuActionLike[] = [];
 
-    if (entryKind === 'directory' && !isRoot && isDirectoryRowContextMenuSource(target.path)) {
+    if (
+      entryKind === 'directory' &&
+      !isRoot &&
+      isDirectoryRowMenuSourceMatch(source, target.path)
+    ) {
       actions.push({
         id: 'open-in-new-tab',
         label: bridge.t('sidebarFileTools.ops.menu.openInNewTab'),
