@@ -124,7 +124,7 @@
 | `tests/client-sidebar-text-quote.test.ts` | 选中文本引用：引用标签拼写、源码行列反查与越界钳制 |
 | `tests/client-sidebar-file-tools.test.ts` | 侧栏能力增强：大文件限制、409 冲突、字号配置读写与编辑器模型 |
 | `tests/client-sidebar-file-ops.test.ts` | 文件树右键、行内编辑与子文件夹新 Tab 打开的逻辑与路径校验 |
-| `tests/client-terminal-shortcuts.test.ts` | 侧栏 Shell 卡片 `Ctrl+C`/`Ctrl+V` 剪贴板快捷键跨平台判定与边界逻辑 |
+| `tests/client-terminal-shortcuts.test.ts` | 侧栏 Shell 卡片剪贴板快捷键、提示符边界与列宽映射、选区删除替换、多行上下换行及撤销重做纯逻辑边界 |
 | `tests/client-path-bar-edit.test.ts` | 上方路径栏编辑：路径规范化、校验与跳转逻辑 |
 | `tests/client-editor-comment.test.ts` | 编辑态注释切换逻辑 |
 | `tests/client-editor-shortcut-host.test.ts` | 宿主快捷键注册表接管与降级逻辑 |

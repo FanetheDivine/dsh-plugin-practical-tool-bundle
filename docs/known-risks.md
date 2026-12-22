@@ -80,6 +80,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - `/ops/*` 路由允许读写与浏览宿主进程可读写的任意路径，仅受操作系统权限约束并严格保护会话工作区根目录不被重命名或删除。
 - 本机系统剪贴板读取通过零依赖系统命令实现（Windows 使用 `powershell.exe`，macOS 使用 `osascript`，Linux 使用 `wl-paste`/`xclip`），依赖宿主与客户端位于同一本机；纯远程浏览器访问降级读取浏览器 `paste` 事件中的文件且单批上传上限为 `32 MiB`。
 - Shell 卡片粘贴后清除选中高亮依赖 `@xterm/xterm` 对空 `paste` 事件与括号粘贴模式的处理（启用模式时发送空括号帧，关闭时触发空 `onData` 且被宿主终端模型忽略）以及用 `ClipboardEvent.isTrusted` 区分原生与合成粘贴；宿主升级调整这些契约后可能重新出现粘贴高亮或产生额外输入，需重新执行隔离实机验证。
+- Shell 卡片选区删除、多行上下换行、提示符退格保护与 `Ctrl+Z` 撤销重做依赖 `@xterm/xterm` `DomRenderer` 的 `.xterm-rows`、`.xterm-cursor`、`.xterm-selection` 与 `.xterm-viewport` DOM 结构及常见提示符前缀格式；宿主切换为 Canvas/WebGL 渲染器或使用非标准提示符格式时对应输入增强将安全回退为终端原生行为，且 Git Bash 在无 UTF-8 区域设置下删除多字节非 ASCII 字符仍依赖提示符起点边界阻断保护 `$ `不被擦除。
 
 ## 共享宿主实例
 

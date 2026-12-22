@@ -3,6 +3,26 @@
  * 为 `[data-sidebar-terminal]` 内的 `@xterm/xterm` 提供 `Ctrl+C` 条件复制/中断与 `Ctrl+V` 单次粘贴并无选中态。
  */
 
+import {
+  countCodePoints,
+  decideBackspaceGuard,
+  decideSelectionKeyInteraction,
+  decideTerminalUndoShortcut,
+  detectTerminalPrompt,
+  extractCommandTextAndCursor,
+  planLineNavigation,
+  planSelectionDeleteSequence,
+  planTextDiffSequence,
+  stringDisplayWidth,
+  type TerminalCursorSnapshot,
+  type TerminalLockedPrompt,
+  type TerminalPromptInfo,
+  type TerminalSelectionRange,
+  type TerminalTextStep,
+  TerminalUndoStack,
+  validateEditableSelection,
+} from './terminal-input-model.ts';
+
 /** 客户端运行平台分类，决定终端剪贴板主修饰键规则。 */
 export type TerminalPlatform = 'macos' | 'other';
 
@@ -57,6 +77,18 @@ const XTERM_SCREEN_SELECTOR = '.xterm-screen';
 
 /** `@xterm/xterm` 输入辅助文本框选择器。 */
 const XTERM_TEXTAREA_SELECTOR = 'textarea.xterm-helper-textarea';
+
+/** `@xterm/xterm` 视口行容器选择器。 */
+const XTERM_ROWS_SELECTOR = '.xterm-rows';
+
+/** `@xterm/xterm` 光标单元格选择器。 */
+const XTERM_CURSOR_SELECTOR = '.xterm-cursor';
+
+/** `@xterm/xterm` 滚动视口选择器。 */
+const XTERM_VIEWPORT_SELECTOR = '.xterm-viewport';
+
+/** `@xterm/xterm` 选区遮罩容器选择器。 */
+const XTERM_SELECTION_SELECTOR = '.xterm-selection';
 
 /** `@xterm/xterm` 启用终端鼠标上报时附加在 `.xterm` 上的类名。 */
 const XTERM_MOUSE_EVENTS_CLASS = 'enable-mouse-events';
@@ -164,6 +196,280 @@ interface ActiveTerminalElements {
   readonly root: Element;
   readonly xterm: Element;
   readonly textarea: HTMLTextAreaElement;
+}
+
+/** 从 `DomRenderer` 提取的视口文本行、列数、单元格尺寸与光标坐标快照。 */
+interface TerminalDomSnapshot {
+  readonly rows: readonly string[];
+  readonly cols: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly cursor: TerminalCursorSnapshot;
+}
+
+/** 按终端实例隔离的提示符追踪与输入状态。 */
+interface TerminalRuntimeState {
+  awaitingNewPrompt: boolean;
+  submittedRow: number;
+  lockedPrompt: TerminalLockedPrompt | undefined;
+  preferredNavigationCol: number | null;
+  readonly undoStack: TerminalUndoStack;
+  lastBackspaceSnapshotKey: string;
+  pendingBackspaces: number;
+  lastBackspaceAt: number;
+}
+
+/** 从 `@xterm/xterm` 的 `DomRenderer` DOM 中无侵入读取当前视口行与光标快照。 */
+function readTerminalDomSnapshot(xterm: Element): TerminalDomSnapshot {
+  const rowsEl = xterm.querySelector(XTERM_ROWS_SELECTOR);
+  if (rowsEl === null || rowsEl.children.length === 0) {
+    return {
+      rows: [],
+      cols: 80,
+      cellWidth: 8,
+      cellHeight: 16,
+      cursor: { row: -1, col: 0, visible: false },
+    };
+  }
+
+  const rowElements = Array.from(rowsEl.children) as HTMLElement[];
+  const firstRow = rowElements[0];
+  if (firstRow === undefined) {
+    return {
+      rows: [],
+      cols: 80,
+      cellWidth: 8,
+      cellHeight: 16,
+      cursor: { row: -1, col: 0, visible: false },
+    };
+  }
+  const viewport = xterm.querySelector(XTERM_VIEWPORT_SELECTOR);
+  const scrolledUp =
+    viewport !== null &&
+    viewport.scrollHeight > viewport.clientHeight + 1 &&
+    viewport.scrollTop + viewport.clientHeight < viewport.scrollHeight - 2;
+  const mouseEventsActive = xterm.classList.contains(XTERM_MOUSE_EVENTS_CLASS);
+  const cursorSpan = rowsEl.querySelector<HTMLElement>(XTERM_CURSOR_SELECTOR);
+
+  let cursorRow = -1;
+  let cursorCol = 0;
+  const rows: string[] = [];
+
+  for (let r = 0; r < rowElements.length; r += 1) {
+    const rowEl = rowElements[r];
+    if (rowEl === undefined) continue;
+    if (cursorSpan !== null && rowEl.contains(cursorSpan)) {
+      cursorRow = r;
+      let beforeText = '';
+      let afterText = '';
+      let seenCursor = false;
+      for (const node of Array.from(rowEl.childNodes)) {
+        const chunk = (node.textContent ?? '').replace(/\u00a0/gu, ' ');
+        if (node === cursorSpan || (node instanceof Element && node.contains(cursorSpan))) {
+          seenCursor = true;
+          afterText += chunk;
+          continue;
+        }
+        if (!seenCursor) beforeText += chunk;
+        else afterText += chunk;
+      }
+      cursorCol = stringDisplayWidth(beforeText);
+      rows.push(`${beforeText}${afterText.trimEnd()}`);
+      continue;
+    }
+    rows.push((rowEl.textContent ?? '').replace(/\u00a0/gu, ' ').trimEnd());
+  }
+
+  const firstRowRect = firstRow.getBoundingClientRect();
+  const cellHeight =
+    firstRowRect.height > 0 ? firstRowRect.height : Number.parseFloat(firstRow.style.height) || 16;
+  let approxCellWidth = 8;
+  if (cursorSpan !== null) {
+    const spanWidth = cursorSpan.getBoundingClientRect().width;
+    const cursorChar = (cursorSpan.textContent ?? ' ').replace(/\u00a0/gu, ' ') || ' ';
+    const cursorCols = Math.max(1, stringDisplayWidth(cursorChar));
+    if (spanWidth > 0) approxCellWidth = spanWidth / cursorCols;
+  }
+  const rowWidth =
+    firstRowRect.width > 0 ? firstRowRect.width : Number.parseFloat(firstRow.style.width) || 640;
+  const cols = approxCellWidth > 0 ? Math.max(2, Math.round(rowWidth / approxCellWidth)) : 80;
+  const cellWidth = rowWidth > 0 && cols > 0 ? rowWidth / cols : approxCellWidth;
+
+  const visible = cursorRow >= 0 && !scrolledUp && !mouseEventsActive;
+  return {
+    rows,
+    cols,
+    cellWidth,
+    cellHeight,
+    cursor: { row: cursorRow, col: cursorCol, visible },
+  };
+}
+
+/** 结合提交状态与提示符锁定刷新并返回当前活动命令行提示符信息。 */
+function resolveActivePrompt(
+  snapshot: TerminalDomSnapshot,
+  state: TerminalRuntimeState,
+): TerminalPromptInfo | undefined {
+  if (state.awaitingNewPrompt && snapshot.cursor.visible) {
+    const candidate = detectTerminalPrompt({
+      rows: snapshot.rows,
+      cols: snapshot.cols,
+      cursor: snapshot.cursor,
+      awaitingNewPrompt: false,
+    });
+    if (candidate !== undefined) {
+      const isNewPromptRow =
+        snapshot.cursor.row > state.submittedRow ||
+        (candidate.startRow === snapshot.cursor.row &&
+          snapshot.cursor.col === candidate.promptEndCol) ||
+        (snapshot.cursor.row < state.submittedRow && snapshot.cursor.col >= candidate.promptEndCol);
+      if (isNewPromptRow) {
+        state.awaitingNewPrompt = false;
+      }
+    }
+  }
+
+  const prompt = detectTerminalPrompt({
+    rows: snapshot.rows,
+    cols: snapshot.cols,
+    cursor: snapshot.cursor,
+    awaitingNewPrompt: state.awaitingNewPrompt,
+    lockedPrompt: state.lockedPrompt,
+  });
+
+  if (prompt !== undefined) {
+    state.lockedPrompt = {
+      startRow: prompt.startRow,
+      prefix: prompt.promptPrefix,
+      shellKind: prompt.shellKind,
+    };
+  }
+  return prompt;
+}
+
+/** 从 `.xterm-selection` 子矩形读取规范化选区视口行列范围。 */
+function readXtermSelectionRange(
+  xterm: Element,
+  snapshot: TerminalDomSnapshot,
+  selectedText: string,
+): TerminalSelectionRange | undefined {
+  if (selectedText === '') return undefined;
+  const container = xterm.querySelector(XTERM_SELECTION_SELECTOR);
+  if (container === null || snapshot.cellHeight <= 0 || snapshot.cellWidth <= 0) {
+    return undefined;
+  }
+
+  const rects: Array<{
+    readonly r0: number;
+    readonly r1: number;
+    readonly c0: number;
+    readonly c1: number;
+  }> = [];
+
+  for (const child of Array.from(container.children) as HTMLElement[]) {
+    const height = Number.parseFloat(child.style.height);
+    const width = Number.parseFloat(child.style.width);
+    if (!Number.isFinite(height) || !Number.isFinite(width) || height <= 0.5 || width <= 0.5) {
+      continue;
+    }
+    const top = Number.parseFloat(child.style.top) || 0;
+    const left = Number.parseFloat(child.style.left) || 0;
+    const r0 = Math.max(0, Math.round(top / snapshot.cellHeight));
+    const rowSpan = Math.max(1, Math.round(height / snapshot.cellHeight));
+    const r1 = r0 + rowSpan - 1;
+    const c0 = Math.max(0, Math.round(left / snapshot.cellWidth));
+    const c1 = Math.max(c0, Math.round((left + width) / snapshot.cellWidth));
+    rects.push({ r0, r1, c0, c1 });
+  }
+
+  if (rects.length === 0) return undefined;
+  rects.sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0);
+  const first = rects[0];
+  const last = rects[rects.length - 1];
+  if (first === undefined || last === undefined) return undefined;
+
+  return {
+    startRow: first.r0,
+    startCol: first.c0,
+    endRow: last.r1,
+    endCol: last.c1,
+    text: selectedText,
+  };
+}
+
+/** 控制键名与 `xterm` `evaluateKeyboardEvent` 所需 `keyCode` 映射。 */
+const CONTROL_KEY_CODES: Readonly<
+  Record<'Backspace' | 'Delete' | 'ArrowLeft' | 'ArrowRight', number>
+> = {
+  Backspace: 8,
+  Delete: 46,
+  ArrowLeft: 37,
+  ArrowRight: 39,
+};
+
+/** 向 `.xterm-helper-textarea` 派发合成控制键事件驱动 `xterm` 发送标准转义序列。 */
+function dispatchTerminalControlKey(
+  textarea: HTMLTextAreaElement,
+  key: 'Backspace' | 'Delete' | 'ArrowLeft' | 'ArrowRight',
+): void {
+  if (!textarea.isConnected || textarea.readOnly) return;
+  textarea.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key,
+      code: key,
+      keyCode: CONTROL_KEY_CODES[key],
+      which: CONTROL_KEY_CODES[key],
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
+/** 向 `.xterm-helper-textarea` 派发 `insertText` 输入事件插入单行文本。 */
+function dispatchTerminalInsertText(textarea: HTMLTextAreaElement, text: string): void {
+  if (!textarea.isConnected || textarea.readOnly || text === '') return;
+  if (typeof InputEvent === 'undefined') return;
+  textarea.dispatchEvent(
+    new InputEvent('input', {
+      inputType: 'insertText',
+      data: text,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
+/** 按步骤序列有序执行光标移动、退格删除与文本插入。 */
+function executeTerminalTextSteps(
+  textarea: HTMLTextAreaElement,
+  steps: readonly TerminalTextStep[],
+): void {
+  for (const step of steps) {
+    if (step.kind === 'move-left') {
+      for (let i = 0; i < step.count; i += 1) {
+        dispatchTerminalControlKey(textarea, 'ArrowLeft');
+      }
+      continue;
+    }
+    if (step.kind === 'move-right') {
+      for (let i = 0; i < step.count; i += 1) {
+        dispatchTerminalControlKey(textarea, 'ArrowRight');
+      }
+      continue;
+    }
+    if (step.kind === 'backspace') {
+      for (let i = 0; i < step.count; i += 1) {
+        dispatchTerminalControlKey(textarea, 'Backspace');
+      }
+      continue;
+    }
+    if (step.bracketed) {
+      dispatchSyntheticPaste(textarea, step.text);
+      dispatchSyntheticPaste(textarea, '');
+    } else {
+      dispatchTerminalInsertText(textarea, step.text);
+    }
+  }
 }
 
 /** 解析当前键盘事件或焦点所属的右侧栏终端卡片 DOM 结构。 */
@@ -300,7 +606,36 @@ export function installTerminalShortcuts(): () => void {
   const platform = readRuntimePlatform();
   let disposed = false;
   let copyHoldActive = false;
+  let dispatchingSynthetic = false;
   const pendingCleanups = new Set<() => void>();
+  const runtimeStates = new WeakMap<Element, TerminalRuntimeState>();
+
+  const runSynthetic = (fn: () => void): void => {
+    dispatchingSynthetic = true;
+    try {
+      fn();
+    } finally {
+      dispatchingSynthetic = false;
+    }
+  };
+
+  const getRuntimeState = (xterm: Element): TerminalRuntimeState => {
+    let state = runtimeStates.get(xterm);
+    if (state === undefined) {
+      state = {
+        awaitingNewPrompt: false,
+        submittedRow: -1,
+        lockedPrompt: undefined,
+        preferredNavigationCol: null,
+        undoStack: new TerminalUndoStack(),
+        lastBackspaceSnapshotKey: '',
+        pendingBackspaces: 0,
+        lastBackspaceAt: 0,
+      };
+      runtimeStates.set(xterm, state);
+    }
+    return state;
+  };
 
   const schedulePasteCompletion = (root: Element, textarea: HTMLTextAreaElement): void => {
     let nativePasteSeen = false;
@@ -352,61 +687,373 @@ export function installTerminalShortcuts(): () => void {
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (disposed) return;
-    if (!event.ctrlKey && !event.metaKey) return;
+    if (disposed || dispatchingSynthetic) return;
 
     const terminal = resolveActiveTerminal(event.target);
     if (terminal === undefined) return;
 
-    // 仅在命中候选按键时才探测选区，避免非 C/V 快捷键触发多余事件
-    const candidateKey = normalizeShortcutKey(event.code, event.key);
-    if (candidateKey === null) return;
-
-    const selectedText = candidateKey === 'c' ? readXtermSelection(terminal.xterm) : '';
     const isComposing = event.isComposing || event.keyCode === IME_COMPOSITION_KEY_CODE;
     const altGraph =
       typeof event.getModifierState === 'function' && event.getModifierState('AltGraph');
+    const writable = !terminal.textarea.readOnly;
+    const state = getRuntimeState(terminal.xterm);
 
-    const decision = decideTerminalClipboardShortcut({
-      platform,
-      code: event.code,
-      key: event.key,
-      ctrlKey: event.ctrlKey,
-      metaKey: event.metaKey,
-      shiftKey: event.shiftKey,
-      altKey: event.altKey,
-      altGraph,
-      isComposing,
-      repeat: event.repeat,
-      hasSelection: selectedText !== '',
-      writable: !terminal.textarea.readOnly,
-      copyHoldActive,
-    });
+    const isArrowUp = event.key === 'ArrowUp' || event.code === 'ArrowUp';
+    const isArrowDown = event.key === 'ArrowDown' || event.code === 'ArrowDown';
 
-    if (decision.kind === 'passthrough') return;
-
-    if (decision.kind === 'suppress') {
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-
-    if (decision.kind === 'copy') {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.ctrlKey && !event.shiftKey) {
-        copyHoldActive = true;
+    if (event.ctrlKey || event.metaKey) {
+      state.preferredNavigationCol = null;
+      state.pendingBackspaces = 0;
+      const candidateKey = normalizeShortcutKey(event.code, event.key);
+      if (candidateKey === null) {
+        const snapshot = readTerminalDomSnapshot(terminal.xterm);
+        const prompt = resolveActivePrompt(snapshot, state);
+        const undoDecision = decideTerminalUndoShortcut({
+          platform,
+          code: event.code,
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          altKey: event.altKey,
+          altGraph,
+          isComposing,
+          writable,
+          hasActivePrompt: prompt !== undefined,
+        });
+        if (undoDecision === 'passthrough' || prompt === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        if (readXtermSelection(terminal.xterm) !== '') {
+          clearXtermSelection(terminal.xterm, platform);
+        }
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        const target =
+          undoDecision === 'undo' ? state.undoStack.undo(live) : state.undoStack.redo(live);
+        if (target === undefined) return;
+        const steps = planTextDiffSequence(live, target);
+        runSynthetic(() => {
+          executeTerminalTextSteps(terminal.textarea, steps);
+        });
+        return;
       }
-      copyTerminalSelection(selectedText, terminal.xterm, platform);
+
+      const selectedText = candidateKey === 'c' ? readXtermSelection(terminal.xterm) : '';
+      const decision = decideTerminalClipboardShortcut({
+        platform,
+        code: event.code,
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        altGraph,
+        isComposing,
+        repeat: event.repeat,
+        hasSelection: selectedText !== '',
+        writable,
+        copyHoldActive,
+      });
+
+      if (decision.kind === 'passthrough') {
+        if (
+          candidateKey === 'c' &&
+          event.ctrlKey &&
+          !event.shiftKey &&
+          !event.altKey &&
+          !isComposing &&
+          writable
+        ) {
+          const snapshot = readTerminalDomSnapshot(terminal.xterm);
+          state.awaitingNewPrompt = true;
+          state.submittedRow = snapshot.cursor.row;
+          state.lockedPrompt = undefined;
+          state.undoStack.reset();
+        }
+        return;
+      }
+
+      if (decision.kind === 'suppress') {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      if (decision.kind === 'copy') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.ctrlKey && !event.shiftKey) {
+          copyHoldActive = true;
+        }
+        copyTerminalSelection(selectedText, terminal.xterm, platform);
+        return;
+      }
+
+      if (document.activeElement !== terminal.textarea) {
+        terminal.textarea.focus({ preventScroll: true });
+      }
+      // 粘贴前记录撤销快照；若存在可编辑鼠标选区则先删除以实现替换
+      const snapshot = readTerminalDomSnapshot(terminal.xterm);
+      const prompt = resolveActivePrompt(snapshot, state);
+      if (prompt !== undefined) {
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        state.undoStack.recordBeforeEdit(live, 'atomic', Date.now());
+      }
+      const pasteSelectionText = readXtermSelection(terminal.xterm);
+      if (pasteSelectionText !== '') {
+        const selRange = readXtermSelectionRange(terminal.xterm, snapshot, pasteSelectionText);
+        clearXtermSelection(terminal.xterm, platform);
+        if (prompt !== undefined && selRange !== undefined) {
+          const editableSel = validateEditableSelection(
+            snapshot.rows,
+            snapshot.cols,
+            prompt,
+            selRange,
+          );
+          if (editableSel !== undefined) {
+            const live = extractCommandTextAndCursor(
+              snapshot.rows,
+              snapshot.cols,
+              prompt,
+              snapshot.cursor,
+            );
+            const steps = planSelectionDeleteSequence(
+              live.text,
+              live.cursorOffset,
+              editableSel.startOffset,
+              editableSel.endOffset,
+            );
+            runSynthetic(() => {
+              executeTerminalTextSteps(terminal.textarea, steps);
+            });
+          }
+        }
+      }
+      // 仅阻止传播跳过 xterm keydown（避免发送 ^V），保留默认行为让浏览器派发可信原生 paste
+      event.stopPropagation();
+      schedulePasteCompletion(terminal.root, terminal.textarea);
       return;
     }
 
-    if (document.activeElement !== terminal.textarea) {
-      terminal.textarea.focus({ preventScroll: true });
+    if (!writable || isComposing || altGraph) return;
+
+    const snapshot = readTerminalDomSnapshot(terminal.xterm);
+    const prompt = resolveActivePrompt(snapshot, state);
+
+    if (!isArrowUp && !isArrowDown) {
+      state.preferredNavigationCol = null;
     }
-    // 仅阻止传播跳过 xterm keydown（避免发送 ^V），保留默认行为让浏览器派发可信原生 paste
-    event.stopPropagation();
-    schedulePasteCompletion(terminal.root, terminal.textarea);
+
+    if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
+      state.awaitingNewPrompt = true;
+      state.submittedRow = snapshot.cursor.row;
+      state.lockedPrompt = undefined;
+      state.undoStack.reset();
+      return;
+    }
+
+    if (isArrowUp || isArrowDown) {
+      const navDecision = planLineNavigation({
+        writable,
+        isComposing,
+        altGraph,
+        hasModifier: event.ctrlKey || event.metaKey || event.altKey || event.shiftKey,
+        direction: isArrowUp ? 'up' : 'down',
+        rows: snapshot.rows,
+        cols: snapshot.cols,
+        prompt,
+        cursor: snapshot.cursor,
+        preferredCol: state.preferredNavigationCol,
+      });
+      if (navDecision.kind === 'move') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (readXtermSelection(terminal.xterm) !== '') {
+          clearXtermSelection(terminal.xterm, platform);
+        }
+        state.preferredNavigationCol = navDecision.preferredCol;
+        runSynthetic(() => {
+          executeTerminalTextSteps(terminal.textarea, navDecision.steps);
+        });
+        return;
+      }
+      state.preferredNavigationCol = null;
+      state.undoStack.reset();
+      return;
+    }
+
+    const selectedText = readXtermSelection(terminal.xterm);
+    if (selectedText !== '') {
+      const selRange = readXtermSelectionRange(terminal.xterm, snapshot, selectedText);
+      const editableSel =
+        prompt !== undefined && selRange !== undefined
+          ? validateEditableSelection(snapshot.rows, snapshot.cols, prompt, selRange)
+          : undefined;
+      const selDecision = decideSelectionKeyInteraction({
+        writable,
+        isComposing,
+        altGraph,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        key: event.key,
+        code: event.code,
+        hasSelection: true,
+        selectionEditable: editableSel !== undefined,
+      });
+
+      if (
+        selDecision.kind === 'delete-selection' &&
+        editableSel !== undefined &&
+        prompt !== undefined
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearXtermSelection(terminal.xterm, platform);
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        state.undoStack.recordBeforeEdit(live, 'atomic', Date.now());
+        const steps = planSelectionDeleteSequence(
+          live.text,
+          live.cursorOffset,
+          editableSel.startOffset,
+          editableSel.endOffset,
+        );
+        runSynthetic(() => {
+          executeTerminalTextSteps(terminal.textarea, steps);
+        });
+        return;
+      }
+
+      if (selDecision.kind === 'clear-selection-only') {
+        event.preventDefault();
+        event.stopPropagation();
+        clearXtermSelection(terminal.xterm, platform);
+        return;
+      }
+
+      if (
+        selDecision.kind === 'replace-selection-char' &&
+        editableSel !== undefined &&
+        prompt !== undefined
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearXtermSelection(terminal.xterm, platform);
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        state.undoStack.recordBeforeEdit(live, 'atomic', Date.now());
+        const steps = planSelectionDeleteSequence(
+          live.text,
+          live.cursorOffset,
+          editableSel.startOffset,
+          editableSel.endOffset,
+        );
+        runSynthetic(() => {
+          executeTerminalTextSteps(terminal.textarea, [
+            ...steps,
+            { kind: 'insert-text', text: selDecision.char, bracketed: false },
+          ]);
+        });
+        return;
+      }
+
+      if (selDecision.kind === 'clear-and-passthrough') {
+        clearXtermSelection(terminal.xterm, platform);
+        if (prompt !== undefined) {
+          const live = extractCommandTextAndCursor(
+            snapshot.rows,
+            snapshot.cols,
+            prompt,
+            snapshot.cursor,
+          );
+          const editKind = event.key === ' ' ? 'atomic' : 'typing';
+          state.undoStack.recordBeforeEdit(live, editKind, Date.now());
+        }
+        return;
+      }
+    }
+
+    const isBackspaceKey = event.key === 'Backspace' || event.code === 'Backspace';
+    if (!isBackspaceKey) {
+      state.pendingBackspaces = 0;
+    }
+
+    const backspaceSnapshotKey = `${snapshot.cursor.row}:${snapshot.cursor.col}:${snapshot.rows[snapshot.cursor.row] ?? ''}`;
+    const now = Date.now();
+    if (
+      backspaceSnapshotKey !== state.lastBackspaceSnapshotKey ||
+      now - state.lastBackspaceAt > 150
+    ) {
+      state.pendingBackspaces = 0;
+      state.lastBackspaceSnapshotKey = backspaceSnapshotKey;
+    }
+
+    const effectiveCursorForGuard =
+      prompt !== undefined && snapshot.cursor.row === prompt.startRow
+        ? {
+            ...snapshot.cursor,
+            col: Math.max(0, snapshot.cursor.col - state.pendingBackspaces),
+          }
+        : snapshot.cursor;
+
+    if (
+      decideBackspaceGuard({
+        writable,
+        isComposing,
+        altGraph,
+        hasModifier: event.ctrlKey || event.metaKey || event.altKey,
+        key: event.key,
+        code: event.code,
+        prompt,
+        cursor: effectiveCursorForGuard,
+      }) === 'suppress'
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
+    if (isBackspaceKey) {
+      state.pendingBackspaces += 1;
+      state.lastBackspaceAt = now;
+      state.lastBackspaceSnapshotKey = backspaceSnapshotKey;
+    }
+
+    if (prompt !== undefined && !event.altKey) {
+      const isDeleteKey = isBackspaceKey || event.key === 'Delete' || event.code === 'Delete';
+      const isPrintable =
+        countCodePoints(event.key) === 1 && (event.key.codePointAt(0) ?? 0) >= 0x20;
+      if (isDeleteKey || isPrintable) {
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        const editKind = isDeleteKey ? 'delete' : event.key === ' ' ? 'atomic' : 'typing';
+        state.undoStack.recordBeforeEdit(live, editKind, now);
+      }
+    }
   };
 
   const onKeyUp = (event: KeyboardEvent): void => {
@@ -425,8 +1072,16 @@ export function installTerminalShortcuts(): () => void {
     copyHoldActive = false;
   };
 
+  const onMouseDown = (event: MouseEvent): void => {
+    if (disposed || !event.isTrusted) return;
+    const terminal = resolveActiveTerminal(event.target);
+    if (terminal === undefined) return;
+    getRuntimeState(terminal.xterm).preferredNavigationCol = null;
+  };
+
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('keyup', onKeyUp, true);
+  document.addEventListener('mousedown', onMouseDown, true);
   if (typeof window !== 'undefined') {
     window.addEventListener('blur', onBlur);
   }
@@ -436,6 +1091,7 @@ export function installTerminalShortcuts(): () => void {
     copyHoldActive = false;
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('keyup', onKeyUp, true);
+    document.removeEventListener('mousedown', onMouseDown, true);
     if (typeof window !== 'undefined') {
       window.removeEventListener('blur', onBlur);
     }
