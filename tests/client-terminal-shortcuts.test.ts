@@ -15,6 +15,7 @@ import {
   planTextDiffSequence,
   sliceByDisplayCols,
   stringDisplayWidth,
+  TerminalUndoDispatcher,
   TerminalUndoStack,
   validateEditableSelection,
 } from '../src/client/sidebar-file-tools/terminal-input-model.ts';
@@ -168,7 +169,7 @@ describe('decideTerminalClipboardShortcut - Windows/Linux', () => {
     ).toEqual({ kind: 'suppress' });
   });
 
-  it('Ctrl+V 与 Ctrl+Shift+V 在可写态允许原生优先粘贴，只读态与 repeat 抑制', () => {
+  it('Ctrl+V 与 Ctrl+Shift+V 在可写态含 repeat 允许原生优先粘贴，只读态抑制', () => {
     expect(
       decideTerminalClipboardShortcut(
         makeInput({ code: 'KeyV', key: 'v', ctrlKey: true, writable: true }),
@@ -197,7 +198,20 @@ describe('decideTerminalClipboardShortcut - Windows/Linux', () => {
       decideTerminalClipboardShortcut(
         makeInput({ code: 'KeyV', key: 'v', ctrlKey: true, writable: true, repeat: true }),
       ),
-    ).toEqual({ kind: 'suppress' });
+    ).toEqual({ kind: 'paste', allowNativePaste: true });
+
+    expect(
+      decideTerminalClipboardShortcut(
+        makeInput({
+          code: 'KeyV',
+          key: 'V',
+          ctrlKey: true,
+          shiftKey: true,
+          writable: true,
+          repeat: true,
+        }),
+      ),
+    ).toEqual({ kind: 'paste', allowNativePaste: true });
   });
 
   it('只读或已退出终端仍允许复制已选文本并保留选区', () => {
@@ -248,7 +262,7 @@ describe('decideTerminalClipboardShortcut - macOS', () => {
     ).toEqual({ kind: 'passthrough' });
   });
 
-  it('Cmd+V 可写态粘贴、只读与 repeat 抑制，Ctrl+V 与 Cmd+Shift+V 放行', () => {
+  it('Cmd+V 可写态含 repeat 粘贴、只读抑制，Ctrl+V 与 Cmd+Shift+V 放行', () => {
     expect(
       decideTerminalClipboardShortcut(
         makeInput({ platform: 'macos', code: 'KeyV', key: 'v', metaKey: true, writable: true }),
@@ -272,7 +286,7 @@ describe('decideTerminalClipboardShortcut - macOS', () => {
           repeat: true,
         }),
       ),
-    ).toEqual({ kind: 'suppress' });
+    ).toEqual({ kind: 'paste', allowNativePaste: true });
 
     expect(
       decideTerminalClipboardShortcut(
@@ -1287,5 +1301,65 @@ describe('TerminalUndoStack 与 planTextDiffSequence', () => {
     expect(
       planTextDiffSequence({ text: 'abc', cursorOffset: 1 }, { text: 'abc', cursorOffset: 1 }),
     ).toEqual([]);
+  });
+});
+
+describe('TerminalUndoDispatcher - 连续撤销预期快照推进', () => {
+  it('DOM 未回显时连续撤销与重做基于上一目标快照依次推进', () => {
+    const stack = new TerminalUndoStack();
+    stack.recordBeforeEdit({ text: '', cursorOffset: 0 }, 'atomic', 1);
+    stack.recordBeforeEdit({ text: 'ab', cursorOffset: 2 }, 'atomic', 2);
+
+    const dispatcher = new TerminalUndoDispatcher();
+    const stale = { text: 'abcd', cursorOffset: 4 };
+
+    expect(dispatcher.plan(stack, 'undo', stale)).toEqual({
+      current: { text: 'abcd', cursorOffset: 4 },
+      target: { text: 'ab', cursorOffset: 2 },
+    });
+    expect(dispatcher.plan(stack, 'undo', stale)).toEqual({
+      current: { text: 'ab', cursorOffset: 2 },
+      target: { text: '', cursorOffset: 0 },
+    });
+    expect(dispatcher.plan(stack, 'undo', stale)).toBeUndefined();
+
+    expect(dispatcher.plan(stack, 'redo', stale)).toEqual({
+      current: { text: '', cursorOffset: 0 },
+      target: { text: 'ab', cursorOffset: 2 },
+    });
+    expect(dispatcher.plan(stack, 'redo', stale)).toEqual({
+      current: { text: 'ab', cursorOffset: 2 },
+      target: { text: 'abcd', cursorOffset: 4 },
+    });
+  });
+
+  it('invalidate 后丢弃预期快照并基于最新 DOM 状态计算', () => {
+    const stack = new TerminalUndoStack();
+    stack.recordBeforeEdit({ text: '', cursorOffset: 0 }, 'atomic', 1);
+    stack.recordBeforeEdit({ text: 'ab', cursorOffset: 2 }, 'atomic', 2);
+
+    const dispatcher = new TerminalUndoDispatcher();
+    const stale = { text: 'abcd', cursorOffset: 4 };
+    expect(dispatcher.plan(stack, 'undo', stale)?.target).toEqual({ text: 'ab', cursorOffset: 2 });
+
+    dispatcher.invalidate();
+    const edited = { text: 'xz', cursorOffset: 2 };
+    expect(dispatcher.plan(stack, 'undo', edited)).toEqual({
+      current: { text: 'xz', cursorOffset: 2 },
+      target: { text: '', cursorOffset: 0 },
+    });
+  });
+
+  it('空历史栈返回 undefined 并保留当前预期供随后重做使用', () => {
+    const dispatcher = new TerminalUndoDispatcher();
+    const emptyStack = new TerminalUndoStack();
+    expect(dispatcher.plan(emptyStack, 'undo', { text: 'cmd', cursorOffset: 3 })).toBeUndefined();
+
+    const stack = new TerminalUndoStack();
+    stack.recordBeforeEdit({ text: '', cursorOffset: 0 }, 'atomic', 1);
+    const stale = { text: 'cmd', cursorOffset: 3 };
+    expect(dispatcher.plan(stack, 'undo', stale)?.target).toEqual({ text: '', cursorOffset: 0 });
+    expect(dispatcher.plan(stack, 'undo', stale)).toBeUndefined();
+    expect(dispatcher.plan(stack, 'redo', stale)?.target).toEqual({ text: 'cmd', cursorOffset: 3 });
   });
 });

@@ -51,14 +51,14 @@ description: "右侧栏 Shell 卡片复制保留选区与粘贴/撤销连按实�
 
 ### Tests for User Story 2
 
-- [ ] T004 [US2] 更新并新增 `tests/client-terminal-shortcuts.test.ts` 用例：粘贴快捷键 `repeat: true` 在可写态返回 `{ kind: 'paste', allowNativePaste: true }`（Windows/Linux `Ctrl+V`/`Ctrl+Shift+V` 与 macOS `Cmd+V`），只读态仍抑制；`TerminalUndoDispatcher.plan` 在 DOM 未回显时连续撤销/重做使用 `expected` 生成顺序目标，DOM 回显一致时清除 `expected`，`invalidate` 后基于新 DOM 快照继续，覆盖 `Terminal Undo Dispatcher.expected`、`Clipboard Shortcut Decision.kind` 与 `Terminal Runtime State.undoDispatcher`
+- [X] T004 [US2] 更新并新增 `tests/client-terminal-shortcuts.test.ts` 用例：粘贴快捷键 `repeat: true` 在可写态返回 `{ kind: 'paste', allowNativePaste: true }`（Windows/Linux `Ctrl+V`/`Ctrl+Shift+V` 与 macOS `Cmd+V`），只读态仍抑制；`TerminalUndoDispatcher.plan` 在 DOM 未回显时连续撤销/重做使用 `expected` 生成顺序目标，DOM 回显一致时清除 `expected`，`invalidate` 后基于新 DOM 快照继续，覆盖 `Terminal Undo Dispatcher.expected`、`Clipboard Shortcut Decision.kind` 与 `Terminal Runtime State.undoDispatcher`
 
 ### Implementation for User Story 2
 
-- [ ] T005 [US2] 从 `decideTerminalClipboardShortcut` 粘贴分支移除 `repeat` 抑制（Windows/Linux 与 macOS），保留 `Ctrl+C` 与 `Cmd+C` 的重复抑制，覆盖 `Clipboard Shortcut Decision.kind` in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
-- [ ] T006 [US2] 在 `src/client/sidebar-file-tools/terminal-input-model.ts` 新增并导出纯逻辑类 `TerminalUndoDispatcher`（`expected` 状态、`plan` 返回 `{ current, target }` 并更新 `expected`、`invalidate` 清空），覆盖 `Terminal Undo Dispatcher.expected`
-- [ ] T007 [US2] 在 `src/client/sidebar-file-tools/terminal-shortcuts.ts` 的 `TerminalRuntimeState` 加入 `undoDispatcher`，撤销/重做分支移除 `event.repeat` 提前返回并改用 `plan` 的 `current`/`target` 执行 `planTextDiffSequence`，在新编辑、粘贴、方向键、鼠标点击、提交、`Ctrl+C` 中断与历史切换时调用 `invalidate`，覆盖 `Terminal Runtime State.undoDispatcher` 与 `Terminal Undo Dispatcher.expected`
-- [ ] T008 [US2] 在 `src/client/sidebar-file-tools/terminal-shortcuts.ts` 中保持每次粘贴按键独立调度 `schedulePasteCompletion` 与 `Paste Completion Plan` 完成步骤，确认连续粘贴路径同步清理 `undoDispatcher`，覆盖 `Paste Completion Plan` 与 `Terminal Undo Dispatcher.expected`
+- [X] T005 [US2] 从 `decideTerminalClipboardShortcut` 粘贴分支移除 `repeat` 抑制（Windows/Linux 与 macOS），保留 `Ctrl+C` 与 `Cmd+C` 的重复抑制，覆盖 `Clipboard Shortcut Decision.kind` in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
+- [X] T006 [US2] 在 `src/client/sidebar-file-tools/terminal-input-model.ts` 新增并导出纯逻辑类 `TerminalUndoDispatcher`（`expected` 状态、`plan` 返回 `{ current, target }` 并更新 `expected`、`invalidate` 清空），覆盖 `Terminal Undo Dispatcher.expected`
+- [X] T007 [US2] 在 `src/client/sidebar-file-tools/terminal-shortcuts.ts` 的 `TerminalRuntimeState` 加入 `undoDispatcher`，撤销/重做分支移除 `event.repeat` 提前返回并改用 `plan` 的 `current`/`target` 执行 `planTextDiffSequence`，在新编辑、粘贴、方向键、鼠标点击、提交、`Ctrl+C` 中断与历史切换时调用 `invalidate`，覆盖 `Terminal Runtime State.undoDispatcher` 与 `Terminal Undo Dispatcher.expected`
+- [X] T008 [US2] 在 `src/client/sidebar-file-tools/terminal-shortcuts.ts` 中保持每次粘贴按键独立调度 `schedulePasteCompletion` 与 `Paste Completion Plan` 完成步骤，确认连续粘贴路径同步清理 `undoDispatcher`，覆盖 `Paste Completion Plan` 与 `Terminal Undo Dispatcher.expected`
 
 **Checkpoint**: US1、US2 纯逻辑单测全部通过。
 
