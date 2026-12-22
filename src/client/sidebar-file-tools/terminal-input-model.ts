@@ -1,6 +1,6 @@
 /**
  * 右侧栏 Shell 卡片纯函数输入模型：导出 Unicode 列宽映射、Shell 提示符边界识别、
- * 选区删除/替换规划、多行上下换行规划及差分撤销重做栈，无任何 DOM 依赖。
+ * 选区删除/替换规划、多行上下换行规划、差分撤销重做栈与连续撤销预期快照推进，无任何 DOM 依赖。
  */
 
 /** 识别到的交互式 Shell 方言类别。 */
@@ -729,6 +729,55 @@ export class TerminalUndoStack {
     this._redoEntries.length = 0;
     this.lastKind = undefined;
     this.lastAt = 0;
+  }
+}
+
+/** 连续撤销/重做时使用的方向。 */
+export type TerminalUndoDirection = 'undo' | 'redo';
+
+/** 一次撤销/重做请求解析出的当前与目标命令快照。 */
+export interface TerminalUndoStep {
+  readonly current: TerminalEditSnapshot;
+  readonly target: TerminalEditSnapshot;
+}
+
+/** 判断两份命令快照的文本与光标是否一致。 */
+function isSameEditSnapshot(a: TerminalEditSnapshot, b: TerminalEditSnapshot): boolean {
+  return a.text === b.text && a.cursorOffset === b.cursorOffset;
+}
+
+/**
+ * 推进连续撤销/重做请求：终端回显滞后时沿用上一请求的预期快照计算下一步，
+ * 屏幕已回显一致或发生新编辑时回到实际 DOM 快照。
+ */
+export class TerminalUndoDispatcher {
+  private expected: TerminalEditSnapshot | undefined;
+
+  /** 取本次请求的当前命令快照，屏幕已回显到预期时清除缓存。 */
+  currentSnapshot(dom: TerminalEditSnapshot): TerminalEditSnapshot {
+    if (this.expected === undefined) return dom;
+    if (isSameEditSnapshot(this.expected, dom)) {
+      this.expected = undefined;
+      return dom;
+    }
+    return this.expected;
+  }
+
+  /** 按方向推进撤销栈并记录目标预期快照，历史栈空时返回 undefined。 */
+  plan(
+    stack: TerminalUndoStack,
+    direction: TerminalUndoDirection,
+    dom: TerminalEditSnapshot,
+  ): TerminalUndoStep | undefined {
+    const current = this.currentSnapshot(dom);
+    const target = direction === 'undo' ? stack.undo(current) : stack.redo(current);
+    this.expected = target ?? current;
+    return target === undefined ? undefined : { current, target };
+  }
+
+  /** 丢弃尚未回显的预期快照，下一次请求重新读取实际命令状态。 */
+  invalidate(): void {
+    this.expected = undefined;
   }
 }
 

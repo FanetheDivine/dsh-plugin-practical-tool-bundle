@@ -1,6 +1,6 @@
 /**
  * 右侧栏 Shell 卡片剪贴板快捷键增强：导出跨平台按键判定与粘贴完成计划纯函数及捕获阶段控制器，
- * 为 `[data-sidebar-terminal]` 内的 `@xterm/xterm` 提供 `Ctrl+C` 条件复制/中断与 `Ctrl+V` 单次粘贴并无选中态。
+ * 为 `[data-sidebar-terminal]` 内的 `@xterm/xterm` 提供 `Ctrl+C` 条件复制（保留选区）/中断与 `Ctrl+V` 单次粘贴并无选中态。
  */
 
 import {
@@ -19,6 +19,7 @@ import {
   type TerminalPromptInfo,
   type TerminalSelectionRange,
   type TerminalTextStep,
+  TerminalUndoDispatcher,
   TerminalUndoStack,
   validateEditableSelection,
 } from './terminal-input-model.ts';
@@ -45,7 +46,7 @@ export interface TerminalShortcutInput {
 
 /** 终端剪贴板快捷键纯逻辑判定结果。 */
 export type TerminalShortcutDecision =
-  | { readonly kind: 'copy'; readonly clearSelection: true }
+  | { readonly kind: 'copy' }
   | { readonly kind: 'paste'; readonly allowNativePaste: true }
   | { readonly kind: 'suppress' }
   | { readonly kind: 'passthrough' };
@@ -131,9 +132,9 @@ export function decideTerminalClipboardShortcut(
     }
     if (normalizedKey === 'c') {
       if (input.repeat || !input.hasSelection) return { kind: 'suppress' };
-      return { kind: 'copy', clearSelection: true };
+      return { kind: 'copy' };
     }
-    if (input.repeat || !input.writable) return { kind: 'suppress' };
+    if (!input.writable) return { kind: 'suppress' };
     return { kind: 'paste', allowNativePaste: true };
   }
 
@@ -144,7 +145,7 @@ export function decideTerminalClipboardShortcut(
   if (normalizedKey === 'c') {
     if (input.shiftKey) {
       if (input.repeat || !input.hasSelection) return { kind: 'suppress' };
-      return { kind: 'copy', clearSelection: true };
+      return { kind: 'copy' };
     }
     if (input.repeat) {
       return input.hasSelection || input.copyHoldActive
@@ -152,12 +153,12 @@ export function decideTerminalClipboardShortcut(
         : { kind: 'passthrough' };
     }
     if (input.hasSelection) {
-      return { kind: 'copy', clearSelection: true };
+      return { kind: 'copy' };
     }
     return { kind: 'passthrough' };
   }
 
-  if (input.repeat || !input.writable) return { kind: 'suppress' };
+  if (!input.writable) return { kind: 'suppress' };
   return { kind: 'paste', allowNativePaste: true };
 }
 
@@ -214,6 +215,7 @@ interface TerminalRuntimeState {
   lockedPrompt: TerminalLockedPrompt | undefined;
   preferredNavigationCol: number | null;
   readonly undoStack: TerminalUndoStack;
+  readonly undoDispatcher: TerminalUndoDispatcher;
   lastBackspaceSnapshotKey: string;
   pendingBackspaces: number;
   lastBackspaceAt: number;
@@ -472,6 +474,24 @@ function executeTerminalTextSteps(
   }
 }
 
+/** 判断键盘事件是否为纯修饰键，避免按住修饰键清空连续撤销预期快照。 */
+function isModifierKeyEvent(event: KeyboardEvent): boolean {
+  return (
+    event.key === 'Shift' ||
+    event.key === 'Control' ||
+    event.key === 'Alt' ||
+    event.key === 'Meta' ||
+    event.code === 'ShiftLeft' ||
+    event.code === 'ShiftRight' ||
+    event.code === 'ControlLeft' ||
+    event.code === 'ControlRight' ||
+    event.code === 'AltLeft' ||
+    event.code === 'AltRight' ||
+    event.code === 'MetaLeft' ||
+    event.code === 'MetaRight'
+  );
+}
+
 /** 解析当前键盘事件或焦点所属的右侧栏终端卡片 DOM 结构。 */
 function resolveActiveTerminal(target: EventTarget | null): ActiveTerminalElements | undefined {
   const candidate =
@@ -540,12 +560,11 @@ function clearXtermSelection(xterm: Element, platform: TerminalPlatform): void {
   }
 }
 
-/** 将选中文本写入系统剪贴板并清除终端选区。 */
-function copyTerminalSelection(text: string, xterm: Element, platform: TerminalPlatform): void {
+/** 将选中文本写入系统剪贴板并保留终端选区。 */
+function copyTerminalSelection(text: string): void {
   const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
   if (typeof clipboard?.writeText === 'function') {
     const pending = clipboard.writeText(text);
-    clearXtermSelection(xterm, platform);
     void pending.catch(() => undefined);
     return;
   }
@@ -554,7 +573,6 @@ function copyTerminalSelection(text: string, xterm: Element, platform: TerminalP
   } catch {
     // 忽略非安全上下文下回退复制失败
   }
-  clearXtermSelection(xterm, platform);
 }
 
 /**
@@ -628,6 +646,7 @@ export function installTerminalShortcuts(): () => void {
         lockedPrompt: undefined,
         preferredNavigationCol: null,
         undoStack: new TerminalUndoStack(),
+        undoDispatcher: new TerminalUndoDispatcher(),
         lastBackspaceSnapshotKey: '',
         pendingBackspaces: 0,
         lastBackspaceAt: 0,
@@ -721,23 +740,24 @@ export function installTerminalShortcuts(): () => void {
           writable,
           hasActivePrompt: prompt !== undefined,
         });
-        if (undoDecision === 'passthrough' || prompt === undefined) return;
+        if (undoDecision === 'passthrough' || prompt === undefined) {
+          if (!isModifierKeyEvent(event)) state.undoDispatcher.invalidate();
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
-        if (event.repeat) return;
         if (readXtermSelection(terminal.xterm) !== '') {
           clearXtermSelection(terminal.xterm, platform);
         }
-        const live = extractCommandTextAndCursor(
+        const domLive = extractCommandTextAndCursor(
           snapshot.rows,
           snapshot.cols,
           prompt,
           snapshot.cursor,
         );
-        const target =
-          undoDecision === 'undo' ? state.undoStack.undo(live) : state.undoStack.redo(live);
-        if (target === undefined) return;
-        const steps = planTextDiffSequence(live, target);
+        const step = state.undoDispatcher.plan(state.undoStack, undoDecision, domLive);
+        if (step === undefined) return;
+        const steps = planTextDiffSequence(step.current, step.target);
         runSynthetic(() => {
           executeTerminalTextSteps(terminal.textarea, steps);
         });
@@ -775,6 +795,7 @@ export function installTerminalShortcuts(): () => void {
           state.submittedRow = snapshot.cursor.row;
           state.lockedPrompt = undefined;
           state.undoStack.reset();
+          state.undoDispatcher.invalidate();
         }
         return;
       }
@@ -791,13 +812,14 @@ export function installTerminalShortcuts(): () => void {
         if (event.ctrlKey && !event.shiftKey) {
           copyHoldActive = true;
         }
-        copyTerminalSelection(selectedText, terminal.xterm, platform);
+        copyTerminalSelection(selectedText);
         return;
       }
 
       if (document.activeElement !== terminal.textarea) {
         terminal.textarea.focus({ preventScroll: true });
       }
+      state.undoDispatcher.invalidate();
       // 粘贴前记录撤销快照；若存在可编辑鼠标选区则先删除以实现替换
       const snapshot = readTerminalDomSnapshot(terminal.xterm);
       const prompt = resolveActivePrompt(snapshot, state);
@@ -847,6 +869,7 @@ export function installTerminalShortcuts(): () => void {
     }
 
     if (!writable || isComposing || altGraph) return;
+    if (!isModifierKeyEvent(event)) state.undoDispatcher.invalidate();
 
     const snapshot = readTerminalDomSnapshot(terminal.xterm);
     const prompt = resolveActivePrompt(snapshot, state);
@@ -1076,7 +1099,9 @@ export function installTerminalShortcuts(): () => void {
     if (disposed || !event.isTrusted) return;
     const terminal = resolveActiveTerminal(event.target);
     if (terminal === undefined) return;
-    getRuntimeState(terminal.xterm).preferredNavigationCol = null;
+    const state = getRuntimeState(terminal.xterm);
+    state.preferredNavigationCol = null;
+    state.undoDispatcher.invalidate();
   };
 
   document.addEventListener('keydown', onKeyDown, true);
