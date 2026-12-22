@@ -24,8 +24,8 @@ description: "限定右侧文件树上下文菜单作用域实施任务清单"
 
 > **NOTE**: 遵循宪章原则 II，先编写纯 Node 环境边界单测，确认实现前失败，实现后全通。
 
-- [ ] T001 在 `tests/client-sidebar-file-ops.test.ts` 中编写 `isFileTreeMenuSourceMatch` 与 `isDirectoryRowMenuSourceMatch` 纯函数边界单测，覆盖 `FileTreeMenuSource.kind`（`file-row`、`directory-row`、`tree-root`、`undefined`）与 `FileTreeMenuSource.pathKey`（同路径匹配、跨类型拒绝、大小写与分隔符规范化、同路径非文件树来源拒绝）
-- [ ] T002 在 `src/client/sidebar-file-tools/folder-open.ts` 中实现 `FileTreeMenuSource`（`FileTreeMenuSource.kind`、`FileTreeMenuSource.pathKey`）、`resolveFileTreeMenuSource`、`installFileTreeMenuSourceTracking`、`getActiveFileTreeMenuSource`、`isFileTreeMenuSourceMatch` 与 `isDirectoryRowMenuSourceMatch`（保留既有导出兼容），覆盖 `li[data-files-entry="file" | "directory"][data-files-path]` 与 `[data-files-page], [data-dsh-sft-dir-page]` 内 `[data-files-path]:not([data-files-entry])`，排除 `[data-dsh-sft-inline-host]` 与 `[data-dsh-sft-path-edit]`
+- [X] T001 在 `tests/client-sidebar-file-ops.test.ts` 中编写 `isFileTreeMenuSourceMatch` 与 `isDirectoryRowMenuSourceMatch` 纯函数边界单测，覆盖 `FileTreeMenuSource.kind`（`file-row`、`directory-row`、`tree-root`、`undefined`）与 `FileTreeMenuSource.pathKey`（同路径匹配、跨类型拒绝、大小写与分隔符规范化、同路径非文件树来源拒绝）
+- [X] T002 在 `src/client/sidebar-file-tools/folder-open.ts` 中实现 `FileTreeMenuSource`（`FileTreeMenuSource.kind`、`FileTreeMenuSource.pathKey`）、`resolveFileTreeMenuSource`、`installFileTreeMenuSourceTracking`、`getActiveFileTreeMenuSource`、`isFileTreeMenuSourceMatch` 与 `isDirectoryRowMenuSourceMatch`（保留既有导出兼容），覆盖 `li[data-files-entry="file" | "directory"][data-files-path]` 与 `[data-files-page], [data-dsh-sft-dir-page]` 内 `[data-files-path]:not([data-files-entry])`，排除 `[data-dsh-sft-inline-host]` 与 `[data-dsh-sft-path-edit]`
 
 **Checkpoint**: 纯函数来源匹配单测通过，捕获阶段来源跟踪就绪。
 

@@ -18,6 +18,7 @@ import {
 } from '../src/client/sidebar-file-tools/dir-browser-tab.tsx';
 import {
   buildSessionFileAddress,
+  pathCompareKey,
   remapPathPrefix,
   resolveAddressAbsolutePath,
   sidebarDraftStore,
@@ -30,7 +31,10 @@ import {
   setFileClipboard,
 } from '../src/client/sidebar-file-tools/file-clipboard.ts';
 import {
+  type FileTreeMenuSource,
   findExistingDirBrowserTab,
+  isDirectoryRowMenuSourceMatch,
+  isFileTreeMenuSourceMatch,
   openFolderInNewTab,
 } from '../src/client/sidebar-file-tools/folder-open.ts';
 import { computeRenameSelection } from '../src/client/sidebar-file-tools/inline-tree-input.tsx';
@@ -618,5 +622,38 @@ describe('永久删除警告、剪贴板仲裁与文件夹新 Tab 打开', () =>
     expect((await openFolderInNewTab(freshBridge, 's1', 'D:/work/proj/src/a.txt')).ok).toBe(false);
     expect((await openFolderInNewTab(freshBridge, 's1', 'D:/work/proj')).ok).toBe(false);
     expect(notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('文件树菜单来源纯函数匹配：区分 file-row、directory-row、tree-root 与非文件树来源', () => {
+    expect(isFileTreeMenuSourceMatch(undefined, 'file', 'D:/work/proj/src/a.ts')).toBe(false);
+    expect(isFileTreeMenuSourceMatch(undefined, 'directory', 'D:/work/proj/src')).toBe(false);
+    expect(isDirectoryRowMenuSourceMatch(undefined, 'D:/work/proj/src')).toBe(false);
+
+    const fileSource: FileTreeMenuSource = {
+      kind: 'file-row',
+      pathKey: pathCompareKey('D:/work/proj/src/a.ts'),
+    };
+    expect(isFileTreeMenuSourceMatch(fileSource, 'file', 'd:\\work\\proj\\src\\a.ts')).toBe(true);
+    expect(isFileTreeMenuSourceMatch(fileSource, 'file', 'D:/work/proj/src/b.ts')).toBe(false);
+    expect(isFileTreeMenuSourceMatch(fileSource, 'directory', 'D:/work/proj/src/a.ts')).toBe(false);
+    expect(isDirectoryRowMenuSourceMatch(fileSource, 'D:/work/proj/src/a.ts')).toBe(false);
+
+    const dirSource: FileTreeMenuSource = {
+      kind: 'directory-row',
+      pathKey: pathCompareKey('D:/work/proj/src/'),
+    };
+    expect(isFileTreeMenuSourceMatch(dirSource, 'directory', 'd:\\work\\proj\\src')).toBe(true);
+    expect(isDirectoryRowMenuSourceMatch(dirSource, 'd:\\work\\proj\\src')).toBe(true);
+    expect(isFileTreeMenuSourceMatch(dirSource, 'directory', 'D:/work/proj/docs')).toBe(false);
+    expect(isFileTreeMenuSourceMatch(dirSource, 'file', 'D:/work/proj/src')).toBe(false);
+
+    const rootSource: FileTreeMenuSource = {
+      kind: 'tree-root',
+      pathKey: pathCompareKey('D:/work/proj'),
+    };
+    expect(isFileTreeMenuSourceMatch(rootSource, 'directory', 'D:\\work\\proj\\')).toBe(true);
+    expect(isDirectoryRowMenuSourceMatch(rootSource, 'D:/work/proj')).toBe(false);
+    expect(isFileTreeMenuSourceMatch(rootSource, 'file', 'D:/work/proj')).toBe(false);
+    expect(isFileTreeMenuSourceMatch(rootSource, 'directory', 'D:/work/proj/src')).toBe(false);
   });
 });
