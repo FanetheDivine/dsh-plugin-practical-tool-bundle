@@ -33,11 +33,11 @@ description: "右侧栏 Shell 卡片复制保留选区与粘贴/撤销连按实�
 
 ### Tests for User Story 1
 
-- [ ] T002 [US1] 更新 `tests/client-terminal-shortcuts.test.ts` 中 `decideTerminalClipboardShortcut` 的复制决策断言（Windows/Linux `Ctrl+C`、`Ctrl+Shift+C`、只读终端与 macOS `Cmd+C` 返回 `{ kind: 'copy' }`，不含清除选区字段），覆盖 `Clipboard Shortcut Decision.kind`
+- [X] T002 [US1] 更新 `tests/client-terminal-shortcuts.test.ts` 中 `decideTerminalClipboardShortcut` 的复制决策断言（Windows/Linux `Ctrl+C`、`Ctrl+Shift+C`、只读终端与 macOS `Cmd+C` 返回 `{ kind: 'copy' }`，不含清除选区字段），覆盖 `Clipboard Shortcut Decision.kind`
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] 从 `TerminalShortcutDecision` 复制分支移除 `clearSelection` 字段并更新 `decideTerminalClipboardShortcut` 复制返回值，在 `copyTerminalSelection` 中去除 `clearXtermSelection` 调用，覆盖 `Clipboard Shortcut Decision.kind` in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
+- [X] T003 [US1] 从 `TerminalShortcutDecision` 复制分支移除 `clearSelection` 字段并更新 `decideTerminalClipboardShortcut` 复制返回值，在 `copyTerminalSelection` 中去除 `clearXtermSelection` 调用，覆盖 `Clipboard Shortcut Decision.kind` in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
 
 **Checkpoint**: US1 复制决策与保留选区单测通过。
 

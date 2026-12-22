@@ -1,6 +1,6 @@
 /**
  * 右侧栏 Shell 卡片剪贴板快捷键增强：导出跨平台按键判定与粘贴完成计划纯函数及捕获阶段控制器，
- * 为 `[data-sidebar-terminal]` 内的 `@xterm/xterm` 提供 `Ctrl+C` 条件复制/中断与 `Ctrl+V` 单次粘贴并无选中态。
+ * 为 `[data-sidebar-terminal]` 内的 `@xterm/xterm` 提供 `Ctrl+C` 条件复制（保留选区）/中断与 `Ctrl+V` 单次粘贴并无选中态。
  */
 
 import {
@@ -45,7 +45,7 @@ export interface TerminalShortcutInput {
 
 /** 终端剪贴板快捷键纯逻辑判定结果。 */
 export type TerminalShortcutDecision =
-  | { readonly kind: 'copy'; readonly clearSelection: true }
+  | { readonly kind: 'copy' }
   | { readonly kind: 'paste'; readonly allowNativePaste: true }
   | { readonly kind: 'suppress' }
   | { readonly kind: 'passthrough' };
@@ -131,7 +131,7 @@ export function decideTerminalClipboardShortcut(
     }
     if (normalizedKey === 'c') {
       if (input.repeat || !input.hasSelection) return { kind: 'suppress' };
-      return { kind: 'copy', clearSelection: true };
+      return { kind: 'copy' };
     }
     if (input.repeat || !input.writable) return { kind: 'suppress' };
     return { kind: 'paste', allowNativePaste: true };
@@ -144,7 +144,7 @@ export function decideTerminalClipboardShortcut(
   if (normalizedKey === 'c') {
     if (input.shiftKey) {
       if (input.repeat || !input.hasSelection) return { kind: 'suppress' };
-      return { kind: 'copy', clearSelection: true };
+      return { kind: 'copy' };
     }
     if (input.repeat) {
       return input.hasSelection || input.copyHoldActive
@@ -152,7 +152,7 @@ export function decideTerminalClipboardShortcut(
         : { kind: 'passthrough' };
     }
     if (input.hasSelection) {
-      return { kind: 'copy', clearSelection: true };
+      return { kind: 'copy' };
     }
     return { kind: 'passthrough' };
   }
@@ -540,12 +540,11 @@ function clearXtermSelection(xterm: Element, platform: TerminalPlatform): void {
   }
 }
 
-/** 将选中文本写入系统剪贴板并清除终端选区。 */
-function copyTerminalSelection(text: string, xterm: Element, platform: TerminalPlatform): void {
+/** 将选中文本写入系统剪贴板并保留终端选区。 */
+function copyTerminalSelection(text: string): void {
   const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
   if (typeof clipboard?.writeText === 'function') {
     const pending = clipboard.writeText(text);
-    clearXtermSelection(xterm, platform);
     void pending.catch(() => undefined);
     return;
   }
@@ -554,7 +553,6 @@ function copyTerminalSelection(text: string, xterm: Element, platform: TerminalP
   } catch {
     // 忽略非安全上下文下回退复制失败
   }
-  clearXtermSelection(xterm, platform);
 }
 
 /**
@@ -791,7 +789,7 @@ export function installTerminalShortcuts(): () => void {
         if (event.ctrlKey && !event.shiftKey) {
           copyHoldActive = true;
         }
-        copyTerminalSelection(selectedText, terminal.xterm, platform);
+        copyTerminalSelection(selectedText);
         return;
       }
 

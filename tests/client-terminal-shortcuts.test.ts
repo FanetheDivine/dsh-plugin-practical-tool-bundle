@@ -86,12 +86,12 @@ describe('normalizeShortcutKey', () => {
 });
 
 describe('decideTerminalClipboardShortcut - Windows/Linux', () => {
-  it('Ctrl+C 有选区时复制并清除选区，无选区时放行中断', () => {
+  it('Ctrl+C 有选区时复制并保留选区，无选区时放行中断', () => {
     expect(
       decideTerminalClipboardShortcut(
         makeInput({ code: 'KeyC', key: 'c', ctrlKey: true, hasSelection: true }),
       ),
-    ).toEqual({ kind: 'copy', clearSelection: true });
+    ).toEqual({ kind: 'copy' });
 
     expect(
       decideTerminalClipboardShortcut(
@@ -146,7 +146,7 @@ describe('decideTerminalClipboardShortcut - Windows/Linux', () => {
       decideTerminalClipboardShortcut(
         makeInput({ code: 'KeyC', key: 'C', ctrlKey: true, shiftKey: true, hasSelection: true }),
       ),
-    ).toEqual({ kind: 'copy', clearSelection: true });
+    ).toEqual({ kind: 'copy' });
 
     expect(
       decideTerminalClipboardShortcut(
@@ -200,12 +200,12 @@ describe('decideTerminalClipboardShortcut - Windows/Linux', () => {
     ).toEqual({ kind: 'suppress' });
   });
 
-  it('只读或已退出终端仍允许复制已选文本', () => {
+  it('只读或已退出终端仍允许复制已选文本并保留选区', () => {
     expect(
       decideTerminalClipboardShortcut(
         makeInput({ code: 'KeyC', key: 'c', ctrlKey: true, hasSelection: true, writable: false }),
       ),
-    ).toEqual({ kind: 'copy', clearSelection: true });
+    ).toEqual({ kind: 'copy' });
   });
 });
 
@@ -215,7 +215,7 @@ describe('decideTerminalClipboardShortcut - macOS', () => {
       decideTerminalClipboardShortcut(
         makeInput({ platform: 'macos', code: 'KeyC', key: 'c', metaKey: true, hasSelection: true }),
       ),
-    ).toEqual({ kind: 'copy', clearSelection: true });
+    ).toEqual({ kind: 'copy' });
 
     expect(
       decideTerminalClipboardShortcut(
