@@ -1,6 +1,16 @@
 /** 侧栏 Shell 卡片剪贴板快捷键纯逻辑判定、平台检测与选区清除修饰键单元测试。 */
 import { describe, expect, it } from 'vitest';
 import {
+  charDisplayWidth,
+  charIndexToDisplayCol,
+  detectTerminalPrompt,
+  displayColToCharIndex,
+  extractCommandTextAndCursor,
+  matchShellPromptPrefix,
+  sliceByDisplayCols,
+  stringDisplayWidth,
+} from '../src/client/sidebar-file-tools/terminal-input-model.ts';
+import {
   decideTerminalClipboardShortcut,
   detectTerminalPlatform,
   normalizeShortcutKey,
@@ -379,6 +389,188 @@ describe('resolveClearSelectionMouseModifiers', () => {
     expect(resolveClearSelectionMouseModifiers('macos', true)).toEqual({
       shiftKey: false,
       altKey: true,
+    });
+  });
+});
+
+describe('Unicode 显示宽度与行列映射', () => {
+  it('正确计算 ASCII、中文宽字符、零宽组合符与 Emoji 显示列宽', () => {
+    expect(charDisplayWidth('a'.codePointAt(0) ?? 0)).toBe(1);
+    expect(charDisplayWidth('你'.codePointAt(0) ?? 0)).toBe(2);
+    expect(charDisplayWidth(0x0301)).toBe(0);
+    expect(charDisplayWidth('🚀'.codePointAt(0) ?? 0)).toBe(2);
+    expect(charDisplayWidth(0)).toBe(0);
+
+    expect(stringDisplayWidth('')).toBe(0);
+    expect(stringDisplayWidth('abc')).toBe(3);
+    expect(stringDisplayWidth('你好')).toBe(4);
+    expect(stringDisplayWidth('a你b好')).toBe(6);
+    expect(stringDisplayWidth('e\u0301')).toBe(1);
+  });
+
+  it('displayColToCharIndex 与 charIndexToDisplayCol 在含宽字符与边界值下互逆且安全钳制', () => {
+    const sample = 'a你b好c';
+    expect(displayColToCharIndex(sample, -3)).toBe(0);
+    expect(displayColToCharIndex(sample, 0)).toBe(0);
+    expect(displayColToCharIndex(sample, 1)).toBe(1);
+    expect(displayColToCharIndex(sample, 2)).toBe(1);
+    expect(displayColToCharIndex(sample, 3)).toBe(2);
+    expect(displayColToCharIndex(sample, 4)).toBe(3);
+    expect(displayColToCharIndex(sample, 6)).toBe(4);
+    expect(displayColToCharIndex(sample, 99)).toBe(sample.length);
+
+    expect(charIndexToDisplayCol(sample, -1)).toBe(0);
+    expect(charIndexToDisplayCol(sample, 0)).toBe(0);
+    expect(charIndexToDisplayCol(sample, 1)).toBe(1);
+    expect(charIndexToDisplayCol(sample, 2)).toBe(3);
+    expect(charIndexToDisplayCol(sample, 3)).toBe(4);
+    expect(charIndexToDisplayCol(sample, 99)).toBe(7);
+
+    expect(sliceByDisplayCols('$ echo 你好', 2)).toBe('echo 你好');
+    expect(sliceByDisplayCols('$ echo 你好', 2, 7)).toBe('echo ');
+  });
+});
+
+describe('matchShellPromptPrefix 与 detectTerminalPrompt', () => {
+  it('识别 Git Bash、PowerShell、cmd.exe 与 POSIX 提示符并排除次级续行提示符', () => {
+    expect(matchShellPromptPrefix('$ echo hi')).toEqual({ prefix: '$ ', shellKind: 'posix' });
+    expect(matchShellPromptPrefix('bash-5.2$ ls')).toEqual({
+      prefix: 'bash-5.2$ ',
+      shellKind: 'posix',
+    });
+    expect(matchShellPromptPrefix('admin@host:~/repo$ git status')).toEqual({
+      prefix: 'admin@host:~/repo$ ',
+      shellKind: 'posix',
+    });
+    expect(matchShellPromptPrefix('root@box:/# id')).toEqual({
+      prefix: 'root@box:/# ',
+      shellKind: 'posix',
+    });
+    expect(matchShellPromptPrefix('❯ pnpm check')).toEqual({ prefix: '❯ ', shellKind: 'posix' });
+    expect(matchShellPromptPrefix('PS D:\\Git\\repo> dir')).toEqual({
+      prefix: 'PS D:\\Git\\repo> ',
+      shellKind: 'powershell',
+    });
+    expect(matchShellPromptPrefix('>> echo 2')).toEqual({ prefix: '>> ', shellKind: 'powershell' });
+    expect(matchShellPromptPrefix('D:\\Git\\repo>dir')).toEqual({
+      prefix: 'D:\\Git\\repo>',
+      shellKind: 'cmd',
+    });
+
+    expect(matchShellPromptPrefix('> continuation')).toBeUndefined();
+    expect(matchShellPromptPrefix('plain output')).toBeUndefined();
+    expect(matchShellPromptPrefix('')).toBeUndefined();
+  });
+
+  it('在单行、多行及含 $ 变量命令中准确推导 startRow、endRow 与 promptEndCol', () => {
+    expect(
+      detectTerminalPrompt({
+        rows: ['admin@WIN MINGW64 /d/repo', '$ echo $PATH', ''],
+        cols: 80,
+        cursor: { row: 1, col: 12, visible: true },
+        awaitingNewPrompt: false,
+      }),
+    ).toEqual({
+      startRow: 1,
+      endRow: 1,
+      promptEndCol: 2,
+      promptPrefix: '$ ',
+      shellKind: 'posix',
+    });
+
+    expect(
+      detectTerminalPrompt({
+        rows: ['$ ls', 'file.ts', '$ echo 1', 'echo 2', 'echo 3', ''],
+        cols: 80,
+        cursor: { row: 3, col: 2, visible: true },
+        awaitingNewPrompt: false,
+      }),
+    ).toEqual({
+      startRow: 2,
+      endRow: 4,
+      promptEndCol: 2,
+      promptPrefix: '$ ',
+      shellKind: 'posix',
+    });
+
+    // 锁定提示符优先：即使命令内含有匹配片段，仍沿用已锁定前缀
+    expect(
+      detectTerminalPrompt({
+        rows: ['$ echo $HOME'],
+        cols: 80,
+        cursor: { row: 0, col: 12, visible: true },
+        awaitingNewPrompt: false,
+        lockedPrompt: { startRow: 0, prefix: '$ ', shellKind: 'posix' },
+      }),
+    ).toEqual({
+      startRow: 0,
+      endRow: 0,
+      promptEndCol: 2,
+      promptPrefix: '$ ',
+      shellKind: 'posix',
+    });
+  });
+
+  it('光标隐藏、等待新提示符或无提示符时返回 undefined', () => {
+    expect(
+      detectTerminalPrompt({
+        rows: ['$ sleep 10', ''],
+        cols: 80,
+        cursor: { row: 1, col: 0, visible: false },
+        awaitingNewPrompt: false,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      detectTerminalPrompt({
+        rows: ['$ sleep 10', ''],
+        cols: 80,
+        cursor: { row: 1, col: 0, visible: true },
+        awaitingNewPrompt: true,
+      }),
+    ).toBeUndefined();
+
+    expect(
+      detectTerminalPrompt({
+        rows: ['vim buffer line'],
+        cols: 80,
+        cursor: { row: 0, col: 3, visible: true },
+        awaitingNewPrompt: false,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('extractCommandTextAndCursor 正确区分软折行与硬换行并计算字符偏移', () => {
+    const prompt = {
+      startRow: 0,
+      endRow: 2,
+      promptEndCol: 2,
+      promptPrefix: '$ ',
+      shellKind: 'posix' as const,
+    };
+    // 硬换行（每行长度远小于 cols=40）
+    expect(
+      extractCommandTextAndCursor(['$ echo 1', 'echo 2', 'echo 3'], 40, prompt, {
+        row: 1,
+        col: 4,
+        visible: true,
+      }),
+    ).toEqual({
+      text: 'echo 1\necho 2\necho 3',
+      cursorOffset: 11,
+    });
+
+    // 软折行（第 0 行占满 cols=10）
+    expect(
+      extractCommandTextAndCursor(
+        ['$ 12345678', '90ab'],
+        10,
+        { ...prompt, endRow: 1 },
+        { row: 1, col: 2, visible: true },
+      ),
+    ).toEqual({
+      text: '1234567890ab',
+      cursorOffset: 10,
     });
   });
 });

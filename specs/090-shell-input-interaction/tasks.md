@@ -26,11 +26,11 @@ description: "右侧栏 Shell 卡片输入与选区交互增强实施任务清�
 
 > **NOTE**: 遵循宪章原则 II，先在纯 Node 环境编写边界测试，确认实现前失败。
 
-- [ ] T001 编写 Unicode 显示宽度与 Shell 提示符边界解析纯函数单测（覆盖 `TerminalCursorSnapshot.row`、`TerminalCursorSnapshot.col`、`TerminalCursorSnapshot.visible`、`TerminalPromptInfo.startRow`、`TerminalPromptInfo.endRow`、`TerminalPromptInfo.promptEndCol`、`TerminalPromptInfo.shellKind`、宽字符/零宽组合符、Git Bash/PowerShell/`cmd.exe`/POSIX 提示符、含 `$` 变量命令、次级 `> ` 排除与运行态/隐藏光标 `undefined`） in `tests/client-terminal-shortcuts.test.ts`
+- [X] T001 编写 Unicode 显示宽度与 Shell 提示符边界解析纯函数单测（覆盖 `TerminalCursorSnapshot.row`、`TerminalCursorSnapshot.col`、`TerminalCursorSnapshot.visible`、`TerminalPromptInfo.startRow`、`TerminalPromptInfo.endRow`、`TerminalPromptInfo.promptEndCol`、`TerminalPromptInfo.shellKind`、宽字符/零宽组合符、Git Bash/PowerShell/`cmd.exe`/POSIX 提示符、含 `$` 变量命令、次级 `> ` 排除与运行态/隐藏光标 `undefined`） in `tests/client-terminal-shortcuts.test.ts`
 
 ### Implementation for Foundational Model
 
-- [ ] T002 实现 Unicode 显示宽度与提示符边界解析纯函数（`charDisplayWidth`、`stringDisplayWidth`、`displayColToCharIndex`、`charIndexToDisplayCol`、`sliceByDisplayCols`、`matchShellPromptPrefix`、`detectTerminalPrompt`、`extractCommandTextAndCursor`），严格约束 `data-model.md` 中 `TerminalPromptInfo.promptEndCol`（`>= 1`）与 `TerminalCursorSnapshot.visible` 语义 in `src/client/sidebar-file-tools/terminal-input-model.ts`
+- [X] T002 实现 Unicode 显示宽度与提示符边界解析纯函数（`charDisplayWidth`、`stringDisplayWidth`、`displayColToCharIndex`、`charIndexToDisplayCol`、`sliceByDisplayCols`、`matchShellPromptPrefix`、`detectTerminalPrompt`、`extractCommandTextAndCursor`），严格约束 `data-model.md` 中 `TerminalPromptInfo.promptEndCol`（`>= 1`）与 `TerminalCursorSnapshot.visible` 语义 in `src/client/sidebar-file-tools/terminal-input-model.ts`
 
 **Checkpoint**: 基础列宽与提示符模型单测全通，`pnpm run check` 通过。
 

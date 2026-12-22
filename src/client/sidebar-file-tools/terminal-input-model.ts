@@ -1,0 +1,302 @@
+/**
+ * 右侧栏 Shell 卡片纯函数输入模型：导出 Unicode 列宽映射、Shell 提示符边界识别、
+ * 选区删除/替换规划、多行上下换行规划及差分撤销重做栈，无任何 DOM 依赖。
+ */
+
+/** 识别到的交互式 Shell 方言类别。 */
+export type TerminalShellKind = 'posix' | 'powershell' | 'cmd';
+
+/** 终端视口内光标快照。 */
+export interface TerminalCursorSnapshot {
+  readonly row: number;
+  readonly col: number;
+  readonly visible: boolean;
+}
+
+/** 规范化后的终端选区范围（`endCol` 不含）。 */
+export interface TerminalSelectionRange {
+  readonly startRow: number;
+  readonly startCol: number;
+  readonly endRow: number;
+  readonly endCol: number;
+  readonly text: string;
+}
+
+/** 当前活动命令行的提示符与行范围信息。 */
+export interface TerminalPromptInfo {
+  readonly startRow: number;
+  readonly endRow: number;
+  readonly promptEndCol: number;
+  readonly promptPrefix: string;
+  readonly shellKind: TerminalShellKind;
+}
+
+/** 当前命令锁定的提示符前缀快照，避免命令体内的 `$` 干扰识别。 */
+export interface TerminalLockedPrompt {
+  readonly startRow: number;
+  readonly prefix: string;
+  readonly shellKind: TerminalShellKind;
+}
+
+/** 提示符边界解析的输入快照。 */
+export interface TerminalDetectPromptInput {
+  readonly rows: readonly string[];
+  readonly cols: number;
+  readonly cursor: TerminalCursorSnapshot;
+  readonly awaitingNewPrompt: boolean;
+  readonly lockedPrompt?: TerminalLockedPrompt;
+}
+
+/** 命令行可编辑文本与光标字符偏移快照。 */
+export interface TerminalEditSnapshot {
+  readonly text: string;
+  readonly cursorOffset: number;
+}
+
+/** 向终端有序派发的输入步骤。 */
+export type TerminalTextStep =
+  | { readonly kind: 'move-left'; readonly count: number }
+  | { readonly kind: 'move-right'; readonly count: number }
+  | { readonly kind: 'backspace'; readonly count: number }
+  | { readonly kind: 'insert-text'; readonly text: string; readonly bracketed: boolean };
+
+/** 常见 PowerShell 提示符正则（`PS D:\path> `）。 */
+const POWERSHELL_PROMPT_RE = /^(PS [^\r\n>]*>\s)/u;
+
+/** PowerShell PSReadLine 多行续行提示符正则（`>> `）。 */
+const POWERSHELL_CONT_RE = /^(>>\s)/u;
+
+/** Windows 命令提示符正则（盘符或 UNC 路径后接 `>`）。 */
+const CMD_PROMPT_RE = /^((?:[A-Za-z]:|\\\\[^\\]+\\[^\\]+)\\[^>\r\n]*>)/u;
+
+/** POSIX 极简提示符前缀正则（`$ `、`# `、`% `、`❯ `）。 */
+const POSIX_BARE_PROMPT_RE = /^((?:\$|#|%|❯)\s)/u;
+
+/** POSIX 带主机或路径的提示符前缀正则（`bash-5.2$ `、`user@host:~/p$ ` 等）。 */
+const POSIX_PREFIXED_PROMPT_RE = /^([^\r\n]*?(?:\S(?:\$|#|%)|❯)\s)/u;
+
+/** 判断 Unicode 码点是否为零宽组合或格式字符。 */
+function isZeroWidthCodePoint(codePoint: number): boolean {
+  if (codePoint === 0) return true;
+  if (codePoint >= 0x0300 && codePoint <= 0x036f) return true;
+  if (codePoint >= 0x1ab0 && codePoint <= 0x1aff) return true;
+  if (codePoint >= 0x1dc0 && codePoint <= 0x1dff) return true;
+  if (codePoint >= 0x200b && codePoint <= 0x200f) return true;
+  if (codePoint >= 0x202a && codePoint <= 0x202e) return true;
+  if (codePoint >= 0x20d0 && codePoint <= 0x20ff) return true;
+  if (codePoint >= 0xfe00 && codePoint <= 0xfe0f) return true;
+  if (codePoint >= 0xfe20 && codePoint <= 0xfe2f) return true;
+  if (codePoint >= 0xe0100 && codePoint <= 0xe01ef) return true;
+  return false;
+}
+
+/** 判断 Unicode 码点是否为东亚全角、CJK 或宽 Emoji 字符（占 2 列）。 */
+function isWideCodePoint(codePoint: number): boolean {
+  if (codePoint < 0x1100) return false;
+  return (
+    codePoint <= 0x115f ||
+    codePoint === 0x2329 ||
+    codePoint === 0x232a ||
+    (codePoint >= 0x2e80 && codePoint <= 0x303e) ||
+    (codePoint >= 0x3040 && codePoint <= 0x3247) ||
+    (codePoint >= 0x3250 && codePoint <= 0x4dbf) ||
+    (codePoint >= 0x4e00 && codePoint <= 0xa4cf) ||
+    (codePoint >= 0xa960 && codePoint <= 0xa97f) ||
+    (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
+    (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+    (codePoint >= 0xfe10 && codePoint <= 0xfe19) ||
+    (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
+    (codePoint >= 0xff01 && codePoint <= 0xff60) ||
+    (codePoint >= 0xffe0 && codePoint <= 0xffe6) ||
+    (codePoint >= 0x1b000 && codePoint <= 0x1b001) ||
+    (codePoint >= 0x1f200 && codePoint <= 0x1f251) ||
+    (codePoint >= 0x1f300 && codePoint <= 0x1faff) ||
+    (codePoint >= 0x20000 && codePoint <= 0x3fffd)
+  );
+}
+
+/** 计算单个 Unicode 码点在终端网格中占据的显示列数（0、1 或 2）。 */
+export function charDisplayWidth(codePoint: number): number {
+  if (codePoint < 0x20 || (codePoint >= 0x7f && codePoint < 0xa0)) return 0;
+  if (isZeroWidthCodePoint(codePoint)) return 0;
+  return isWideCodePoint(codePoint) ? 2 : 1;
+}
+
+/** 计算整段文本在终端中的总显示列宽。 */
+export function stringDisplayWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) {
+    width += charDisplayWidth(ch.codePointAt(0) ?? 0);
+  }
+  return width;
+}
+
+/** 将显示列号映射为安全的 UTF-16 字符索引（命中宽字符中间时对齐字符起点）。 */
+export function displayColToCharIndex(text: string, targetCol: number): number {
+  if (targetCol <= 0) return 0;
+  let col = 0;
+  let index = 0;
+  while (index < text.length) {
+    if (col >= targetCol) return index;
+    const cp = text.codePointAt(index) ?? 0;
+    const charLen = cp > 0xffff ? 2 : 1;
+    const w = charDisplayWidth(cp);
+    if (w > 0 && col + w > targetCol) return index;
+    col += w;
+    index += charLen;
+  }
+  return text.length;
+}
+
+/** 将 UTF-16 字符索引换算为对应的终端显示列号。 */
+export function charIndexToDisplayCol(text: string, charIndex: number): number {
+  if (charIndex <= 0) return 0;
+  const clamped = Math.min(charIndex, text.length);
+  let col = 0;
+  let index = 0;
+  while (index < clamped) {
+    const cp = text.codePointAt(index) ?? 0;
+    const charLen = cp > 0xffff ? 2 : 1;
+    col += charDisplayWidth(cp);
+    index += charLen;
+  }
+  return col;
+}
+
+/** 按终端显示列范围截取文本片段（`endCol` 不含）。 */
+export function sliceByDisplayCols(text: string, startCol: number, endCol = Infinity): string {
+  const startIdx = displayColToCharIndex(text, startCol);
+  if (!Number.isFinite(endCol)) return text.slice(startIdx);
+  const endIdx = displayColToCharIndex(text, endCol);
+  return text.slice(startIdx, Math.max(startIdx, endIdx));
+}
+
+/** 识别行首的 Shell 提示符前缀与方言，未命中返回 `undefined`。 */
+export function matchShellPromptPrefix(
+  rowText: string,
+): { readonly prefix: string; readonly shellKind: TerminalShellKind } | undefined {
+  if (rowText === '') return undefined;
+  const psMatch = POWERSHELL_PROMPT_RE.exec(rowText);
+  if (psMatch?.[1] !== undefined) {
+    return { prefix: psMatch[1], shellKind: 'powershell' };
+  }
+  const psContMatch = POWERSHELL_CONT_RE.exec(rowText);
+  if (psContMatch?.[1] !== undefined) {
+    return { prefix: psContMatch[1], shellKind: 'powershell' };
+  }
+  const cmdMatch = CMD_PROMPT_RE.exec(rowText);
+  if (cmdMatch?.[1] !== undefined) {
+    return { prefix: cmdMatch[1], shellKind: 'cmd' };
+  }
+  const bareMatch = POSIX_BARE_PROMPT_RE.exec(rowText);
+  if (bareMatch?.[1] !== undefined) {
+    return { prefix: bareMatch[1], shellKind: 'posix' };
+  }
+  const prefixedMatch = POSIX_PREFIXED_PROMPT_RE.exec(rowText);
+  if (prefixedMatch?.[1] !== undefined) {
+    return { prefix: prefixedMatch[1], shellKind: 'posix' };
+  }
+  return undefined;
+}
+
+/** 判断两行之间是否为终端自动软折行而非显式硬换行。 */
+export function isSoftWrappedRow(rowText: string, nextRowText: string, cols: number): boolean {
+  if (cols <= 0) return false;
+  const rowWidth = stringDisplayWidth(rowText);
+  if (rowWidth >= cols) return true;
+  if (nextRowText === '') return false;
+  const firstNextCp = nextRowText.codePointAt(0) ?? 0;
+  return charDisplayWidth(firstNextCp) === 2 && rowWidth === cols - 1;
+}
+
+/** 从当前视口行与光标快照推导活动命令行的提示符与起止行范围。 */
+export function detectTerminalPrompt(
+  input: TerminalDetectPromptInput,
+): TerminalPromptInfo | undefined {
+  const { rows, cursor, awaitingNewPrompt, lockedPrompt } = input;
+  if (awaitingNewPrompt || !cursor.visible) return undefined;
+  if (cursor.row < 0 || cursor.row >= rows.length || cursor.col < 0) return undefined;
+
+  let startRow = -1;
+  let prefix = '';
+  let shellKind: TerminalShellKind = 'posix';
+
+  for (let r = cursor.row; r >= 0; r -= 1) {
+    const line = rows[r] ?? '';
+    if (
+      lockedPrompt !== undefined &&
+      r === lockedPrompt.startRow &&
+      line.startsWith(lockedPrompt.prefix)
+    ) {
+      startRow = r;
+      prefix = lockedPrompt.prefix;
+      shellKind = lockedPrompt.shellKind;
+      break;
+    }
+    const matched = matchShellPromptPrefix(line);
+    if (matched !== undefined) {
+      startRow = r;
+      prefix = matched.prefix;
+      shellKind = matched.shellKind;
+      break;
+    }
+  }
+
+  if (startRow < 0) return undefined;
+  const promptEndCol = stringDisplayWidth(prefix);
+  if (promptEndCol < 1) return undefined;
+  if (cursor.row === startRow && cursor.col < promptEndCol) return undefined;
+
+  let endRow = cursor.row;
+  for (let r = cursor.row + 1; r < rows.length; r += 1) {
+    const line = rows[r] ?? '';
+    if (matchShellPromptPrefix(line) !== undefined) break;
+    if (line !== '') endRow = r;
+  }
+
+  return {
+    startRow,
+    endRow,
+    promptEndCol,
+    promptPrefix: prefix,
+    shellKind,
+  };
+}
+
+/** 从视口行、提示符边界与光标快照中提取当前可编辑命令文本与光标字符偏移。 */
+export function extractCommandTextAndCursor(
+  rows: readonly string[],
+  cols: number,
+  prompt: TerminalPromptInfo,
+  cursor: TerminalCursorSnapshot,
+): TerminalEditSnapshot {
+  let text = '';
+  let cursorOffset = 0;
+  let cursorResolved = false;
+
+  for (let r = prompt.startRow; r <= prompt.endRow; r += 1) {
+    const rawRow = rows[r] ?? '';
+    const minCol = r === prompt.startRow ? prompt.promptEndCol : 0;
+    const segment = sliceByDisplayCols(rawRow, minCol);
+
+    if (r === cursor.row && !cursorResolved) {
+      const clampedCol = Math.max(minCol, cursor.col);
+      cursorOffset = text.length + sliceByDisplayCols(rawRow, minCol, clampedCol).length;
+      cursorResolved = true;
+    }
+
+    text += segment;
+    if (r < prompt.endRow) {
+      const nextRaw = rows[r + 1] ?? '';
+      if (!isSoftWrappedRow(rawRow, nextRaw, cols)) {
+        text += '\n';
+      }
+    }
+  }
+
+  if (!cursorResolved) {
+    cursorOffset = text.length;
+  }
+
+  return { text, cursorOffset };
+}
