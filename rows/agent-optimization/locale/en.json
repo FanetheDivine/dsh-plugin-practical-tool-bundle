@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Agent optimizations",
-    "description": "Configures slim tool schemas, background job wait rules, pwsh replacement with bash, and the change_workdir tool."
+    "description": "Configures slim tool schemas, background job wait rules, pwsh replacement with UTF-8 Git Bash, and the change_workdir tool."
   }
 }

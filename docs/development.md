@@ -111,7 +111,8 @@
 | `tests/client-agent-optimization.test.ts` | 合并行配置面板槽位、字典、差异写入与状态渲染 |
 | `tests/codex-behavior.test.ts` | 简洁模式五段通用行为约束提示词的段名、段序、非空预算与卸载释放 |
 | `tests/lite-preset.test.ts` | 简洁模式预设声明、原样注册、`readLimit: 300` 与已裁模块 |
-| `tests/bash-instead-of-pwsh.test.ts` | 本机 Git Bash 执行器、沙箱模式分流、动态切换、描述与报错排查提示 |
+| `tests/bash-instead-of-pwsh.test.ts` | 本机 Git Bash 执行器（含 UTF-8 注入）、沙箱模式分流、动态切换、描述与报错排查提示 |
+| `tests/git-bash-utf8.test.ts` | Windows Git Bash `LANG=C.UTF-8` 环境变量补全、大小写无关保留与 `spawnTerminal` 桥接包装/还原 |
 | `tests/bash-instead-of-pwsh-probe.test.ts` | 本机 Git Bash 探针：配置/环境变量/注册表/PATH/常见目录发现、WSL 与 rubash 排除及版本校验 |
 | `tests/client-official-features.test.ts` | 官方插件配置面板两区块顺序、字典、DSH 原生控件与已禁用行汇总 |
 | `tests/client-compaction-config.test.ts` | 上下文压缩配置区块、字典与输入校验 |
@@ -129,7 +130,7 @@
 | `tests/client-editor-comment.test.ts` | 编辑态注释切换逻辑 |
 | `tests/client-editor-shortcut-host.test.ts` | 宿主快捷键注册表接管与降级逻辑 |
 | `tests/client-selection-info.test.ts` | 编辑态选区信息：Unicode 码点计数、行列格式、边界钳制 |
-| `tests/sidebar-file-tools-host.test.ts` | 侧栏能力增强后端读写与编码校验 |
+| `tests/sidebar-file-tools-host.test.ts` | 侧栏能力增强后端读写、编码校验与 `spawnTerminal` UTF-8 桥接挂载/还原 |
 | `tests/sidebar-file-ops-host.test.ts` | `/ops/*` 文件操作路由：目录浏览、重命名、删除、根目录保护与隔离临时目录边界 |
 | `tests/package-pack.test.ts` | 最小发布防线：`npm pack --dry-run` 校验全量构建产物、`exports` 目标、元数据与进出包边界（产物测试） |
 | `tests/pack-report.test.ts` | `npm pack --json` 多形态报告解析与非法输入边界 |
@@ -217,6 +218,7 @@ src/
 ├── index.ts                # 根行：聚合状态路由
 ├── compaction-config.ts    # 上下文压缩参数校验、宿主压缩模块加载、configEditor 热重载与路由
 ├── rows.ts                 # 行 id 与路由常量
+├── git-bash-utf8.ts        # Windows Git Bash UTF-8 环境变量补全与终端 spawnTerminal 桥接
 ├── row-status.ts           # 读 loader 汇总行状态
 ├── types.ts                # 宿主类型再导出
 ├── utils.ts                # JSON 响应与对象收窄

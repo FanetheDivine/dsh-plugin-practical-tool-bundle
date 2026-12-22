@@ -69,10 +69,10 @@
 
 **Purpose**: 按宪章原则 III 同步用户文档、元数据、工作机制、风险说明与 `CHANGELOG.md`。
 
-- [ ] T007 [P] 在终端与 pwsh 替换说明中补充自动注入 `LANG=C.UTF-8` 解决 Git Bash 中文粘贴与路径显示异常 in `README.md`
-- [ ] T008 [P] 更新 `sidebar-file-tools` 与 `agent-optimization` 双语行描述以说明自动注入 UTF-8 环境 in `rows/sidebar-file-tools/locale/zh.json`, `rows/sidebar-file-tools/locale/en.json`, `rows/agent-optimization/locale/zh.json`, `rows/agent-optimization/locale/en.json`
-- [ ] T009 [P] 更新机制说明、文件测试地图与已知风险文档，记录 `ctx.subprocess.spawnTerminal` 包装与 `GitBashExecutor` 的 `LANG=C.UTF-8` 注入逻辑及兼容性边界 in `docs/how-it-works.md`, `docs/development.md`, `docs/known-risks.md`
-- [ ] T010 [P] 在 `CHANGELOG.md` 的 `## Unreleased` 下新增本次 Windows Git Bash UTF-8 注入条目 in `CHANGELOG.md`
+- [X] T007 [P] 在终端与 pwsh 替换说明中补充自动注入 `LANG=C.UTF-8` 解决 Git Bash 中文粘贴与路径显示异常 in `README.md`
+- [X] T008 [P] 更新 `sidebar-file-tools` 与 `agent-optimization` 双语行描述以说明自动注入 UTF-8 环境 in `rows/sidebar-file-tools/locale/zh.json`, `rows/sidebar-file-tools/locale/en.json`, `rows/agent-optimization/locale/zh.json`, `rows/agent-optimization/locale/en.json`
+- [X] T009 [P] 更新机制说明、文件测试地图与已知风险文档，记录 `ctx.subprocess.spawnTerminal` 包装与 `GitBashExecutor` 的 `LANG=C.UTF-8` 注入逻辑及兼容性边界 in `docs/how-it-works.md`, `docs/development.md`, `docs/known-risks.md`
+- [X] T010 [P] 在 `CHANGELOG.md` 的 `## Unreleased` 下新增本次 Windows Git Bash UTF-8 注入条目 in `CHANGELOG.md`
 
 ---
 
