@@ -71,10 +71,10 @@ description: "限定右侧文件树上下文菜单作用域实施任务清单"
 
 **Purpose**: 同步归属文档与变更日志，执行全量构建门禁并在四重隔离 DSH 宿主上完成端到端实机回归。
 
-- [ ] T007 [P] 更新 `docs/how-it-works.md` 的「侧栏能力增强」小节，补充 `file` 与 `directory` 右键菜单统一基于捕获阶段文件树 DOM 来源限定作用域的机制说明
-- [ ] T008 [P] 更新 `docs/known-risks.md` 的「右侧文件栏增强」小节，补充 `file`/`directory` 菜单作用域对宿主 `li[data-files-entry][data-files-path]`、`[data-files-page]` 与 `[data-files-path]:not([data-files-entry])` 约定的依赖说明
-- [ ] T009 [P] 在 `CHANGELOG.md` 新增本次修复右侧文件树上下文菜单作用域的条目
-- [ ] T010 运行 `pnpm format && pnpm run full-check` 验证类型检查、lint、源码单测、构建与产物测试全部通过（退出码 0），并按宪章原则 II 与原则 V 复核代码与文档
+- [X] T007 [P] 更新 `docs/how-it-works.md` 的「侧栏能力增强」小节，补充 `file` 与 `directory` 右键菜单统一基于捕获阶段文件树 DOM 来源限定作用域的机制说明
+- [X] T008 [P] 更新 `docs/known-risks.md` 的「右侧文件栏增强」小节，补充 `file`/`directory` 菜单作用域对宿主 `li[data-files-entry][data-files-path]`、`[data-files-page]` 与 `[data-files-path]:not([data-files-entry])` 约定的依赖说明
+- [X] T009 [P] 在 `CHANGELOG.md` 新增本次修复右侧文件树上下文菜单作用域的条目
+- [X] T010 运行 `pnpm format && pnpm run full-check` 验证类型检查、lint、源码单测、构建与产物测试全部通过（退出码 0），并按宪章原则 II 与原则 V 复核代码与文档
 - [ ] T011 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/091-file-ops-menu-scope/quickstart.md` 在四重隔离同版本 DSH（`0.3.0-rc.2`）上验证：对话区 Markdown 文件链接（`.GRA1Wq_fileMention.GRA1Wq_fileLink`）右键不出现文件树操作项、文档预览顶栏路径标签不出现文件树操作项、原生文件页与目录浏览 Tab 内文件行/子文件夹行/空白区域右键菜单正常可用、停用功能行恢复且控制台零报错，清理隔离临时目录并记录结果
 
 ---
