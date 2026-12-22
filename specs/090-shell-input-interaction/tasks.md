@@ -100,12 +100,12 @@ description: "右侧栏 Shell 卡片输入与选区交互增强实施任务清�
 
 ### Tests for User Story 3
 
-- [ ] T011 [US3] 编写 `TerminalUndoStack` 与差分序列规划 `planTextDiffSequence` 纯函数单测（覆盖 `TerminalEditSnapshot.text`、`TerminalEditSnapshot.cursorOffset`、`TerminalUndoStack.undoEntries`、`TerminalUndoStack.redoEntries`、上限 100 条裁剪、连续键入合并、粘贴与选区删除原子快照、多行 `\n` 括号粘贴恢复与运行态快捷键放行） in `tests/client-terminal-shortcuts.test.ts`
+- [X] T011 [US3] 编写 `TerminalUndoStack` 与差分序列规划 `planTextDiffSequence` 纯函数单测（覆盖 `TerminalEditSnapshot.text`、`TerminalEditSnapshot.cursorOffset`、`TerminalUndoStack.undoEntries`、`TerminalUndoStack.redoEntries`、上限 100 条裁剪、连续键入合并、粘贴与选区删除原子快照、多行 `\n` 括号粘贴恢复与运行态快捷键放行） in `tests/client-terminal-shortcuts.test.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T012 [US3] 实现 `TerminalUndoStack`、`planTextDiffSequence` 与 `decideTerminalUndoShortcut` 纯函数（按 `data-model.md` 字段约束处理快照压栈、差分计算与跨平台快捷键判定） in `src/client/sidebar-file-tools/terminal-input-model.ts`
-- [ ] T013 [US3] 在 `terminal-shortcuts.ts` 中维护按 `.xterm` 实例隔离的运行时编辑态（提交/中断后等待新提示符检测、键入/退格/粘贴/选区删除检查点记录、`Ctrl+Z`/`Ctrl+Y`/`Ctrl+Shift+Z` 执行恢复） in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
+- [X] T012 [US3] 实现 `TerminalUndoStack`、`planTextDiffSequence` 与 `decideTerminalUndoShortcut` 纯函数（按 `data-model.md` 字段约束处理快照压栈、差分计算与跨平台快捷键判定） in `src/client/sidebar-file-tools/terminal-input-model.ts`
+- [X] T013 [US3] 在 `terminal-shortcuts.ts` 中维护按 `.xterm` 实例隔离的运行时编辑态（提交/中断后等待新提示符检测、键入/退格/粘贴/选区删除检查点记录、`Ctrl+Z`/`Ctrl+Y`/`Ctrl+Shift+Z` 执行恢复） in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
 
 **Checkpoint**: US1–US4 全部纯函数单测与 `pnpm run check` 通过。
 

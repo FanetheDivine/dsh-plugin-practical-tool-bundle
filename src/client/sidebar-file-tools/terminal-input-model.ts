@@ -528,6 +528,241 @@ export function planLineNavigation(
   };
 }
 
+/** 撤销/重做快捷键判定的输入快照。 */
+export interface TerminalUndoShortcutInput {
+  readonly platform: 'macos' | 'other';
+  readonly code: string;
+  readonly key: string;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly shiftKey: boolean;
+  readonly altKey: boolean;
+  readonly altGraph: boolean;
+  readonly isComposing: boolean;
+  readonly writable: boolean;
+  readonly hasActivePrompt: boolean;
+}
+
+/** 撤销/重做快捷键判定结果。 */
+export type TerminalUndoShortcutDecision = 'undo' | 'redo' | 'passthrough';
+
+/** 连续键入检查点合并时间窗口（毫秒）。 */
+const UNDO_BURST_WINDOW_MS = 800;
+
+/** 单个终端撤销历史栈最大保留条目数。 */
+const MAX_UNDO_ENTRIES = 100;
+
+/** 归类编辑操作粒度以决定是否合并相邻撤销快照。 */
+export type TerminalEditKind = 'typing' | 'delete' | 'atomic';
+
+/** 判定当前按键是否触发命令行撤销、重做或放行给终端。 */
+export function decideTerminalUndoShortcut(
+  input: TerminalUndoShortcutInput,
+): TerminalUndoShortcutDecision {
+  if (
+    input.isComposing ||
+    input.altGraph ||
+    input.altKey ||
+    !input.writable ||
+    !input.hasActivePrompt
+  ) {
+    return 'passthrough';
+  }
+
+  let normalized: 'z' | 'y' | null = null;
+  if (input.code === 'KeyZ') normalized = 'z';
+  else if (input.code === 'KeyY') normalized = 'y';
+  else if (input.code === '') {
+    const lower = input.key.toLowerCase();
+    if (lower === 'z' || lower === 'y') normalized = lower;
+  }
+  if (normalized === null) return 'passthrough';
+
+  if (input.platform === 'macos') {
+    if (!input.metaKey || input.ctrlKey) return 'passthrough';
+    if (normalized === 'z') return input.shiftKey ? 'redo' : 'undo';
+    return 'passthrough';
+  }
+
+  if (!input.ctrlKey || input.metaKey) return 'passthrough';
+  if (normalized === 'z') return input.shiftKey ? 'redo' : 'undo';
+  return input.shiftKey ? 'passthrough' : 'redo';
+}
+
+/** 按 `TerminalEditSnapshot` 维护单个终端实例的命令行撤销与重做栈。 */
+export class TerminalUndoStack {
+  private readonly _undoEntries: TerminalEditSnapshot[] = [];
+  private readonly _redoEntries: TerminalEditSnapshot[] = [];
+  private lastKind: TerminalEditKind | undefined;
+  private lastAt = 0;
+
+  /** 当前可供撤销的历史快照列表（只读视图）。 */
+  get undoEntries(): readonly TerminalEditSnapshot[] {
+    return this._undoEntries;
+  }
+
+  /** 当前可供重做的历史快照列表（只读视图）。 */
+  get redoEntries(): readonly TerminalEditSnapshot[] {
+    return this._redoEntries;
+  }
+
+  /** 在执行编辑前按操作粒度决定是否压入新的撤销基准，并清空重做栈。 */
+  recordBeforeEdit(
+    snapshot: TerminalEditSnapshot,
+    kind: TerminalEditKind,
+    timestampMs: number,
+  ): void {
+    this._redoEntries.length = 0;
+    const top = this._undoEntries[this._undoEntries.length - 1];
+    const sameAsTop =
+      top !== undefined && top.text === snapshot.text && top.cursorOffset === snapshot.cursorOffset;
+
+    const shouldMerge =
+      kind !== 'atomic' &&
+      this._undoEntries.length > 0 &&
+      this.lastKind === kind &&
+      timestampMs - this.lastAt <= UNDO_BURST_WINDOW_MS;
+
+    if (!shouldMerge && !sameAsTop) {
+      this._undoEntries.push({ text: snapshot.text, cursorOffset: snapshot.cursorOffset });
+      if (this._undoEntries.length > MAX_UNDO_ENTRIES) {
+        this._undoEntries.splice(0, this._undoEntries.length - MAX_UNDO_ENTRIES);
+      }
+    }
+
+    this.lastKind = kind;
+    this.lastAt = timestampMs;
+  }
+
+  /** 弹出上一份可撤销快照并将当前实时快照压入重做栈。 */
+  undo(current: TerminalEditSnapshot): TerminalEditSnapshot | undefined {
+    while (this._undoEntries.length > 0) {
+      const target = this._undoEntries.pop();
+      if (target === undefined) return undefined;
+      if (target.text === current.text && target.cursorOffset === current.cursorOffset) {
+        continue;
+      }
+      const redoTop = this._redoEntries[this._redoEntries.length - 1];
+      if (
+        redoTop === undefined ||
+        redoTop.text !== current.text ||
+        redoTop.cursorOffset !== current.cursorOffset
+      ) {
+        this._redoEntries.push({ text: current.text, cursorOffset: current.cursorOffset });
+      }
+      this.lastKind = undefined;
+      return target;
+    }
+    return undefined;
+  }
+
+  /** 弹出上一份重做快照并将当前实时快照压回撤销栈。 */
+  redo(current: TerminalEditSnapshot): TerminalEditSnapshot | undefined {
+    while (this._redoEntries.length > 0) {
+      const target = this._redoEntries.pop();
+      if (target === undefined) return undefined;
+      if (target.text === current.text && target.cursorOffset === current.cursorOffset) {
+        continue;
+      }
+      const undoTop = this._undoEntries[this._undoEntries.length - 1];
+      if (
+        undoTop === undefined ||
+        undoTop.text !== current.text ||
+        undoTop.cursorOffset !== current.cursorOffset
+      ) {
+        this._undoEntries.push({ text: current.text, cursorOffset: current.cursorOffset });
+        if (this._undoEntries.length > MAX_UNDO_ENTRIES) {
+          this._undoEntries.splice(0, this._undoEntries.length - MAX_UNDO_ENTRIES);
+        }
+      }
+      this.lastKind = undefined;
+      return target;
+    }
+    return undefined;
+  }
+
+  /** 清空撤销、重做栈与分组状态（命令提交、中断或历史切换后调用）。 */
+  reset(): void {
+    this._undoEntries.length = 0;
+    this._redoEntries.length = 0;
+    this.lastKind = undefined;
+    this.lastAt = 0;
+  }
+}
+
+/** 规划将当前实时命令行快照转换为目标快照的最小终端输入步骤序列。 */
+export function planTextDiffSequence(
+  current: TerminalEditSnapshot,
+  target: TerminalEditSnapshot,
+): readonly TerminalTextStep[] {
+  const steps: TerminalTextStep[] = [];
+
+  if (current.text === target.text) {
+    if (current.cursorOffset < target.cursorOffset) {
+      const count = countCodePoints(current.text.slice(current.cursorOffset, target.cursorOffset));
+      if (count > 0) steps.push({ kind: 'move-right', count });
+    } else if (current.cursorOffset > target.cursorOffset) {
+      const count = countCodePoints(current.text.slice(target.cursorOffset, current.cursorOffset));
+      if (count > 0) steps.push({ kind: 'move-left', count });
+    }
+    return steps;
+  }
+
+  const curCps = Array.from(current.text);
+  const tgtCps = Array.from(target.text);
+  const minLen = Math.min(curCps.length, tgtCps.length);
+
+  let lcpCp = 0;
+  while (lcpCp < minLen && curCps[lcpCp] === tgtCps[lcpCp]) {
+    lcpCp += 1;
+  }
+
+  let lcsCp = 0;
+  while (
+    lcpCp + lcsCp < minLen &&
+    curCps[curCps.length - 1 - lcsCp] === tgtCps[tgtCps.length - 1 - lcsCp]
+  ) {
+    lcsCp += 1;
+  }
+
+  const prefixText = curCps.slice(0, lcpCp).join('');
+  const suffixText = lcsCp > 0 ? curCps.slice(curCps.length - lcsCp).join('') : '';
+  const deleteEndOffset = current.text.length - suffixText.length;
+  const deleteCount = curCps.length - lcpCp - lcsCp;
+  const inserted = tgtCps.slice(lcpCp, tgtCps.length - lcsCp).join('');
+
+  if (current.cursorOffset < deleteEndOffset) {
+    const moveCount = countCodePoints(current.text.slice(current.cursorOffset, deleteEndOffset));
+    if (moveCount > 0) steps.push({ kind: 'move-right', count: moveCount });
+  } else if (current.cursorOffset > deleteEndOffset) {
+    const moveCount = countCodePoints(current.text.slice(deleteEndOffset, current.cursorOffset));
+    if (moveCount > 0) steps.push({ kind: 'move-left', count: moveCount });
+  }
+
+  if (deleteCount > 0) {
+    steps.push({ kind: 'backspace', count: deleteCount });
+  }
+
+  if (inserted !== '') {
+    steps.push({
+      kind: 'insert-text',
+      text: inserted,
+      bracketed: inserted.includes('\n'),
+    });
+  }
+
+  const afterInsertOffset = prefixText.length + inserted.length;
+  if (afterInsertOffset < target.cursorOffset) {
+    const moveCount = countCodePoints(target.text.slice(afterInsertOffset, target.cursorOffset));
+    if (moveCount > 0) steps.push({ kind: 'move-right', count: moveCount });
+  } else if (afterInsertOffset > target.cursorOffset) {
+    const moveCount = countCodePoints(target.text.slice(target.cursorOffset, afterInsertOffset));
+    if (moveCount > 0) steps.push({ kind: 'move-left', count: moveCount });
+  }
+
+  return steps;
+}
+
 /** 从视口行、提示符边界与光标快照中提取当前可编辑命令文本与光标字符偏移。 */
 export function extractCommandTextAndCursor(
   rows: readonly string[],

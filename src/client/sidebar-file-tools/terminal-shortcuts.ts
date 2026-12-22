@@ -4,19 +4,23 @@
  */
 
 import {
+  countCodePoints,
   decideBackspaceGuard,
   decideSelectionKeyInteraction,
+  decideTerminalUndoShortcut,
   detectTerminalPrompt,
   extractCommandTextAndCursor,
   matchShellPromptPrefix,
   planLineNavigation,
   planSelectionDeleteSequence,
+  planTextDiffSequence,
   stringDisplayWidth,
   type TerminalCursorSnapshot,
   type TerminalLockedPrompt,
   type TerminalPromptInfo,
   type TerminalSelectionRange,
   type TerminalTextStep,
+  TerminalUndoStack,
   validateEditableSelection,
 } from './terminal-input-model.ts';
 
@@ -210,6 +214,7 @@ interface TerminalRuntimeState {
   submittedRow: number;
   lockedPrompt: TerminalLockedPrompt | undefined;
   preferredNavigationCol: number | null;
+  readonly undoStack: TerminalUndoStack;
 }
 
 /** 从 `@xterm/xterm` 的 `DomRenderer` DOM 中无侵入读取当前视口行与光标快照。 */
@@ -615,6 +620,7 @@ export function installTerminalShortcuts(): () => void {
         submittedRow: -1,
         lockedPrompt: undefined,
         preferredNavigationCol: null,
+        undoStack: new TerminalUndoStack(),
       };
       runtimeStates.set(xterm, state);
     }
@@ -688,7 +694,44 @@ export function installTerminalShortcuts(): () => void {
     if (event.ctrlKey || event.metaKey) {
       state.preferredNavigationCol = null;
       const candidateKey = normalizeShortcutKey(event.code, event.key);
-      if (candidateKey === null) return;
+      if (candidateKey === null) {
+        const snapshot = readTerminalDomSnapshot(terminal.xterm);
+        const prompt = resolveActivePrompt(snapshot, state);
+        const undoDecision = decideTerminalUndoShortcut({
+          platform,
+          code: event.code,
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          altKey: event.altKey,
+          altGraph,
+          isComposing,
+          writable,
+          hasActivePrompt: prompt !== undefined,
+        });
+        if (undoDecision === 'passthrough' || prompt === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        if (readXtermSelection(terminal.xterm) !== '') {
+          clearXtermSelection(terminal.xterm, platform);
+        }
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        const target =
+          undoDecision === 'undo' ? state.undoStack.undo(live) : state.undoStack.redo(live);
+        if (target === undefined) return;
+        const steps = planTextDiffSequence(live, target);
+        runSynthetic(() => {
+          executeTerminalTextSteps(terminal.textarea, steps);
+        });
+        return;
+      }
 
       const selectedText = candidateKey === 'c' ? readXtermSelection(terminal.xterm) : '';
       const decision = decideTerminalClipboardShortcut({
@@ -720,6 +763,7 @@ export function installTerminalShortcuts(): () => void {
           state.awaitingNewPrompt = true;
           state.submittedRow = snapshot.cursor.row;
           state.lockedPrompt = undefined;
+          state.undoStack.reset();
         }
         return;
       }
@@ -743,11 +787,20 @@ export function installTerminalShortcuts(): () => void {
       if (document.activeElement !== terminal.textarea) {
         terminal.textarea.focus({ preventScroll: true });
       }
-      // 粘贴前若存在鼠标选区：可编辑选区先删除以实现替换，否则清除选区后直接粘贴
+      // 粘贴前记录撤销快照；若存在可编辑鼠标选区则先删除以实现替换
+      const snapshot = readTerminalDomSnapshot(terminal.xterm);
+      const prompt = resolveActivePrompt(snapshot, state);
+      if (prompt !== undefined) {
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        state.undoStack.recordBeforeEdit(live, 'atomic', Date.now());
+      }
       const pasteSelectionText = readXtermSelection(terminal.xterm);
       if (pasteSelectionText !== '') {
-        const snapshot = readTerminalDomSnapshot(terminal.xterm);
-        const prompt = resolveActivePrompt(snapshot, state);
         const selRange = readXtermSelectionRange(terminal.xterm, snapshot, pasteSelectionText);
         clearXtermSelection(terminal.xterm, platform);
         if (prompt !== undefined && selRange !== undefined) {
@@ -795,6 +848,7 @@ export function installTerminalShortcuts(): () => void {
       state.awaitingNewPrompt = true;
       state.submittedRow = snapshot.cursor.row;
       state.lockedPrompt = undefined;
+      state.undoStack.reset();
       return;
     }
 
@@ -824,6 +878,7 @@ export function installTerminalShortcuts(): () => void {
         return;
       }
       state.preferredNavigationCol = null;
+      state.undoStack.reset();
       return;
     }
 
@@ -861,6 +916,7 @@ export function installTerminalShortcuts(): () => void {
           prompt,
           snapshot.cursor,
         );
+        state.undoStack.recordBeforeEdit(live, 'atomic', Date.now());
         const steps = planSelectionDeleteSequence(
           live.text,
           live.cursorOffset,
@@ -894,6 +950,7 @@ export function installTerminalShortcuts(): () => void {
           prompt,
           snapshot.cursor,
         );
+        state.undoStack.recordBeforeEdit(live, 'atomic', Date.now());
         const steps = planSelectionDeleteSequence(
           live.text,
           live.cursorOffset,
@@ -911,6 +968,16 @@ export function installTerminalShortcuts(): () => void {
 
       if (selDecision.kind === 'clear-and-passthrough') {
         clearXtermSelection(terminal.xterm, platform);
+        if (prompt !== undefined) {
+          const live = extractCommandTextAndCursor(
+            snapshot.rows,
+            snapshot.cols,
+            prompt,
+            snapshot.cursor,
+          );
+          const editKind = event.key === ' ' ? 'atomic' : 'typing';
+          state.undoStack.recordBeforeEdit(live, editKind, Date.now());
+        }
         return;
       }
     }
@@ -929,6 +996,27 @@ export function installTerminalShortcuts(): () => void {
     ) {
       event.preventDefault();
       event.stopPropagation();
+      return;
+    }
+
+    if (prompt !== undefined && !event.altKey) {
+      const isDeleteKey =
+        event.key === 'Backspace' ||
+        event.code === 'Backspace' ||
+        event.key === 'Delete' ||
+        event.code === 'Delete';
+      const isPrintable =
+        countCodePoints(event.key) === 1 && (event.key.codePointAt(0) ?? 0) >= 0x20;
+      if (isDeleteKey || isPrintable) {
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        const editKind = isDeleteKey ? 'delete' : event.key === ' ' ? 'atomic' : 'typing';
+        state.undoStack.recordBeforeEdit(live, editKind, Date.now());
+      }
     }
   };
 

@@ -5,14 +5,17 @@ import {
   charIndexToDisplayCol,
   decideBackspaceGuard,
   decideSelectionKeyInteraction,
+  decideTerminalUndoShortcut,
   detectTerminalPrompt,
   displayColToCharIndex,
   extractCommandTextAndCursor,
   matchShellPromptPrefix,
   planLineNavigation,
   planSelectionDeleteSequence,
+  planTextDiffSequence,
   sliceByDisplayCols,
   stringDisplayWidth,
+  TerminalUndoStack,
   validateEditableSelection,
 } from '../src/client/sidebar-file-tools/terminal-input-model.ts';
 import {
@@ -1079,5 +1082,194 @@ describe('planLineNavigation - 多行与折行上下键导航', () => {
         preferredCol: null,
       }),
     ).toEqual({ kind: 'passthrough' });
+  });
+});
+
+describe('decideTerminalUndoShortcut', () => {
+  it('覆盖 Windows/Linux 与 macOS 撤销重做键位及运行态/只读放行', () => {
+    expect(
+      decideTerminalUndoShortcut({
+        platform: 'other',
+        code: 'KeyZ',
+        key: 'z',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+        altGraph: false,
+        isComposing: false,
+        writable: true,
+        hasActivePrompt: true,
+      }),
+    ).toBe('undo');
+
+    expect(
+      decideTerminalUndoShortcut({
+        platform: 'other',
+        code: 'KeyY',
+        key: 'y',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+        altGraph: false,
+        isComposing: false,
+        writable: true,
+        hasActivePrompt: true,
+      }),
+    ).toBe('redo');
+
+    expect(
+      decideTerminalUndoShortcut({
+        platform: 'other',
+        code: 'KeyZ',
+        key: 'Z',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: true,
+        altKey: false,
+        altGraph: false,
+        isComposing: false,
+        writable: true,
+        hasActivePrompt: true,
+      }),
+    ).toBe('redo');
+
+    expect(
+      decideTerminalUndoShortcut({
+        platform: 'macos',
+        code: 'KeyZ',
+        key: 'z',
+        ctrlKey: false,
+        metaKey: true,
+        shiftKey: false,
+        altKey: false,
+        altGraph: false,
+        isComposing: false,
+        writable: true,
+        hasActivePrompt: true,
+      }),
+    ).toBe('undo');
+
+    expect(
+      decideTerminalUndoShortcut({
+        platform: 'macos',
+        code: 'KeyZ',
+        key: 'z',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+        altGraph: false,
+        isComposing: false,
+        writable: true,
+        hasActivePrompt: true,
+      }),
+    ).toBe('passthrough');
+
+    // 前台程序运行态（hasActivePrompt: false）放行原生 ^Z
+    expect(
+      decideTerminalUndoShortcut({
+        platform: 'other',
+        code: 'KeyZ',
+        key: 'z',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: false,
+        altKey: false,
+        altGraph: false,
+        isComposing: false,
+        writable: true,
+        hasActivePrompt: false,
+      }),
+    ).toBe('passthrough');
+  });
+});
+
+describe('TerminalUndoStack 与 planTextDiffSequence', () => {
+  it('合并同组连续键入并在空白、超时、粘贴与删除时生成原子检查点，支持多步撤销与重做', () => {
+    const stack = new TerminalUndoStack();
+    stack.recordBeforeEdit({ text: '', cursorOffset: 0 }, 'typing', 100);
+    stack.recordBeforeEdit({ text: 'e', cursorOffset: 1 }, 'typing', 150);
+    stack.recordBeforeEdit({ text: 'ec', cursorOffset: 2 }, 'typing', 200);
+    // 空格或原子粘贴强制分段
+    stack.recordBeforeEdit({ text: 'echo', cursorOffset: 4 }, 'atomic', 250);
+    stack.recordBeforeEdit({ text: 'echo ', cursorOffset: 5 }, 'atomic', 300);
+
+    expect(stack.undoEntries).toEqual([
+      { text: '', cursorOffset: 0 },
+      { text: 'echo', cursorOffset: 4 },
+      { text: 'echo ', cursorOffset: 5 },
+    ]);
+
+    expect(stack.undo({ text: 'echo world', cursorOffset: 10 })).toEqual({
+      text: 'echo ',
+      cursorOffset: 5,
+    });
+    expect(stack.undo({ text: 'echo ', cursorOffset: 5 })).toEqual({
+      text: 'echo',
+      cursorOffset: 4,
+    });
+    expect(stack.redoEntries.length).toBe(2);
+
+    expect(stack.redo({ text: 'echo', cursorOffset: 4 })).toEqual({
+      text: 'echo ',
+      cursorOffset: 5,
+    });
+
+    // 新编辑清空 redo 栈
+    stack.recordBeforeEdit({ text: 'echo ', cursorOffset: 5 }, 'typing', 2000);
+    expect(stack.redoEntries).toEqual([]);
+  });
+
+  it('栈条目超过上限 100 时裁剪最旧记录，空栈返回 undefined', () => {
+    const stack = new TerminalUndoStack();
+    expect(stack.undo({ text: '', cursorOffset: 0 })).toBeUndefined();
+    expect(stack.redo({ text: '', cursorOffset: 0 })).toBeUndefined();
+
+    for (let i = 0; i < 120; i += 1) {
+      stack.recordBeforeEdit({ text: `cmd-${i}`, cursorOffset: i }, 'atomic', i * 1000);
+    }
+    expect(stack.undoEntries.length).toBe(100);
+    expect(stack.undoEntries[0]).toEqual({ text: 'cmd-20', cursorOffset: 20 });
+
+    stack.reset();
+    expect(stack.undoEntries).toEqual([]);
+    expect(stack.redoEntries).toEqual([]);
+  });
+
+  it('planTextDiffSequence 生成最小差分步骤并对含换行多行插入启用括号粘贴', () => {
+    expect(
+      planTextDiffSequence(
+        { text: 'echo world', cursorOffset: 10 },
+        { text: 'echo ', cursorOffset: 5 },
+      ),
+    ).toEqual([{ kind: 'backspace', count: 5 }]);
+
+    expect(
+      planTextDiffSequence(
+        { text: 'echo ', cursorOffset: 5 },
+        { text: 'echo world', cursorOffset: 10 },
+      ),
+    ).toEqual([{ kind: 'insert-text', text: 'world', bracketed: false }]);
+
+    expect(
+      planTextDiffSequence(
+        { text: 'one\nthree', cursorOffset: 9 },
+        { text: 'one\nalpha\nthree', cursorOffset: 11 },
+      ),
+    ).toEqual([
+      { kind: 'move-left', count: 5 },
+      { kind: 'insert-text', text: 'alpha\n', bracketed: true },
+      { kind: 'move-right', count: 1 },
+    ]);
+
+    expect(
+      planTextDiffSequence({ text: 'abc', cursorOffset: 3 }, { text: 'abc', cursorOffset: 1 }),
+    ).toEqual([{ kind: 'move-left', count: 2 }]);
+
+    expect(
+      planTextDiffSequence({ text: 'abc', cursorOffset: 1 }, { text: 'abc', cursorOffset: 1 }),
+    ).toEqual([]);
   });
 });
