@@ -9,6 +9,7 @@ import {
   detectTerminalPrompt,
   extractCommandTextAndCursor,
   matchShellPromptPrefix,
+  planLineNavigation,
   planSelectionDeleteSequence,
   stringDisplayWidth,
   type TerminalCursorSnapshot,
@@ -208,6 +209,7 @@ interface TerminalRuntimeState {
   awaitingNewPrompt: boolean;
   submittedRow: number;
   lockedPrompt: TerminalLockedPrompt | undefined;
+  preferredNavigationCol: number | null;
 }
 
 /** 从 `@xterm/xterm` 的 `DomRenderer` DOM 中无侵入读取当前视口行与光标快照。 */
@@ -612,6 +614,7 @@ export function installTerminalShortcuts(): () => void {
         awaitingNewPrompt: false,
         submittedRow: -1,
         lockedPrompt: undefined,
+        preferredNavigationCol: null,
       };
       runtimeStates.set(xterm, state);
     }
@@ -679,7 +682,11 @@ export function installTerminalShortcuts(): () => void {
     const writable = !terminal.textarea.readOnly;
     const state = getRuntimeState(terminal.xterm);
 
+    const isArrowUp = event.key === 'ArrowUp' || event.code === 'ArrowUp';
+    const isArrowDown = event.key === 'ArrowDown' || event.code === 'ArrowDown';
+
     if (event.ctrlKey || event.metaKey) {
+      state.preferredNavigationCol = null;
       const candidateKey = normalizeShortcutKey(event.code, event.key);
       if (candidateKey === null) return;
 
@@ -780,10 +787,43 @@ export function installTerminalShortcuts(): () => void {
     const snapshot = readTerminalDomSnapshot(terminal.xterm);
     const prompt = resolveActivePrompt(snapshot, state);
 
+    if (!isArrowUp && !isArrowDown) {
+      state.preferredNavigationCol = null;
+    }
+
     if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
       state.awaitingNewPrompt = true;
       state.submittedRow = snapshot.cursor.row;
       state.lockedPrompt = undefined;
+      return;
+    }
+
+    if (isArrowUp || isArrowDown) {
+      const navDecision = planLineNavigation({
+        writable,
+        isComposing,
+        altGraph,
+        hasModifier: event.ctrlKey || event.metaKey || event.altKey || event.shiftKey,
+        direction: isArrowUp ? 'up' : 'down',
+        rows: snapshot.rows,
+        cols: snapshot.cols,
+        prompt,
+        cursor: snapshot.cursor,
+        preferredCol: state.preferredNavigationCol,
+      });
+      if (navDecision.kind === 'move') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (readXtermSelection(terminal.xterm) !== '') {
+          clearXtermSelection(terminal.xterm, platform);
+        }
+        state.preferredNavigationCol = navDecision.preferredCol;
+        runSynthetic(() => {
+          executeTerminalTextSteps(terminal.textarea, navDecision.steps);
+        });
+        return;
+      }
+      state.preferredNavigationCol = null;
       return;
     }
 
@@ -908,8 +948,16 @@ export function installTerminalShortcuts(): () => void {
     copyHoldActive = false;
   };
 
+  const onMouseDown = (event: MouseEvent): void => {
+    if (disposed || !event.isTrusted) return;
+    const terminal = resolveActiveTerminal(event.target);
+    if (terminal === undefined) return;
+    getRuntimeState(terminal.xterm).preferredNavigationCol = null;
+  };
+
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('keyup', onKeyUp, true);
+  document.addEventListener('mousedown', onMouseDown, true);
   if (typeof window !== 'undefined') {
     window.addEventListener('blur', onBlur);
   }
@@ -919,6 +967,7 @@ export function installTerminalShortcuts(): () => void {
     copyHoldActive = false;
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('keyup', onKeyUp, true);
+    document.removeEventListener('mousedown', onMouseDown, true);
     if (typeof window !== 'undefined') {
       window.removeEventListener('blur', onBlur);
     }

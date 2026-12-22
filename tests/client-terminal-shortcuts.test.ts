@@ -9,6 +9,7 @@ import {
   displayColToCharIndex,
   extractCommandTextAndCursor,
   matchShellPromptPrefix,
+  planLineNavigation,
   planSelectionDeleteSequence,
   sliceByDisplayCols,
   stringDisplayWidth,
@@ -892,6 +893,190 @@ describe('decideSelectionKeyInteraction', () => {
         code: 'Backspace',
         hasSelection: true,
         selectionEditable: true,
+      }),
+    ).toEqual({ kind: 'passthrough' });
+  });
+});
+
+describe('planLineNavigation - 多行与折行上下键导航', () => {
+  const multilinePrompt = {
+    startRow: 0,
+    endRow: 2,
+    promptEndCol: 2,
+    promptPrefix: '$ ',
+    shellKind: 'posix' as const,
+  };
+
+  it('在硬换行多行命令中间行按上下键时先跨行移动并保持粘性列号', () => {
+    const rows = ['$ echo 123456', 'a', 'echo abcdef'];
+    // 第 2 行 col=6 按 ↑ 到第 1 行短行 "a"（钳制到 col=1），stickyCol=6
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'up',
+        rows,
+        cols: 40,
+        prompt: multilinePrompt,
+        cursor: { row: 2, col: 6, visible: true },
+        preferredCol: null,
+      }),
+    ).toEqual({
+      kind: 'move',
+      steps: [{ kind: 'move-left', count: 7 }],
+      preferredCol: 6,
+    });
+
+    // 第 1 行 col=1 带 stickyCol=6 继续按 ↑ 到第 0 行（含 "$ "），落到 col=6
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'up',
+        rows,
+        cols: 40,
+        prompt: multilinePrompt,
+        cursor: { row: 1, col: 1, visible: true },
+        preferredCol: 6,
+      }),
+    ).toEqual({
+      kind: 'move',
+      steps: [{ kind: 'move-left', count: 9 }],
+      preferredCol: 6,
+    });
+
+    // 第 0 行 col=6 按 ↓ 到第 1 行 col=1
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'down',
+        rows,
+        cols: 40,
+        prompt: multilinePrompt,
+        cursor: { row: 0, col: 6, visible: true },
+        preferredCol: null,
+      }),
+    ).toEqual({
+      kind: 'move',
+      steps: [{ kind: 'move-right', count: 9 }],
+      preferredCol: 6,
+    });
+  });
+
+  it('在软折行长命令内按上下键不计硬换行步数', () => {
+    const rows = ['$ 12345678', '90abcdef'];
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'up',
+        rows,
+        cols: 10,
+        prompt: { ...multilinePrompt, endRow: 1 },
+        cursor: { row: 1, col: 4, visible: true },
+        preferredCol: null,
+      }),
+    ).toEqual({
+      kind: 'move',
+      steps: [{ kind: 'move-left', count: 10 }],
+      preferredCol: 4,
+    });
+  });
+
+  it('到达首行按 ↑、到达末行按 ↓、单行命令、PowerShell >> 续行及不可编辑态一律放行', () => {
+    const rows = ['$ echo 1', 'echo 2'];
+    // 首行按 ↑ 放行切历史
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'up',
+        rows,
+        cols: 40,
+        prompt: { ...multilinePrompt, endRow: 1 },
+        cursor: { row: 0, col: 4, visible: true },
+        preferredCol: null,
+      }),
+    ).toEqual({ kind: 'passthrough' });
+
+    // 末行按 ↓ 放行切历史
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'down',
+        rows,
+        cols: 40,
+        prompt: { ...multilinePrompt, endRow: 1 },
+        cursor: { row: 1, col: 4, visible: true },
+        preferredCol: null,
+      }),
+    ).toEqual({ kind: 'passthrough' });
+
+    // 单行命令放行
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'up',
+        rows: ['$ echo 1'],
+        cols: 40,
+        prompt: { ...multilinePrompt, endRow: 0 },
+        cursor: { row: 0, col: 4, visible: true },
+        preferredCol: null,
+      }),
+    ).toEqual({ kind: 'passthrough' });
+
+    // PowerShell >> 原生续行放行
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'up',
+        rows: ['PS D:\\> echo 1', '>> echo 2'],
+        cols: 40,
+        prompt: {
+          startRow: 0,
+          endRow: 1,
+          promptEndCol: 8,
+          promptPrefix: 'PS D:\\> ',
+          shellKind: 'powershell',
+        },
+        cursor: { row: 1, col: 4, visible: true },
+        preferredCol: null,
+      }),
+    ).toEqual({ kind: 'passthrough' });
+
+    // 无提示符或隐藏光标放行
+    expect(
+      planLineNavigation({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        direction: 'up',
+        rows: ['vim', 'line'],
+        cols: 40,
+        prompt: undefined,
+        cursor: { row: 1, col: 2, visible: true },
+        preferredCol: null,
       }),
     ).toEqual({ kind: 'passthrough' });
   });

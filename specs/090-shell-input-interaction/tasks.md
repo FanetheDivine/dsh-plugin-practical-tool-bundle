@@ -81,12 +81,12 @@ description: "右侧栏 Shell 卡片输入与选区交互增强实施任务清�
 
 ### Tests for User Story 2
 
-- [ ] T008 [US2] 编写多行上下键行内移动规划纯函数单测（覆盖 `TerminalPromptInfo.startRow`、`TerminalPromptInfo.endRow`、`TerminalTextStep` 步数、软折行与含 `\n` 硬换行、粘性列号钳制、首行按 `↑` 与末行按 `↓` 放行、PowerShell `>> ` 与单行/隐藏光标放行） in `tests/client-terminal-shortcuts.test.ts`
+- [X] T008 [US2] 编写多行上下键行内移动规划纯函数单测（覆盖 `TerminalPromptInfo.startRow`、`TerminalPromptInfo.endRow`、`TerminalTextStep` 步数、软折行与含 `\n` 硬换行、粘性列号钳制、首行按 `↑` 与末行按 `↓` 放行、PowerShell `>> ` 与单行/隐藏光标放行） in `tests/client-terminal-shortcuts.test.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T009 [US2] 实现 `planLineNavigation` 纯函数（区分软折行与 `\n` 硬换行并输出 `TerminalTextStep` 左右移动步数） in `src/client/sidebar-file-tools/terminal-input-model.ts`
-- [ ] T010 [US2] 在 `terminal-shortcuts.ts` 中按终端实例维护 `preferredNavigationCol` 状态（上下移动保留列号、其他按键或点击清空）并拦截 `ArrowUp`/`ArrowDown` 执行行内移动或放行历史切换 in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
+- [X] T009 [US2] 实现 `planLineNavigation` 纯函数（区分软折行与 `\n` 硬换行并输出 `TerminalTextStep` 左右移动步数） in `src/client/sidebar-file-tools/terminal-input-model.ts`
+- [X] T010 [US2] 在 `terminal-shortcuts.ts` 中按终端实例维护 `preferredNavigationCol` 状态（上下移动保留列号、其他按键或点击清空）并拦截 `ArrowUp`/`ArrowDown` 执行行内移动或放行历史切换 in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
 
 **Checkpoint**: US2 纯函数单测与 `pnpm run check` 通过。
 

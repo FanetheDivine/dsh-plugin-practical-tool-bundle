@@ -437,6 +437,97 @@ export function decideSelectionKeyInteraction(
   return { kind: 'passthrough' };
 }
 
+/** 多行/折行上下键导航判定的输入快照。 */
+export interface TerminalLineNavigationInput {
+  readonly writable: boolean;
+  readonly isComposing: boolean;
+  readonly altGraph: boolean;
+  readonly hasModifier: boolean;
+  readonly direction: 'up' | 'down';
+  readonly rows: readonly string[];
+  readonly cols: number;
+  readonly prompt?: TerminalPromptInfo | undefined;
+  readonly cursor: TerminalCursorSnapshot;
+  readonly preferredCol: number | null;
+}
+
+/** 多行/折行上下键导航决策结果。 */
+export type TerminalLineNavigationDecision =
+  | { readonly kind: 'passthrough' }
+  | {
+      readonly kind: 'move';
+      readonly steps: readonly TerminalTextStep[];
+      readonly preferredCol: number;
+    };
+
+/** 计算多行或折行命令中按 `↑` / `↓` 的行内移动步数；到达首末行边界或非命令行时放行。 */
+export function planLineNavigation(
+  input: TerminalLineNavigationInput,
+): TerminalLineNavigationDecision {
+  const { writable, isComposing, altGraph, hasModifier, direction, rows, cols, prompt, cursor } =
+    input;
+  if (
+    !writable ||
+    isComposing ||
+    altGraph ||
+    hasModifier ||
+    prompt === undefined ||
+    !cursor.visible
+  ) {
+    return { kind: 'passthrough' };
+  }
+  if (prompt.endRow <= prompt.startRow) return { kind: 'passthrough' };
+  if (prompt.shellKind === 'powershell') {
+    for (let r = prompt.startRow + 1; r <= prompt.endRow; r += 1) {
+      if (POWERSHELL_CONT_RE.test(rows[r] ?? '')) {
+        return { kind: 'passthrough' };
+      }
+    }
+  }
+
+  if (direction === 'up' && cursor.row <= prompt.startRow) return { kind: 'passthrough' };
+  if (direction === 'down' && cursor.row >= prompt.endRow) return { kind: 'passthrough' };
+
+  const stickyCol = input.preferredCol ?? cursor.col;
+  const targetRow = direction === 'up' ? cursor.row - 1 : cursor.row + 1;
+  const targetRaw = rows[targetRow] ?? '';
+  const targetMinCol = targetRow === prompt.startRow ? prompt.promptEndCol : 0;
+  const targetMaxCol = Math.max(targetMinCol, stringDisplayWidth(targetRaw));
+  const targetCol = Math.min(Math.max(stickyCol, targetMinCol), targetMaxCol);
+
+  const rowMinCol = (r: number): number => (r === prompt.startRow ? prompt.promptEndCol : 0);
+  const rowEditableCodePoints = (r: number): number =>
+    countCodePoints(sliceByDisplayCols(rows[r] ?? '', rowMinCol(r)));
+  const offsetInRow = (r: number, col: number): number => {
+    const minCol = rowMinCol(r);
+    return countCodePoints(sliceByDisplayCols(rows[r] ?? '', minCol, Math.max(minCol, col)));
+  };
+
+  if (direction === 'up') {
+    const charsAfterTarget = rowEditableCodePoints(targetRow) - offsetInRow(targetRow, targetCol);
+    const newlineStep = isSoftWrappedRow(targetRaw, rows[cursor.row] ?? '', cols) ? 0 : 1;
+    const charsBeforeCursor = offsetInRow(cursor.row, cursor.col);
+    const totalLeft = charsAfterTarget + newlineStep + charsBeforeCursor;
+    if (totalLeft <= 0) return { kind: 'passthrough' };
+    return {
+      kind: 'move',
+      steps: [{ kind: 'move-left', count: totalLeft }],
+      preferredCol: stickyCol,
+    };
+  }
+
+  const charsAfterCursor = rowEditableCodePoints(cursor.row) - offsetInRow(cursor.row, cursor.col);
+  const newlineStep = isSoftWrappedRow(rows[cursor.row] ?? '', targetRaw, cols) ? 0 : 1;
+  const charsBeforeTarget = offsetInRow(targetRow, targetCol);
+  const totalRight = charsAfterCursor + newlineStep + charsBeforeTarget;
+  if (totalRight <= 0) return { kind: 'passthrough' };
+  return {
+    kind: 'move',
+    steps: [{ kind: 'move-right', count: totalRight }],
+    preferredCol: stickyCol,
+  };
+}
+
 /** 从视口行、提示符边界与光标快照中提取当前可编辑命令文本与光标字符偏移。 */
 export function extractCommandTextAndCursor(
   rows: readonly string[],
