@@ -3,6 +3,16 @@
  * 为 `[data-sidebar-terminal]` 内的 `@xterm/xterm` 提供 `Ctrl+C` 条件复制/中断与 `Ctrl+V` 单次粘贴并无选中态。
  */
 
+import {
+  decideBackspaceGuard,
+  detectTerminalPrompt,
+  matchShellPromptPrefix,
+  stringDisplayWidth,
+  type TerminalCursorSnapshot,
+  type TerminalLockedPrompt,
+  type TerminalPromptInfo,
+} from './terminal-input-model.ts';
+
 /** 客户端运行平台分类，决定终端剪贴板主修饰键规则。 */
 export type TerminalPlatform = 'macos' | 'other';
 
@@ -57,6 +67,15 @@ const XTERM_SCREEN_SELECTOR = '.xterm-screen';
 
 /** `@xterm/xterm` 输入辅助文本框选择器。 */
 const XTERM_TEXTAREA_SELECTOR = 'textarea.xterm-helper-textarea';
+
+/** `@xterm/xterm` 视口行容器选择器。 */
+const XTERM_ROWS_SELECTOR = '.xterm-rows';
+
+/** `@xterm/xterm` 光标单元格选择器。 */
+const XTERM_CURSOR_SELECTOR = '.xterm-cursor';
+
+/** `@xterm/xterm` 滚动视口选择器。 */
+const XTERM_VIEWPORT_SELECTOR = '.xterm-viewport';
 
 /** `@xterm/xterm` 启用终端鼠标上报时附加在 `.xterm` 上的类名。 */
 const XTERM_MOUSE_EVENTS_CLASS = 'enable-mouse-events';
@@ -164,6 +183,145 @@ interface ActiveTerminalElements {
   readonly root: Element;
   readonly xterm: Element;
   readonly textarea: HTMLTextAreaElement;
+}
+
+/** 从 `DomRenderer` 提取的视口文本行、列数、单元格尺寸与光标坐标快照。 */
+interface TerminalDomSnapshot {
+  readonly rows: readonly string[];
+  readonly cols: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+  readonly cursor: TerminalCursorSnapshot;
+}
+
+/** 按终端实例隔离的提示符追踪与输入状态。 */
+interface TerminalRuntimeState {
+  awaitingNewPrompt: boolean;
+  submittedRow: number;
+  lockedPrompt: TerminalLockedPrompt | undefined;
+}
+
+/** 从 `@xterm/xterm` 的 `DomRenderer` DOM 中无侵入读取当前视口行与光标快照。 */
+function readTerminalDomSnapshot(xterm: Element): TerminalDomSnapshot {
+  const rowsEl = xterm.querySelector(XTERM_ROWS_SELECTOR);
+  if (rowsEl === null || rowsEl.children.length === 0) {
+    return {
+      rows: [],
+      cols: 80,
+      cellWidth: 8,
+      cellHeight: 16,
+      cursor: { row: -1, col: 0, visible: false },
+    };
+  }
+
+  const rowElements = Array.from(rowsEl.children) as HTMLElement[];
+  const firstRow = rowElements[0];
+  if (firstRow === undefined) {
+    return {
+      rows: [],
+      cols: 80,
+      cellWidth: 8,
+      cellHeight: 16,
+      cursor: { row: -1, col: 0, visible: false },
+    };
+  }
+  const viewport = xterm.querySelector(XTERM_VIEWPORT_SELECTOR);
+  const scrolledUp =
+    viewport !== null &&
+    viewport.scrollHeight > viewport.clientHeight + 1 &&
+    viewport.scrollTop + viewport.clientHeight < viewport.scrollHeight - 2;
+  const mouseEventsActive = xterm.classList.contains(XTERM_MOUSE_EVENTS_CLASS);
+  const cursorSpan = rowsEl.querySelector<HTMLElement>(XTERM_CURSOR_SELECTOR);
+
+  let cursorRow = -1;
+  let cursorCol = 0;
+  const rows: string[] = [];
+
+  for (let r = 0; r < rowElements.length; r += 1) {
+    const rowEl = rowElements[r];
+    if (rowEl === undefined) continue;
+    if (cursorSpan !== null && rowEl.contains(cursorSpan)) {
+      cursorRow = r;
+      let beforeText = '';
+      let afterText = '';
+      let seenCursor = false;
+      for (const node of Array.from(rowEl.childNodes)) {
+        const chunk = (node.textContent ?? '').replace(/\u00a0/gu, ' ');
+        if (node === cursorSpan || (node instanceof Element && node.contains(cursorSpan))) {
+          seenCursor = true;
+          afterText += chunk;
+          continue;
+        }
+        if (!seenCursor) beforeText += chunk;
+        else afterText += chunk;
+      }
+      cursorCol = stringDisplayWidth(beforeText);
+      rows.push(`${beforeText}${afterText.trimEnd()}`);
+      continue;
+    }
+    rows.push((rowEl.textContent ?? '').replace(/\u00a0/gu, ' ').trimEnd());
+  }
+
+  const firstRowRect = firstRow.getBoundingClientRect();
+  const cellHeight =
+    firstRowRect.height > 0 ? firstRowRect.height : Number.parseFloat(firstRow.style.height) || 16;
+  let cellWidth = 8;
+  if (cursorSpan !== null) {
+    const spanWidth = cursorSpan.getBoundingClientRect().width;
+    const cursorChar = (cursorSpan.textContent ?? ' ').replace(/\u00a0/gu, ' ') || ' ';
+    const cursorCols = Math.max(1, stringDisplayWidth(cursorChar));
+    if (spanWidth > 0) cellWidth = spanWidth / cursorCols;
+  }
+  const rowWidth =
+    firstRowRect.width > 0 ? firstRowRect.width : Number.parseFloat(firstRow.style.width) || 640;
+  const cols = cellWidth > 0 ? Math.max(2, Math.round(rowWidth / cellWidth)) : 80;
+
+  const visible = cursorRow >= 0 && !scrolledUp && !mouseEventsActive;
+  return {
+    rows,
+    cols,
+    cellWidth,
+    cellHeight,
+    cursor: { row: cursorRow, col: cursorCol, visible },
+  };
+}
+
+/** 结合提交状态与提示符锁定刷新并返回当前活动命令行提示符信息。 */
+function resolveActivePrompt(
+  snapshot: TerminalDomSnapshot,
+  state: TerminalRuntimeState,
+): TerminalPromptInfo | undefined {
+  if (state.awaitingNewPrompt && snapshot.cursor.visible) {
+    const rowText = snapshot.rows[snapshot.cursor.row] ?? '';
+    const matched = matchShellPromptPrefix(rowText);
+    if (matched !== undefined) {
+      const prefixWidth = stringDisplayWidth(matched.prefix);
+      const isNewPromptRow =
+        snapshot.cursor.row > state.submittedRow ||
+        snapshot.cursor.col === prefixWidth ||
+        (snapshot.cursor.row < state.submittedRow && snapshot.cursor.col >= prefixWidth);
+      if (isNewPromptRow) {
+        state.awaitingNewPrompt = false;
+      }
+    }
+  }
+
+  const prompt = detectTerminalPrompt({
+    rows: snapshot.rows,
+    cols: snapshot.cols,
+    cursor: snapshot.cursor,
+    awaitingNewPrompt: state.awaitingNewPrompt,
+    lockedPrompt: state.lockedPrompt,
+  });
+
+  if (prompt !== undefined) {
+    state.lockedPrompt = {
+      startRow: prompt.startRow,
+      prefix: prompt.promptPrefix,
+      shellKind: prompt.shellKind,
+    };
+  }
+  return prompt;
 }
 
 /** 解析当前键盘事件或焦点所属的右侧栏终端卡片 DOM 结构。 */
@@ -301,6 +459,20 @@ export function installTerminalShortcuts(): () => void {
   let disposed = false;
   let copyHoldActive = false;
   const pendingCleanups = new Set<() => void>();
+  const runtimeStates = new WeakMap<Element, TerminalRuntimeState>();
+
+  const getRuntimeState = (xterm: Element): TerminalRuntimeState => {
+    let state = runtimeStates.get(xterm);
+    if (state === undefined) {
+      state = {
+        awaitingNewPrompt: false,
+        submittedRow: -1,
+        lockedPrompt: undefined,
+      };
+      runtimeStates.set(xterm, state);
+    }
+    return state;
+  };
 
   const schedulePasteCompletion = (root: Element, textarea: HTMLTextAreaElement): void => {
     let nativePasteSeen = false;
@@ -353,60 +525,106 @@ export function installTerminalShortcuts(): () => void {
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (disposed) return;
-    if (!event.ctrlKey && !event.metaKey) return;
 
     const terminal = resolveActiveTerminal(event.target);
     if (terminal === undefined) return;
 
-    // 仅在命中候选按键时才探测选区，避免非 C/V 快捷键触发多余事件
-    const candidateKey = normalizeShortcutKey(event.code, event.key);
-    if (candidateKey === null) return;
-
-    const selectedText = candidateKey === 'c' ? readXtermSelection(terminal.xterm) : '';
     const isComposing = event.isComposing || event.keyCode === IME_COMPOSITION_KEY_CODE;
     const altGraph =
       typeof event.getModifierState === 'function' && event.getModifierState('AltGraph');
+    const writable = !terminal.textarea.readOnly;
+    const state = getRuntimeState(terminal.xterm);
 
-    const decision = decideTerminalClipboardShortcut({
-      platform,
-      code: event.code,
-      key: event.key,
-      ctrlKey: event.ctrlKey,
-      metaKey: event.metaKey,
-      shiftKey: event.shiftKey,
-      altKey: event.altKey,
-      altGraph,
-      isComposing,
-      repeat: event.repeat,
-      hasSelection: selectedText !== '',
-      writable: !terminal.textarea.readOnly,
-      copyHoldActive,
-    });
+    if (event.ctrlKey || event.metaKey) {
+      const candidateKey = normalizeShortcutKey(event.code, event.key);
+      if (candidateKey === null) return;
 
-    if (decision.kind === 'passthrough') return;
+      const selectedText = candidateKey === 'c' ? readXtermSelection(terminal.xterm) : '';
+      const decision = decideTerminalClipboardShortcut({
+        platform,
+        code: event.code,
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        altGraph,
+        isComposing,
+        repeat: event.repeat,
+        hasSelection: selectedText !== '',
+        writable,
+        copyHoldActive,
+      });
 
-    if (decision.kind === 'suppress') {
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-
-    if (decision.kind === 'copy') {
-      event.preventDefault();
-      event.stopPropagation();
-      if (event.ctrlKey && !event.shiftKey) {
-        copyHoldActive = true;
+      if (decision.kind === 'passthrough') {
+        if (
+          candidateKey === 'c' &&
+          event.ctrlKey &&
+          !event.shiftKey &&
+          !event.altKey &&
+          !isComposing &&
+          writable
+        ) {
+          const snapshot = readTerminalDomSnapshot(terminal.xterm);
+          state.awaitingNewPrompt = true;
+          state.submittedRow = snapshot.cursor.row;
+          state.lockedPrompt = undefined;
+        }
+        return;
       }
-      copyTerminalSelection(selectedText, terminal.xterm, platform);
+
+      if (decision.kind === 'suppress') {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      if (decision.kind === 'copy') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.ctrlKey && !event.shiftKey) {
+          copyHoldActive = true;
+        }
+        copyTerminalSelection(selectedText, terminal.xterm, platform);
+        return;
+      }
+
+      if (document.activeElement !== terminal.textarea) {
+        terminal.textarea.focus({ preventScroll: true });
+      }
+      // 仅阻止传播跳过 xterm keydown（避免发送 ^V），保留默认行为让浏览器派发可信原生 paste
+      event.stopPropagation();
+      schedulePasteCompletion(terminal.root, terminal.textarea);
       return;
     }
 
-    if (document.activeElement !== terminal.textarea) {
-      terminal.textarea.focus({ preventScroll: true });
+    if (!writable || isComposing || altGraph) return;
+
+    const snapshot = readTerminalDomSnapshot(terminal.xterm);
+    const prompt = resolveActivePrompt(snapshot, state);
+
+    if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
+      state.awaitingNewPrompt = true;
+      state.submittedRow = snapshot.cursor.row;
+      state.lockedPrompt = undefined;
+      return;
     }
-    // 仅阻止传播跳过 xterm keydown（避免发送 ^V），保留默认行为让浏览器派发可信原生 paste
-    event.stopPropagation();
-    schedulePasteCompletion(terminal.root, terminal.textarea);
+
+    if (
+      decideBackspaceGuard({
+        writable,
+        isComposing,
+        altGraph,
+        hasModifier: event.ctrlKey || event.metaKey || event.altKey,
+        key: event.key,
+        code: event.code,
+        prompt,
+        cursor: snapshot.cursor,
+      }) === 'suppress'
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   };
 
   const onKeyUp = (event: KeyboardEvent): void => {

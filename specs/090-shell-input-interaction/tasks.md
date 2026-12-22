@@ -44,11 +44,11 @@ description: "右侧栏 Shell 卡片输入与选区交互增强实施任务清�
 
 ### Tests for User Story 4
 
-- [ ] T003 [US4] 编写退格提示符边界保护纯函数单测（覆盖 `TerminalPromptInfo.startRow`、`TerminalPromptInfo.promptEndCol` 边界阻断、`cursorCol > promptEndCol` 放行、跨行退格与只读/无提示符放行） in `tests/client-terminal-shortcuts.test.ts`
+- [X] T003 [US4] 编写退格提示符边界保护纯函数单测（覆盖 `TerminalPromptInfo.startRow`、`TerminalPromptInfo.promptEndCol` 边界阻断、`cursorCol > promptEndCol` 放行、跨行退格与只读/无提示符放行） in `tests/client-terminal-shortcuts.test.ts`
 
 ### Implementation for User Story 4
 
-- [ ] T004 [US4] 在纯函数决策与 `terminal-shortcuts.ts` 捕获阶段 `onKeyDown` 中实现提示符起点边界退格保护（`decideBackspaceGuard` + `readTerminalDomSnapshot` 读取 `DomRenderer` 行文本与光标坐标） in `src/client/sidebar-file-tools/terminal-input-model.ts` and `src/client/sidebar-file-tools/terminal-shortcuts.ts`
+- [X] T004 [US4] 在纯函数决策与 `terminal-shortcuts.ts` 捕获阶段 `onKeyDown` 中实现提示符起点边界退格保护（`decideBackspaceGuard` + `readTerminalDomSnapshot` 读取 `DomRenderer` 行文本与光标坐标） in `src/client/sidebar-file-tools/terminal-input-model.ts` and `src/client/sidebar-file-tools/terminal-shortcuts.ts`
 
 **Checkpoint**: US4 纯函数单测与 `pnpm run check` 通过。
 

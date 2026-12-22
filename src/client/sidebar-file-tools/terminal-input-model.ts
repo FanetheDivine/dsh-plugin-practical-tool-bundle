@@ -44,7 +44,7 @@ export interface TerminalDetectPromptInput {
   readonly cols: number;
   readonly cursor: TerminalCursorSnapshot;
   readonly awaitingNewPrompt: boolean;
-  readonly lockedPrompt?: TerminalLockedPrompt;
+  readonly lockedPrompt?: TerminalLockedPrompt | undefined;
 }
 
 /** 命令行可编辑文本与光标字符偏移快照。 */
@@ -261,6 +261,37 @@ export function detectTerminalPrompt(
     promptPrefix: prefix,
     shellKind,
   };
+}
+
+/** 退格提示符边界保护判定的输入快照。 */
+export interface TerminalBackspaceGuardInput {
+  readonly writable: boolean;
+  readonly isComposing: boolean;
+  readonly altGraph: boolean;
+  readonly hasModifier: boolean;
+  readonly key: string;
+  readonly code: string;
+  readonly prompt?: TerminalPromptInfo | undefined;
+  readonly cursor: TerminalCursorSnapshot;
+}
+
+/** 判定普通 Backspace 是否触及提示符起点边界，命中时阻断以防止擦除 `$ ` 等提示符。 */
+export function decideBackspaceGuard(
+  input: TerminalBackspaceGuardInput,
+): 'suppress' | 'passthrough' {
+  if (!input.writable || input.isComposing || input.altGraph || input.hasModifier) {
+    return 'passthrough';
+  }
+  if (input.key !== 'Backspace' && input.code !== 'Backspace') {
+    return 'passthrough';
+  }
+  if (input.prompt === undefined || !input.cursor.visible) {
+    return 'passthrough';
+  }
+  if (input.cursor.row === input.prompt.startRow && input.cursor.col <= input.prompt.promptEndCol) {
+    return 'suppress';
+  }
+  return 'passthrough';
 }
 
 /** 从视口行、提示符边界与光标快照中提取当前可编辑命令文本与光标字符偏移。 */

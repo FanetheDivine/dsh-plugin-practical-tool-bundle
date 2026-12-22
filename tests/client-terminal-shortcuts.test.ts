@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   charDisplayWidth,
   charIndexToDisplayCol,
+  decideBackspaceGuard,
   detectTerminalPrompt,
   displayColToCharIndex,
   extractCommandTextAndCursor,
@@ -572,5 +573,110 @@ describe('matchShellPromptPrefix 与 detectTerminalPrompt', () => {
       text: '1234567890ab',
       cursorOffset: 10,
     });
+  });
+});
+
+describe('decideBackspaceGuard - 提示符边界保护', () => {
+  const prompt = {
+    startRow: 2,
+    endRow: 2,
+    promptEndCol: 2,
+    promptPrefix: '$ ',
+    shellKind: 'posix' as const,
+  };
+
+  it('位于提示符起点边界时阻断 Backspace，防止删除 $ 符号', () => {
+    expect(
+      decideBackspaceGuard({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        prompt,
+        cursor: { row: 2, col: 2, visible: true },
+      }),
+    ).toBe('suppress');
+
+    expect(
+      decideBackspaceGuard({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        prompt,
+        cursor: { row: 2, col: 1, visible: true },
+      }),
+    ).toBe('suppress');
+  });
+
+  it('位于提示符后输入区、跨行第 2 行、只读或无提示符时放行', () => {
+    expect(
+      decideBackspaceGuard({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        prompt,
+        cursor: { row: 2, col: 5, visible: true },
+      }),
+    ).toBe('passthrough');
+
+    expect(
+      decideBackspaceGuard({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        prompt: { ...prompt, endRow: 3 },
+        cursor: { row: 3, col: 0, visible: true },
+      }),
+    ).toBe('passthrough');
+
+    expect(
+      decideBackspaceGuard({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        prompt: undefined,
+        cursor: { row: 2, col: 2, visible: true },
+      }),
+    ).toBe('passthrough');
+
+    expect(
+      decideBackspaceGuard({
+        writable: false,
+        isComposing: false,
+        altGraph: false,
+        hasModifier: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        prompt,
+        cursor: { row: 2, col: 2, visible: true },
+      }),
+    ).toBe('passthrough');
+
+    expect(
+      decideBackspaceGuard({
+        writable: true,
+        isComposing: true,
+        altGraph: false,
+        hasModifier: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        prompt,
+        cursor: { row: 2, col: 2, visible: true },
+      }),
+    ).toBe('passthrough');
   });
 });
