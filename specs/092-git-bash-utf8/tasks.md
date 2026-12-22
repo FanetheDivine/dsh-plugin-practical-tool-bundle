@@ -19,11 +19,11 @@
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T001 编写 `resolveGitBashUtf8Env` 与 `installTerminalUtf8Bridge` 纯函数单测（覆盖 `GitBashUtf8EnvInput.platform`、`GitBashUtf8EnvInput.explicitEnv`、`GitBashUtf8EnvInput.dshEnv`、`GitBashUtf8EnvInput.baseEnv`、大小写无关匹配、`C`/`POSIX` 提升、显式 `undefined` 墓碑保留、非 Windows 透传及 `TerminalUtf8Bridge` 包装/不可写降级/链式改写不破坏还原） in `tests/git-bash-utf8.test.ts`
+- [X] T001 编写 `resolveGitBashUtf8Env` 与 `installTerminalUtf8Bridge` 纯函数单测（覆盖 `GitBashUtf8EnvInput.platform`、`GitBashUtf8EnvInput.explicitEnv`、`GitBashUtf8EnvInput.dshEnv`、`GitBashUtf8EnvInput.baseEnv`、大小写无关匹配、`C`/`POSIX` 提升、显式 `undefined` 墓碑保留、非 Windows 透传及 `TerminalUtf8Bridge` 包装/不可写降级/链式改写不破坏还原） in `tests/git-bash-utf8.test.ts`
 
 ### Implementation for Phase 1
 
-- [ ] T002 实现 `resolveGitBashUtf8Env` 与 `installTerminalUtf8Bridge`（严格按 `data-model.md` 的 `GitBashEnvMap`、`GitBashUtf8EnvInput` 与 `TerminalSubprocessLike` 约束实现） in `src/git-bash-utf8.ts`
+- [X] T002 实现 `resolveGitBashUtf8Env` 与 `installTerminalUtf8Bridge`（严格按 `data-model.md` 的 `GitBashEnvMap`、`GitBashUtf8EnvInput` 与 `TerminalSubprocessLike` 约束实现） in `src/git-bash-utf8.ts`
 
 **Checkpoint**: 纯函数单测全部通过。
 
