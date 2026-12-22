@@ -4,12 +4,15 @@ import {
   charDisplayWidth,
   charIndexToDisplayCol,
   decideBackspaceGuard,
+  decideSelectionKeyInteraction,
   detectTerminalPrompt,
   displayColToCharIndex,
   extractCommandTextAndCursor,
   matchShellPromptPrefix,
+  planSelectionDeleteSequence,
   sliceByDisplayCols,
   stringDisplayWidth,
+  validateEditableSelection,
 } from '../src/client/sidebar-file-tools/terminal-input-model.ts';
 import {
   decideTerminalClipboardShortcut,
@@ -678,5 +681,218 @@ describe('decideBackspaceGuard - 提示符边界保护', () => {
         cursor: { row: 2, col: 2, visible: true },
       }),
     ).toBe('passthrough');
+  });
+});
+
+describe('validateEditableSelection 与 planSelectionDeleteSequence', () => {
+  const prompt = {
+    startRow: 1,
+    endRow: 1,
+    promptEndCol: 2,
+    promptPrefix: '$ ',
+    shellKind: 'posix' as const,
+  };
+
+  it('校验单行、多行及含宽字符选区偏移，并拒绝越界提示符或历史输出选区', () => {
+    // 单行选中 "hello"
+    expect(
+      validateEditableSelection(['prev output', '$ echo hello world'], 80, prompt, {
+        startRow: 1,
+        startCol: 7,
+        endRow: 1,
+        endCol: 12,
+        text: 'hello',
+      }),
+    ).toEqual({ startOffset: 5, endOffset: 10 });
+
+    // 选区包含宽字符 "你好"（列 7..11）
+    expect(
+      validateEditableSelection(['prev', '$ echo 你好 world'], 80, prompt, {
+        startRow: 1,
+        startCol: 7,
+        endRow: 1,
+        endCol: 11,
+        text: '你好',
+      }),
+    ).toEqual({ startOffset: 5, endOffset: 7 });
+
+    // 选区超出末尾空白时安全裁剪到命令末尾
+    expect(
+      validateEditableSelection(['prev', '$ echo hi'], 80, prompt, {
+        startRow: 1,
+        startCol: 7,
+        endRow: 1,
+        endCol: 30,
+        text: 'hi',
+      }),
+    ).toEqual({ startOffset: 5, endOffset: 7 });
+
+    // 多行命令跨行选区
+    expect(
+      validateEditableSelection(
+        ['prev', '$ echo 1', 'echo 2', 'echo 3'],
+        80,
+        { ...prompt, endRow: 3 },
+        {
+          startRow: 1,
+          startCol: 7,
+          endRow: 2,
+          endCol: 4,
+          text: '1\necho',
+        },
+      ),
+    ).toEqual({ startOffset: 5, endOffset: 11 });
+
+    // 选区命中提示符 "$ " 时拒绝
+    expect(
+      validateEditableSelection(['prev', '$ echo hi'], 80, prompt, {
+        startRow: 1,
+        startCol: 0,
+        endRow: 1,
+        endCol: 5,
+        text: '$ ech',
+      }),
+    ).toBeUndefined();
+
+    // 选区命中历史输出行时拒绝
+    expect(
+      validateEditableSelection(['prev output', '$ echo hi'], 80, prompt, {
+        startRow: 0,
+        startCol: 0,
+        endRow: 0,
+        endCol: 4,
+        text: 'prev',
+      }),
+    ).toBeUndefined();
+
+    // 空选区返回 undefined
+    expect(
+      validateEditableSelection(['prev', '$ echo hi'], 80, prompt, {
+        startRow: 1,
+        startCol: 3,
+        endRow: 1,
+        endCol: 3,
+        text: '',
+      }),
+    ).toBeUndefined();
+  });
+
+  it('根据光标在选区前、中、后规划准确的左右移动与退格步骤', () => {
+    // 光标在末尾（offset=16），删除 "hello"（5..10）
+    expect(planSelectionDeleteSequence('echo hello world', 16, 5, 10)).toEqual([
+      { kind: 'move-left', count: 6 },
+      { kind: 'backspace', count: 5 },
+    ]);
+
+    // 光标在选区前（offset=0），删除 "hello"（5..10）
+    expect(planSelectionDeleteSequence('echo hello world', 0, 5, 10)).toEqual([
+      { kind: 'move-right', count: 10 },
+      { kind: 'backspace', count: 5 },
+    ]);
+
+    // 光标正好在选区末尾（offset=10），直接退格 5 次
+    expect(planSelectionDeleteSequence('echo hello world', 10, 5, 10)).toEqual([
+      { kind: 'backspace', count: 5 },
+    ]);
+
+    // 含宽字符 / 代理对 Emoji（按码点计数而非 UTF-16 长度）
+    expect(planSelectionDeleteSequence('echo 🚀 ok', 10, 5, 7)).toEqual([
+      { kind: 'move-left', count: 3 },
+      { kind: 'backspace', count: 1 },
+    ]);
+  });
+});
+
+describe('decideSelectionKeyInteraction', () => {
+  it('覆盖可编辑选区删除/替换、不可编辑选区仅清选区、IME 与只读放行', () => {
+    expect(
+      decideSelectionKeyInteraction({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        hasSelection: true,
+        selectionEditable: true,
+      }),
+    ).toEqual({ kind: 'delete-selection' });
+
+    expect(
+      decideSelectionKeyInteraction({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        key: 'Delete',
+        code: 'Delete',
+        hasSelection: true,
+        selectionEditable: false,
+      }),
+    ).toEqual({ kind: 'clear-selection-only' });
+
+    expect(
+      decideSelectionKeyInteraction({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        key: 'x',
+        code: 'KeyX',
+        hasSelection: true,
+        selectionEditable: true,
+      }),
+    ).toEqual({ kind: 'replace-selection-char', char: 'x' });
+
+    expect(
+      decideSelectionKeyInteraction({
+        writable: true,
+        isComposing: false,
+        altGraph: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        key: 'x',
+        code: 'KeyX',
+        hasSelection: true,
+        selectionEditable: false,
+      }),
+    ).toEqual({ kind: 'clear-and-passthrough' });
+
+    expect(
+      decideSelectionKeyInteraction({
+        writable: true,
+        isComposing: true,
+        altGraph: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        hasSelection: true,
+        selectionEditable: true,
+      }),
+    ).toEqual({ kind: 'passthrough' });
+
+    expect(
+      decideSelectionKeyInteraction({
+        writable: false,
+        isComposing: false,
+        altGraph: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        key: 'Backspace',
+        code: 'Backspace',
+        hasSelection: true,
+        selectionEditable: true,
+      }),
+    ).toEqual({ kind: 'passthrough' });
   });
 });

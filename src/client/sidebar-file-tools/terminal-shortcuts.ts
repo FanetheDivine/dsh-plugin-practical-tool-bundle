@@ -5,12 +5,18 @@
 
 import {
   decideBackspaceGuard,
+  decideSelectionKeyInteraction,
   detectTerminalPrompt,
+  extractCommandTextAndCursor,
   matchShellPromptPrefix,
+  planSelectionDeleteSequence,
   stringDisplayWidth,
   type TerminalCursorSnapshot,
   type TerminalLockedPrompt,
   type TerminalPromptInfo,
+  type TerminalSelectionRange,
+  type TerminalTextStep,
+  validateEditableSelection,
 } from './terminal-input-model.ts';
 
 /** 客户端运行平台分类，决定终端剪贴板主修饰键规则。 */
@@ -76,6 +82,9 @@ const XTERM_CURSOR_SELECTOR = '.xterm-cursor';
 
 /** `@xterm/xterm` 滚动视口选择器。 */
 const XTERM_VIEWPORT_SELECTOR = '.xterm-viewport';
+
+/** `@xterm/xterm` 选区遮罩容器选择器。 */
+const XTERM_SELECTION_SELECTOR = '.xterm-selection';
 
 /** `@xterm/xterm` 启用终端鼠标上报时附加在 `.xterm` 上的类名。 */
 const XTERM_MOUSE_EVENTS_CLASS = 'enable-mouse-events';
@@ -324,6 +333,131 @@ function resolveActivePrompt(
   return prompt;
 }
 
+/** 从 `.xterm-selection` 子矩形读取规范化选区视口行列范围。 */
+function readXtermSelectionRange(
+  xterm: Element,
+  snapshot: TerminalDomSnapshot,
+  selectedText: string,
+): TerminalSelectionRange | undefined {
+  if (selectedText === '') return undefined;
+  const container = xterm.querySelector(XTERM_SELECTION_SELECTOR);
+  if (container === null || snapshot.cellHeight <= 0 || snapshot.cellWidth <= 0) {
+    return undefined;
+  }
+
+  const rects: Array<{
+    readonly r0: number;
+    readonly r1: number;
+    readonly c0: number;
+    readonly c1: number;
+  }> = [];
+
+  for (const child of Array.from(container.children) as HTMLElement[]) {
+    const height = Number.parseFloat(child.style.height);
+    const width = Number.parseFloat(child.style.width);
+    if (!Number.isFinite(height) || !Number.isFinite(width) || height <= 0.5 || width <= 0.5) {
+      continue;
+    }
+    const top = Number.parseFloat(child.style.top) || 0;
+    const left = Number.parseFloat(child.style.left) || 0;
+    const r0 = Math.max(0, Math.round(top / snapshot.cellHeight));
+    const rowSpan = Math.max(1, Math.round(height / snapshot.cellHeight));
+    const r1 = r0 + rowSpan - 1;
+    const c0 = Math.max(0, Math.round(left / snapshot.cellWidth));
+    const c1 = Math.max(c0, Math.round((left + width) / snapshot.cellWidth));
+    rects.push({ r0, r1, c0, c1 });
+  }
+
+  if (rects.length === 0) return undefined;
+  rects.sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0);
+  const first = rects[0];
+  const last = rects[rects.length - 1];
+  if (first === undefined || last === undefined) return undefined;
+
+  return {
+    startRow: first.r0,
+    startCol: first.c0,
+    endRow: last.r1,
+    endCol: last.c1,
+    text: selectedText,
+  };
+}
+
+/** 控制键名与 `xterm` `evaluateKeyboardEvent` 所需 `keyCode` 映射。 */
+const CONTROL_KEY_CODES: Readonly<
+  Record<'Backspace' | 'Delete' | 'ArrowLeft' | 'ArrowRight', number>
+> = {
+  Backspace: 8,
+  Delete: 46,
+  ArrowLeft: 37,
+  ArrowRight: 39,
+};
+
+/** 向 `.xterm-helper-textarea` 派发合成控制键事件驱动 `xterm` 发送标准转义序列。 */
+function dispatchTerminalControlKey(
+  textarea: HTMLTextAreaElement,
+  key: 'Backspace' | 'Delete' | 'ArrowLeft' | 'ArrowRight',
+): void {
+  if (!textarea.isConnected || textarea.readOnly) return;
+  textarea.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key,
+      code: key,
+      keyCode: CONTROL_KEY_CODES[key],
+      which: CONTROL_KEY_CODES[key],
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
+/** 向 `.xterm-helper-textarea` 派发 `insertText` 输入事件插入单行文本。 */
+function dispatchTerminalInsertText(textarea: HTMLTextAreaElement, text: string): void {
+  if (!textarea.isConnected || textarea.readOnly || text === '') return;
+  if (typeof InputEvent === 'undefined') return;
+  textarea.dispatchEvent(
+    new InputEvent('input', {
+      inputType: 'insertText',
+      data: text,
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
+/** 按步骤序列有序执行光标移动、退格删除与文本插入。 */
+function executeTerminalTextSteps(
+  textarea: HTMLTextAreaElement,
+  steps: readonly TerminalTextStep[],
+): void {
+  for (const step of steps) {
+    if (step.kind === 'move-left') {
+      for (let i = 0; i < step.count; i += 1) {
+        dispatchTerminalControlKey(textarea, 'ArrowLeft');
+      }
+      continue;
+    }
+    if (step.kind === 'move-right') {
+      for (let i = 0; i < step.count; i += 1) {
+        dispatchTerminalControlKey(textarea, 'ArrowRight');
+      }
+      continue;
+    }
+    if (step.kind === 'backspace') {
+      for (let i = 0; i < step.count; i += 1) {
+        dispatchTerminalControlKey(textarea, 'Backspace');
+      }
+      continue;
+    }
+    if (step.bracketed) {
+      dispatchSyntheticPaste(textarea, step.text);
+      dispatchSyntheticPaste(textarea, '');
+    } else {
+      dispatchTerminalInsertText(textarea, step.text);
+    }
+  }
+}
+
 /** 解析当前键盘事件或焦点所属的右侧栏终端卡片 DOM 结构。 */
 function resolveActiveTerminal(target: EventTarget | null): ActiveTerminalElements | undefined {
   const candidate =
@@ -458,8 +592,18 @@ export function installTerminalShortcuts(): () => void {
   const platform = readRuntimePlatform();
   let disposed = false;
   let copyHoldActive = false;
+  let dispatchingSynthetic = false;
   const pendingCleanups = new Set<() => void>();
   const runtimeStates = new WeakMap<Element, TerminalRuntimeState>();
+
+  const runSynthetic = (fn: () => void): void => {
+    dispatchingSynthetic = true;
+    try {
+      fn();
+    } finally {
+      dispatchingSynthetic = false;
+    }
+  };
 
   const getRuntimeState = (xterm: Element): TerminalRuntimeState => {
     let state = runtimeStates.get(xterm);
@@ -524,7 +668,7 @@ export function installTerminalShortcuts(): () => void {
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (disposed) return;
+    if (disposed || dispatchingSynthetic) return;
 
     const terminal = resolveActiveTerminal(event.target);
     if (terminal === undefined) return;
@@ -592,6 +736,39 @@ export function installTerminalShortcuts(): () => void {
       if (document.activeElement !== terminal.textarea) {
         terminal.textarea.focus({ preventScroll: true });
       }
+      // 粘贴前若存在鼠标选区：可编辑选区先删除以实现替换，否则清除选区后直接粘贴
+      const pasteSelectionText = readXtermSelection(terminal.xterm);
+      if (pasteSelectionText !== '') {
+        const snapshot = readTerminalDomSnapshot(terminal.xterm);
+        const prompt = resolveActivePrompt(snapshot, state);
+        const selRange = readXtermSelectionRange(terminal.xterm, snapshot, pasteSelectionText);
+        clearXtermSelection(terminal.xterm, platform);
+        if (prompt !== undefined && selRange !== undefined) {
+          const editableSel = validateEditableSelection(
+            snapshot.rows,
+            snapshot.cols,
+            prompt,
+            selRange,
+          );
+          if (editableSel !== undefined) {
+            const live = extractCommandTextAndCursor(
+              snapshot.rows,
+              snapshot.cols,
+              prompt,
+              snapshot.cursor,
+            );
+            const steps = planSelectionDeleteSequence(
+              live.text,
+              live.cursorOffset,
+              editableSel.startOffset,
+              editableSel.endOffset,
+            );
+            runSynthetic(() => {
+              executeTerminalTextSteps(terminal.textarea, steps);
+            });
+          }
+        }
+      }
       // 仅阻止传播跳过 xterm keydown（避免发送 ^V），保留默认行为让浏览器派发可信原生 paste
       event.stopPropagation();
       schedulePasteCompletion(terminal.root, terminal.textarea);
@@ -608,6 +785,94 @@ export function installTerminalShortcuts(): () => void {
       state.submittedRow = snapshot.cursor.row;
       state.lockedPrompt = undefined;
       return;
+    }
+
+    const selectedText = readXtermSelection(terminal.xterm);
+    if (selectedText !== '') {
+      const selRange = readXtermSelectionRange(terminal.xterm, snapshot, selectedText);
+      const editableSel =
+        prompt !== undefined && selRange !== undefined
+          ? validateEditableSelection(snapshot.rows, snapshot.cols, prompt, selRange)
+          : undefined;
+      const selDecision = decideSelectionKeyInteraction({
+        writable,
+        isComposing,
+        altGraph,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        key: event.key,
+        code: event.code,
+        hasSelection: true,
+        selectionEditable: editableSel !== undefined,
+      });
+
+      if (
+        selDecision.kind === 'delete-selection' &&
+        editableSel !== undefined &&
+        prompt !== undefined
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearXtermSelection(terminal.xterm, platform);
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        const steps = planSelectionDeleteSequence(
+          live.text,
+          live.cursorOffset,
+          editableSel.startOffset,
+          editableSel.endOffset,
+        );
+        runSynthetic(() => {
+          executeTerminalTextSteps(terminal.textarea, steps);
+        });
+        return;
+      }
+
+      if (selDecision.kind === 'clear-selection-only') {
+        event.preventDefault();
+        event.stopPropagation();
+        clearXtermSelection(terminal.xterm, platform);
+        return;
+      }
+
+      if (
+        selDecision.kind === 'replace-selection-char' &&
+        editableSel !== undefined &&
+        prompt !== undefined
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearXtermSelection(terminal.xterm, platform);
+        const live = extractCommandTextAndCursor(
+          snapshot.rows,
+          snapshot.cols,
+          prompt,
+          snapshot.cursor,
+        );
+        const steps = planSelectionDeleteSequence(
+          live.text,
+          live.cursorOffset,
+          editableSel.startOffset,
+          editableSel.endOffset,
+        );
+        runSynthetic(() => {
+          executeTerminalTextSteps(terminal.textarea, [
+            ...steps,
+            { kind: 'insert-text', text: selDecision.char, bracketed: false },
+          ]);
+        });
+        return;
+      }
+
+      if (selDecision.kind === 'clear-and-passthrough') {
+        clearXtermSelection(terminal.xterm, platform);
+        return;
+      }
     }
 
     if (

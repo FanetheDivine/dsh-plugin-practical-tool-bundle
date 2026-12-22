@@ -62,12 +62,12 @@ description: "右侧栏 Shell 卡片输入与选区交互增强实施任务清�
 
 ### Tests for User Story 1
 
-- [ ] T005 [US1] 编写选区可编辑性校验与删除序列规划纯函数单测（覆盖 `TerminalSelectionRange.startRow`、`TerminalSelectionRange.startCol`、`TerminalSelectionRange.endRow`、`TerminalSelectionRange.endCol`、`TerminalTextStep` 输出、单行/多行/宽字符选区、光标位于选区前/中/后、提示符与历史输出越界拒绝） in `tests/client-terminal-shortcuts.test.ts`
+- [X] T005 [US1] 编写选区可编辑性校验与删除序列规划纯函数单测（覆盖 `TerminalSelectionRange.startRow`、`TerminalSelectionRange.startCol`、`TerminalSelectionRange.endRow`、`TerminalSelectionRange.endCol`、`TerminalTextStep` 输出、单行/多行/宽字符选区、光标位于选区前/中/后、提示符与历史输出越界拒绝） in `tests/client-terminal-shortcuts.test.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] 实现 `validateEditableSelection`、`planSelectionDeleteSequence` 与 `decideSelectionKeyInteraction` 纯函数（按 `data-model.md` 的 `TerminalSelectionRange` 与 `TerminalTextStep` 约束生成左右移动与退格步骤） in `src/client/sidebar-file-tools/terminal-input-model.ts`
-- [ ] T007 [US1] 在 `terminal-shortcuts.ts` 中扩展 `.xterm-selection` 几何读取、重入守卫与合成 `KeyboardEvent`/`InputEvent` 派发器，接入选中文本的 `Backspace`/`Delete` 删除、可打印字符替换与 `Ctrl+V` 替换流程 in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
+- [X] T006 [US1] 实现 `validateEditableSelection`、`planSelectionDeleteSequence` 与 `decideSelectionKeyInteraction` 纯函数（按 `data-model.md` 的 `TerminalSelectionRange` 与 `TerminalTextStep` 约束生成左右移动与退格步骤） in `src/client/sidebar-file-tools/terminal-input-model.ts`
+- [X] T007 [US1] 在 `terminal-shortcuts.ts` 中扩展 `.xterm-selection` 几何读取、重入守卫与合成 `KeyboardEvent`/`InputEvent` 派发器，接入选中文本的 `Backspace`/`Delete` 删除、可打印字符替换与 `Ctrl+V` 替换流程 in `src/client/sidebar-file-tools/terminal-shortcuts.ts`
 
 **Checkpoint**: US1 纯函数单测全绿，`pnpm run check` 通过，MVP 选区删除与替换可用。
 

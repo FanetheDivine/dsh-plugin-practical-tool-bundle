@@ -294,6 +294,149 @@ export function decideBackspaceGuard(
   return 'passthrough';
 }
 
+/** 选中文本按键交互判定的输入快照。 */
+export interface TerminalSelectionKeyInput {
+  readonly writable: boolean;
+  readonly isComposing: boolean;
+  readonly altGraph: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly key: string;
+  readonly code: string;
+  readonly hasSelection: boolean;
+  readonly selectionEditable: boolean;
+}
+
+/** 选中文本按键交互决策结果。 */
+export type TerminalSelectionKeyDecision =
+  | { readonly kind: 'passthrough' }
+  | { readonly kind: 'delete-selection' }
+  | { readonly kind: 'clear-selection-only' }
+  | { readonly kind: 'replace-selection-char'; readonly char: string }
+  | { readonly kind: 'clear-and-passthrough' };
+
+/** 统计字符串中的 Unicode 码点数量（代理对计为 1）。 */
+export function countCodePoints(text: string): number {
+  let count = 0;
+  for (const _ of text) {
+    count += 1;
+  }
+  return count;
+}
+
+/** 校验终端选区是否完全落在当前可编辑命令区域内，返回相对命令文本的字符偏移。 */
+export function validateEditableSelection(
+  rows: readonly string[],
+  cols: number,
+  prompt: TerminalPromptInfo,
+  selection: TerminalSelectionRange,
+): { readonly startOffset: number; readonly endOffset: number } | undefined {
+  if (selection.text === '') return undefined;
+  if (selection.startRow < prompt.startRow || selection.endRow > prompt.endRow) {
+    return undefined;
+  }
+  if (selection.startRow === prompt.startRow && selection.startCol < prompt.promptEndCol) {
+    return undefined;
+  }
+
+  let accLen = 0;
+  let startOffset = -1;
+  let endOffset = -1;
+
+  for (let r = prompt.startRow; r <= prompt.endRow; r += 1) {
+    const rawRow = rows[r] ?? '';
+    const minCol = r === prompt.startRow ? prompt.promptEndCol : 0;
+    const rowWidth = stringDisplayWidth(rawRow);
+    const segment = sliceByDisplayCols(rawRow, minCol);
+
+    if (r === selection.startRow) {
+      if (selection.startRow === selection.endRow && selection.startCol >= rowWidth) {
+        return undefined;
+      }
+      const clampedStart = Math.min(Math.max(selection.startCol, minCol), rowWidth);
+      startOffset = accLen + sliceByDisplayCols(rawRow, minCol, clampedStart).length;
+    }
+
+    if (r === selection.endRow) {
+      const clampedEnd = Math.min(Math.max(selection.endCol, minCol), rowWidth);
+      endOffset = accLen + sliceByDisplayCols(rawRow, minCol, clampedEnd).length;
+    }
+
+    accLen += segment.length;
+    if (r < prompt.endRow) {
+      const nextRaw = rows[r + 1] ?? '';
+      if (!isSoftWrappedRow(rawRow, nextRaw, cols)) {
+        accLen += 1;
+      }
+    }
+  }
+
+  if (startOffset < 0 || endOffset <= startOffset) return undefined;
+  return { startOffset, endOffset };
+}
+
+/** 规划将当前光标移动至选区末尾并删除选区字符的终端输入步骤。 */
+export function planSelectionDeleteSequence(
+  commandText: string,
+  cursorOffset: number,
+  selStartOffset: number,
+  selEndOffset: number,
+): readonly TerminalTextStep[] {
+  if (selEndOffset <= selStartOffset) return [];
+  const steps: TerminalTextStep[] = [];
+  if (cursorOffset < selEndOffset) {
+    const moveCount = countCodePoints(commandText.slice(cursorOffset, selEndOffset));
+    if (moveCount > 0) steps.push({ kind: 'move-right', count: moveCount });
+  } else if (cursorOffset > selEndOffset) {
+    const moveCount = countCodePoints(commandText.slice(selEndOffset, cursorOffset));
+    if (moveCount > 0) steps.push({ kind: 'move-left', count: moveCount });
+  }
+
+  const delCount = countCodePoints(commandText.slice(selStartOffset, selEndOffset));
+  if (delCount > 0) {
+    steps.push({ kind: 'backspace', count: delCount });
+  }
+  return steps;
+}
+
+/** 根据选区可编辑性与当前按键决定删除、替换或清除选区行为。 */
+export function decideSelectionKeyInteraction(
+  input: TerminalSelectionKeyInput,
+): TerminalSelectionKeyDecision {
+  if (
+    !input.writable ||
+    !input.hasSelection ||
+    input.isComposing ||
+    input.altGraph ||
+    input.ctrlKey ||
+    input.metaKey ||
+    input.altKey
+  ) {
+    return { kind: 'passthrough' };
+  }
+
+  const isDeleteKey =
+    input.key === 'Backspace' ||
+    input.code === 'Backspace' ||
+    input.key === 'Delete' ||
+    input.code === 'Delete';
+  if (isDeleteKey) {
+    return input.selectionEditable
+      ? { kind: 'delete-selection' }
+      : { kind: 'clear-selection-only' };
+  }
+
+  const isPrintable = countCodePoints(input.key) === 1 && (input.key.codePointAt(0) ?? 0) >= 0x20;
+  if (isPrintable) {
+    return input.selectionEditable
+      ? { kind: 'replace-selection-char', char: input.key }
+      : { kind: 'clear-and-passthrough' };
+  }
+
+  return { kind: 'passthrough' };
+}
+
 /** 从视口行、提示符边界与光标快照中提取当前可编辑命令文本与光标字符偏移。 */
 export function extractCommandTextAndCursor(
   rows: readonly string[],
