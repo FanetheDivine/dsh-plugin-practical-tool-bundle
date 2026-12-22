@@ -68,9 +68,9 @@ description: "右侧栏 Shell 卡片复制保留选区与粘贴/撤销连按实�
 
 **Purpose**: 同步用户文档、功能行双语元数据与机制说明，执行质量门禁。
 
-- [ ] T009 [P] 更新 Shell 卡片功能说明为复制保留选区、粘贴与撤销支持连按 in `README.md`
-- [ ] T010 [P] 更新功能行双语描述为复制保留选区、粘贴与撤销连按 in `rows/sidebar-file-tools/locale/zh.json` and `rows/sidebar-file-tools/locale/en.json`
-- [ ] T011 [P] 更新 Shell 卡片快捷键机制说明，记录复制不清选区、粘贴与撤销 `repeat` 放行及 `TerminalUndoDispatcher` 预期快照推进 in `docs/how-it-works.md`
-- [ ] T012 运行 `pnpm format && pnpm run full-check` 并修复失败项，涉及文件 `package.json`
+- [X] T009 [P] 更新 Shell 卡片功能说明为复制保留选区、粘贴与撤销支持连按 in `README.md`
+- [X] T010 [P] 更新功能行双语描述为复制保留选区、粘贴与撤销连按 in `rows/sidebar-file-tools/locale/zh.json` and `rows/sidebar-file-tools/locale/en.json`
+- [X] T011 [P] 更新 Shell 卡片快捷键机制说明，记录复制不清选区、粘贴与撤销 `repeat` 放行及 `TerminalUndoDispatcher` 预期快照推进 in `docs/how-it-works.md`
+- [X] T012 运行 `pnpm format && pnpm run full-check` 并修复失败项，涉及文件 `package.json`
 
 **Checkpoint**: 全量质量门禁退出码 0；实机验证按 `specs/093-shell-copy-repeat/quickstart.md` 执行。
