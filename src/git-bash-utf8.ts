@@ -148,7 +148,8 @@ export function installTerminalUtf8Bridge(
       explicitEnv: spec?.env,
       baseEnv,
     });
-    const nextSpec = nextEnv === spec?.env ? spec : { ...spec, env: nextEnv };
+    const nextSpec =
+      nextEnv === undefined || nextEnv === spec?.env ? spec : { ...spec, env: nextEnv };
     return original.call(target, nextSpec);
   };
 

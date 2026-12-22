@@ -55,11 +55,11 @@
 
 ### Tests for User Story 2
 
-- [ ] T005 [US2] 在 `bash-instead-of-pwsh.test.ts` 补充 `GitBashExecutor` 自动补全 `LANG=C.UTF-8` 及尊重显式 `env`/`dshEnv` 与非 Windows 透传的单元测试 in `tests/bash-instead-of-pwsh.test.ts`
+- [X] T005 [US2] 在 `bash-instead-of-pwsh.test.ts` 补充 `GitBashExecutor` 自动补全 `LANG=C.UTF-8` 及尊重显式 `env`/`dshEnv` 与非 Windows 透传的单元测试 in `tests/bash-instead-of-pwsh.test.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] 在 `GitBashExecutor.execute` 中调用 `resolveGitBashUtf8Env` 合并目标 `spec.env` 后再传给 `executeArgv` in `src/bash-instead-of-pwsh/executor.ts`
+- [X] T006 [US2] 在 `GitBashExecutor.execute` 中调用 `resolveGitBashUtf8Env` 合并目标 `spec.env` 后再传给 `executeArgv` in `src/bash-instead-of-pwsh/executor.ts`
 
 **Checkpoint**: US1 与 US2 单测全部通过，`pnpm format && pnpm check` 通过。
 

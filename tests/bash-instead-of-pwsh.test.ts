@@ -301,17 +301,54 @@ describe('替换判定与执行器构造', () => {
     const GitBashExecutor = createGitBashExecutor(
       FakeLocalBashExecutor,
       'C:\\Program Files\\Git\\bin\\bash.exe',
+      { platform: 'win32', baseEnv: {} },
     );
     expect(GitBashExecutor.inject).toEqual(['subprocess']);
     expect(GitBashExecutor.Config).toBe(FakeLocalBashExecutor.Config);
 
     const instance = new GitBashExecutor({}, {}) as unknown as {
       sandboxMode: unknown;
-      execute(spec: { command: string }): Promise<{ argv: readonly string[] }>;
+      execute(spec: {
+        command: string;
+        env?: Record<string, string | undefined>;
+        dshEnv?: Record<string, string | undefined>;
+      }): Promise<{ argv: readonly string[] }>;
     };
     expect(instance.sandboxMode).toBeUndefined();
     const res = await instance.execute({ command: 'echo "hi"' });
     expect(res.argv).toEqual(['C:\\Program Files\\Git\\bin\\bash.exe', '-c', 'echo "hi"']);
+    expect(executeArgv).toHaveBeenLastCalledWith(
+      { command: 'echo "hi"', env: { LANG: 'C.UTF-8' } },
+      ['C:\\Program Files\\Git\\bin\\bash.exe', '-c', 'echo "hi"'],
+    );
+
+    // 显式 env / dshEnv 已配置有效区域时不覆盖
+    await instance.execute({ command: 'ls', env: { LANG: 'zh_CN.UTF-8' } });
+    expect(executeArgv).toHaveBeenLastCalledWith({ command: 'ls', env: { LANG: 'zh_CN.UTF-8' } }, [
+      'C:\\Program Files\\Git\\bin\\bash.exe',
+      '-c',
+      'ls',
+    ]);
+    await instance.execute({ command: 'pwd', dshEnv: { LC_ALL: 'en_US.UTF-8' } });
+    expect(executeArgv).toHaveBeenLastCalledWith(
+      { command: 'pwd', dshEnv: { LC_ALL: 'en_US.UTF-8' } },
+      ['C:\\Program Files\\Git\\bin\\bash.exe', '-c', 'pwd'],
+    );
+
+    // 非 Windows 平台透传不动
+    const LinuxExecutor = createGitBashExecutor(FakeLocalBashExecutor, '/bin/bash', {
+      platform: 'linux',
+      baseEnv: {},
+    });
+    const linuxInstance = new LinuxExecutor({}, {}) as unknown as {
+      execute(spec: { command: string }): Promise<unknown>;
+    };
+    await linuxInstance.execute({ command: 'echo 1' });
+    expect(executeArgv).toHaveBeenLastCalledWith({ command: 'echo 1' }, [
+      '/bin/bash',
+      '-c',
+      'echo 1',
+    ]);
   });
 
   it('pluginOf 与 localBashExecutorOf 正确识别宿主导出形状', () => {
