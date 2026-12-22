@@ -4,9 +4,19 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Approved
 
 **Input**: User description: "汇报一个bug：<button type=\"button\" class=\"GRA1Wq_fileMention GRA1Wq_fileLink\" title=\"<workspace>/session-...-logs.json\" ...> 模型输出的markdown 被渲染在页面上 右键点击 竟然出现了“新建文件夹”“删除”等"
+
+## Clarifications
+
+### Session 2026-12-22
+
+- [User Authorization] 用户回复「自行推进」，确认规格范围并授权继续规划、实施与隔离实机测试。
+
+## Review Record
+
+- 2026-12-22 | Decision: Approved | Scope: current full document | Open items: none | Risks: 依赖宿主文件树 `li[data-files-entry][data-files-path]`、`[data-files-page]` 与 `[data-files-path]:not([data-files-entry])` 属性约定，宿主改版时需同步核对并通过隔离实机测试回归
 
 ## User Scenarios & Testing *(mandatory)*
 
