@@ -37,11 +37,11 @@
 
 ### Tests for User Story 1
 
-- [ ] T003 [US1] 在 `sidebar-file-tools-host.test.ts` 补充 `ctx.subprocess.spawnTerminal` 挂载注入、保留调用方 `LANG` 与 `_dispose()` 还原的单元测试 in `tests/sidebar-file-tools-host.test.ts`
+- [X] T003 [US1] 在 `sidebar-file-tools-host.test.ts` 补充 `ctx.subprocess.spawnTerminal` 挂载注入、保留调用方 `LANG` 与 `_dispose()` 还原的单元测试 in `tests/sidebar-file-tools-host.test.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] 在 `sidebar-file-tools` 宿主入口新增独立的 `ctx.inject(['subprocess'], ...)` 副作用挂载 `installTerminalUtf8Bridge`（不影响现有 `connection` 路由注入且安全处理缺失 `subprocess`） in `src/sidebar-file-tools/index.ts`
+- [X] T004 [US1] 在 `sidebar-file-tools` 宿主入口新增独立的 `ctx.inject(['subprocess'], ...)` 副作用挂载 `installTerminalUtf8Bridge`（不影响现有 `connection` 路由注入且安全处理缺失 `subprocess`） in `src/sidebar-file-tools/index.ts`
 
 **Checkpoint**: US1 全部单测与 `pnpm format && pnpm check` 通过，MVP 侧栏终端 UTF-8 自动注入完成。
 
