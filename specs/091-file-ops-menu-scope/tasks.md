@@ -39,11 +39,11 @@ description: "限定右侧文件树上下文菜单作用域实施任务清单"
 
 ### Tests for User Story 1
 
-- [ ] T003 [US1] 在 `tests/client-sidebar-file-ops.test.ts` 中新增非文件树来源菜单过滤单测：通过 `getMenuSource` 返回 `undefined` 及与目标路径或类型不匹配的 `FileTreeMenuSource`（含同路径但来源非 `file-row` 的情形），验证 `FILE_OPS_FILE_MENU_ID` 与 `FILE_OPS_DIR_MENU_ID` 均返回空数组
+- [X] T003 [US1] 在 `tests/client-sidebar-file-ops.test.ts` 中新增非文件树来源菜单过滤单测：通过 `getMenuSource` 返回 `undefined` 及与目标路径或类型不匹配的 `FileTreeMenuSource`（含同路径但来源非 `file-row` 的情形），验证 `FILE_OPS_FILE_MENU_ID` 与 `FILE_OPS_DIR_MENU_ID` 均返回空数组
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] 在 `src/client/sidebar-file-tools/context-menu.tsx` 中更新 `installFileOpsContextMenu` 与 `buildActions`，接入 `options.getMenuSource` 与 `isFileTreeMenuSourceMatch` 校验，在非匹配来源时提前返回 `[]` 并按 `isDirectoryRowMenuSourceMatch` 过滤 `open-in-new-tab`
+- [X] T004 [US1] 在 `src/client/sidebar-file-tools/context-menu.tsx` 中更新 `installFileOpsContextMenu` 与 `buildActions`，接入 `options.getMenuSource` 与 `isFileTreeMenuSourceMatch` 校验，在非匹配来源时提前返回 `[]` 并按 `isDirectoryRowMenuSourceMatch` 过滤 `open-in-new-tab`
 
 **Checkpoint**: 非文件树来源的 `file` 与 `directory` 上下文菜单贡献均返回空列表，`pnpm run check` 通过。
 
@@ -57,11 +57,11 @@ description: "限定右侧文件树上下文菜单作用域实施任务清单"
 
 ### Tests for User Story 2
 
-- [ ] T005 [US2] 在 `tests/client-sidebar-file-ops.test.ts` 中更新并补充文件树来源菜单单测：分别以匹配路径的 `tree-root`（工作区根目录与非工作区浏览根目录）、`directory-row` 与 `file-row` 驱动 `installFileOpsContextMenu`，验证工作区根目录仅含 `new-file`/`new-folder`/`paste`、子目录行含 `open-in-new-tab` 与完整管理项、文件行含完整文件项且不含 `open-in-new-tab`
+- [X] T005 [US2] 在 `tests/client-sidebar-file-ops.test.ts` 中更新并补充文件树来源菜单单测：分别以匹配路径的 `tree-root`（工作区根目录与非工作区浏览根目录）、`directory-row` 与 `file-row` 驱动 `installFileOpsContextMenu`，验证工作区根目录仅含 `new-file`/`new-folder`/`paste`、子目录行含 `open-in-new-tab` 与完整管理项、文件行含完整文件项且不含 `open-in-new-tab`
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] 在 `src/client/sidebar-file-tools/folder-open.ts` 与 `src/client/sidebar-file-tools/context-menu.tsx` 中核对并收口 `tree-root`（含 `file-shortcuts.ts` 空白区域向 `PathLabel[data-files-path]` 转发及 `data-dsh-sft-dir-root` 路径读取）、`directory-row` 与 `file-row` 的激活态刷新与卸载清理逻辑
+- [X] T006 [US2] 在 `src/client/sidebar-file-tools/folder-open.ts` 与 `src/client/sidebar-file-tools/context-menu.tsx` 中核对并收口 `tree-root`（含 `file-shortcuts.ts` 空白区域向 `PathLabel[data-files-path]` 转发及 `data-dsh-sft-dir-root` 路径读取）、`directory-row` 与 `file-row` 的激活态刷新与卸载清理逻辑
 
 **Checkpoint**: 右侧文件树内全部入口菜单行为与既有规格完全一致，`pnpm run check` 全绿。
 

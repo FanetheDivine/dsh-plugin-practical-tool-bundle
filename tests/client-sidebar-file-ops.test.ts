@@ -60,7 +60,7 @@ afterEach(() => {
 const translate = (key: keyof typeof zh): string => zh[key];
 
 describe('重命名菜单、草稿迁移与 Tab 同步', () => {
-  it('工作区根目录隐藏重命名项，非根目录与文件行显示重命名项，且不包含剪切项', () => {
+  it('工作区根目录隐藏重命名与删除项，目录行含在新tab打开，文件行与目录行展示对应操作且不包含剪切项', () => {
     const contributions: Array<{
       id: string;
       target: 'file' | 'directory';
@@ -77,30 +77,48 @@ describe('重命名菜单、草稿迁移与 Tab 同步', () => {
       notify: vi.fn(),
     };
 
-    const dispose = installFileOpsContextMenu(contextMenus, undefined, {
-      getSessionCwd: () => 'D:/work/proj',
-      getSidebarRight: () => undefined,
-      getContextMenus: () => contextMenus,
-      t: translate,
-    });
+    let currentSource: FileTreeMenuSource | undefined;
+    const dispose = installFileOpsContextMenu(
+      contextMenus,
+      undefined,
+      {
+        getSessionCwd: () => 'D:/work/proj',
+        getSidebarRight: () => undefined,
+        getContextMenus: () => contextMenus,
+        t: translate,
+      },
+      { getMenuSource: () => currentSource },
+    );
 
     const dirContrib = contributions.find((c) => c.target === 'directory');
     const fileContrib = contributions.find((c) => c.target === 'file');
     const ac = new AbortController();
 
+    currentSource = { kind: 'tree-root', pathKey: pathCompareKey('D:/work/proj') };
     const rootActions =
       dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj' }, ac.signal) ?? [];
     expect(rootActions.some((a) => a.id === 'rename')).toBe(false);
     expect(rootActions.some((a) => a.id === 'delete')).toBe(false);
+    expect(rootActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
     expect(rootActions.map((a) => a.id)).toContain('new-file');
     expect(rootActions.map((a) => a.id)).toContain('new-folder');
+    expect(rootActions.map((a) => a.id)).toContain('paste');
 
+    currentSource = { kind: 'tree-root', pathKey: pathCompareKey('D:/work/proj/src') };
+    const extRootActions =
+      dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal) ?? [];
+    expect(extRootActions.some((a) => a.id === 'open-in-new-tab')).toBe(false);
+    expect(extRootActions.some((a) => a.id === 'rename')).toBe(true);
+
+    currentSource = { kind: 'directory-row', pathKey: pathCompareKey('D:/work/proj/src') };
     const subActions =
       dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal) ?? [];
+    expect(subActions.some((a) => a.id === 'open-in-new-tab')).toBe(true);
     expect(subActions.some((a) => a.id === 'rename')).toBe(true);
     expect(subActions.find((a) => a.id === 'delete')?.danger).toBe(true);
     expect(subActions.some((a) => a.id === 'cut')).toBe(false);
 
+    currentSource = { kind: 'file-row', pathKey: pathCompareKey('D:/work/proj/src/a.ts') };
     const fileActions =
       fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal) ?? [];
     expect(fileActions.some((a) => a.id === 'rename')).toBe(true);
@@ -655,5 +673,67 @@ describe('永久删除警告、剪贴板仲裁与文件夹新 Tab 打开', () =>
     expect(isDirectoryRowMenuSourceMatch(rootSource, 'D:/work/proj')).toBe(false);
     expect(isFileTreeMenuSourceMatch(rootSource, 'file', 'D:/work/proj')).toBe(false);
     expect(isFileTreeMenuSourceMatch(rootSource, 'directory', 'D:/work/proj/src')).toBe(false);
+  });
+
+  it('非文件树来源或路径不匹配时，file 与 directory 上下文菜单贡献均返回空列表', () => {
+    const contributions: Array<{
+      id: string;
+      target: 'file' | 'directory';
+      resolve: (
+        target: { sessionId: string; path: string },
+        signal: AbortSignal,
+      ) => readonly ContextMenuActionLike[];
+    }> = [];
+    const contextMenus: ContextMenusLike = {
+      register(c) {
+        contributions.push(c);
+        return () => {};
+      },
+      notify: vi.fn(),
+    };
+
+    let currentSource: FileTreeMenuSource | undefined;
+    const dispose = installFileOpsContextMenu(
+      contextMenus,
+      undefined,
+      {
+        getSessionCwd: () => 'D:/work/proj',
+        getSidebarRight: () => undefined,
+        getContextMenus: () => contextMenus,
+        t: translate,
+      },
+      { getMenuSource: () => currentSource },
+    );
+
+    const dirContrib = contributions.find((c) => c.target === 'directory');
+    const fileContrib = contributions.find((c) => c.target === 'file');
+    const ac = new AbortController();
+
+    // 对话 Markdown 文件链接等非文件树区域（来源为 undefined）
+    currentSource = undefined;
+    expect(
+      fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal),
+    ).toEqual([]);
+    expect(dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal)).toEqual(
+      [],
+    );
+
+    // 路径与文件树某行相同，但来源分类不匹配（例如目录来源误解为 file 或不同路径）
+    currentSource = { kind: 'directory-row', pathKey: pathCompareKey('D:/work/proj/src/a.ts') };
+    expect(
+      fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal),
+    ).toEqual([]);
+
+    currentSource = { kind: 'file-row', pathKey: pathCompareKey('D:/work/proj/src/other.ts') };
+    expect(
+      fileContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src/a.ts' }, ac.signal),
+    ).toEqual([]);
+
+    currentSource = { kind: 'tree-root', pathKey: pathCompareKey('D:/work/proj') };
+    expect(dirContrib?.resolve({ sessionId: 's1', path: 'D:/work/proj/src' }, ac.signal)).toEqual(
+      [],
+    );
+
+    dispose();
   });
 });
