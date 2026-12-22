@@ -546,6 +546,22 @@ describe('matchShellPromptPrefix 与 detectTerminalPrompt', () => {
         awaitingNewPrompt: false,
       }),
     ).toBeUndefined();
+
+    // 长路径提示符自身发生软折行跨行时（如 cmd.exe 窄视口），解析出实际续行提示符列边界
+    expect(
+      detectTerminalPrompt({
+        rows: ['C:\\Users\\admin\\AppData\\Local\\Temp\\rdt\\', 'test-workspace>echo hello'],
+        cols: 38,
+        cursor: { row: 1, col: 20, visible: true },
+        awaitingNewPrompt: false,
+      }),
+    ).toEqual({
+      startRow: 1,
+      endRow: 1,
+      promptEndCol: 15,
+      promptPrefix: 'test-workspace>',
+      shellKind: 'cmd',
+    });
   });
 
   it('extractCommandTextAndCursor 正确区分软折行与硬换行并计算字符偏移', () => {

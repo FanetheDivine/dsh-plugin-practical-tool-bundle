@@ -129,8 +129,8 @@ description: "右侧栏 Shell 卡片输入与选区交互增强实施任务清�
 
 **Purpose**: 审查测试与宪章合规性，完成全量构建检查，并在四重隔离同版本 DSH 宿主上执行端到端实机验证。
 
-- [ ] T019 审查全部新增源码、注释与单元测试是否符合宪章原则 II（零假 DOM、边界覆盖完整）、原则 III（文件/函数注释与文档同步）与原则 V（无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 验证退出码为 `0`
-- [ ] T020 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/090-shell-input-interaction/quickstart.md` 执行四重隔离实机验证（场景 A 选区删除与输入/粘贴替换、场景 B 多行与折行上下键换行再切历史、场景 C `Ctrl+Z`/`Ctrl+Y`/`Ctrl+Shift+Z` 撤销重做与阻塞命令放行、场景 D 粘贴英文与中文后 `$ ` 提示符保护、场景 E 基准回归与功能行停用恢复及控制台零报错），清理全部隔离目录并记录实机结论
+- [X] T019 审查全部新增源码、注释与单元测试是否符合宪章原则 II（零假 DOM、边界覆盖完整）、原则 III（文件/函数注释与文档同步）与原则 V（无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 验证退出码为 `0`
+- [X] T020 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/090-shell-input-interaction/quickstart.md` 执行四重隔离实机验证（场景 A 选区删除与输入/粘贴替换、场景 B 多行与折行上下键换行再切历史、场景 C `Ctrl+Z`/`Ctrl+Y`/`Ctrl+Shift+Z` 撤销重做与阻塞命令放行、场景 D 粘贴英文与中文后 `$ ` 提示符保护、场景 E 基准回归与功能行停用恢复及控制台零报错），清理全部隔离目录并记录实机结论
 
 ---
 

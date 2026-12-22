@@ -10,7 +10,6 @@ import {
   decideTerminalUndoShortcut,
   detectTerminalPrompt,
   extractCommandTextAndCursor,
-  matchShellPromptPrefix,
   planLineNavigation,
   planSelectionDeleteSequence,
   planTextDiffSequence,
@@ -215,6 +214,9 @@ interface TerminalRuntimeState {
   lockedPrompt: TerminalLockedPrompt | undefined;
   preferredNavigationCol: number | null;
   readonly undoStack: TerminalUndoStack;
+  lastBackspaceSnapshotKey: string;
+  pendingBackspaces: number;
+  lastBackspaceAt: number;
 }
 
 /** 从 `@xterm/xterm` 的 `DomRenderer` DOM 中无侵入读取当前视口行与光标快照。 */
@@ -281,16 +283,17 @@ function readTerminalDomSnapshot(xterm: Element): TerminalDomSnapshot {
   const firstRowRect = firstRow.getBoundingClientRect();
   const cellHeight =
     firstRowRect.height > 0 ? firstRowRect.height : Number.parseFloat(firstRow.style.height) || 16;
-  let cellWidth = 8;
+  let approxCellWidth = 8;
   if (cursorSpan !== null) {
     const spanWidth = cursorSpan.getBoundingClientRect().width;
     const cursorChar = (cursorSpan.textContent ?? ' ').replace(/\u00a0/gu, ' ') || ' ';
     const cursorCols = Math.max(1, stringDisplayWidth(cursorChar));
-    if (spanWidth > 0) cellWidth = spanWidth / cursorCols;
+    if (spanWidth > 0) approxCellWidth = spanWidth / cursorCols;
   }
   const rowWidth =
     firstRowRect.width > 0 ? firstRowRect.width : Number.parseFloat(firstRow.style.width) || 640;
-  const cols = cellWidth > 0 ? Math.max(2, Math.round(rowWidth / cellWidth)) : 80;
+  const cols = approxCellWidth > 0 ? Math.max(2, Math.round(rowWidth / approxCellWidth)) : 80;
+  const cellWidth = rowWidth > 0 && cols > 0 ? rowWidth / cols : approxCellWidth;
 
   const visible = cursorRow >= 0 && !scrolledUp && !mouseEventsActive;
   return {
@@ -308,14 +311,18 @@ function resolveActivePrompt(
   state: TerminalRuntimeState,
 ): TerminalPromptInfo | undefined {
   if (state.awaitingNewPrompt && snapshot.cursor.visible) {
-    const rowText = snapshot.rows[snapshot.cursor.row] ?? '';
-    const matched = matchShellPromptPrefix(rowText);
-    if (matched !== undefined) {
-      const prefixWidth = stringDisplayWidth(matched.prefix);
+    const candidate = detectTerminalPrompt({
+      rows: snapshot.rows,
+      cols: snapshot.cols,
+      cursor: snapshot.cursor,
+      awaitingNewPrompt: false,
+    });
+    if (candidate !== undefined) {
       const isNewPromptRow =
         snapshot.cursor.row > state.submittedRow ||
-        snapshot.cursor.col === prefixWidth ||
-        (snapshot.cursor.row < state.submittedRow && snapshot.cursor.col >= prefixWidth);
+        (candidate.startRow === snapshot.cursor.row &&
+          snapshot.cursor.col === candidate.promptEndCol) ||
+        (snapshot.cursor.row < state.submittedRow && snapshot.cursor.col >= candidate.promptEndCol);
       if (isNewPromptRow) {
         state.awaitingNewPrompt = false;
       }
@@ -621,6 +628,9 @@ export function installTerminalShortcuts(): () => void {
         lockedPrompt: undefined,
         preferredNavigationCol: null,
         undoStack: new TerminalUndoStack(),
+        lastBackspaceSnapshotKey: '',
+        pendingBackspaces: 0,
+        lastBackspaceAt: 0,
       };
       runtimeStates.set(xterm, state);
     }
@@ -693,6 +703,7 @@ export function installTerminalShortcuts(): () => void {
 
     if (event.ctrlKey || event.metaKey) {
       state.preferredNavigationCol = null;
+      state.pendingBackspaces = 0;
       const candidateKey = normalizeShortcutKey(event.code, event.key);
       if (candidateKey === null) {
         const snapshot = readTerminalDomSnapshot(terminal.xterm);
@@ -982,6 +993,29 @@ export function installTerminalShortcuts(): () => void {
       }
     }
 
+    const isBackspaceKey = event.key === 'Backspace' || event.code === 'Backspace';
+    if (!isBackspaceKey) {
+      state.pendingBackspaces = 0;
+    }
+
+    const backspaceSnapshotKey = `${snapshot.cursor.row}:${snapshot.cursor.col}:${snapshot.rows[snapshot.cursor.row] ?? ''}`;
+    const now = Date.now();
+    if (
+      backspaceSnapshotKey !== state.lastBackspaceSnapshotKey ||
+      now - state.lastBackspaceAt > 150
+    ) {
+      state.pendingBackspaces = 0;
+      state.lastBackspaceSnapshotKey = backspaceSnapshotKey;
+    }
+
+    const effectiveCursorForGuard =
+      prompt !== undefined && snapshot.cursor.row === prompt.startRow
+        ? {
+            ...snapshot.cursor,
+            col: Math.max(0, snapshot.cursor.col - state.pendingBackspaces),
+          }
+        : snapshot.cursor;
+
     if (
       decideBackspaceGuard({
         writable,
@@ -991,7 +1025,7 @@ export function installTerminalShortcuts(): () => void {
         key: event.key,
         code: event.code,
         prompt,
-        cursor: snapshot.cursor,
+        cursor: effectiveCursorForGuard,
       }) === 'suppress'
     ) {
       event.preventDefault();
@@ -999,12 +1033,14 @@ export function installTerminalShortcuts(): () => void {
       return;
     }
 
+    if (isBackspaceKey) {
+      state.pendingBackspaces += 1;
+      state.lastBackspaceAt = now;
+      state.lastBackspaceSnapshotKey = backspaceSnapshotKey;
+    }
+
     if (prompt !== undefined && !event.altKey) {
-      const isDeleteKey =
-        event.key === 'Backspace' ||
-        event.code === 'Backspace' ||
-        event.key === 'Delete' ||
-        event.code === 'Delete';
+      const isDeleteKey = isBackspaceKey || event.key === 'Delete' || event.code === 'Delete';
       const isPrintable =
         countCodePoints(event.key) === 1 && (event.key.codePointAt(0) ?? 0) >= 0x20;
       if (isDeleteKey || isPrintable) {
@@ -1015,7 +1051,7 @@ export function installTerminalShortcuts(): () => void {
           snapshot.cursor,
         );
         const editKind = isDeleteKey ? 'delete' : event.key === ' ' ? 'atomic' : 'typing';
-        state.undoStack.recordBeforeEdit(live, editKind, Date.now());
+        state.undoStack.recordBeforeEdit(live, editKind, now);
       }
     }
   };

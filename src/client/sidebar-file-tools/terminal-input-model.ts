@@ -209,11 +209,53 @@ export function isSoftWrappedRow(rowText: string, nextRowText: string, cols: num
   return charDisplayWidth(firstNextCp) === 2 && rowWidth === cols - 1;
 }
 
+/** 在单行或跨软折行长路径提示符内匹配提示符起止位置，返回提示符末尾所在行与局部前缀。 */
+function matchWrappedPromptAtRow(
+  rows: readonly string[],
+  cols: number,
+  row: number,
+):
+  | { readonly startRow: number; readonly prefix: string; readonly shellKind: TerminalShellKind }
+  | undefined {
+  const line = rows[row] ?? '';
+  const direct = matchShellPromptPrefix(line);
+  if (direct !== undefined) {
+    return { startRow: row, prefix: direct.prefix, shellKind: direct.shellKind };
+  }
+  if (row > 0 && isSoftWrappedRow(rows[row - 1] ?? '', line, cols)) {
+    let blockStart = row - 1;
+    while (
+      blockStart > 0 &&
+      isSoftWrappedRow(rows[blockStart - 1] ?? '', rows[blockStart] ?? '', cols)
+    ) {
+      blockStart -= 1;
+    }
+    let joined = '';
+    for (let k = blockStart; k <= row; k += 1) {
+      joined += rows[k] ?? '';
+    }
+    const wrapped = matchShellPromptPrefix(joined);
+    if (wrapped !== undefined) {
+      let remainingCols = stringDisplayWidth(wrapped.prefix);
+      let promptRow = blockStart;
+      while (promptRow < row) {
+        const w = stringDisplayWidth(rows[promptRow] ?? '');
+        if (remainingCols <= w) break;
+        remainingCols -= w;
+        promptRow += 1;
+      }
+      const localPrefix = sliceByDisplayCols(rows[promptRow] ?? '', 0, remainingCols);
+      return { startRow: promptRow, prefix: localPrefix, shellKind: wrapped.shellKind };
+    }
+  }
+  return undefined;
+}
+
 /** 从当前视口行与光标快照推导活动命令行的提示符与起止行范围。 */
 export function detectTerminalPrompt(
   input: TerminalDetectPromptInput,
 ): TerminalPromptInfo | undefined {
-  const { rows, cursor, awaitingNewPrompt, lockedPrompt } = input;
+  const { rows, cols, cursor, awaitingNewPrompt, lockedPrompt } = input;
   if (awaitingNewPrompt || !cursor.visible) return undefined;
   if (cursor.row < 0 || cursor.row >= rows.length || cursor.col < 0) return undefined;
 
@@ -233,9 +275,9 @@ export function detectTerminalPrompt(
       shellKind = lockedPrompt.shellKind;
       break;
     }
-    const matched = matchShellPromptPrefix(line);
+    const matched = matchWrappedPromptAtRow(rows, cols, r);
     if (matched !== undefined) {
-      startRow = r;
+      startRow = matched.startRow;
       prefix = matched.prefix;
       shellKind = matched.shellKind;
       break;
