@@ -13,3 +13,23 @@
 ## External References
 
 无。
+
+## Technical Decisions
+
+### Decision 1: 复制动作保留选区
+
+- **Decision**: 从 `TerminalShortcutDecision` 的复制分支移除 `clearSelection` 字段，`copyTerminalSelection` 只写入剪贴板，不再调用 `clearXtermSelection`。
+- **Rationale**: 复制读取选区文本已经通过非冒泡 `copy` 事件完成，不依赖清除选区；移除合成 `mousedown`/`mouseup` 后选区高亮自然保留，后续编辑继续复用既有选区删除/替换规则。
+- **Alternatives considered**: 复制后延迟清除选区会与用户连续复制竞态且需求要求保留；只改控制器保留字段会导致决策语义与行为不一致。
+
+### Decision 2: 粘贴与撤销允许按键重复事件
+
+- **Decision**: `decideTerminalClipboardShortcut` 在粘贴分支移除 `repeat` 抑制，Windows/Linux 与 macOS 的粘贴快捷键每次 `repeat` 事件均返回粘贴动作；撤销/重做分支移除 `if (event.repeat) return;`，每次重复事件均进入撤销或重做步骤。
+- **Rationale**: 浏览器与系统按住快捷键时持续派发带 `repeat` 标记的 `keydown`，现有显式抑制是连按只生效一次的直接原因；保留 `Ctrl+C` 的 `repeat` 抑制继续避免按住复制时误发中断。
+- **Alternatives considered**: 在控制器轮询按键状态模拟连发会引入定时器与丢事件风险；保留 `repeat` 抑制只放宽快速独立按键无法覆盖按住连按。
+
+### Decision 3: 连续撤销基于预期命令快照推进
+
+- **Decision**: 在 `terminal-input-model.ts` 新增纯逻辑 `TerminalUndoDispatcher`，记录上一次撤销/重做请求的目标命令快照。屏幕回显未追上前，下一次请求以该预期快照作为当前状态调用 `TerminalUndoStack.undo/redo` 并规划差分；屏幕已回显到预期或发生新编辑、粘贴、鼠标点击、提交、中断与历史切换时清除预期。
+- **Rationale**: 合成按键经宿主输入队列异步写入 PTY，按键重复间隔可短于 shell 回显；直接读取过期的 `DomRenderer` 快照会把同一删除重复发往已变更的命令行，造成多删或覆盖。按预期状态逐级计算差分并顺序发送可使最终结果等价于逐个手动撤销，且纯逻辑类可在 Node 环境单测。
+- **Alternatives considered**: 轮询 DOM 等待回显再执行会阻塞连按并需要定时器；仅排队计数仍要在回显后重读快照，延迟明显且依赖渲染时序。
