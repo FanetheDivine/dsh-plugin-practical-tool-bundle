@@ -21,7 +21,7 @@ description: "右侧栏 Shell 卡片复制保留选区与粘贴/撤销连按实�
 
 **Purpose**: 确认工作树与现有 Shell 快捷键测试基线。
 
-- [ ] T001 在 worktree 中安装依赖并运行 `pnpm test:code -- tests/client-terminal-shortcuts.test.ts` 记录基线，涉及文件 `tests/client-terminal-shortcuts.test.ts`
+- [X] T001 在 worktree 中安装依赖并运行 `pnpm test:code -- tests/client-terminal-shortcuts.test.ts` 记录基线，涉及文件 `tests/client-terminal-shortcuts.test.ts`
 
 ---
 
