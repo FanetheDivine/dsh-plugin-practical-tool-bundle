@@ -115,11 +115,11 @@ description: "右侧栏 Shell 卡片输入与选区交互增强实施任务清�
 
 **Purpose**: 按宪章原则 III 同步用户文档、功能行双语元数据、实现机制文档、风险说明与变更日志。
 
-- [ ] T014 [P] 在 Shell 卡片说明中补充选中文本删除/替换、多行上下换行、`Ctrl+Z` 撤销重做与粘贴后提示符保护 in `README.md`
-- [ ] T015 [P] 更新功能行双语描述以涵盖 Shell 卡片最新输入与选区交互能力 in `rows/sidebar-file-tools/locale/zh.json` and `rows/sidebar-file-tools/locale/en.json`
-- [ ] T016 [P] 更新 Shell 卡片快捷键机制说明，记录 `terminal-input-model.ts`、`DomRenderer` 快照解析、上下换行、撤销栈与提示符保护逻辑 in `docs/how-it-works.md`
-- [ ] T017 [P] 更新测试文件地图说明与 `DomRenderer`/提示符识别边界风险记录 in `docs/development.md` and `docs/known-risks.md`
-- [ ] T018 [P] 在 `CHANGELOG.md` 新增本次 Shell 卡片交互增强与 `$` 提示符保护修复条目 in `CHANGELOG.md`
+- [X] T014 [P] 在 Shell 卡片说明中补充选中文本删除/替换、多行上下换行、`Ctrl+Z` 撤销重做与粘贴后提示符保护 in `README.md`
+- [X] T015 [P] 更新功能行双语描述以涵盖 Shell 卡片最新输入与选区交互能力 in `rows/sidebar-file-tools/locale/zh.json` and `rows/sidebar-file-tools/locale/en.json`
+- [X] T016 [P] 更新 Shell 卡片快捷键机制说明，记录 `terminal-input-model.ts`、`DomRenderer` 快照解析、上下换行、撤销栈与提示符保护逻辑 in `docs/how-it-works.md`
+- [X] T017 [P] 更新测试文件地图说明与 `DomRenderer`/提示符识别边界风险记录 in `docs/development.md` and `docs/known-risks.md`
+- [X] T018 [P] 在 `CHANGELOG.md` 新增本次 Shell 卡片交互增强与 `$` 提示符保护修复条目 in `CHANGELOG.md`
 
 **Checkpoint**: 文档、元数据与变更日志单源同步完成。
 

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Sidebar tools",
-    "description": "Show hidden files and folders by default, edit text files directly, show selected text count and line/column range in edit mode, toggle comments with a shortcut, follow host body text font size, add entries via hover @, quote selected saved text with jump, rename, create nested paths, delete, copy/paste, jump via the top path bar, open subfolders in a new tab via context menu or Ctrl/Cmd+click, and enhance sidebar terminal Ctrl+C copy/interrupt and Ctrl+V paste, leaving pasted content as normal input."
+    "description": "Show hidden files and folders by default, edit text files directly, show selected text count and line/column range in edit mode, toggle comments with a shortcut, follow host body text font size, add entries via hover @, quote selected saved text with jump, rename, create nested paths, delete, copy/paste, jump via the top path bar, open subfolders in a new tab via context menu or Ctrl/Cmd+click, and enhance sidebar terminal with Ctrl+C/V copy-paste, direct delete and replacement of selected command text, multiline Up/Down line navigation, Ctrl+Z undo/redo, and prompt boundary protection."
   }
 }
