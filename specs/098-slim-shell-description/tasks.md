@@ -30,8 +30,8 @@
 
 **Purpose**: 抽取供 `slim-tool-schema` 与 `change-workdir` 共同复用的单一 `WeakMap` 可逆原地补丁模块，避免双表状态漂移。
 
-- [ ] T004 在 `tests/slim-tool-schema.test.ts` 新增共享可逆原地补丁边界单测：覆盖首次补丁、外部覆写捕获（模拟 `decorateBashTool`）、`build` 返回 `undefined`、完整恢复 `description`/`parameters`/`execute`/`presentCall`/`presentResult` 与重复恢复
-- [ ] T005 新建 `src/slim-tool-schema/in-place.ts`，实现基于单一 `WeakMap` 的 `applyInPlaceToolPatch` 与 `restoreInPlaceTool`，记录并无损恢复 `description`、`parameters`、`execute`、`presentCall` 与 `presentResult`
+- [X] T004 在 `tests/slim-tool-schema.test.ts` 新增共享可逆原地补丁边界单测：覆盖首次补丁、外部覆写捕获（模拟 `decorateBashTool`）、`build` 返回 `undefined`、完整恢复 `description`/`parameters`/`execute`/`presentCall`/`presentResult` 与重复恢复
+- [X] T005 新建 `src/slim-tool-schema/in-place.ts`，实现基于单一 `WeakMap` 的 `applyInPlaceToolPatch` 与 `restoreInPlaceTool`，记录并无损恢复 `description`、`parameters`、`execute`、`presentCall` 与 `presentResult`
 
 **Checkpoint**: 共享原地补丁模块就绪并通过单测。
 

@@ -1,6 +1,7 @@
 // 精简工具 Schema 行测试：仅移除沙箱提权参数并保留原始顶层描述、PTC 跳过、tools/change 重同步与热卸载恢复。
 import { describe, expect, it, vi } from 'vitest';
 
+import { applyInPlaceToolPatch, restoreInPlaceTool } from '../src/slim-tool-schema/in-place.ts';
 import {
   type AgentLike,
   apply,
@@ -290,5 +291,92 @@ describe('slim-tool-schema 插件生命周期', () => {
     host.ctx._emit('agent/disposed', { agent: a1 });
     expect(host.scopedTools.get(a1)?.size).toBe(0);
     expect(host.scopedTools.get(a2)?.size).toBe(1);
+  });
+});
+
+describe('共享可逆原地补丁（in-place）', () => {
+  it('可补丁并无损恢复 description/parameters/execute/presentCall/presentResult，且支持重复恢复与未补丁恢复', () => {
+    const origExecute = vi.fn(async (a: unknown) => a);
+    const origPresentCall = vi.fn((a: unknown) => a);
+    const origPresentResult = vi.fn((a: unknown, r: unknown) => ({ a, r }));
+    const tool: ToolDefinitionLike = {
+      name: 'bash',
+      description: 'Original desc',
+      parameters: { type: 'object', properties: { command: { type: 'string' } } },
+      execute: origExecute,
+      presentCall: origPresentCall,
+      presentResult: origPresentResult,
+    };
+
+    // 未补丁对象恢复与 build 返回 undefined 均为安全无副作用
+    restoreInPlaceTool(tool);
+    expect(applyInPlaceToolPatch(tool, () => undefined)).toBe(false);
+    expect(tool.description).toBe('Original desc');
+
+    const wrappedExecute = vi.fn(async (a: unknown) => a);
+    const wrappedPresentCall = vi.fn((a: unknown) => a);
+    const wrappedPresentResult = vi.fn((a: unknown, r: unknown) => ({ a, r }));
+    const nextParams = { type: 'object', properties: { command: { type: 'string' } }, patched: true };
+
+    const applied = applyInPlaceToolPatch(tool, (base) => ({
+      ...base,
+      description: 'Patched desc',
+      parameters: nextParams,
+      execute: wrappedExecute,
+      presentCall: wrappedPresentCall,
+      presentResult: wrappedPresentResult,
+    }));
+    expect(applied).toBe(true);
+    expect(tool.description).toBe('Patched desc');
+    expect(tool.parameters).toBe(nextParams);
+    expect(tool.execute).toBe(wrappedExecute);
+    expect(tool.presentCall).toBe(wrappedPresentCall);
+    expect(tool.presentResult).toBe(wrappedPresentResult);
+
+    restoreInPlaceTool(tool);
+    expect(tool.description).toBe('Original desc');
+    expect(tool.execute).toBe(origExecute);
+    expect(tool.presentCall).toBe(origPresentCall);
+    expect(tool.presentResult).toBe(origPresentResult);
+
+    // 重复恢复安全无副作用
+    restoreInPlaceTool(tool);
+    expect(tool.description).toBe('Original desc');
+  });
+
+  it('补丁期间外部更新（如 decorateBashTool）在二次补丁时被捕获为最新原始基线并在恢复时保留', () => {
+    const origExecute = vi.fn(async (a: unknown) => a);
+    const externalExecute = vi.fn(async (a: unknown) => a);
+    const tool: ToolDefinitionLike = {
+      name: 'bash',
+      description: 'Initial desc',
+      parameters: { type: 'object', properties: { command: { type: 'string' } } },
+      execute: origExecute,
+    };
+
+    expect(
+      applyInPlaceToolPatch(tool, (base) => ({
+        ...base,
+        description: `${base.description} [slim1]`,
+        execute: vi.fn(async (a: unknown) => a),
+      })),
+    ).toBe(true);
+
+    // 模拟外部在补丁期间覆盖了 description 与 execute
+    (tool as Record<string, unknown>).description = 'Decorated desc';
+    (tool as Record<string, unknown>).execute = externalExecute;
+
+    expect(
+      applyInPlaceToolPatch(tool, (base) => ({
+        ...base,
+        description: `${base.description} [slim2]`,
+        execute: vi.fn(async (a: unknown) => a),
+      })),
+    ).toBe(true);
+    expect(tool.description).toBe('Decorated desc [slim2]');
+
+    restoreInPlaceTool(tool);
+    expect(tool.description).toBe('Decorated desc');
+    expect(tool.execute).toBe(externalExecute);
   });
 });
