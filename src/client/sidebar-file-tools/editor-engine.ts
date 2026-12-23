@@ -500,7 +500,7 @@ export class EditableCodeEditor {
     this.view.dispatch({
       effects: [
         markLine.of({ pos: from, phase: this.markPhase }),
-        EditorView.scrollIntoView(from, { y: 'center' }),
+        EditorView.scrollIntoView(from, { y: 'start' }),
       ],
     });
     if (this.markTimer !== undefined) clearTimeout(this.markTimer);

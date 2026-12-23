@@ -38,6 +38,11 @@ import { installHostShortcutBridge } from './host-shortcut-bridge.ts';
 import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
 import { disposeInlineTreeInput } from './inline-tree-input.tsx';
 import { lineNavigationTracker } from './line-navigation.ts';
+import {
+  DOCUMENT_ACTION_SLOT,
+  MARKDOWN_BODY_ID,
+  MarkdownLineHighlighter,
+} from './markdown-line-highlight.tsx';
 import { installPathBarEdit } from './path-bar-edit.tsx';
 import { readHostSessionDirectory, readSessionDirectory } from './session-cwd.ts';
 import { DIR_BROWSER_KIND, disposeDirBrowserStyle } from './sft-styles.ts';
@@ -398,6 +403,22 @@ export function installSidebarFileTools(ctx: Context): void {
           };
         }),
       'dsh-plugin-practical-tool-bundle: sidebar-file-tools document body',
+    );
+
+    // 为宿主 Markdown 渲染态注册零 UI 行号定位高亮控制器，保持宿主原版渲染能力
+    ctx.effect(
+      () =>
+        slots.inject(DOCUMENT_ACTION_SLOT, () =>
+          slots.register(
+            {
+              name: DOCUMENT_ACTION_SLOT,
+              key: MARKDOWN_BODY_ID,
+              locale: NS,
+            },
+            MarkdownLineHighlighter,
+          ),
+        ),
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools markdown line highlighter',
     );
 
     // 覆盖宿主文档 Tab 标题芯片：在 FileTypeIcon 左侧原生渲染未保存实心圆点
