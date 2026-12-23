@@ -35,6 +35,7 @@ import { COMMENT_KEY_BINDINGS, commentLanguageData, toggleComment } from './comm
 import { registerEditorCommentToggle } from './editor-shortcut-bridge.ts';
 import { loadLanguageExtension } from './language-loader.ts';
 import { resolveLanguageLabel } from './language-meta.ts';
+import { clampLineNumber } from './line-navigation.ts';
 
 /** 内部外部同步事务标记，避免程序重置文档被识别为用户编辑。 */
 const externalSync = Annotation.define<boolean>();
@@ -55,8 +56,14 @@ const syntaxTokenHighlighter = tagHighlighter([
   },
 ]);
 
+/** 跳转到目标行时使用的临时行高亮载荷，phase 交替切换以重启同行淡出动画。 */
+interface LineMarkPayload {
+  readonly pos: number;
+  readonly phase: 'a' | 'b';
+}
+
 /** 跳转到目标行时使用的临时行高亮效果。 */
-const markLine = StateEffect.define<number>();
+const markLine = StateEffect.define<LineMarkPayload | null>();
 
 /** Diff 对比视图的行级差异高亮载荷。 */
 interface DiffHighlightSpec {
@@ -223,16 +230,17 @@ const lineMark = StateField.define<DecorationSet>({
     for (const effect of transaction.effects) {
       if (effect.is(markLine)) {
         next =
-          effect.value < 0
+          effect.value === null
             ? Decoration.none
             : Decoration.set([
                 Decoration.line({
                   attributes: {
                     'data-textpreview-mark': String(
-                      transaction.state.doc.lineAt(effect.value).number,
+                      transaction.state.doc.lineAt(effect.value.pos).number,
                     ),
+                    'data-dsh-sft-mark-phase': effect.value.phase,
                   },
-                }).range(effect.value),
+                }).range(effect.value.pos),
               ]);
       }
     }
@@ -294,6 +302,7 @@ export class EditableCodeEditor {
   private languageEpoch = 0;
   private languageReadyPromise: Promise<void> = Promise.resolve();
   private markTimer: ReturnType<typeof setTimeout> | undefined;
+  private markPhase: 'a' | 'b' = 'b';
   private unregisterShortcutToggle: (() => void) | undefined;
   private destroyed = false;
 
@@ -485,15 +494,18 @@ export class EditableCodeEditor {
   /** 滚动并临时高亮指定的 1-based 行号。 */
   revealLine(line: number): void {
     if (this.destroyed) return;
-    const count = this.view.state.doc.lines;
-    const target = Math.max(1, Math.min(count, Math.trunc(line)));
+    const target = clampLineNumber(line, this.view.state.doc.lines);
     const from = this.view.state.doc.line(target).from;
+    this.markPhase = this.markPhase === 'a' ? 'b' : 'a';
     this.view.dispatch({
-      effects: [markLine.of(from), EditorView.scrollIntoView(from, { y: 'center' })],
+      effects: [
+        markLine.of({ pos: from, phase: this.markPhase }),
+        EditorView.scrollIntoView(from, { y: 'start' }),
+      ],
     });
     if (this.markTimer !== undefined) clearTimeout(this.markTimer);
     this.markTimer = setTimeout(() => {
-      if (!this.destroyed) this.view.dispatch({ effects: markLine.of(-1) });
+      if (!this.destroyed) this.view.dispatch({ effects: markLine.of(null) });
     }, MARK_FADE_MS);
   }
 

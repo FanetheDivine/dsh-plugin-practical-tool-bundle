@@ -123,6 +123,8 @@
 | `tests/client-language-loader.test.ts` | 10 种语言分包按需映射、纯文本先行热注入与降级 |
 | `tests/client-sidebar-hover-mention.test.ts` | 右侧文件树 `@` 提及拼写、宿主引用写入与点击隔离 |
 | `tests/client-sidebar-text-quote.test.ts` | 选中文本引用：引用标签拼写、源码行列反查与越界钳制 |
+| `tests/client-sidebar-line-navigation.test.ts` | 行号导航协调：行号规范化、边界钳制与 `navigation.revision` 状态机迁移 |
+| `tests/client-sidebar-markdown-line-map.test.ts` | Markdown 源码行号到渲染块路径的零依赖映射、嵌套列表/表格/代码块解析与空行/越界回落 |
 | `tests/client-sidebar-file-tools.test.ts` | 侧栏能力增强：大文件限制、409 冲突、字号配置读写与编辑器模型 |
 | `tests/client-sidebar-file-ops.test.ts` | 文件树右键、行内编辑与子文件夹新 Tab 打开的逻辑与路径校验 |
 | `tests/client-dir-search-and-shortcuts.test.ts` | 目录浏览外部应用打开目录解析、搜索规则与偏好持久化、搜索结果树构造及 `Ctrl/Cmd+F` 快捷键作用域纯逻辑 |

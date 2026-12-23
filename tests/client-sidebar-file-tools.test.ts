@@ -51,6 +51,10 @@ import {
   computeLineDiff,
 } from '../src/client/sidebar-file-tools/line-diff.ts';
 import {
+  DOCUMENT_ACTION_SLOT,
+  MARKDOWN_BODY_ID,
+} from '../src/client/sidebar-file-tools/markdown-line-highlight.tsx';
+import {
   CONFLICT_DIFF_KIND,
   resolveDirtyCloseTarget,
   TEXT_PREVIEW_TAB_ID,
@@ -472,6 +476,11 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
         locale: expect.any(String),
       },
       {
+        name: DOCUMENT_ACTION_SLOT,
+        key: MARKDOWN_BODY_ID,
+        locale: expect.any(String),
+      },
+      {
         name: TAB_TITLE_SLOT,
         key: TEXT_PREVIEW_TAB_ID,
         priority: SHADOW_PRIORITY,
@@ -506,7 +515,7 @@ describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', 
     expect(registeredTabs).toEqual([CONFLICT_DIFF_KIND, 'dsh-sft-dir-browser']);
 
     for (const dispose of effects) dispose();
-    expect(removed).toBe(9);
+    expect(removed).toBe(10);
     expect(removedPreviews).toBe(2);
     expect(removedTabs).toBe(2);
   });
