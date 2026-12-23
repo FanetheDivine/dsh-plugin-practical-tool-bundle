@@ -35,3 +35,15 @@
 - **Decision**: 在 `src/codex-behavior/prompts.ts` 的 `COMMUNICATION` 中保持 GitHub `#L<n>` / `#L<n>-L<m>` 链接目标格式，补充 `:line` / `:start-end` 标签规则及 `[file.ts:10](/abs/path#L10)`、`[file.ts:10-20](/abs/path#L10-L20)`、`[file.ts:10](C:/path#L10)` 示例。
 - **Rationale**: 兼顾标准 Markdown 链接跨平台兼容性与界面展示可读性，与 DSH 原生解析器及用户明确要求一致。
 - **Alternatives considered**: 改为目标使用冒号后缀 `:10-20`——与用户要求不符且在通用 Markdown 渲染器中兼容性不如 `#L`。
+
+### Decision 4: Markdown 渲染态行号定位采用 `sidebar.right.tab.document.action` 零 UI 控制器 + 纯函数源码结构映射
+
+- **Decision**:
+  1. 在宿主 `sidebar.right.tab.document.action` 槽位下为 `key: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/markdown'` 注册零 UI 控制器 `MarkdownLineHighlighter`，直接消费宿主传入的 `content`（`{ kind: 'text', text, eof }`）与 `useTabInfo()`（`tab.id`、`tab.navigation.revision`、`tab.navigation.params.line`），无需覆盖或复刻宿主 `MarkdownBody`。
+  2. 新增零依赖纯函数模块 `src/client/sidebar-file-tools/markdown-line-map.ts`，将 Markdown 源码按 1-based 行号解析为与 `MarkdownText` 顶层及嵌套 DOM 一一对应的块索引路径（支持 frontmatter、标题、段落、嵌套列表项、GFM 表格行、围栏代码块及块内行、引用块、分割线，空行回落至最近有效块），在 DOM 中定位具体元素、滚动至 `[data-textpreview-body]` 顶部并写入 `data-dsh-sft-md-mark` 与交替 `data-dsh-sft-mark-phase`。
+  3. 当 `.md` / `.markdown` 处于 `EditableDocumentBody` 且收到新 `navigation.revision` 的有效行号时：干净态经顶栏 `[data-document-viewer-menu]` 切换至宿主渲染态（不提前提交 `revision`），未保存态切换至 `previewDraft = true` 并在草稿渲染容器中复用同一映射与滚动高亮逻辑。
+  4. 代码视图 `EditableCodeEditor.revealLine` 同步改为 `EditorView.scrollIntoView(from, { y: 'start' })`，与宿主原版 `SourcePreview` 及 Markdown 渲染态统一为滚动至视口顶部。
+- **Rationale**: 既完全保留宿主 `MarkdownBody` 的 frontmatter 卡片、本地图片、KaTeX 与主题能力，又把行号映射与状态机沉淀为 100% 纯 Node 可测逻辑，且与 `textQuoteJumpStore` 零冲突。
+- **Alternatives considered**:
+  - 覆盖 `MARKDOWN_BODY_ID` 重写整套 `MarkdownBody`——需重复维护 frontmatter、本地图片解析与宿主布局样式，维护成本与宿主漂移风险过高。
+  - 纯文本子串搜索匹配 DOM——面对重复文本、标题/列表语法剥离或代码块时极易误匹配。

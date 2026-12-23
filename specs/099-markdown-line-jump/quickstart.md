@@ -8,20 +8,20 @@
 pnpm format && pnpm run full-check
 ```
 
-预期：类型检查、Biome lint、全部源码单元测试（含 `tests/client-sidebar-line-navigation.test.ts` 与 `tests/codex-behavior.test.ts`）、构建与产物打包校验均退出码为 0。
+预期：类型检查、Biome lint、全部源码单元测试（含 `tests/client-sidebar-line-navigation.test.ts`、`tests/client-sidebar-markdown-line-map.test.ts` 与 `tests/codex-behavior.test.ts`）、构建与产物打包校验均退出码为 0。
 
 ## 2. 隔离实机端到端验证（Real-Device: DSH）
 
-按照 `.dsh/skills/real-device-test/SKILL.md` 准备隔离目录（同版本独立 `@deepseek-ai/dsh`、独立 `DSH_HOME`、独立 profile、仓外 workspace）并加载本 worktree 的插件产物，启动 DSH Web 服务后通过浏览器自动化（Chrome DevTools MCP）验证：
+按 `.dsh/skills/real-device-test/SKILL.md` 启动四重隔离 DSH GUI 并验证：
 
-1. **首次打开未缓存文件并跳转高亮**：
-   - 在隔离会话中展示指向仓外工作区多行源文件的 Markdown 链接 `[sample.ts:60-70](<workspace>/sample.ts#L60-L70)`。
-   - 点击该链接，确认右侧栏打开可编辑代码视图（`.dsh-sft-cm-host`），第 60 行进入可视区域，对应 `.cm-line` 具有 `data-textpreview-mark="60"` 且 `getComputedStyle` 命中 `dsh-sft-reveal-line-*` 动画。
-   - 等待约 2.2 秒后确认 `data-textpreview-mark` 自动清除。
-2. **已打开文件重复点击相同行号与不同行号**：
-   - 将 `.cm-scroller` 滚动回顶部（`scrollTop = 0`）。
-   - 再次点击 `[sample.ts:60-70]`，确认重新滚动使第 60 行居中可见并重新出现高亮标记与动画。
-   - 1 秒内再次点击同一链接，确认 `data-dsh-sft-mark-phase` 在 `a` / `b` 间切换，重新触发动画。
-   - 点击 `[sample.ts:120]`，确认跳转并高亮第 120 行。
-3. **切换 Tab 恢复不误触发**：
-   - 打开第二个文件 Tab，再切回 `sample.ts` Tab，确认不再新增 `data-textpreview-mark` 也不重跳行号。
+1. **代码文件跳转至视口顶部并高亮**：
+   - 首次点击 `[long-sample.ts:60-70]`，确认打开可编辑视图、第 60 行滚至 `.cm-scroller` 顶部并触发 2 秒渐隐动画。
+   - 滚回顶部后再次点击 `[long-sample.ts:60-70]` 与 2 秒内连击，确认重新滚顶并切换动画相位 `a`/`b`；点击 `[long-sample.ts:120]` 与 `[long-sample.ts:9999]`（钳制 180）；切 Tab 返回 0 误闪。
+2. **Markdown 文件渲染态首次打开跳转至顶部并高亮**：
+   - 点击 `[guide.md:60-70]`，确认打开在宿主 Markdown 渲染态（存在 `[data-document-markdown]`），第 60 行对应元素具有 `[data-dsh-sft-md-mark="60"]`、滚动至 `[data-textpreview-body]` 顶部并触发 2 秒主题色渐隐动画，约 2 秒后自动清除。
+3. **Markdown 源码态自动切回渲染态并高亮**：
+   - 点击顶栏将 `guide.md` 切至「源码」编辑态（确认不自动回弹）。
+   - 再次点击聊天区 `[guide.md:95]`，确认自动切回 Markdown 渲染态，第 95 行对应元素滚动至视口顶部并高亮 2 秒。
+4. **Markdown 渲染态重复点击同行号与切 Tab 防误闪**：
+   - 手动滚回顶部后再次点击 `[guide.md:95]`，确认重新滚顶并切换动画相位重启高亮。
+   - 切至其他 Tab 再切回 `guide.md`，确认 0 次误闪高亮且控制台 0 报错。

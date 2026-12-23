@@ -2,47 +2,35 @@
 
 ## Entities
 
-### 1. `LineNavigationInput`
+### 1. `LineNavigationInput` / `LineNavigationAction` / `LineNavigationTracker`
 
-表示一次渲染周期中传入行导航协调器的只读快照：
+| Field / Member | Type | Validation / Notes |
+| --- | --- | --- |
+| `LineNavigationInput.key` | `string` | 非空稳定键，由 `resolveNavigationKey(tabId, resourceAddress)` 生成 |
+| `LineNavigationInput.revision` | `number \| undefined` | 宿主 `tab.navigation.revision`，单调递增；缺省时走无版本号降级路径 |
+| `LineNavigationInput.rawLine` | `unknown` | 宿主 `tab.navigation.params.line` 原始值，由 `normalizeNavigationLine` 校验 |
+| `LineNavigationInput.draftLoaded` | `boolean` | 正文是否已就绪 |
+| `LineNavigationInput.draftFailed` | `boolean` | 正文加载是否失败且无可用文本 |
+| `LineNavigationInput.editorReady` | `boolean` | 目标视图容器/编辑器是否已挂载 |
+| `LineNavigationInput.previewDraft` | `boolean` | 当前是否处于未保存草稿渲染预览态 |
+| `LineNavigationAction.kind` | `'noop' \| 'wait' \| 'exit-preview' \| 'settle' \| 'reveal'` | 确定性调度动作 |
+| `LineNavigationTracker.handled` | `Map<string, number>` | 记录各导航键已消费的 `revision` |
+| `LineNavigationTracker.fallbackLine` | `Map<string, number>` | 无 `revision` 时的降级去重记录 |
+
+### 2. `MarkdownBlockNode` & `MarkdownLineTarget`
+
+用于纯函数将 Markdown 源码的 1-based 行号映射到 `MarkdownText` DOM 树结构位置：
 
 | Field | Type | Validation / Notes |
 | --- | --- | --- |
-| `key` | `string` | 非空稳定键，由 `resolveNavigationKey(tabId, resourceAddress)` 生成 |
-| `revision` | `number \| undefined` | 宿主 `tab.navigation.revision`，单调递增；缺省时走无版本号降级路径 |
-| `rawLine` | `unknown` | 宿主 `tab.navigation.params.line` 原始值，由 `normalizeNavigationLine` 校验 |
-| `draftLoaded` | `boolean` | 文档正文是否已就绪（磁盘首读完成或回退文本可用） |
-| `draftFailed` | `boolean` | 磁盘首读是否已失败且无可用正文 |
-| `editorReady` | `boolean` | CodeMirror 编辑器实例是否已挂载 |
-| `previewDraft` | `boolean` | 当前是否处于未保存草稿的临时富渲染预览态 |
-
-### 2. `LineNavigationAction`
-
-协调器输出的确定性动作联合类型：
-
-| `kind` | Payload | Semantics |
-| --- | --- | --- |
-| `'noop'` | — | 本次导航已消费或无有效行号，无需操作 |
-| `'wait'` | — | 正文或编辑器尚未就绪，等待下次状态更新，不消费 `revision` |
-| `'exit-preview'` | — | 当前位于草稿渲染预览态，先退回代码编辑态，不消费 `revision` |
-| `'settle'` | `revision: number \| undefined` | 导航无效或加载失败，记录 `revision` 为已消费以防重复处理 |
-| `'reveal'` | `line: number`, `revision: number \| undefined` | 同步正文后执行 `editor.revealLine(line)` 并提交已消费记录 |
-
-### 3. `LineNavigationTracker` State
-
-| Map | Key | Value | Lifecycle |
-| --- | --- | --- | --- |
-| `handled` | `string` (`navKey`) | `number` (`revision`) | `commit` 写入；`clear(key)` 移除单键；插件停用 `reset()` 清空 |
-| `fallbackLine` | `string` (`navKey`) | `number` (`line`) | 仅在无 `revision` 时记录上次已定位行号；收到数字 `revision` 或 `clear`/`reset` 时清理 |
-
-## State Transitions
-
-```text
-[新导航到达: revision = R, line = L]
-  ├── R === handled[key] ─────────────────────────────► noop
-  ├── L 无效 ─────────────────────────────────────────► settle(R) ─► handled[key] = R
-  ├── draftFailed && !draftLoaded ────────────────────► settle(R) ─► handled[key] = R
-  ├── previewDraft === true ──────────────────────────► exit-preview (不写 handled)
-  ├── !draftLoaded || !editorReady ───────────────────► wait (不写 handled)
-  └── 就绪 ───────────────────────────────────────────► reveal(L, R) ─► 同步正文 ─► editor.revealLine(L) ─► handled[key] = R
-```
+| `MarkdownBlockNode.kind` | `'heading' \| 'paragraph' \| 'list' \| 'table' \| 'code' \| 'blockquote' \| 'hr'` | 与 `MarkdownText` 顶层及容器内渲染块一一对应 |
+| `MarkdownBlockNode.startLine` | `number` | 1-based 起始行号（`>= 1`） |
+| `MarkdownBlockNode.endLine` | `number` | 1-based 结束行号（`>= startLine`） |
+| `MarkdownBlockNode.items` | `readonly MarkdownListItemNode[] \| undefined` | 仅 `kind === 'list'` 时存在，对应 `<ul>`/`<ol>` 的直接 `<li>` 子节点 |
+| `MarkdownBlockNode.rows` | `readonly MarkdownLineSpan[] \| undefined` | 仅 `kind === 'table'` 时存在，第 0 项为 `<thead> tr`，其余为 `<tbody> tr` |
+| `MarkdownBlockNode.codeContentStartLine` | `number \| undefined` | 仅 `kind === 'code'` 时存在，围栏内容首行的 1-based 源码行号 |
+| `MarkdownBlockNode.codeLineCount` | `number \| undefined` | 仅 `kind === 'code'` 时存在，围栏内容总行数（`>= 0`） |
+| `MarkdownBlockNode.children` | `readonly MarkdownBlockNode[] \| undefined` | 仅 `kind === 'blockquote'` 或列表项内部存在 |
+| `MarkdownLineTarget.kind` | `'frontmatter' \| 'block'` | 命中 frontmatter 卡片或正文块路径 |
+| `MarkdownLineTarget.steps` | `readonly MarkdownDomStep[]` | 仅 `kind === 'block'` 时存在，依次描述从 `MarkdownText` 根向下定位的索引步骤（`block` / `list-item` / `table-row` / `code-line`） |
+| `MarkdownLineTarget.resolvedLine` | `number` | 实际匹配到的 1-based 行号（供标记与测试断言） |

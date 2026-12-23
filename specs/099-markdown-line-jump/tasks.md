@@ -67,6 +67,30 @@ description: "Task list for Markdown file line jump highlight fix and prompt lab
 
 ---
 
+## Phase 4: Issue I-001 - Markdown 渲染态行号定位高亮与顶部滚动对齐 (Priority: P1)
+
+**Goal**: 响应 `specs/099-markdown-line-jump/issues.md` 的 `I-001`：代码视图与 Markdown 渲染态行定位统一滚动至视口顶部；点击 `.md`/`.markdown` 带行号链接时保持或切回渲染态并精准定位高亮目标渲染元素。
+
+**Independent Test**: 纯 Node 运行 `pnpm test:code tests/client-sidebar-markdown-line-map.test.ts` 验证 Markdown 源码行号映射全语法与边界；在四重隔离实机 DSH 验证代码与 Markdown 渲染态滚顶、高亮、源码态自动切回渲染态与切 Tab 防误闪。
+
+### Tests for Issue I-001
+
+> **NOTE: 先编写纯逻辑单测并确认未实现前失败，再执行实现**
+
+- [ ] T012 [US2] 编写 Markdown 源码行号到结构块路径映射纯函数单测（覆盖 `isMarkdownFilePath`、`indexMarkdownBlocks` 与 `resolveMarkdownLineTarget`：frontmatter、标题、段落、多级嵌套列表、任务列表、GFM 表格、围栏代码块及块内行、引用块、分割线、引用定义忽略、空行回落、越界钳制与空文档）in `tests/client-sidebar-markdown-line-map.test.ts`
+
+### Implementation for Issue I-001
+
+- [ ] T013 [US2] 实现零依赖 Markdown 源码行号结构映射纯函数模块（对齐 `specs/099-markdown-line-jump/data-model.md` 的 `MarkdownBlockNode.kind`、`MarkdownBlockNode.startLine`、`MarkdownBlockNode.endLine`、`MarkdownBlockNode.items`、`MarkdownBlockNode.rows`、`MarkdownBlockNode.codeContentStartLine`、`MarkdownBlockNode.codeLineCount`、`MarkdownBlockNode.children`、`MarkdownLineTarget.kind`、`MarkdownLineTarget.steps` 与 `MarkdownLineTarget.resolvedLine`）in `src/client/sidebar-file-tools/markdown-line-map.ts`
+- [ ] T014 [P] [US1] 将 `EditableCodeEditor.revealLine` 的滚动对齐参数由 `{ y: 'center' }` 改为 `{ y: 'start' }`（滚动至视口顶部对齐宿主原版）in `src/client/sidebar-file-tools/editor-engine.ts`
+- [ ] T015 [US2] 实现宿主 Markdown 渲染态行定位控制器 `MarkdownLineHighlighter` 与渲染 DOM 定位滚动高亮工具（消费 `sidebar.right.tab.document.action` 的 `content` 与 `useTabInfo`、支持超长文件滚动分页加载、将目标元素滚动至 `[data-textpreview-body]` 顶部并写入 `data-dsh-sft-md-mark` 与交替 `data-dsh-sft-mark-phase`、复用 `lineNavigationTracker` 防切 Tab 误闪）in `src/client/sidebar-file-tools/markdown-line-highlight.tsx`
+- [ ] T016 [US2] 更新 `EditableDocumentBody` 与 `EDITOR_STYLE_CSS`：补齐 `[data-document-markdown] [data-dsh-sft-md-mark]`（含表格行单元格）2 秒双关键帧渐隐高亮样式；对 `.md`/`.markdown` 在源码编辑态收到带有效行号的新 `revision` 时自动切回渲染态（干净态经顶栏切至宿主渲染视图，未保存态切至 `previewDraft` 并在草稿渲染容器中定位滚顶高亮）in `src/client/sidebar-file-tools/editable-document.tsx`
+- [ ] T017 [US2] 在 `sidebar.right.tab.document.action` 槽位为宿主 `MARKDOWN_BODY_ID` 注册 `MarkdownLineHighlighter` in `src/client/sidebar-file-tools/index.tsx`
+- [ ] T018 [P] 同步更新 `docs/how-it-works.md`、`docs/development.md` 与 `docs/known-risks.md` 关于 Markdown 渲染态行定位高亮与顶部滚动的说明
+- [ ] T019 运行四重隔离实机 DSH 验证（覆盖代码与 Markdown 渲染态首次滚顶高亮、从源码态自动切回渲染态、同行重复点击相位切换与切 Tab 防误闪）、运行 `pnpm format && pnpm run full-check` 退出码 0、将 `specs/099-markdown-line-jump/issues.md` 中 `I-001` 置为 `Resolved`，并保持隔离实机 GUI 运行供用户验收
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
