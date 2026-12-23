@@ -26,6 +26,7 @@ import type { NS } from '../locales.ts';
 import { isDraftDirty, parseFileResourceAddress, sidebarDraftStore } from './draft-store.ts';
 import type { EditableCodeEditor } from './editor-engine.ts';
 import { resolveLanguageLabel } from './language-meta.ts';
+import { lineNavigationTracker, resolveNavigationKey } from './line-navigation.ts';
 import { type SelectionSummary, summarizeSelection } from './selection-info.ts';
 import { CONFLICT_TABS_CSS, DRAFT_PREVIEW_CSS } from './sft-styles.ts';
 import { requestUnifiedSave, TAB_AND_DIALOG_CSS } from './tab-title-and-close.tsx';
@@ -75,7 +76,9 @@ export interface DocumentBodySlotProps {
   readonly scrollportRef?: (el: HTMLElement | null) => void;
   readonly useTabInfo?: () => {
     readonly tab?: {
+      readonly id?: string;
       readonly navigation?: {
+        readonly revision?: number;
         readonly params?: Record<string, unknown>;
       };
     };
@@ -322,6 +325,10 @@ export const EDITOR_STYLE_CSS = [
   '.dsh-sft-cm-host .tok-function, .dsh-sft-cm-host .tok-macroName { color: var(--shiki-token-function); }',
   '.dsh-sft-cm-host .tok-attributeName { color: var(--shiki-token-parameter); }',
   '.dsh-sft-cm-host .tok-invalid { color: var(--dsw-alias-state-error-primary, var(--shiki-token-keyword)); }',
+  '.dsh-sft-cm-host [data-textpreview-mark] { animation: dsh-sft-reveal-line-a 2s ease-in forwards; }',
+  '.dsh-sft-cm-host [data-textpreview-mark][data-dsh-sft-mark-phase="b"] { animation-name: dsh-sft-reveal-line-b; }',
+  '@keyframes dsh-sft-reveal-line-a { 0%, 30% { background: var(--dsw-alias-interactive-bg-hover-accent); } to { background: transparent; } }',
+  '@keyframes dsh-sft-reveal-line-b { 0%, 30% { background: var(--dsw-alias-interactive-bg-hover-accent); } to { background: transparent; } }',
 ].join('\n');
 
 /** 判断路径是否属于具备专属富预览态的文本文件。 */
@@ -782,11 +789,9 @@ export function SelectionInfoBadge({
 export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const { t } = props;
   const tabInfo = props.useTabInfo?.();
+  const navKey = resolveNavigationKey(tabInfo?.tab?.id, props.resourceAddress);
+  const navRevision = tabInfo?.tab?.navigation?.revision;
   const targetLineRaw = tabInfo?.tab?.navigation?.params?.line;
-  const targetLine =
-    typeof targetLineRaw === 'number' && Number.isFinite(targetLineRaw) && targetLineRaw > 0
-      ? targetLineRaw
-      : undefined;
   const parsed = useMemo(
     () => parseFileResourceAddress(props.resourceAddress),
     [props.resourceAddress],
@@ -973,14 +978,12 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     readOnly,
     phrases,
     scrollportRef: props.scrollportRef,
-    targetLine,
   });
   initOptsRef.current = {
     wrap: props.wrap,
     readOnly,
     phrases,
     scrollportRef: props.scrollportRef,
-    targetLine,
   };
 
   // 挂载与销毁 CodeMirror 6 实例：按需加载 client.editor.js，以存储中的草稿直接初始化，重挂零闪烁
@@ -1049,7 +1052,6 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
         editorRef.current = instance;
 
         init.scrollportRef?.(instance.view.scrollDOM);
-        if (init.targetLine !== undefined) instance.revealLine(init.targetLine);
         setEditorReadyTick((tick) => tick + 1);
       },
       (error: unknown) => {
@@ -1083,11 +1085,52 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     }
   }, [draft.draftText, editorReadyTick]);
 
-  // 响应聊天消息行号跳转参数
+  // 响应聊天消息行号跳转参数：等待正文加载并同步进编辑器后再定位高亮，按 revision 防重挂误触发
   useEffect(() => {
     void editorReadyTick;
-    if (targetLine !== undefined) editorRef.current?.revealLine(targetLine);
-  }, [targetLine, editorReadyTick]);
+    const editor = editorRef.current;
+    const fallbackTextReady =
+      props.content.kind === 'text' && draft.errorCode !== undefined && draft.draftText.length > 0;
+    const action = lineNavigationTracker.plan({
+      key: navKey,
+      revision: navRevision,
+      rawLine: targetLineRaw,
+      draftLoaded: draft.loaded || fallbackTextReady,
+      draftFailed: draft.errorCode !== undefined && !fallbackTextReady,
+      editorReady: editor !== null,
+      previewDraft,
+    });
+    switch (action.kind) {
+      case 'noop':
+      case 'wait':
+        return;
+      case 'exit-preview':
+        setPreviewDraft(false);
+        return;
+      case 'settle':
+        lineNavigationTracker.commit(navKey, action.revision);
+        return;
+      case 'reveal': {
+        if (editor === null) return;
+        if (editor.getValue() !== draft.draftText) {
+          editor.setDoc(draft.draftText);
+        }
+        editor.revealLine(action.line);
+        lineNavigationTracker.commit(navKey, action.revision, action.line);
+        return;
+      }
+    }
+  }, [
+    draft.draftText,
+    draft.errorCode,
+    draft.loaded,
+    editorReadyTick,
+    navKey,
+    navRevision,
+    previewDraft,
+    props.content.kind,
+    targetLineRaw,
+  ]);
 
   // 响应文本引用点击跳转：等待正文就绪并退回代码态后，按 1-based 行列钳制选中目标范围
   useEffect(() => {

@@ -1,0 +1,339 @@
+// 行导航协调纯逻辑单测：行号规范化、越界钳制、导航键解析与 revision 状态机迁移。
+import { describe, expect, it } from 'vitest';
+
+import {
+  clampLineNumber,
+  LineNavigationTracker,
+  normalizeNavigationLine,
+  resolveNavigationKey,
+} from '../src/client/sidebar-file-tools/line-navigation.ts';
+
+describe('line-navigation 纯函数', () => {
+  it('规范化导航行号并拒绝空值、非数字、零、负数与非安全整数', () => {
+    expect(normalizeNavigationLine(1)).toBe(1);
+    expect(normalizeNavigationLine(42)).toBe(42);
+    expect(normalizeNavigationLine(10.9)).toBe(10);
+
+    expect(normalizeNavigationLine(undefined)).toBeUndefined();
+    expect(normalizeNavigationLine(null)).toBeUndefined();
+    expect(normalizeNavigationLine(0)).toBeUndefined();
+    expect(normalizeNavigationLine(0.5)).toBeUndefined();
+    expect(normalizeNavigationLine(-3)).toBeUndefined();
+    expect(normalizeNavigationLine(Number.NaN)).toBeUndefined();
+    expect(normalizeNavigationLine(Number.POSITIVE_INFINITY)).toBeUndefined();
+    expect(normalizeNavigationLine(Number.MAX_SAFE_INTEGER + 1)).toBeUndefined();
+    expect(normalizeNavigationLine('10')).toBeUndefined();
+    expect(normalizeNavigationLine({ line: 10 })).toBeUndefined();
+  });
+
+  it('按文档总行数钳制目标行号至有效范围', () => {
+    expect(clampLineNumber(25, 100)).toBe(25);
+    expect(clampLineNumber(0, 100)).toBe(1);
+    expect(clampLineNumber(-10, 100)).toBe(1);
+    expect(clampLineNumber(999, 50)).toBe(50);
+    expect(clampLineNumber(12.8, 50)).toBe(12);
+    expect(clampLineNumber(5, 0)).toBe(1);
+    expect(clampLineNumber(5, -4)).toBe(1);
+  });
+
+  it('优先使用有效 tabId 生成导航键并在缺省或空白时回退资源地址', () => {
+    expect(resolveNavigationKey('tab-1', 'dsh-resource://file/s/a.ts')).toBe('tab:tab-1');
+    expect(resolveNavigationKey('  tab-2  ', 'dsh-resource://file/s/a.ts')).toBe('tab:tab-2');
+    expect(resolveNavigationKey('', 'dsh-resource://file/s/a.ts')).toBe(
+      'addr:dsh-resource://file/s/a.ts',
+    );
+    expect(resolveNavigationKey('   ', 'dsh-resource://file/s/a.ts')).toBe(
+      'addr:dsh-resource://file/s/a.ts',
+    );
+    expect(resolveNavigationKey(undefined, 'dsh-resource://file/s/a.ts')).toBe(
+      'addr:dsh-resource://file/s/a.ts',
+    );
+  });
+});
+
+describe('LineNavigationTracker 状态机', () => {
+  it('首次打开未加载文件时等待正文与编辑器就绪后再定位，并按 revision 防止重挂重复触发', () => {
+    const tracker = new LineNavigationTracker();
+    const key = 'tab:doc-1';
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: false,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'wait' });
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: false,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'wait' });
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'wait' });
+
+    const ready = tracker.plan({
+      key,
+      revision: 1,
+      rawLine: 60,
+      draftLoaded: true,
+      draftFailed: false,
+      editorReady: true,
+      previewDraft: false,
+    });
+    expect(ready).toEqual({ kind: 'reveal', line: 60, revision: 1 });
+
+    tracker.commit(key, 1, 60);
+
+    // 切换 Tab 重挂后 revision 未变化，跳过重复定位
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+  });
+
+  it('revision 递增后即使目标行号相同也重新触发定位', () => {
+    const tracker = new LineNavigationTracker();
+    const key = 'tab:doc-1';
+
+    tracker.commit(key, 1, 60);
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 2,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 60, revision: 2 });
+
+    tracker.commit(key, 2, 60);
+    expect(
+      tracker.plan({
+        key,
+        revision: 2,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+  });
+
+  it('草稿渲染预览态收到带有效行号的新导航时先退出预览且不提前消费 revision', () => {
+    const tracker = new LineNavigationTracker();
+    const key = 'tab:md-1';
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 3,
+        rawLine: 18,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: true,
+      }),
+    ).toEqual({ kind: 'exit-preview' });
+
+    // 退出预览后下一帧应正常触发定位
+    expect(
+      tracker.plan({
+        key,
+        revision: 3,
+        rawLine: 18,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 18, revision: 3 });
+  });
+
+  it('非法行号或文件加载失败时直接结算导航，防止残留挂起', () => {
+    const tracker = new LineNavigationTracker();
+    const key = 'tab:err-1';
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 0,
+        draftLoaded: false,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'settle', revision: 1 });
+    tracker.commit(key, 1);
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 2,
+        rawLine: 30,
+        draftLoaded: false,
+        draftFailed: true,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'settle', revision: 2 });
+    tracker.commit(key, 2);
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 2,
+        rawLine: 30,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+  });
+
+  it('无数字 revision 时按目标行号降级去重并在行号清空或变化时恢复触发', () => {
+    const tracker = new LineNavigationTracker();
+    const key = 'addr:dsh-resource://file/s/a.ts';
+
+    expect(
+      tracker.plan({
+        key,
+        revision: undefined,
+        rawLine: 15,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 15, revision: undefined });
+    tracker.commit(key, undefined, 15);
+
+    expect(
+      tracker.plan({
+        key,
+        revision: undefined,
+        rawLine: 15,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    expect(
+      tracker.plan({
+        key,
+        revision: undefined,
+        rawLine: 25,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 25, revision: undefined });
+    tracker.commit(key, undefined, 25);
+
+    // 清空行号后允许重新定位回 25
+    expect(
+      tracker.plan({
+        key,
+        revision: undefined,
+        rawLine: undefined,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'settle', revision: undefined });
+    tracker.commit(key, undefined);
+
+    expect(
+      tracker.plan({
+        key,
+        revision: undefined,
+        rawLine: 25,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 25, revision: undefined });
+  });
+
+  it('多 Tab 键互相隔离且 clear 与 reset 可正确清理状态', () => {
+    const tracker = new LineNavigationTracker();
+    tracker.commit('tab:a', 5, 10);
+    tracker.commit('tab:b', 5, 20);
+
+    tracker.clear('tab:a');
+    expect(
+      tracker.plan({
+        key: 'tab:a',
+        revision: 5,
+        rawLine: 10,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 10, revision: 5 });
+
+    expect(
+      tracker.plan({
+        key: 'tab:b',
+        revision: 5,
+        rawLine: 20,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    tracker.reset();
+    expect(
+      tracker.plan({
+        key: 'tab:b',
+        revision: 5,
+        rawLine: 20,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 20, revision: 5 });
+  });
+});

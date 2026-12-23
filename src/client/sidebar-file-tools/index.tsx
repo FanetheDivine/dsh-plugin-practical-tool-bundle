@@ -37,6 +37,7 @@ import { installHiddenFilesEnhancement, workspaceKey } from './hidden-files.ts';
 import { installHostShortcutBridge } from './host-shortcut-bridge.ts';
 import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
 import { disposeInlineTreeInput } from './inline-tree-input.tsx';
+import { lineNavigationTracker } from './line-navigation.ts';
 import { installPathBarEdit } from './path-bar-edit.tsx';
 import { readHostSessionDirectory, readSessionDirectory } from './session-cwd.ts';
 import { DIR_BROWSER_KIND, disposeDirBrowserStyle } from './sft-styles.ts';
@@ -461,6 +462,7 @@ export function installSidebarFileTools(ctx: Context): void {
       disposeDeleteConfirm();
       disposeDirBrowserStyle();
       clearFileClipboard();
+      lineNavigationTracker.reset();
     },
     'dsh-plugin-practical-tool-bundle: sidebar-file-tools inline input cleanup',
   );

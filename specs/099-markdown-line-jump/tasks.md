@@ -28,14 +28,14 @@ description: "Task list for Markdown file line jump highlight fix and prompt lab
 
 > **NOTE: 先编写纯逻辑单测并确认未实现前失败，再执行实现**
 
-- [ ] T001 [US1] 编写行导航纯函数与状态机边界单测（覆盖 `normalizeNavigationLine`、`clampLineNumber`、`resolveNavigationKey`、`LineNavigationTracker` 未加载等待、加载就绪定位、重复 `revision` 跳过、递增 `revision` 同行重触发、非法行号结算、加载失败结算、退出草稿预览态与无 `revision` 降级）in `tests/client-sidebar-line-navigation.test.ts`
+- [X] T001 [US1] 编写行导航纯函数与状态机边界单测（覆盖 `normalizeNavigationLine`、`clampLineNumber`、`resolveNavigationKey`、`LineNavigationTracker` 未加载等待、加载就绪定位、重复 `revision` 跳过、递增 `revision` 同行重触发、非法行号结算、加载失败结算、退出草稿预览态与无 `revision` 降级）in `tests/client-sidebar-line-navigation.test.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] 实现行导航协调纯逻辑模块（对齐 `specs/099-markdown-line-jump/data-model.md` 的 `LineNavigationInput.key`、`LineNavigationInput.revision`、`LineNavigationInput.rawLine`、`LineNavigationInput.draftLoaded`、`LineNavigationInput.draftFailed`、`LineNavigationInput.editorReady`、`LineNavigationInput.previewDraft`、`LineNavigationAction.kind` 与 `LineNavigationTracker.handled` / `LineNavigationTracker.fallbackLine` 状态迁移）in `src/client/sidebar-file-tools/line-navigation.ts`
-- [ ] T003 [P] [US1] 增强 `EditableCodeEditor.revealLine` 与 `lineMark` 装饰：保留 `data-textpreview-mark="<line>"` 并通过 `data-dsh-sft-mark-phase`（`a`/`b`）交替切换实现 2 秒内重复点击同行号时重启渐隐动画，并复用 `clampLineNumber` in `src/client/sidebar-file-tools/editor-engine.ts`
-- [ ] T004 [US1] 更新 `EditableDocumentBody` 与 `EDITOR_STYLE_CSS`：补齐 `.dsh-sft-cm-host [data-textpreview-mark]` 基于 `--dsw-alias-interactive-bg-hover-accent` 的 2 秒双关键帧渐隐高亮样式，扩展 `DocumentBodySlotProps` 读取 `tab.id` 与 `tab.navigation.revision`，接入 `lineNavigationTracker` 等待正文就绪并同步文档后执行 `revealLine` 及按需退出 `previewDraft` in `src/client/sidebar-file-tools/editable-document.tsx`
-- [ ] T005 [US1] 在侧栏增强清理钩子中调用 `lineNavigationTracker.reset()` 避免插件停用重装残留旧导航版本号 in `src/client/sidebar-file-tools/index.tsx`
+- [X] T002 [US1] 实现行导航协调纯逻辑模块（对齐 `specs/099-markdown-line-jump/data-model.md` 的 `LineNavigationInput.key`、`LineNavigationInput.revision`、`LineNavigationInput.rawLine`、`LineNavigationInput.draftLoaded`、`LineNavigationInput.draftFailed`、`LineNavigationInput.editorReady`、`LineNavigationInput.previewDraft`、`LineNavigationAction.kind` 与 `LineNavigationTracker.handled` / `LineNavigationTracker.fallbackLine` 状态迁移）in `src/client/sidebar-file-tools/line-navigation.ts`
+- [X] T003 [P] [US1] 增强 `EditableCodeEditor.revealLine` 与 `lineMark` 装饰：保留 `data-textpreview-mark="<line>"` 并通过 `data-dsh-sft-mark-phase`（`a`/`b`）交替切换实现 2 秒内重复点击同行号时重启渐隐动画，并复用 `clampLineNumber` in `src/client/sidebar-file-tools/editor-engine.ts`
+- [X] T004 [US1] 更新 `EditableDocumentBody` 与 `EDITOR_STYLE_CSS`：补齐 `.dsh-sft-cm-host [data-textpreview-mark]` 基于 `--dsw-alias-interactive-bg-hover-accent` 的 2 秒双关键帧渐隐高亮样式，扩展 `DocumentBodySlotProps` 读取 `tab.id` 与 `tab.navigation.revision`，接入 `lineNavigationTracker` 等待正文就绪并同步文档后执行 `revealLine` 及按需退出 `previewDraft` in `src/client/sidebar-file-tools/editable-document.tsx`
+- [X] T005 [US1] 在侧栏增强清理钩子中调用 `lineNavigationTracker.reset()` 避免插件停用重装残留旧导航版本号 in `src/client/sidebar-file-tools/index.tsx`
 
 **Checkpoint**: `pnpm test:code tests/client-sidebar-line-navigation.test.ts` 全部通过，User Story 1 代码实现完整可测。
 
