@@ -197,12 +197,26 @@ export interface InstallHiddenFilesOptions {
   readonly storage?: StorageLike | undefined;
 }
 
-/**
- * 安装隐藏项默认显示与手动关闭记忆。
- * 不注册 MutationObserver，不注入隐藏目录样式，也不执行 DOM 兜底同步。
- */
-export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions = {}): () => void {
-  if (typeof document === 'undefined') return () => undefined;
+/** 对一组已知工作区目录开启 `showHidden`，跳过已手动关闭与已开启的目录。 */
+export function syncHiddenFilesForCwds(options: {
+  readonly cwds: readonly string[];
+  readonly bridge: HostSearchPreferencesBridge | undefined;
+  readonly storage: StorageLike | undefined;
+}): void {
+  const { cwds, bridge, storage } = options;
+  if (bridge === undefined || cwds.length === 0) return;
+  const manualOff = readManualHiddenOff(storage);
+  for (const cwd of cwds) {
+    if (cwd.trim() === '') continue;
+    const key = workspaceKey(cwd);
+    if (key === '' || manualOff.has(key)) continue;
+    if (bridge.getShowHidden?.(cwd) === true) continue;
+    bridge.setShowHidden(cwd, true);
+  }
+}
+
+/** 安装隐藏项默认显示与工作区变化同步（无 DOM 依赖，可独立用于纯逻辑测试）。 */
+export function installHiddenFilesSync(options: InstallHiddenFilesOptions = {}): () => void {
   const storage =
     options.storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
   const getKnownCwds = options.getKnownCwds ?? (() => []);
@@ -217,19 +231,35 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
 
   /** 对未手动关闭的工作区通过宿主偏好桥接开启 showHidden；桥接不可用时静默跳过。 */
   const syncDefaultShowHidden = (): void => {
-    const activeBridge = ensureBridge();
-    if (activeBridge === undefined) return;
-    const cwds = getKnownCwds();
-    if (cwds.length === 0) return;
-    const manualOff = readManualHiddenOff(storage);
-    for (const cwd of cwds) {
-      if (cwd.trim() === '') continue;
-      const key = workspaceKey(cwd);
-      if (key === '' || manualOff.has(key)) continue;
-      if (activeBridge.getShowHidden?.(cwd) === true) continue;
-      activeBridge.setShowHidden(cwd, true);
-    }
+    syncHiddenFilesForCwds({
+      cwds: getKnownCwds(),
+      bridge: ensureBridge(),
+      storage,
+    });
   };
+
+  const unsubscribeCwds = options.subscribeCwds?.(syncDefaultShowHidden);
+  syncDefaultShowHidden();
+
+  return () => {
+    unsubscribeCwds?.();
+  };
+}
+
+/**
+ * 安装隐藏项默认显示与手动关闭记忆。
+ * 不注册 MutationObserver，不注入隐藏目录样式，也不执行 DOM 兜底同步。
+ */
+export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions = {}): () => void {
+  if (typeof document === 'undefined') return () => undefined;
+  const storage =
+    options.storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
+  const getKnownCwds = options.getKnownCwds ?? (() => []);
+  const disposeSync = installHiddenFilesSync({
+    ...options,
+    storage,
+    getKnownCwds,
+  });
 
   /** 捕获用户对眼睛图标的真实点击，维护单工作区手动关闭记忆。 */
   const onDocumentClick = (event: MouseEvent): void => {
@@ -244,11 +274,9 @@ export function installHiddenFilesEnhancement(options: InstallHiddenFilesOptions
   };
 
   document.addEventListener('click', onDocumentClick, true);
-  const unsubscribeCwds = options.subscribeCwds?.(syncDefaultShowHidden);
-  syncDefaultShowHidden();
 
   return () => {
-    unsubscribeCwds?.();
+    disposeSync();
     document.removeEventListener('click', onDocumentClick, true);
   };
 }

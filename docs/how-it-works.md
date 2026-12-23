@@ -211,7 +211,7 @@
 
 ### 侧栏能力增强
 
-- 隐藏项默认开启：`hidden-files.ts` 通过 `ctx.slots.entries('sidebar.right.pane.tab')` 读取宿主 `setSearchPreferences` 为未手动关闭的工作区开启 `showHidden`，订阅工作区与会话变动同步新工作区，并记录单工作区手动关闭选择。
+- 隐藏项默认开启：`hidden-files.ts` 通过 `ctx.slots.entries('sidebar.right.pane.tab')` 读取宿主 `setSearchPreferences` 为未手动关闭的工作区开启 `showHidden`，订阅工作区与会话变动同步新工作区，并记录单工作区手动关闭选择；`collectKnownCwds` 收集工作区快照、会话初始 `cwd` 与 `workingDirectory` 投影（涵盖 `projectionsBySession`、`byId.projectionValues` 与实时会话绑定）并按 `workspaceKey` 去重。
 - 正文编辑与草稿持久：向宿主 `ctx.documentPreviews` 注册 `loading: 'renderer'` 正文渲染器（并保留兜底槽位覆盖），避免磁盘变更与保存触发宿主 `loading` 或卸载重挂；草稿状态集中在模块级 `SidebarDraftStore` 中持久保存，按当前内容与磁盘内容实时判定未保存状态，并通过 `sidebar.right.pane.tab.title` 在文件图标左侧原生渲染实心圆点；未保存态点击顶栏「Markdown / HTML / SVG / CSV」按钮可直接原地实时渲染临时草稿（Markdown 复用宿主 `MarkdownText`），切回编辑态完整保留光标与撤销栈。`installViewerMenuCoordinator` 通过 `[data-rightbar-col]` 及其父容器浅层观察感知右侧栏挂载与重建，并在 `document.body` 直接子节点浅层捕获顶层门户弹层。
 - 选区信息：`selection-info.ts` 按 Unicode 码点统计主选区文本字数并格式化 1-based `L行:C列-L行:C列` 范围；`editable-document.tsx` 在 `onSelectionChange` 入口更新选区摘要，在工具栏语言标签紧邻右侧、操作按钮左侧以主文本色与较重字重展示中文 `N字, L行:C列-L行:C列` 或英文 `N chars, L行:C列-L行:C列`，空选区、切换文件与临时草稿渲染态隐藏，窄宽度单行省略。
 - 统一保存与关闭保护：`Ctrl/Cmd+S`、保存图标、「保存更改」弹窗的「保存并关闭」与 Diff 保存全部收敛至 `requestUnifiedSave`；无改动静默跳过，遇磁盘冲突统一原地切换为「取消 / 覆盖 / 打开 Diff」确认框（复用同一模态遮罩容器无闪烁）。「打开 Diff」在当前面板直接新开独立 Diff Tab（不分栏），左侧在红色差异块之外通过独立操作列（字号继承正文）提供向右箭头整行替换并支持 `Ctrl/Cmd+Z` 撤销，且原编辑 Tab 内容变化时 Diff 左侧草稿实时联动更新。
