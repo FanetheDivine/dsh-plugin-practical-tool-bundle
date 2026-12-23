@@ -18,9 +18,9 @@
 
 **Independent Test**: 运行 `pnpm peers check` 与 `pnpm exec vitest run tests/dependency-versions.test.ts`，全部通过。
 
-- [ ] T001 [US1] 更新 `package.json`：将全部 `@deepseek-ai/dsh-*` 的 `devDependencies` 锁定为 `0.3.0-rc.5`、`peerDependencies` 更新为 `>=0.3.0-rc.5`，同步对齐 `@deepseek-ai/cordis`（`~4.2.1`）、`@deepseek-ai/cordis-plugin-loader`（`~1.2.1`）与 `@deepseek-ai/schemastery`（`~3.20.1`）
-- [ ] T002 [US1] 更新 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 清单至 `0.3.0-rc.5` 及新传递 `@deepseek-ai/*` 版本并移除旧版本残留
-- [ ] T003 [US1] 运行 `pnpm install` 刷新 `pnpm-lock.yaml`，核对锁文件新增/变更的 `@deepseek-ai/*` 条目并同步至 `pnpm-workspace.yaml`，验证 `pnpm peers check` 与 `tests/dependency-versions.test.ts` 全通
+- [X] T001 [US1] 更新 `package.json`：将全部 `@deepseek-ai/dsh-*` 的 `devDependencies` 锁定为 `0.3.0-rc.5`、`peerDependencies` 更新为 `>=0.3.0-rc.5`，同步对齐 `@deepseek-ai/cordis`（`~4.2.1`）、`@deepseek-ai/cordis-plugin-loader`（`~1.2.1`）与 `@deepseek-ai/schemastery`（`~3.20.1`）
+- [X] T002 [US1] 更新 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 清单至 `0.3.0-rc.5` 及新传递 `@deepseek-ai/*` 版本并移除旧版本残留
+- [X] T003 [US1] 运行 `pnpm install` 刷新 `pnpm-lock.yaml`，核对锁文件新增/变更的 `@deepseek-ai/*` 条目并同步至 `pnpm-workspace.yaml`，验证 `pnpm peers check` 与 `tests/dependency-versions.test.ts` 全通
 
 **Checkpoint**: DSH `0.3.0-rc.5` 依赖与锁文件对齐完成，peer 校验与依赖版本单测通过。
 
