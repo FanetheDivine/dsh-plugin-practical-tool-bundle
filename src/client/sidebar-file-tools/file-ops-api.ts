@@ -75,6 +75,31 @@ export interface OpsListSuccess {
   readonly truncated: boolean;
 }
 
+/** 目录搜索单条匹配结果。 */
+export interface OpsSearchMatch {
+  readonly path: string;
+  readonly type: 'file' | 'directory' | 'other';
+}
+
+/** 目录搜索成功响应。 */
+export interface OpsSearchSuccess {
+  readonly ok: true;
+  readonly path: string;
+  readonly matches: readonly OpsSearchMatch[];
+  readonly truncated: boolean;
+  readonly incomplete: boolean;
+}
+
+/** 目录搜索请求参数。 */
+export interface OpsSearchParams {
+  readonly sessionId?: string | undefined;
+  readonly path: string;
+  readonly query: string;
+  readonly excludedPaths: readonly string[];
+  readonly includeHidden: boolean;
+  readonly respectGitignore: boolean;
+}
+
 /** 剪贴板读取响应。 */
 export interface OpsClipboardResponse {
   readonly ok: true;
@@ -106,12 +131,14 @@ export interface OpsUploadFileItem {
 async function postJson<T extends { ok: true }>(
   url: string,
   body: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<T | OpsApiError> {
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      ...(signal === undefined ? {} : { signal }),
     });
     const data = (await res.json().catch(() => undefined)) as
       | (T & { error?: string; message?: string })
@@ -308,7 +335,9 @@ export function notifyFileTreeChanged(affectedDirs: readonly string[] = []): voi
     }
   }
   if (typeof document === 'undefined') return;
-  const reloadButtons = document.querySelectorAll<HTMLButtonElement>('[data-files-reload]');
+  const reloadButtons = document.querySelectorAll<HTMLButtonElement>(
+    '[data-files-reload]:not([data-dsh-sft-dir-reload])',
+  );
   for (const btn of reloadButtons) {
     if (!btn.disabled) btn.click();
   }

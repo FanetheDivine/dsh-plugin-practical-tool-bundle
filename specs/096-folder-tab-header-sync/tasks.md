@@ -17,13 +17,13 @@ description: "Task list for folder tab header sync, directory search, and Ctrl+F
 
 ---
 
-## Phase 1: Foundational (Shared Routes, API Client & Locales)
+## Phase 1: Foundational (Shared Locales, API Helpers & Test Support)
 
-**Purpose**: 补齐前后端共享路由常量、目录搜索 HTTP 客户端类型与前端中英文字典，为全部用户故事提供契约基础。
+**Purpose**: 补齐前端中英文字典、请求中止与刷新通知去重保护以及纯 Node 测试原语桩，为全部用户故事提供基础。
 
-- [ ] T001 在 `src/rows.ts` 的 `SIDEBAR_FILE_TOOLS_OPS_PATHS` 新增 `search` 子路由常量（`/api/dsh-practical-tools/sidebar-file-tools/ops/search`）
-- [ ] T002 [P] 在 `src/client/locales.ts` 中移除 `sidebarFileTools.ops.dirBrowser.backToWorkspace` 词条，新增目录搜索栏、搜索设置弹窗与外部应用打开按钮的中英文词条（对齐 DSH 原生文案，保持 `zh` 与 `en` 键集一致）
-- [ ] T003 [P] 在 `src/client/sidebar-file-tools/file-ops-api.ts` 新增 `OpsSearchMatch`、`OpsSearchSuccess` 类型与 `apiSearchDirectory` 客户端函数（对应 `contracts/dir-search-api.md` 与 `data-model.md` 的 `DirectorySearchRequest` / `DirectorySearchResult`）
+- [X] T001 在 `src/client/locales.ts` 中新增目录搜索栏、搜索设置弹窗与外部应用打开按钮的中英文词条（对齐 DSH 原生文案，保持 `zh` 与 `en` 键集一致）
+- [X] T002 [P] 在 `src/client/sidebar-file-tools/file-ops-api.ts` 新增 `OpsSearchMatch`、`OpsSearchSuccess`、`OpsSearchParams` 类型与 `postJson` 中止信号支持，并更新 `notifyFileTreeChanged` 跳过 `[data-dsh-sft-dir-reload]` 避免目录浏览 Tab 重复刷新
+- [X] T003 [P] 在 `tests/support/primitives.ts` 补齐 `Menu`、`StateDot` 与目录搜索/外部打开所需原生图标的非 DOM 测试占位导出
 
 **Checkpoint**: 路由常量、词条与搜索请求客户端就绪，开始各用户故事实施。
 
@@ -42,7 +42,7 @@ description: "Task list for folder tab header sync, directory search, and Ctrl+F
 ### Implementation for User Story 1
 
 - [ ] T005 [US1] 新建 `src/client/sidebar-file-tools/dir-open-in-app.tsx` 实现 `resolveOpenInAppCatalog`、`readOpenInAppChoice`、`writeOpenInAppChoice` 与 `DirOpenInAppAction` 拆分按钮组件（遵循 `data-model.md` 的 `OpenInAppCatalog.apps` 与 `OpenInAppCatalog.preferred`，对接 `GET open-in-app/apps`、`GET open-in-app/icon/<id>`、`POST open-in-app/open` 与共享 `localStorage['dsh.open-in-app.choice']`）
-- [ ] T006 [US1] 更新 `src/client/sidebar-file-tools/dir-browser-tab.tsx` 与 `src/client/sidebar-file-tools/index.tsx`：移除 `showBackHome`/`backToWorkspace` 与 `data-dsh-sft-dir-home` 按钮及无用图标导入，接入 `DirOpenInAppAction` 与外部打开错误通知回调，同步顶栏 `DIR_BROWSER_CSS` 布局与 `data-files-reload` 属性
+- [ ] T006 [US1] 更新 `src/client/sidebar-file-tools/dir-browser-tab.tsx`、`src/client/sidebar-file-tools/index.tsx` 与 `src/client/locales.ts`：移除 `showBackHome`/`backToWorkspace`、`data-dsh-sft-dir-home` 按钮、对应词条与无用图标导入，接入 `DirOpenInAppAction` 与外部打开错误通知回调，同步顶栏 `DIR_BROWSER_CSS` 布局与 `data-files-reload` 属性
 
 **Checkpoint**: US1 顶栏对齐与外部应用打开独立可测，通过 `pnpm format && pnpm check`。
 
@@ -63,7 +63,7 @@ description: "Task list for folder tab header sync, directory search, and Ctrl+F
 
 - [ ] T009 [P] [US2] 新建 `src/sidebar-file-tools/dir-search.ts` 实现纯 Node 递归目录搜索、`compileGitignorePattern`/`parseGitignoreFile`/`matchGitignoreRules` 与 `isExcludedRelativePath`（严格校验并输出 `data-model.md` 的 `DirectorySearchRequest.path`、`DirectorySearchRequest.query`、`DirectorySearchRequest.excludedPaths`、`DirectorySearchRequest.includeHidden`、`DirectorySearchRequest.respectGitignore` 与 `DirectorySearchResult.path`、`DirectorySearchResult.matches`、`DirectorySearchResult.truncated`、`DirectorySearchResult.incomplete`）
 - [ ] T010 [P] [US2] 新建 `src/client/sidebar-file-tools/dir-search-model.ts` 实现排除规则操作、偏好持久化与搜索结果树构造纯逻辑（严格遵循 `data-model.md` 的 `DirSearchPreferences.rules`、`DirSearchPreferences.showHidden`、`DirSearchPreferences.respectGitignore`）
-- [ ] T011 [US2] 在 `src/sidebar-file-tools/file-ops.ts` 与 `src/sidebar-file-tools/index.ts` 接入 `SidebarFileOpsService.search`（读取 `DirectorySearchRequest.sessionId` 与 `DirectorySearchRequest.path`）并注册 `POST /api/dsh-practical-tools/sidebar-file-tools/ops/search` 路由
+- [ ] T011 [US2] 在 `src/rows.ts`、`src/sidebar-file-tools/file-ops.ts`、`src/sidebar-file-tools/index.ts` 与 `src/client/sidebar-file-tools/file-ops-api.ts` 新增 `SIDEBAR_FILE_TOOLS_OPS_PATHS.search`、接入 `SidebarFileOpsService.search`（读取 `DirectorySearchRequest.sessionId` 与 `DirectorySearchRequest.path`）、注册 `POST /api/dsh-practical-tools/sidebar-file-tools/ops/search` 路由并导出 `apiSearchDirectory` 客户端函数
 - [ ] T012 [US2] 新建 `src/client/sidebar-file-tools/dir-search-bar.tsx` 实现与 DSH 原生对齐的搜索栏组件与浮动搜索设置弹窗（复用 `@deepseek-ai/dsh-client-ui-primitives` 图标与 `Tooltip`，提供 `data-files-search`、`data-files-search-settings-toggle`、`data-files-show-hidden`、`data-files-search-clear`、`data-files-search-settings`、`data-files-respect-gitignore` 等原生语义属性）
 - [ ] T013 [US2] 在 `src/client/sidebar-file-tools/dir-browser-tab.tsx` 集成顶栏搜索切换按钮（`data-files-search-toggle`）、`DirSearchBar`、搜索状态行（`StateDot` + 结果数）、`sidebar.files.tree` `highlight` 结果树、空/截断/不完整/失败重试提示、刷新同步重搜、`showHidden` 常规树过滤、方向键与 `Escape` 交互，并扩展模块级缓存保存 `data-model.md` 的 `CachedDirBrowserState.expanded`、`CachedDirBrowserState.levels`、`CachedDirBrowserState.searchBarOpen`、`CachedDirBrowserState.searchQuery`、`CachedDirBrowserState.searchExpanded`、`CachedDirBrowserState.searchResult`
 - [ ] T014 [US2] 在 `tests/client-sidebar-file-ops.test.ts` 同步检查并补充目录浏览状态缓存清理验证
