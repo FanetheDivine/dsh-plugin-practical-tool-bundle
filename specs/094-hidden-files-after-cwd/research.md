@@ -12,4 +12,14 @@
 
 ## Technical Decisions
 
-*在 `/speckit-plan` 阶段补充技术方案与边界决策。*
+### Decision 1: 已知工作区目录收集补充 `workingDirectory` 投影
+
+- **Decision**: 在 `src/client/sidebar-file-tools/index.tsx` 导出 `collectKnownCwds(ctx)`，在保留原有 `workspaces` 与 `sessions` 初始字段读取的基础上，补充读取 `sessions.list` 快照的 `projectionsBySession.<id>.values.workingDirectory`、`byId.<id>.projectionValues.workingDirectory` 以及实时会话绑定 `readSessionDirectory(sessions, id)` 返回的当前目录，并按 `workspaceKey` 去重。
+- **Rationale**: 宿主 `@deepseek-ai/dsh-api-session-controller` 在 `workingDirectory` 投影变化时会标记 `SessionManager` 脏状态并推送新的 `sessions.list` 快照，`subscribeKnownCwds` 已经订阅 `sessions.list`，补充收集投影目录后可在 `change_workdir` 生效瞬间同步调用 `setShowHidden(newCwd, true)`。
+- **Alternatives considered**: 通过 DOM `MutationObserver` 监听侧栏 `[data-files-path]` 文本变化；引入观察器与 DOM 耦合且违背 `hidden-files.ts` 零观察器设计。
+
+### Decision 2: 保持 `subscribeKnownCwds` 现有订阅面
+
+- **Decision**: 保持 `subscribeKnownCwds` 订阅 `workspaces.list ?? workspaces` 与 `sessions.list ?? sessions`。
+- **Rationale**: 宿主 `ProjectionValueStore` 的 `subscribeAny` 与 `SessionManager.notifier` 直接驱动 `sessions.list` 更新，无需为每个会话额外维护局部绑定订阅与退订状态。
+- **Alternatives considered**: 额外遍历会话并订阅 `sessions.binding(id).session.projections.faceOf('workingDirectory')`；需维护动态会话集合的增删退订且与 `sessions.list` 重复触发。

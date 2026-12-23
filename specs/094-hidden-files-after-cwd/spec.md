@@ -4,9 +4,13 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Approved
 
 **Input**: User description: "首次进入工作区后 侧边栏会显示隐藏文件 但是change_workdir后 就不显示了"
+
+## Review Record
+
+- 2026-12-23 | Decision: Waived | Scope: current full document | Open items: none | Risks: 依赖宿主 `sessions.list` 订阅与 `workingDirectory` 投影结构 — 用户明确指示「自行实现」。
 
 ## User Scenarios & Testing *(mandatory)*
 
