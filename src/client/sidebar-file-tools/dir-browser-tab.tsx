@@ -1,18 +1,18 @@
 /**
  * 任意目录浏览扩展 Tab（US3 / P-001）：
- * 复用 DSH 原生 `FileTypeIcon`、`PathLabel`、`Tooltip`、`IconRefreshOutlineRegular`、`IconFolderCloseRegular`
+ * 复用 DSH 原生 `FileTypeIcon`、`PathLabel`、`Tooltip`、`IconRefreshOutlineRegular`
  * 与 `renderFactorySlot('sidebar.files.tree', ...)` 原生文件树工厂，
- * 外观与布局对齐官方 `files` Tab，支持浏览工作区内子目录与工作区外任意可读目录。
+ * 外观与顶栏能力对齐官方 `files` Tab，支持浏览工作区内子目录与工作区外任意可读目录。
  */
 import {
   FileTypeIcon,
-  IconFolderCloseRegular,
   IconRefreshOutlineRegular,
   PathLabel,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import type { PracticalToolKey } from '../locales.ts';
+import { clearOpenInAppCache, DirOpenInAppAction } from './dir-open-in-app.tsx';
 import {
   basenameOfPath,
   buildSessionFileAddress,
@@ -50,6 +50,7 @@ export const DIR_BROWSER_CSS = `
   line-height: 1.5;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-header {
+  --files-handoff-display: none;
   box-sizing: border-box;
   display: flex;
   flex: 0 0 auto;
@@ -58,6 +59,18 @@ export const DIR_BROWSER_CSS = `
   height: 38px;
   padding: 0 6px 0 16px;
   border-bottom: 0.5px solid var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.08));
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-header:has(> .dsh-sft-dir-external-actions > *) {
+  --files-handoff-display: flex;
+  padding-right: 13.5px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-external-actions {
+  display: var(--files-handoff-display);
+  flex: none;
+  align-items: center;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-external-actions:has(button[aria-haspopup='menu']) {
+  margin-left: 4.5px;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-path {
   margin-right: 12px;
@@ -86,6 +99,68 @@ export const DIR_BROWSER_CSS = `
     color: var(--dsw-alias-label-primary);
     background: var(--dsw-alias-interactive-bg-hover);
   }
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-tool[aria-pressed='true'],
+[data-dsh-sft-dir-page] .dsh-sft-dir-tool[aria-expanded='true'] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+[data-dsh-sft-dir-page] .dsh-sft-open-menu-anchor {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+}
+[data-dsh-sft-dir-page] .dsh-sft-open-split {
+  display: inline-flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: 24px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 6px);
+  box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l4);
+  font-family: var(--dsw-font-family);
+}
+[data-dsh-sft-dir-page] .dsh-sft-open-main,
+[data-dsh-sft-dir-page] .dsh-sft-open-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-dsh-sft-dir-page] .dsh-sft-open-main {
+  gap: 4px;
+  min-width: 24px;
+  padding: 3px 5px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-open-chevron {
+  min-width: 24px;
+  padding: 3px 4px 3px 3px;
+  border-left: 0.5px solid var(--dsw-alias-border-l4);
+  color: var(--dsw-alias-label-secondary);
+}
+[data-dsh-sft-dir-page] .dsh-sft-open-main:focus-visible,
+[data-dsh-sft-dir-page] .dsh-sft-open-chevron:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+@media (hover: hover) {
+  [data-dsh-sft-dir-page] .dsh-sft-open-main:hover:not(:disabled),
+  [data-dsh-sft-dir-page] .dsh-sft-open-chevron:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+[data-dsh-sft-dir-page] .dsh-sft-open-main:disabled,
+[data-dsh-sft-dir-page] .dsh-sft-open-chevron:disabled {
+  cursor: default;
+}
+[data-dsh-sft-dir-page] .dsh-sft-open-app-icon {
+  object-fit: contain;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-content {
   position: relative;
@@ -165,6 +240,7 @@ export function getCachedExpandedDirs(sessionId: string, dir: string): readonly 
 /** 清空全部目录浏览状态缓存（功能行停用或单测重置时调用）。 */
 export function clearDirBrowserStateCache(): void {
   dirBrowserStateCache.clear();
+  clearOpenInAppCache();
 }
 
 registerDirBrowserCacheCleaner(clearDirBrowserStateCache);
@@ -236,6 +312,7 @@ function treeRootKeyOf(dirPath: string): string {
 export function createDirBrowserTabComponents(
   sidebarRight: SidebarRightLike | undefined,
   t: (key: PracticalToolKey) => string,
+  onNotify?: (message: string, ok?: boolean) => void,
 ) {
   function DirBrowserTabTitle(props: DirBrowserSlotProps) {
     const info = props.useTabInfo();
@@ -427,21 +504,6 @@ export function createDirBrowserTabComponents(
       [contextMenu, sessionId],
     );
 
-    const backToWorkspace = useCallback(() => {
-      if (sessionId === '' || cwd === undefined) return;
-      if (typeof sidebarRight?.openTabIn === 'function') {
-        sidebarRight.openTabIn(sessionId, 'files', {
-          replaceTab: tab.id,
-          ...(panel?.id === undefined ? {} : { paneId: panel.id }),
-        });
-      } else {
-        sidebarRight?.openTab?.('files', { replaceTab: tab.id });
-      }
-    }, [cwd, panel?.id, sessionId, tab.id]);
-
-    const showBackHome =
-      cwd !== undefined && dir !== '' && pathCompareKey(cwd) !== pathCompareKey(dir);
-
     const rootTriggerProps =
       dir !== '' && sessionId !== ''
         ? (contextMenu?.getTriggerProps({ kind: 'directory', value: { sessionId, path: dir } }) ??
@@ -457,34 +519,21 @@ export function createDirBrowserTabComponents(
             data-files-path=""
             {...rootTriggerProps}
           />
-          {showBackHome && (
-            <Tooltip
-              label={t('sidebarFileTools.ops.dirBrowser.backToWorkspace')}
-              side="bottom"
-              delayMs={500}
-            >
-              <button
-                type="button"
-                className="dsh-sft-dir-tool"
-                aria-label={t('sidebarFileTools.ops.dirBrowser.backToWorkspace')}
-                data-dsh-sft-dir-home="true"
-                onClick={backToWorkspace}
-              >
-                <IconFolderCloseRegular />
-              </button>
-            </Tooltip>
-          )}
           <Tooltip label={t('sidebarFileTools.ops.dirBrowser.reload')} side="bottom" delayMs={500}>
             <button
               type="button"
               className="dsh-sft-dir-tool"
               aria-label={t('sidebarFileTools.ops.dirBrowser.reload')}
+              data-files-reload=""
               data-dsh-sft-dir-reload="true"
               onClick={() => setReloadTick((n) => n + 1)}
             >
               <IconRefreshOutlineRegular />
             </button>
           </Tooltip>
+          <div className="dsh-sft-dir-external-actions">
+            <DirOpenInAppAction absolutePath={dir} t={t} onNotify={onNotify} />
+          </div>
         </div>
         <div className="dsh-sft-dir-content" data-files-content="">
           <aside className="dsh-sft-dir-navigator" data-files-state="tree" data-files-root={dir}>

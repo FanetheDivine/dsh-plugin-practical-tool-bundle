@@ -37,12 +37,12 @@ description: "Task list for folder tab header sync, directory search, and Ctrl+F
 
 ### Tests for User Story 1
 
-- [ ] T004 [US1] 在 `tests/client-dir-search-and-shortcuts.test.ts` 新增外部应用目录解析与偏好存储纯函数边界单测（覆盖 `resolveOpenInAppCatalog`、`readOpenInAppChoice`、`writeOpenInAppChoice` 的未知应用过滤、空列表、有效偏好命中、失效偏好回退与存储异常）
+- [X] T004 [US1] 在 `tests/client-dir-search-and-shortcuts.test.ts` 新增外部应用目录解析与偏好存储纯函数边界单测（覆盖 `resolveOpenInAppCatalog`、`readOpenInAppChoice`、`writeOpenInAppChoice` 的未知应用过滤、空列表、有效偏好命中、失效偏好回退与存储异常）
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] 新建 `src/client/sidebar-file-tools/dir-open-in-app.tsx` 实现 `resolveOpenInAppCatalog`、`readOpenInAppChoice`、`writeOpenInAppChoice` 与 `DirOpenInAppAction` 拆分按钮组件（遵循 `data-model.md` 的 `OpenInAppCatalog.apps` 与 `OpenInAppCatalog.preferred`，对接 `GET open-in-app/apps`、`GET open-in-app/icon/<id>`、`POST open-in-app/open` 与共享 `localStorage['dsh.open-in-app.choice']`）
-- [ ] T006 [US1] 更新 `src/client/sidebar-file-tools/dir-browser-tab.tsx`、`src/client/sidebar-file-tools/index.tsx` 与 `src/client/locales.ts`：移除 `showBackHome`/`backToWorkspace`、`data-dsh-sft-dir-home` 按钮、对应词条与无用图标导入，接入 `DirOpenInAppAction` 与外部打开错误通知回调，同步顶栏 `DIR_BROWSER_CSS` 布局与 `data-files-reload` 属性
+- [X] T005 [US1] 新建 `src/client/sidebar-file-tools/dir-open-in-app.tsx` 实现 `resolveOpenInAppCatalog`、`readOpenInAppChoice`、`writeOpenInAppChoice` 与 `DirOpenInAppAction` 拆分按钮组件（遵循 `data-model.md` 的 `OpenInAppCatalog.apps` 与 `OpenInAppCatalog.preferred`，对接 `GET open-in-app/apps`、`GET open-in-app/icon/<id>`、`POST open-in-app/open` 与共享 `localStorage['dsh.open-in-app.choice']`）
+- [X] T006 [US1] 更新 `src/client/sidebar-file-tools/dir-browser-tab.tsx`、`src/client/sidebar-file-tools/index.tsx` 与 `src/client/locales.ts`：移除 `showBackHome`/`backToWorkspace`、`data-dsh-sft-dir-home` 按钮、对应词条与无用图标导入，接入 `DirOpenInAppAction` 与外部打开错误通知回调，同步顶栏 `DIR_BROWSER_CSS` 布局与 `data-files-reload` 属性
 
 **Checkpoint**: US1 顶栏对齐与外部应用打开独立可测，通过 `pnpm format && pnpm check`。
 

@@ -243,6 +243,7 @@ function createTranslator(ctx: Context): (key: PracticalToolKey) => string {
 function createLazyDirBrowserTabComponents(
   sidebarRight: SidebarRightLike | undefined,
   t: (key: PracticalToolKey) => string,
+  onNotify?: (message: string, ok?: boolean) => void,
 ) {
   type DirTabComponents = ReturnType<typeof createDirBrowserTabComponents>;
 
@@ -274,7 +275,7 @@ function createLazyDirBrowserTabComponents(
         process.env.VITEST ? () => import('./dir-browser-tab.tsx') : undefined,
       ).then((mod) => {
         if (!cancelled) {
-          const components = mod.createDirBrowserTabComponents(sidebarRight, t);
+          const components = mod.createDirBrowserTabComponents(sidebarRight, t, onNotify);
           setBody(() => components.DirBrowserTabBody);
         }
       });
@@ -521,6 +522,7 @@ export function installSidebarFileTools(ctx: Context): void {
       const { DirBrowserTabTitle, DirBrowserTabBody } = createLazyDirBrowserTabComponents(
         sidebarRight,
         translate,
+        (message, ok) => fileOpsBridge.getContextMenus()?.notify?.(message, ok),
       );
       disposers.push(
         sidebarRightTabs.register({
