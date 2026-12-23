@@ -15,3 +15,23 @@
   - 原则 II：单测仅在纯 Node 环境验证纯逻辑函数输入输出与边界情况，禁止测试 CSS 字面值、提示词原文、假 DOM 与自指 mock；涉及前端 UI、DOM 与宿主交互的变更须完成隔离实机测试。
   - 原则 V：全部跟踪文件仅包含仓库内相对路径或公网 URL，不含本机绝对路径。
   - 原则 VI：行高亮背景复刻宿主原版样式并复用 `--dsw-alias-interactive-bg-hover-accent` 主题令牌，自动适配宿主明暗主题。
+
+## Technical Decisions
+
+### Decision 1: 独立纯函数行导航协调器 `line-navigation.ts`
+
+- **Decision**: 新增 `src/client/sidebar-file-tools/line-navigation.ts`，提供 `normalizeNavigationLine`、`clampLineNumber`、`resolveNavigationKey` 与 `LineNavigationTracker`（及单例 `lineNavigationTracker`），将行号规范化、等待正文就绪、退出草稿渲染态、按 `navigation.revision` 去重与错误结算全部收敛为无 DOM / 无 React 的纯逻辑状态机。
+- **Rationale**: 使行导航状态迁移在纯 Node 环境下可直接按函数输入输出完整测试（满足宪章原则 II），同时避免 `EditableDocumentBody` 散落多处 `useRef` 竞态判断。
+- **Alternatives considered**: 直接在 `EditableDocumentBody` 内联多个 `useRef` 与 `useEffect`——难以在纯 Node 环境单测且容易与 `setDoc` 产生竞态。
+
+### Decision 2: 双关键帧交替重启行高亮动画
+
+- **Decision**: `EditableCodeEditor.revealLine` 保留 `data-textpreview-mark="<line>"` 属性并新增 `data-dsh-sft-mark-phase="a" | "b"` 交替切换，配合 `EDITOR_STYLE_CSS` 中引用 `--dsw-alias-interactive-bg-hover-accent` 的两条等价 2 秒渐隐 `@keyframes`。
+- **Rationale**: 即使在 2 秒动画尚未结束时再次点击同一行号，属性变化可由浏览器原生立刻重启 CSS 动画，无需强制同步回流（forced reflow），并完整对齐宿主原版视觉与明暗主题。
+- **Alternatives considered**: 先清除再 `requestAnimationFrame` 重新设置属性——跨帧闪烁且增加定时器/帧取消状态复杂度。
+
+### Decision 3: 简洁模式提示词行号标签写法
+
+- **Decision**: 在 `src/codex-behavior/prompts.ts` 的 `COMMUNICATION` 中保持 GitHub `#L<n>` / `#L<n>-L<m>` 链接目标格式，补充 `:line` / `:start-end` 标签规则及 `[file.ts:10](/abs/path#L10)`、`[file.ts:10-20](/abs/path#L10-L20)`、`[file.ts:10](C:/path#L10)` 示例。
+- **Rationale**: 兼顾标准 Markdown 链接跨平台兼容性与界面展示可读性，与 DSH 原生解析器及用户明确要求一致。
+- **Alternatives considered**: 改为目标使用冒号后缀 `:10-20`——与用户要求不符且在通用 Markdown 渲染器中兼容性不如 `#L`。
