@@ -25,6 +25,11 @@ import {
   setRuleEnabled,
   writeDirSearchPreferences,
 } from '../src/client/sidebar-file-tools/dir-search-model.ts';
+import {
+  classifyFileSearchShortcutTarget,
+  type FileSearchTargetFlags,
+  isFileSearchShortcut,
+} from '../src/client/sidebar-file-tools/file-shortcuts.ts';
 
 const t = (key: PracticalToolKey): string => zh[key];
 
@@ -202,5 +207,163 @@ describe('dir-search-model pure logic', () => {
     expect(resolveEmptyHintKey({ rules: oneRule, showHidden: false, respectGitignore: true })).toBe(
       'sidebarFileTools.ops.dirBrowser.search.emptyHint.all',
     );
+  });
+});
+
+describe('file search Ctrl+F / Cmd+F shortcut pure logic', () => {
+  it('isFileSearchShortcut 按平台严格匹配单修饰键 F 并忽略组合态与额外修饰键', () => {
+    expect(
+      isFileSearchShortcut({
+        key: 'f',
+        code: 'KeyF',
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        isMac: false,
+      }),
+    ).toBe(true);
+    expect(
+      isFileSearchShortcut({
+        key: 'F',
+        code: 'KeyF',
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        shiftKey: false,
+        isMac: true,
+      }),
+    ).toBe(true);
+    expect(
+      isFileSearchShortcut({
+        key: 'f',
+        code: 'KeyF',
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        isMac: true,
+      }),
+    ).toBe(false);
+    expect(
+      isFileSearchShortcut({
+        key: 'f',
+        code: 'KeyF',
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        shiftKey: false,
+        isMac: false,
+      }),
+    ).toBe(false);
+    expect(
+      isFileSearchShortcut({
+        key: 'f',
+        code: 'KeyF',
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: true,
+        isMac: false,
+      }),
+    ).toBe(false);
+    expect(
+      isFileSearchShortcut({
+        key: 'f',
+        code: 'KeyF',
+        ctrlKey: true,
+        metaKey: false,
+        altKey: true,
+        shiftKey: false,
+        isMac: false,
+      }),
+    ).toBe(false);
+    expect(
+      isFileSearchShortcut({
+        key: 'f',
+        code: 'KeyF',
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        isComposing: true,
+        isMac: false,
+      }),
+    ).toBe(false);
+    expect(
+      isFileSearchShortcut({
+        key: 'g',
+        code: 'KeyG',
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        isMac: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('classifyFileSearchShortcutTarget 精准放行编辑器/终端/弹窗/对话区并在文件 Tab 内命中', () => {
+    const baseFlags: FileSearchTargetFlags = {
+      inDialog: false,
+      inEditor: false,
+      inTerminal: false,
+      inInlineTreeInput: false,
+      inTextInput: false,
+      inFilePage: false,
+      inFilePagePathBar: false,
+      inFilePageSearchInput: false,
+      inRightSidebarPanel: false,
+      isDocumentRootFocus: false,
+      lastPointerInFilePage: false,
+    };
+
+    expect(
+      classifyFileSearchShortcutTarget({ ...baseFlags, inEditor: true, inFilePage: true }),
+    ).toBe('ignore');
+    expect(classifyFileSearchShortcutTarget({ ...baseFlags, inTerminal: true })).toBe('ignore');
+    expect(
+      classifyFileSearchShortcutTarget({ ...baseFlags, inDialog: true, inFilePage: true }),
+    ).toBe('ignore');
+    expect(
+      classifyFileSearchShortcutTarget({ ...baseFlags, inInlineTreeInput: true, inFilePage: true }),
+    ).toBe('ignore');
+    expect(classifyFileSearchShortcutTarget({ ...baseFlags, inTextInput: true })).toBe('ignore');
+    expect(
+      classifyFileSearchShortcutTarget({
+        ...baseFlags,
+        inTextInput: true,
+        inFilePage: true,
+        inFilePagePathBar: true,
+      }),
+    ).toBe('blur-path-and-open');
+    expect(
+      classifyFileSearchShortcutTarget({
+        ...baseFlags,
+        inTextInput: true,
+        inFilePage: true,
+        inFilePageSearchInput: true,
+      }),
+    ).toBe('focus-existing-search');
+    expect(classifyFileSearchShortcutTarget({ ...baseFlags, inFilePage: true })).toBe(
+      'open-in-page',
+    );
+    expect(classifyFileSearchShortcutTarget({ ...baseFlags, inRightSidebarPanel: true })).toBe(
+      'open-in-panel',
+    );
+    expect(
+      classifyFileSearchShortcutTarget({
+        ...baseFlags,
+        isDocumentRootFocus: true,
+        lastPointerInFilePage: true,
+      }),
+    ).toBe('open-in-last-page');
+    expect(
+      classifyFileSearchShortcutTarget({
+        ...baseFlags,
+        isDocumentRootFocus: true,
+        lastPointerInFilePage: false,
+      }),
+    ).toBe('ignore');
   });
 });

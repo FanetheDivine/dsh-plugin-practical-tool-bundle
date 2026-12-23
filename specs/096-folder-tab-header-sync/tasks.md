@@ -80,11 +80,11 @@ description: "Task list for folder tab header sync, directory search, and Ctrl+F
 
 ### Tests for User Story 3
 
-- [ ] T015 [US3] 在 `tests/client-dir-search-and-shortcuts.test.ts` 扩充 `isFileSearchShortcut` 与 `classifyFileSearchShortcutTarget` 边界单测（覆盖 Windows/Linux `Ctrl+F`、macOS `Cmd+F`、大小写与 `KeyF`、组合 `Alt`/`Shift`、IME `isComposing`，以及编辑器、Diff、终端、弹窗、对话输入框、路径栏、搜索框与文件树上下文判定）
+- [X] T015 [US3] 在 `tests/client-dir-search-and-shortcuts.test.ts` 扩充 `isFileSearchShortcut` 与 `classifyFileSearchShortcutTarget` 边界单测（覆盖 Windows/Linux `Ctrl+F`、macOS `Cmd+F`、大小写与 `KeyF`、组合 `Alt`/`Shift`、IME `isComposing`，以及编辑器、Diff、终端、弹窗、对话输入框、路径栏、搜索框与文件树上下文判定）
 
 ### Implementation for User Story 3
 
-- [ ] T016 [US3] 在 `src/client/sidebar-file-tools/file-shortcuts.ts` 导出 `isFileSearchShortcut`、`classifyFileSearchShortcutTarget` 并在 `installFileShortcuts` 捕获阶段接入 `Ctrl+F` / `Cmd+F` 处理：跟踪最近指针交互所属右侧栏面板，精准定位当前可见 `[data-files-page]`，在路径栏输入态先失焦复位，随后展开（若收起）并聚焦选中目标 `input[data-files-search]`
+- [X] T016 [US3] 在 `src/client/sidebar-file-tools/file-shortcuts.ts` 导出 `isFileSearchShortcut`、`classifyFileSearchShortcutTarget` 并在 `installFileShortcuts` 捕获阶段接入 `Ctrl+F` / `Cmd+F` 处理：跟踪最近指针交互所属右侧栏面板，精准定位当前可见 `[data-files-page]`，在路径栏输入态先失焦复位，随后展开（若收起）并聚焦选中目标 `input[data-files-search]`
 
 **Checkpoint**: US1、US2、US3 全部完成，通过 `pnpm format && pnpm check`。
 
