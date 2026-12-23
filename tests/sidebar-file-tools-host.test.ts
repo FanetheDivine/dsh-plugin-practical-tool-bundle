@@ -1,7 +1,9 @@
 // 右侧文件栏增强宿主服务与路由测试：任意路径文本读取、手动保存、冲突校验、旧配置兼容与路由卸载。
+
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Context as CordisContext, Service as CordisService } from '@deepseek-ai/cordis';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type {
@@ -15,7 +17,7 @@ import {
   type HostFsLike,
   parseFileWriteRequest,
 } from '../src/sidebar-file-tools/file-io.ts';
-import { apply } from '../src/sidebar-file-tools/index.ts';
+import { apply, mountSidebarTerminalUtf8 } from '../src/sidebar-file-tools/index.ts';
 import type { Context } from '../src/types.ts';
 import { makeCtx } from './helpers.ts';
 
@@ -296,5 +298,68 @@ describe('sidebar-file-tools 文本文件读写与冲突保护', () => {
     const bigWrite = await io.write({ path: bigFile, content: 'b'.repeat(100) });
     expect(bigWrite.ok).toBe(false);
     if (!bigWrite.ok) expect(bigWrite.status).toBe(413);
+  });
+
+  it('在 Windows 宿主挂载 subprocess.spawnTerminal UTF-8 桥接并在卸载时还原', () => {
+    const base = makeCtx();
+    const calls: Array<Record<string, string | undefined> | undefined> = [];
+    const subprocess = {
+      spawnTerminal(spec: { readonly env?: Record<string, string | undefined> }) {
+        calls.push(spec.env);
+        return { pid: 100 };
+      },
+    };
+    const original = subprocess.spawnTerminal;
+    const ctx = Object.assign(base, {
+      inject(deps: string[], cb: (scope: unknown) => void) {
+        if (deps.includes('subprocess')) cb(Object.assign(base, { subprocess }));
+      },
+    }) as unknown as Context & { _dispose: () => void };
+
+    mountSidebarTerminalUtf8(ctx, { platform: 'win32', baseEnv: {} });
+    expect(subprocess.spawnTerminal).not.toBe(original);
+
+    subprocess.spawnTerminal({ env: { DSH_SESSION_ID: 's1' } });
+    subprocess.spawnTerminal({ env: { LANG: 'zh_CN.UTF-8' } });
+    expect(calls).toEqual([{ DSH_SESSION_ID: 's1', LANG: 'C.UTF-8' }, { LANG: 'zh_CN.UTF-8' }]);
+
+    ctx._dispose();
+    expect(subprocess.spawnTerminal).toBe(original);
+
+    subprocess.spawnTerminal({ env: { DSH_SESSION_ID: 's2' } });
+    expect(calls[2]).toEqual({ DSH_SESSION_ID: 's2' });
+  });
+
+  it('在真实 Cordis Service Proxy 环境下挂载并在 fiber.dispose() 时完整还原 spawnTerminal', async () => {
+    const calls: Array<Record<string, string | undefined> | undefined> = [];
+    class FakeSubprocessService extends CordisService {
+      constructor(ctx: CordisContext) {
+        super(ctx, 'subprocess');
+      }
+      spawnTerminal(spec: { readonly env?: Record<string, string | undefined> }) {
+        calls.push(spec.env);
+        return { pid: 200 };
+      }
+    }
+
+    const root = new CordisContext();
+    root.plugin(FakeSubprocessService);
+    const fiber = root.plugin((pluginCtx) => {
+      mountSidebarTerminalUtf8(pluginCtx as unknown as Context, {
+        platform: 'win32',
+        baseEnv: {},
+      });
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const service = root.get('subprocess' as never) as {
+      spawnTerminal(spec: { readonly env?: Record<string, string | undefined> }): unknown;
+    };
+    service.spawnTerminal({ env: { DSH_SESSION_ID: 'cordis-1' } });
+    expect(calls[0]).toEqual({ DSH_SESSION_ID: 'cordis-1', LANG: 'C.UTF-8' });
+
+    await fiber.dispose();
+    service.spawnTerminal({ env: { DSH_SESSION_ID: 'cordis-2' } });
+    expect(calls[1]).toEqual({ DSH_SESSION_ID: 'cordis-2' });
   });
 });

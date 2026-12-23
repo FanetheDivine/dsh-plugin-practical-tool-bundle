@@ -2,6 +2,7 @@
  * 右侧文件栏增强宿主功能行：注册文本文件全量读写路由与文件操作路由。
  * 导出 name 与 apply；行停用时路由随 effect 卸载。
  */
+import { installTerminalUtf8Bridge, type TerminalUtf8BridgeOptions } from '../git-bash-utf8.ts';
 import { ROW_IDS, SIDEBAR_FILE_TOOLS_FILE_PATH, SIDEBAR_FILE_TOOLS_OPS_PATHS } from '../rows.ts';
 import type { Context } from '../types.ts';
 import { jsonResponse } from '../utils.ts';
@@ -56,11 +57,34 @@ function readWorkspaceFiles(ctx: Context): WorkspaceFilesScopeLike | undefined {
 }
 
 /**
- * 启用功能行时注册文本文件读写与文件操作路由。
+ * 注入宿主 `subprocess` 服务并挂载 Windows 终端 `LANG=C.UTF-8` 桥接。
+ * @param ctx - 宿主上下文。
+ * @param options - 可选平台与基础环境覆盖（用于单元测试）。
+ */
+export function mountSidebarTerminalUtf8(
+  ctx: Context,
+  options: TerminalUtf8BridgeOptions = {},
+): void {
+  ctx.inject(['subprocess'], (injected) => {
+    const subCtx = injected as Context & { readonly subprocess?: unknown };
+    const rawSubprocess =
+      (typeof subCtx.get === 'function' ? subCtx.get('subprocess' as never) : undefined) ??
+      subCtx.subprocess;
+    if (rawSubprocess === undefined) return;
+    subCtx.effect(
+      () => installTerminalUtf8Bridge(rawSubprocess, options),
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools terminal utf8 bridge',
+    );
+  });
+}
+
+/**
+ * 启用功能行时注册文本文件读写、文件操作路由与终端 UTF-8 桥接。
  * @param ctx - 宿主上下文。
  * @param _config - 保留参数以兼容旧 profile 行配置（如残留字段），运行时忽略。
  */
 export function apply(ctx: Context, _config?: unknown): void {
+  mountSidebarTerminalUtf8(ctx);
   const fileIoService = createSidebarFileIoService({
     fs: () => readHostFs(ctx),
     workspaceFiles: () => readWorkspaceFiles(ctx),
