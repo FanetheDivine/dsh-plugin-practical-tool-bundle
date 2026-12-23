@@ -42,8 +42,8 @@ description: "Task list for syncing template release polling scripts and quiet b
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] 更新 `package.json` 的 `scripts.dev`（`tsdown --watch --logLevel warn`）与 `scripts.build`（`tsdown --logLevel warn && tsc -p tsconfig.build.json && pnpm run test:dist --reporter=minimal --silent=passed-only`）
-- [ ] T007 [US2] 运行 `pnpm build` 验证 `tsdown` 阶段静默输出及产物与 `test:dist` 全部通过
+- [X] T006 [US2] 更新 `package.json` 的 `scripts.dev`（`tsdown --watch --logLevel warn`）与 `scripts.build`（`tsdown --logLevel warn && tsc -p tsconfig.build.json && pnpm run test:dist --reporter=minimal --silent=passed-only`）
+- [X] T007 [US2] 运行 `pnpm build` 验证 `tsdown` 阶段静默输出及产物与 `test:dist` 全部通过
 
 **Checkpoint**: User Story 2 独立可用并验证通过。
 
