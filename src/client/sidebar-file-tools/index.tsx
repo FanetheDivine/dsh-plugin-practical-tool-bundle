@@ -153,9 +153,7 @@ export function collectKnownCwds(ctx: Context): readonly string[] {
       for (const item of Object.values(rec.byId as Record<string, unknown>)) visit(item);
     }
     if (typeof rec.projectionsBySession === 'object' && rec.projectionsBySession !== null) {
-      for (const projection of Object.values(
-        rec.projectionsBySession as Record<string, unknown>,
-      )) {
+      for (const projection of Object.values(rec.projectionsBySession as Record<string, unknown>)) {
         if (typeof projection !== 'object' || projection === null) continue;
         const values = (projection as { readonly values?: unknown }).values;
         if (typeof values === 'object' && values !== null) {

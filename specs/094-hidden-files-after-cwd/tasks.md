@@ -50,9 +50,9 @@
 
 **Independent Test**: `pnpm format && pnpm run full-check` 退出码为 0，且在隔离 DSH 0.3.0-rc.2 实机上验证 `change_workdir` 前后侧栏隐藏文件显示与手动关闭记忆正常、控制台零报错。
 
-- [ ] T004 [P] 更新 `docs/how-it-works.md`（补充已知工作区目录收集包含 `workingDirectory` 投影）并在 `CHANGELOG.md` 的 `## Unreleased` 记录本次修复
-- [ ] T005 [Real-Device: DSH] 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/094-hidden-files-after-cwd/quickstart.md` 在隔离 DSH 0.3.0-rc.2 实机执行验证（先跑通基线脚本，再验证根目录与 `change_workdir` 切换子目录后侧栏均显示隐藏文件、`[data-files-show-hidden]` 状态正确、手动关闭保留、控制台零报错），验证后清理临时目录并确认主工作区干净
-- [ ] T006 审查新增测试符合 `.specify/constitution.md` 原则 II 后运行 `pnpm format && pnpm run full-check`，确认类型检查、lint、源码单测、构建与产物测试全部通过（退出码 0）
+- [X] T004 [P] 更新 `docs/how-it-works.md`（补充已知工作区目录收集包含 `workingDirectory` 投影）并在 `CHANGELOG.md` 的 `## Unreleased` 记录本次修复
+- [X] T005 [Real-Device: DSH] 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/094-hidden-files-after-cwd/quickstart.md` 在隔离 DSH 0.3.0-rc.2 实机执行验证（先跑通基线脚本，再验证根目录与 `change_workdir` 切换子目录后侧栏均显示隐藏文件、`[data-files-show-hidden]` 状态正确、手动关闭保留、控制台零报错），验证后清理临时目录并确认主工作区干净
+- [X] T006 审查新增测试符合 `.specify/constitution.md` 原则 II 后运行 `pnpm format && pnpm run full-check`，确认类型检查、lint、源码单测、构建与产物测试全部通过（退出码 0）
 
 ---
 
