@@ -1,6 +1,8 @@
 // 精简工具 Schema 行测试：仅移除沙箱提权参数并保留原始顶层描述、PTC 跳过、tools/change 重同步与热卸载恢复。
 import { describe, expect, it, vi } from 'vitest';
 
+import { BASH_DESCRIPTION, decorateBashTool } from '../src/bash-instead-of-pwsh/description.ts';
+import { applyInPlaceToolPatch, restoreInPlaceTool } from '../src/slim-tool-schema/in-place.ts';
 import {
   type AgentLike,
   apply,
@@ -9,10 +11,17 @@ import {
   usesCustomExecutor,
 } from '../src/slim-tool-schema/index.ts';
 import {
+  isSlimShellTarget,
   slimToolDefinition,
+  stripInvalidDescriptionArg,
   stripSandboxParameters,
+  stripShellDescriptionGuidance,
   type ToolDefinitionLike,
 } from '../src/slim-tool-schema/transform.ts';
+import {
+  notifyShellToolsChanged,
+  releaseScopedShellShadow,
+} from '../src/tool-change-coordinator.ts';
 import { makeCtx } from './helpers.ts';
 
 /** 造一个带沙箱提权参数的工具定义。 */
@@ -22,8 +31,13 @@ function makeTool(
   extraProps: Record<string, unknown> = {},
   required: string[] = ['command', 'description'],
 ): ToolDefinitionLike {
-  const execute = vi.fn(async () => ({ ok: true }));
-  const presentCall = vi.fn(() => ({ card: 'terminal' }));
+  const execute = vi.fn(async (args: unknown) => ({ ok: true, args }));
+  const presentCall = vi.fn((args: unknown) => ({ card: 'terminal', args }));
+  const presentResult = vi.fn((args: unknown, result: unknown) => ({
+    card: 'terminal',
+    args,
+    result,
+  }));
   return {
     name: toolName,
     description,
@@ -39,6 +53,7 @@ function makeTool(
     output: { schema: { type: 'object' }, render: () => [] },
     execute,
     presentCall,
+    presentResult,
   };
 }
 
@@ -121,16 +136,60 @@ function makeHost(options: { customExecutor?: boolean } = {}) {
 }
 
 describe('slimToolDefinition 纯变换', () => {
-  it('移除 bash/pwsh/edit/write 的 sandbox_permissions 与 justification，并保留各自原有顶层描述', () => {
+  it('stripShellDescriptionGuidance 移除句中与句尾的 description 顺序引导句并保持无匹配原引用', () => {
+    const tail =
+      'Execute a bash command. Long output is truncated. Provide `description` before `command` in the arguments.';
+    expect(stripShellDescriptionGuidance(tail)).toBe(
+      'Execute a bash command. Long output is truncated.',
+    );
+
+    const middle =
+      'Long output is truncated. Provide `description` before `command` in the arguments. Before any delete or move, verify paths.';
+    expect(stripShellDescriptionGuidance(middle)).toBe(
+      'Long output is truncated. Before any delete or move, verify paths.',
+    );
+
+    const untouched = 'Execute a bash command in local Windows Git Bash (MSYS2).';
+    expect(stripShellDescriptionGuidance(untouched)).toBe(untouched);
+    expect(stripShellDescriptionGuidance('')).toBe('');
+  });
+
+  it('stripInvalidDescriptionArg 仅剥离空串、纯空白与非字符串 description，合法非空与缺失均原样返回', () => {
+    expect(stripInvalidDescriptionArg(null)).toBeNull();
+    expect(stripInvalidDescriptionArg(undefined)).toBeUndefined();
+    expect(stripInvalidDescriptionArg('ls')).toBe('ls');
+
+    const noDesc = { command: 'git status' };
+    expect(stripInvalidDescriptionArg(noDesc)).toBe(noDesc);
+
+    const validDesc = { command: 'git status', description: 'Show git status' };
+    expect(stripInvalidDescriptionArg(validDesc)).toBe(validDesc);
+
+    for (const bad of ['', '   ', '\t\n', null, undefined, 123, false]) {
+      const result = stripInvalidDescriptionArg({ command: 'ls', description: bad }) as Record<
+        string,
+        unknown
+      >;
+      expect(result).toEqual({ command: 'ls' });
+      expect(Object.hasOwn(result, 'description')).toBe(false);
+    }
+  });
+
+  it('移除 bash/pwsh 的沙箱参数、description 参数与顶层引导句，edit/write 仅移除沙箱参数', async () => {
+    expect(isSlimShellTarget('bash')).toBe(true);
+    expect(isSlimShellTarget('pwsh')).toBe(true);
+    expect(isSlimShellTarget('edit')).toBe(false);
+    expect(isSlimShellTarget('write')).toBe(false);
+
     const bash = makeTool(
       'bash',
-      'Execute a bash command in local Windows Git Bash (MSYS2).',
+      'Execute a bash command. Provide `description` before `command` in the arguments.',
       { command: { type: 'string' }, description: { type: 'string' } },
       ['command', 'description'],
     );
     const pwsh = makeTool(
       'pwsh',
-      'Execute a PowerShell command.',
+      'Execute a PowerShell command. Provide `description` before `command` in the arguments. Check paths.',
       { command: { type: 'string' }, description: { type: 'string' } },
       ['command', 'description'],
     );
@@ -152,8 +211,8 @@ describe('slimToolDefinition 纯变换', () => {
     const slimEdit = slimToolDefinition(edit);
     const slimWrite = slimToolDefinition(write);
 
-    expect(slimBash?.description).toBe(bash.description);
-    expect(slimPwsh?.description).toBe(pwsh.description);
+    expect(slimBash?.description).toBe('Execute a bash command.');
+    expect(slimPwsh?.description).toBe('Execute a PowerShell command. Check paths.');
     expect(slimEdit?.description).toBe(edit.description);
     expect(slimWrite?.description).toBe(write.description);
 
@@ -162,16 +221,61 @@ describe('slimToolDefinition 纯变换', () => {
       expect(props).not.toHaveProperty('sandbox_permissions');
       expect(props).not.toHaveProperty('justification');
     }
-    // 保留 bash/pwsh 的 description 入参字段与必填项
-    const bashProps = (slimBash?.parameters.properties ?? {}) as Record<string, unknown>;
-    expect(bashProps.description).toBeDefined();
-    expect(slimBash?.parameters.required).toEqual(['command', 'description']);
-    // 保留原始执行回调与呈现回调引用
-    expect(slimBash?.execute).toBe(bash.execute);
-    expect(slimBash?.presentCall).toBe(bash.presentCall);
+
+    for (const slim of [slimBash, slimPwsh]) {
+      const props = (slim?.parameters.properties ?? {}) as Record<string, unknown>;
+      expect(props).not.toHaveProperty('description');
+      expect(slim?.parameters.required).toEqual(['command']);
+    }
+
+    // edit/write 保留原始回调引用
+    expect(slimEdit?.execute).toBe(edit.execute);
+    expect(slimEdit?.presentCall).toBe(edit.presentCall);
+    expect(slimWrite?.execute).toBe(write.execute);
+
+    // bash/pwsh 包装回调剥离无效 description，透传省略与合法非空值
+    const bashExec = slimBash?.execute as (args: unknown, exec?: unknown) => Promise<unknown>;
+    const bashPresentCall = slimBash?.presentCall as (args: unknown) => unknown;
+    const bashPresentResult = slimBash?.presentResult as (
+      args: unknown,
+      result: unknown,
+    ) => unknown;
+
+    await bashExec({ command: 'ls', description: '   ' }, { id: 1 });
+    expect(bash.execute).toHaveBeenLastCalledWith({ command: 'ls' }, { id: 1 });
+
+    await bashExec({ command: 'ls', description: 'List files' }, { id: 2 });
+    expect(bash.execute).toHaveBeenLastCalledWith(
+      { command: 'ls', description: 'List files' },
+      { id: 2 },
+    );
+
+    bashPresentCall({ command: 'ls', description: '' });
+    expect(bash.presentCall).toHaveBeenLastCalledWith({ command: 'ls' });
+
+    bashPresentResult({ command: 'ls', description: null }, { text: 'ok' });
+    expect(bash.presentResult).toHaveBeenLastCalledWith({ command: 'ls' }, { text: 'ok' });
   });
 
-  it('非目标工具或不含沙箱提权参数时返回 undefined（不覆盖顶层描述）', () => {
+  it('无沙箱参数但含 description 参数的 Git Bash 仍触发裁剪，无变更工具返回 undefined', () => {
+    const gitBash: ToolDefinitionLike = {
+      name: 'bash',
+      description: 'Run Git Bash. Provide `description` before `command` in the arguments.',
+      parameters: {
+        type: 'object',
+        properties: { command: { type: 'string' }, description: { type: 'string' } },
+        required: ['description', 'command'],
+      },
+      execute: vi.fn(async (a: unknown) => a),
+    };
+    const slimGitBash = slimToolDefinition(gitBash);
+    expect(slimGitBash).toBeDefined();
+    expect(slimGitBash?.description).toBe('Run Git Bash.');
+    expect(
+      (slimGitBash?.parameters.properties ?? {}) as Record<string, unknown>,
+    ).not.toHaveProperty('description');
+    expect(slimGitBash?.parameters.required).toEqual(['command']);
+
     const read = makeTool('read', 'Read file', { file_path: { type: 'string' } }, ['file_path']);
     expect(slimToolDefinition(read)).toBeUndefined();
 
@@ -290,5 +394,149 @@ describe('slim-tool-schema 插件生命周期', () => {
     host.ctx._emit('agent/disposed', { agent: a1 });
     expect(host.scopedTools.get(a1)?.size).toBe(0);
     expect(host.scopedTools.get(a2)?.size).toBe(1);
+  });
+
+  it('changeWorkdir 关闭时对 bashInsteadOfPwsh 自有层 bash 执行可逆原地补丁并支持释放与卸载恢复', async () => {
+    const host = makeHost();
+    const agent = host.makeAgent('session-gitbash', ['@deepseek-ai/dsh-tool-registry-native']);
+    host.liveAgents.push(agent);
+
+    const execSpy = vi.fn(async (args: unknown) => args);
+    const ownBash: ToolDefinitionLike = {
+      name: 'bash',
+      description: 'Original bash description',
+      parameters: {
+        type: 'object',
+        properties: {
+          command: { type: 'string' },
+          description: { type: 'string' },
+        },
+        required: ['description', 'command'],
+      },
+      execute: execSpy,
+    };
+    agent.ctx.tools.register(ownBash);
+    decorateBashTool(ownBash);
+    const decoratedExecute = ownBash.execute;
+
+    apply(host.ctx);
+
+    const patchedProps = (ownBash.parameters.properties ?? {}) as Record<string, unknown>;
+    expect(patchedProps.description).toBeUndefined();
+    expect(ownBash.parameters.required).toEqual(['command']);
+    expect(ownBash.description).toBe(stripShellDescriptionGuidance(BASH_DESCRIPTION));
+    expect(ownBash.description).not.toContain('Provide `description` before `command`');
+
+    await (ownBash.execute as (args: unknown) => Promise<unknown>)({
+      command: 'git status',
+      description: '   ',
+    });
+    expect(execSpy).toHaveBeenLastCalledWith({ command: 'git status' }, undefined);
+
+    // 模拟 bashInsteadOfPwsh 单项释放与重新同步
+    releaseScopedShellShadow(host.ctx as never, agent, 'bash');
+    expect(ownBash.description).toBe(BASH_DESCRIPTION);
+    expect((ownBash.parameters.properties as Record<string, unknown>).description).toBeDefined();
+
+    notifyShellToolsChanged(host.ctx as never, agent);
+    expect((ownBash.parameters.properties as Record<string, unknown>).description).toBeUndefined();
+
+    // 停用 slimToolSchema 后无损恢复 BASH_DESCRIPTION、description 参数与装饰后 execute
+    host.ctx._dispose();
+    expect(ownBash.description).toBe(BASH_DESCRIPTION);
+    expect((ownBash.parameters.properties as Record<string, unknown>).description).toBeDefined();
+    expect(ownBash.parameters.required).toEqual(['description', 'command']);
+    expect(ownBash.execute).toBe(decoratedExecute);
+  });
+});
+
+describe('共享可逆原地补丁（in-place）', () => {
+  it('可补丁并无损恢复 description/parameters/execute/presentCall/presentResult，且支持重复恢复与未补丁恢复', () => {
+    const origExecute = vi.fn(async (a: unknown) => a);
+    const origPresentCall = vi.fn((a: unknown) => a);
+    const origPresentResult = vi.fn((a: unknown, r: unknown) => ({ a, r }));
+    const tool: ToolDefinitionLike = {
+      name: 'bash',
+      description: 'Original desc',
+      parameters: { type: 'object', properties: { command: { type: 'string' } } },
+      execute: origExecute,
+      presentCall: origPresentCall,
+      presentResult: origPresentResult,
+    };
+
+    // 未补丁对象恢复与 build 返回 undefined 均为安全无副作用
+    restoreInPlaceTool(tool);
+    expect(applyInPlaceToolPatch(tool, () => undefined)).toBe(false);
+    expect(tool.description).toBe('Original desc');
+
+    const wrappedExecute = vi.fn(async (a: unknown) => a);
+    const wrappedPresentCall = vi.fn((a: unknown) => a);
+    const wrappedPresentResult = vi.fn((a: unknown, r: unknown) => ({ a, r }));
+    const nextParams = {
+      type: 'object',
+      properties: { command: { type: 'string' } },
+      patched: true,
+    };
+
+    const applied = applyInPlaceToolPatch(tool, (base) => ({
+      ...base,
+      description: 'Patched desc',
+      parameters: nextParams,
+      execute: wrappedExecute,
+      presentCall: wrappedPresentCall,
+      presentResult: wrappedPresentResult,
+    }));
+    expect(applied).toBe(true);
+    expect(tool.description).toBe('Patched desc');
+    expect(tool.parameters).toBe(nextParams);
+    expect(tool.execute).toBe(wrappedExecute);
+    expect(tool.presentCall).toBe(wrappedPresentCall);
+    expect(tool.presentResult).toBe(wrappedPresentResult);
+
+    restoreInPlaceTool(tool);
+    expect(tool.description).toBe('Original desc');
+    expect(tool.execute).toBe(origExecute);
+    expect(tool.presentCall).toBe(origPresentCall);
+    expect(tool.presentResult).toBe(origPresentResult);
+
+    // 重复恢复安全无副作用
+    restoreInPlaceTool(tool);
+    expect(tool.description).toBe('Original desc');
+  });
+
+  it('补丁期间外部更新（如 decorateBashTool）在二次补丁时被捕获为最新原始基线并在恢复时保留', () => {
+    const origExecute = vi.fn(async (a: unknown) => a);
+    const externalExecute = vi.fn(async (a: unknown) => a);
+    const tool: ToolDefinitionLike = {
+      name: 'bash',
+      description: 'Initial desc',
+      parameters: { type: 'object', properties: { command: { type: 'string' } } },
+      execute: origExecute,
+    };
+
+    expect(
+      applyInPlaceToolPatch(tool, (base) => ({
+        ...base,
+        description: `${base.description} [slim1]`,
+        execute: vi.fn(async (a: unknown) => a),
+      })),
+    ).toBe(true);
+
+    // 模拟外部在补丁期间覆盖了 description 与 execute
+    (tool as Record<string, unknown>).description = 'Decorated desc';
+    (tool as Record<string, unknown>).execute = externalExecute;
+
+    expect(
+      applyInPlaceToolPatch(tool, (base) => ({
+        ...base,
+        description: `${base.description} [slim2]`,
+        execute: vi.fn(async (a: unknown) => a),
+      })),
+    ).toBe(true);
+    expect(tool.description).toBe('Decorated desc [slim2]');
+
+    restoreInPlaceTool(tool);
+    expect(tool.description).toBe('Decorated desc');
+    expect(tool.execute).toBe(externalExecute);
   });
 });

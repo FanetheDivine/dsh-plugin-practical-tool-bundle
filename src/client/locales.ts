@@ -261,7 +261,8 @@ export const zh = {
   'agentOptimization.unavailable': '当前环境未提供该行配置。',
   'agentOptimization.readOnly': '当前环境仅支持查看配置。',
   'agentOptimization.slimToolSchema.label': '精简工具 Schema',
-  'agentOptimization.slimToolSchema.hint': '移除 bash、pwsh、edit、write 的权限申请参数。',
+  'agentOptimization.slimToolSchema.hint':
+    '移除 bash、pwsh、edit、write 的权限申请参数，以及 bash 与 pwsh 的 description 参数。',
   'agentOptimization.jobBackgroundWait.label': '后台任务等待规范',
   'agentOptimization.jobBackgroundWait.hint':
     '让慢命令在后台运行并等待完成通知，移除 job_output 的阻塞等待参数。',
@@ -558,7 +559,7 @@ export const en: Record<PracticalToolKey, string> = {
   'agentOptimization.readOnly': 'This environment only allows viewing settings.',
   'agentOptimization.slimToolSchema.label': 'Slim tool schemas',
   'agentOptimization.slimToolSchema.hint':
-    'Removes permission escalation parameters from bash, pwsh, edit, and write.',
+    'Removes permission escalation parameters from bash, pwsh, edit, and write, and removes the description parameter from bash and pwsh.',
   'agentOptimization.jobBackgroundWait.label': 'Background job wait rule',
   'agentOptimization.jobBackgroundWait.hint':
     'Runs slow commands in the background, waits for completion notices, and removes job_output blocking wait parameters.',

@@ -16,6 +16,7 @@ import {
 } from '../src/change-workdir/index.ts';
 import { stripWorkdirFromDescription } from '../src/change-workdir/shell-workdir.ts';
 import { apply as applySlimToolSchema } from '../src/slim-tool-schema/index.ts';
+import { stripShellDescriptionGuidance } from '../src/slim-tool-schema/transform.ts';
 import {
   notifyShellToolsChanged,
   releaseScopedShellShadow,
@@ -515,17 +516,18 @@ function makeShellShadowHost(options: { readonly presetModule?: string } = {}) {
     name,
     description:
       name === 'bash'
-        ? 'Execute a bash command (`bash -c`) and return its stdout/stderr. Each call runs in a fresh shell; pass `workdir` instead of using `cd`. Managed `$DSH_*` variables.'
-        : 'Execute a PowerShell command (`pwsh -Command`) and return its stdout/stderr. Each call runs in a fresh pwsh process; pass `workdir` instead of using `cd`. Paths use native Windows form.',
+        ? 'Execute a bash command (`bash -c`) and return its stdout/stderr. Each call runs in a fresh shell; pass `workdir` instead of using `cd`. Managed `$DSH_*` variables. Provide `description` before `command` in the arguments.'
+        : 'Execute a PowerShell command (`pwsh -Command`) and return its stdout/stderr. Each call runs in a fresh pwsh process; pass `workdir` instead of using `cd`. Paths use native Windows form. Provide `description` before `command` in the arguments.',
     parameters: {
       type: 'object',
       properties: {
         command: { type: 'string' },
+        description: { type: 'string' },
         workdir: { type: 'string' },
         sandbox_permissions: { type: 'string' },
         justification: { type: 'string' },
       },
-      required: ['command', 'workdir'],
+      required: ['command', 'description', 'workdir'],
     },
     execute: async (args) => {
       executeCalls.push({ name, args });
@@ -591,8 +593,10 @@ describe('bash 与 pwsh 的 workdir 移除及多能力协调', () => {
     for (const toolName of ['bash', 'pwsh'] as const) {
       const shadowed = nativeAgent.ctx.tools.get(toolName);
       expect(shadowed?.parameters.properties.workdir).toBeUndefined();
-      expect(shadowed?.parameters.required).toEqual(['command']);
+      expect(shadowed?.parameters.properties.description).toBeDefined();
+      expect(shadowed?.parameters.required).toEqual(['command', 'description']);
       expect(shadowed?.description).not.toContain('pass `workdir` instead of using `cd`');
+      expect(shadowed?.description).toContain('Provide `description` before `command`');
       await shadowed?.execute({ command: 'pwd', workdir: '/outside' });
       shadowed?.presentCall?.({ command: 'pwd', workdir: '/outside' });
     }
@@ -621,7 +625,9 @@ describe('bash 与 pwsh 的 workdir 移除及多能力协调', () => {
     const ptcBash = ptcAgent.ctx.tools.registered('bash');
     expect(ptcBash?.parameters.properties.workdir).toBeUndefined();
     expect(ptcBash?.parameters.properties.sandbox_permissions).toBeDefined();
+    expect(ptcBash?.parameters.properties.description).toBeDefined();
     expect(ptcBash?.description).not.toContain('pass `workdir`');
+    expect(ptcBash?.description).toContain('Provide `description` before `command`');
   });
 
   it('slimToolSchema 与 changeWorkdir 任意启用或关闭顺序均可无冲突协同并精确恢复', async () => {
@@ -659,17 +665,33 @@ describe('bash 与 pwsh 的 workdir 移除及多能力协调', () => {
 
     const combinedBash = agent.ctx.tools.get('bash');
     expect(combinedBash?.parameters.properties.workdir).toBeUndefined();
+    expect(combinedBash?.parameters.properties.description).toBeUndefined();
     expect(combinedBash?.parameters.properties.sandbox_permissions).toBeUndefined();
     expect(combinedBash?.parameters.properties.justification).toBeUndefined();
+    expect(combinedBash?.parameters.required).toEqual(['command']);
+    expect(combinedBash?.description).not.toContain('pass `workdir`');
+    expect(combinedBash?.description).not.toContain('Provide `description` before `command`');
     expect(agent.ctx.tools.get('edit')?.parameters.properties.sandbox_permissions).toBeUndefined();
 
-    // 关闭 changeWorkdir 后，workdir 恢复而 slimToolSchema 保持生效
+    // 运行期同时剥离 workdir 与无效 description，合法非空 description 原样透传
+    await combinedBash?.execute({ command: 'ls', workdir: '/outside', description: '   ' });
+    expect(host.executeCalls.at(-1)).toEqual({ name: 'bash', args: { command: 'ls' } });
+    await combinedBash?.execute({ command: 'ls', workdir: '/outside', description: 'List files' });
+    expect(host.executeCalls.at(-1)).toEqual({
+      name: 'bash',
+      args: { command: 'ls', description: 'List files' },
+    });
+
+    // 关闭 changeWorkdir 后，workdir 恢复而 slimToolSchema（含 description 裁剪）保持生效
     workdirScope._dispose();
     const slimOnlyBash = agent.ctx.tools.get('bash');
     expect(slimOnlyBash?.parameters.properties.workdir).toBeDefined();
+    expect(slimOnlyBash?.parameters.properties.description).toBeUndefined();
     expect(slimOnlyBash?.parameters.properties.sandbox_permissions).toBeUndefined();
+    expect(slimOnlyBash?.description).toContain('pass `workdir`');
+    expect(slimOnlyBash?.description).not.toContain('Provide `description` before `command`');
 
-    // 重新启用 changeWorkdir 后再关闭 slimToolSchema，workdir 保持移除而沙箱参数恢复
+    // 重新启用 changeWorkdir 后再关闭 slimToolSchema，workdir 保持移除而沙箱与 description 参数恢复
     const workdirScope2 = makeCtx();
     Object.assign(workdirScope2 as unknown as Record<string, unknown>, {
       tools: (host.ctx as unknown as { tools: unknown }).tools,
@@ -681,8 +703,62 @@ describe('bash 与 pwsh 的 workdir 移除及多能力协调', () => {
     slimScope._dispose();
     const workdirOnlyBash = agent.ctx.tools.get('bash');
     expect(workdirOnlyBash?.parameters.properties.workdir).toBeUndefined();
+    expect(workdirOnlyBash?.parameters.properties.description).toBeDefined();
     expect(workdirOnlyBash?.parameters.properties.sandbox_permissions).toBeDefined();
+    expect(workdirOnlyBash?.description).toContain('Provide `description` before `command`');
     workdirScope2._dispose();
+  });
+
+  it('slimToolSchema、changeWorkdir 与 bashInsteadOfPwsh 自有层 bash 组合热切换精确生效与恢复', async () => {
+    const host = makeShellShadowHost({ presetModule: '@deepseek-ai/dsh-tool-registry-native' });
+    const agent = host.makeAgent('gitbash-combo');
+
+    const slimScope = makeCtx();
+    Object.assign(slimScope as unknown as Record<string, unknown>, {
+      tools: (host.ctx as unknown as { tools: unknown }).tools,
+      agents: (host.ctx as unknown as { agents: unknown }).agents,
+      get: (host.ctx as unknown as { get: unknown }).get,
+      on: host.ctx.on.bind(host.ctx),
+    });
+    const workdirScope = makeCtx();
+    Object.assign(workdirScope as unknown as Record<string, unknown>, {
+      tools: (host.ctx as unknown as { tools: unknown }).tools,
+      agents: (host.ctx as unknown as { agents: unknown }).agents,
+      get: (host.ctx as unknown as { get: unknown }).get,
+      on: host.ctx.on.bind(host.ctx),
+    });
+
+    const ownBash = host.makeShellTool('bash');
+    agent.ctx.tools.register(ownBash);
+    decorateBashTool(ownBash);
+
+    // 1. 仅开启 slimToolSchema
+    applySlimToolSchema(slimScope);
+    expect(ownBash.parameters.properties.description).toBeUndefined();
+    expect(ownBash.parameters.properties.workdir).toBeDefined();
+    expect(ownBash.description).toBe(stripShellDescriptionGuidance(BASH_DESCRIPTION));
+
+    // 2. 再开启 changeWorkdir，叠加移除 workdir 与 description
+    apply(workdirScope);
+    expect(ownBash.parameters.properties.description).toBeUndefined();
+    expect(ownBash.parameters.properties.workdir).toBeUndefined();
+    expect(ownBash.description).toBe(
+      stripShellDescriptionGuidance(stripWorkdirFromDescription(BASH_DESCRIPTION)),
+    );
+    await ownBash.execute({ command: 'pwd', workdir: 'C:\\temp', description: '' });
+    expect(host.executeCalls.at(-1)).toEqual({ name: 'bash', args: { command: 'pwd' } });
+
+    // 3. 关闭 slimToolSchema，仅保留 changeWorkdir
+    slimScope._dispose();
+    expect(ownBash.parameters.properties.description).toBeDefined();
+    expect(ownBash.parameters.properties.workdir).toBeUndefined();
+    expect(ownBash.description).toBe(stripWorkdirFromDescription(BASH_DESCRIPTION));
+
+    // 4. 关闭 changeWorkdir，无损恢复至 BASH_DESCRIPTION 与全部原始参数
+    workdirScope._dispose();
+    expect(ownBash.description).toBe(BASH_DESCRIPTION);
+    expect(ownBash.parameters.properties.description).toBeDefined();
+    expect(ownBash.parameters.properties.workdir).toBeDefined();
   });
 
   it('bashInsteadOfPwsh 在会话自有层挂载 Git Bash 时使用可逆原地补丁清理 workdir 与描述并可精确恢复', async () => {

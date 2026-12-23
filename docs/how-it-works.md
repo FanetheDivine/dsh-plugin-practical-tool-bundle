@@ -53,8 +53,8 @@
 
 - 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与共享协调器的 `tools/change` 刷新。
 - 通过 `agentPresets.inspectCompositions(agent.ctx)` 识别使用非 native 执行器/根注册表（如 `@deepseek-ai/dsh-tool-registry-ptc` 或 `@deepseek-ai/dsh-tool-executor-ptc`）的会话并跳过。
-- 对其余原生会话，在 `agent.ctx` 作用域内通过 `tools.register()` 为含沙箱提权参数的 `bash`、`pwsh`、`edit`、`write` 注册影子定义，覆盖外层/预设层的同名定义。
-- 影子定义仅浅克隆并裁剪 `parameters`（移除 `sandbox_permissions` 与 `justification`），完整保留原定义的顶层 `description`、`execute`、`output`、`presentCall`、`presentResult`、`isConcurrencySafe` 等全部成员；同步时先释放旧影子再重读底层定义，跟进 `jobs` 变化引发的工具重建。
+- 对其余原生会话，在 `agent.ctx` 作用域内通过 `tools.register()` 为 `bash`、`pwsh`、`edit`、`write` 注册影子定义，覆盖外层/预设层的同名定义；当会话自有层已存在同名 shell 工具（如 `bashInsteadOfPwsh` 挂载的 `bash`）时，通过与 `changeWorkdir` 共享的 `WeakMap` 可逆原地补丁（`src/slim-tool-schema/in-place.ts`）覆盖并在停用时精确恢复。
+- `edit` 与 `write` 仅浅克隆并移除 `parameters` 中的 `sandbox_permissions` 与 `justification`，保留其余全部成员；`bash` 与 `pwsh` 同时移除 `description` 参数与顶层描述中的 `Provide \`description\` before \`command\` in the arguments.` 引导句，并在 `execute`、`presentCall`、`presentResult` 入口剥离空白或非字符串的 `description` 入参。同步时先释放旧影子与原地补丁再重读底层定义，跟进 `jobs` 变化引发的工具重建。
 
 ### 后台任务等待规范
 

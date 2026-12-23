@@ -3,9 +3,9 @@
 ## 宿主版本
 
 - `@deepseek-ai/dsh-*` 处于 rc 阶段，接口可能在版本间变化。
-- 插件在 `peerDependencies` 中把 5 个 `@deepseek-ai/dsh-*` 声明为 `>=0.3.0-rc.2`；DSH 插件管理器按 `includePrerelease` 的 semver 范围检查，会接受 `0.3.0-rc.2` 及更新版本。`devDependencies` 锁定 `0.3.0-rc.2` 用于构建与测试。
+- 插件在 `peerDependencies` 中把 5 个 `@deepseek-ai/dsh-*` 声明为 `>=0.3.0-rc.5`；DSH 插件管理器按 `includePrerelease` 的 semver 范围检查，会接受 `0.3.0-rc.5` 及更新版本。`devDependencies` 锁定 `0.3.0-rc.5` 用于构建与测试。
 - 版本范围只决定宿主是否接受插件，不保证宿主 API 兼容。升级 DSH 后可能因接口或行为变化出现插件装载失败、状态路由报错、界面不显示或功能异常；各功能行依赖的宿主接口见下文对应小节。
-- `@deepseek-ai/dsh` `0.3.0-rc.2` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`；更新 DSH 后按对应版本检查 Node.js 要求。
+- `@deepseek-ai/dsh` `0.3.0-rc.5` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`；更新 DSH 后按对应版本检查 Node.js 要求。
 - 升级 DSH 后按[实机验证](./development.md#实机验证)在目标版本宿主上验证装载与核心功能。
 - 实机测试按 `package.json` 锁定的 `@deepseek-ai/dsh-*` 版本在隔离临时缓存目录（`RDT_HOST_CACHE`）安装独立 `@deepseek-ai/dsh`，并使用独立 `DSH_HOME` 与独立 `test-workspace`，不触碰本机 `~/.dsh` 与项目仓库目录。
 
@@ -50,7 +50,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 完全权限切换后的首轮请求依赖 `sandbox/mode` 事件在组装工具列表前触发，并在同步阶段隐藏 `pwsh`；若宿主在发出权限事件前已固定当轮工具列表，新工具列表从下一轮生效。受限模式下 Git Bash 与 Windows 沙箱不兼容，插件保留 `pwsh`。
 - 工具变更协调器依赖宿主 `tools.register()`、释放函数与 `tools.restrict()` 在调用栈内同步发出 `tools/change`；宿主改为异步发事件时，自写入屏蔽与合批窗口可能失配，需要同步核对。
 - 合并后不再声明旧三行的独立行 id、导出子路径与元数据，已有 profile 中残留的旧行覆写或禁用条目需用户手动清理。
-- 精简工具 Schema 在所有原生会话中无条件清理沙箱提权参数的风险说明见 [README.md](../README.md#agent优化工具)；该能力依赖 `agent/created`、`agent/disposed`、`tools/change` 与 `agent.ctx.tools.register` 的作用域覆盖语义，宿主升级调整作用域阴影或工具名时需同步核对。
+- 精简工具 Schema 在所有原生会话中无条件清理沙箱提权参数与 `bash`/`pwsh` 的 `description` 参数；该能力依赖 `@deepseek-ai/dsh` `0.3.0-rc.5` 及以上版本解除 `dsh-tool-bash`/`dsh-tool-pwsh` 内部闭包必填校验并在 `dsh-client-ui-tool` 通过 `block.meta.cwd` 识别一次性终端卡片，同时依赖 `agent/created`、`agent/disposed`、`tools/change` 与 `agent.ctx.tools.register` 的作用域覆盖语义，宿主升级调整上述契约时需同步核对。
 - 精简工具 Schema 通过匹配模块名 `/tool-(?:executor|registry)-(?!native\b)/` 跳过 PTC 等自定义执行器预设；第三方自定义执行器不遵循该命名规则时可能被误识别为 native。
 - 后台任务等待规范按段名 `tool:jobs` 定位宿主提示，判定依赖装配上下文的 `toolStep.declarations` 与 PTC 会话的 `tools:sdk` 段顶层工具声明；宿主升级改段名、绑定声明格式或旁路装配契约时需同步核对。
 - `job_output` 影子依赖宿主 `tools.registered()`（与 `tools.get()`）、`agent.ctx.tools.register()`、`agent/created`、`agent/disposed`、`tools/change` 以及 `wait`/`timeout_ms` 参数名；预设声明 `complete` 提示词时宿主恢复该段为唯一段落，提示词替换不生效；规则与描述为静态英文文本，宿主改动 job 工具名或后台任务机制时需同步更新。
