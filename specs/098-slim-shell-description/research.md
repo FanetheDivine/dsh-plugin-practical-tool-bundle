@@ -29,4 +29,20 @@
 
 ## Technical Decisions
 
-*(待 `/speckit-plan` Phase 0 填充)*
+### Decision 1: 宿主依赖对齐 `@deepseek-ai/dsh@0.3.0-rc.5`
+
+- **Decision**: 将 `package.json` 全部 `@deepseek-ai/dsh-*` 直接依赖锁定为 `0.3.0-rc.5`，`peerDependencies` 更新为 `>=0.3.0-rc.5`，同步更新 `@deepseek-ai/cordis`（`~4.2.1`）、`@deepseek-ai/cordis-plugin-loader`（`~1.2.1`）、`@deepseek-ai/schemastery`（`~3.20.1`）及 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 清单，并通过 `pnpm install` 与 `pnpm peers check` 验证。
+- **Rationale**: `0.3.0-rc.5` 在后端解除了 `defineTool` 内部对 `description` 的必填校验，在前端通过 `block.meta.cwd` 原生识别无 `description` 的一次性终端卡片；对齐后既满足宪章原则 I，也避免引入临时兼容垫片或前端覆盖代码。
+- **Alternatives considered**: 停留在 `0.3.0-rc.2` 并在运行期伪造 `description` 且覆写前端工具视图；增加维护成本且与上游正式能力重复，已舍弃。
+
+### Decision 2: `slimToolSchema` 扩展 `description` 裁剪与无效入参剥离
+
+- **Decision**: 在 `src/slim-tool-schema/transform.ts` 中为 `bash` 与 `pwsh` 增加 `description` 参数移除、顶层 `Provide \`description\` before \`command\` in the arguments.` 引导句移除，以及对 `execute`/`presentCall`/`presentResult` 的无效 `description`（空串、纯空白串或非字符串）剥离包装；非空字符串 `description` 原样透传，`edit`/`write` 保持仅移除权限提权参数。
+- **Rationale**: `0.3.0-rc.5` 允许 `args.description === undefined`，但在显式传入空白串时仍抛 `ToolArgsError`；剥离无效值可防止模型惯性传空串引发异常，同时不影响合法传值与 `edit`/`write`。
+- **Alternatives considered**: 完全不包装 `execute`；若模型传入 `description: ""` 会触发宿主报错，防御不足。每次强制覆盖为伪造文案；污染正常透传语义且冗余。
+
+### Decision 3: 共享可逆原地补丁覆盖 `bashInsteadOfPwsh` 的自有层 `bash`
+
+- **Decision**: 将 `WeakMap` 可逆原地补丁逻辑抽为共享纯辅助函数（同时记录并恢复 `description`、`parameters`、`execute`、`presentCall`、`presentResult`），供 `src/slim-tool-schema/index.ts` 与 `src/change-workdir/shell-workdir.ts` 共同使用。当 `changeWorkdir` 开启时，`buildShellShadowDefinition` 在 `stripSandbox` 生效时一并叠加 `description` 参数与引导句裁剪；当 `changeWorkdir` 关闭且 `bashInsteadOfPwsh` 开启时，`slim-tool-schema` 直接对自有层 `bash` 执行可逆原地补丁，并在切换或停用时先释放再由互补能力重同步。
+- **Rationale**: 此前 Git Bash 替换后的 `bash` 不含沙箱提权参数，`slim-tool-schema` 未处理自有层工具重名异常；加入 `description` 裁剪后，自有层 `bash` 也成为 `slimToolSchema` 的目标，共享可逆原地补丁确保四种开关组合均可无损恢复且避免重复实现。
+- **Alternatives considered**: 在 `src/slim-tool-schema/index.ts` 中复制一份独立 `WeakMap` 补丁表；容易在 `slimToolSchema` 与 `changeWorkdir` 切换时出现双表状态不同步，已舍弃。
