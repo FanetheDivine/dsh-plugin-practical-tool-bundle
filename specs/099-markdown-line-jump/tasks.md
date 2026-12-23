@@ -60,10 +60,10 @@ description: "Task list for Markdown file line jump highlight fix and prompt lab
 
 **Purpose**: 同步技术文档、完成隔离实机验证、核查宪章测试合规并通过全量构建与检查门禁。
 
-- [ ] T008 [P] 更新 `codex:communication` 规则说明与「侧栏能力增强」行号跳转高亮机制说明 in `docs/how-it-works.md`
-- [ ] T009 [P] 在测试文件地图中登记 `tests/client-sidebar-line-navigation.test.ts` in `docs/development.md`
-- [ ] T010 按 `specs/099-markdown-line-jump/quickstart.md` 与 `.dsh/skills/real-device-test/SKILL.md` 执行隔离实机 DSH 验证（首次打开跳转高亮、2 秒淡出、同行重复点击相位切换与切 Tab 防误闪）
-- [ ] T011 按宪章原则 II / IV / V 核查新增与变更文件（无 CSS/提示词原文断言、无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 确认退出码为 0
+- [X] T008 [P] 更新 `codex:communication` 规则说明与「侧栏能力增强」行号跳转高亮机制说明 in `docs/how-it-works.md`
+- [X] T009 [P] 在测试文件地图中登记 `tests/client-sidebar-line-navigation.test.ts` in `docs/development.md`
+- [X] T010 按 `specs/099-markdown-line-jump/quickstart.md` 与 `.dsh/skills/real-device-test/SKILL.md` 执行隔离实机 DSH 验证（首次打开跳转高亮、2 秒淡出、同行重复点击相位切换与切 Tab 防误闪）
+- [X] T011 按宪章原则 II / IV / V 核查新增与变更文件（无 CSS/提示词原文断言、无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 确认退出码为 0
 
 ---
 
