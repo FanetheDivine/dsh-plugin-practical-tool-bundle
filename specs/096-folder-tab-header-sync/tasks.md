@@ -94,10 +94,10 @@ description: "Task list for folder tab header sync, directory search, and Ctrl+F
 
 **Purpose**: 同步用户与技术文档、执行测试合规审查、通过完整质量门禁并完成四重隔离实机验证。
 
-- [ ] T017 [P] 更新 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md` 与 `docs/development.md` 同步顶栏能力、`/ops/search` 路由、`open-in-app` 依赖、`Ctrl/Cmd+F` 机制与测试清单
-- [ ] T018 逐条对照 `.specify/constitution.md` 原则 II、III、V、VI 审查全部新增源码、注释与测试用例（确认无假 DOM、无静态文案/CSS 字面值断言、无本机绝对路径）
-- [ ] T019 运行 `pnpm format && pnpm run full-check` 确认类型检查、lint、`test:code`、构建、类型声明与 `test:dist` 全部通过（退出码 0）
-- [ ] T020 按 `specs/096-folder-tab-header-sync/quickstart.md` 与 `.dsh/skills/real-device-test/SKILL.md` 执行四重隔离实机测试，验证 US1–US3 全部 `[Real-Device: DSH]` 场景与回归用例（控制台 `console.error` 与 `pageerror` 为 0）
+- [X] T017 [P] 更新 `README.md`、`docs/how-it-works.md`、`docs/known-risks.md` 与 `docs/development.md` 同步顶栏能力、`/ops/search` 路由、`open-in-app` 依赖、`Ctrl/Cmd+F` 机制与测试清单
+- [X] T018 逐条对照 `.specify/constitution.md` 原则 II、III、V、VI 审查全部新增源码、注释与测试用例（确认无假 DOM、无静态文案/CSS 字面值断言、无本机绝对路径）
+- [X] T019 运行 `pnpm format && pnpm run full-check` 确认类型检查、lint、`test:code`、构建、类型声明与 `test:dist` 全部通过（退出码 0）
+- [X] T020 按 `specs/096-folder-tab-header-sync/quickstart.md` 与 `.dsh/skills/real-device-test/SKILL.md` 执行四重隔离实机测试，验证 US1–US3 全部 `[Real-Device: DSH]` 场景与回归用例（控制台 `console.error` 与 `pageerror` 为 0）
 
 ---
 

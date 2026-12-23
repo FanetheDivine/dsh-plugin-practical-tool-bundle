@@ -215,8 +215,8 @@ async function launchOpenInApp(appId: string, absolutePath: string): Promise<boo
 
 /** 外部应用图标，加载失败时降级为宿主线性外链图标。 */
 function AppIcon({ src, size = 14 }: { readonly src: string; readonly size?: number }): ReactNode {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <IconRightUpOutlineRegular size={size} />;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (failedSrc === src) return <IconRightUpOutlineRegular size={size} />;
   return (
     <img
       src={src}
@@ -226,7 +226,7 @@ function AppIcon({ src, size = 14 }: { readonly src: string; readonly size?: num
       alt=""
       draggable={false}
       onError={() => {
-        setFailed(true);
+        setFailedSrc(src);
       }}
     />
   );
