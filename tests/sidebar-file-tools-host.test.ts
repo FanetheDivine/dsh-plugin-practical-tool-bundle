@@ -260,9 +260,9 @@ describe('sidebar-file-tools 文本文件读写与冲突保护', () => {
     expect(saveOutRes.status).toBe(200);
     expect(await readFile(outsideFile, 'utf8')).toBe('outside-v2\n');
 
-    // 6. 停用行后路由全部卸载（file + 7 条 ops 路由）
+    // 6. 停用行后路由全部卸载（file + 8 条 ops 路由）
     ctx._dispose();
-    expect(disposedRoutes()).toBe(8);
+    expect(disposedRoutes()).toBe(9);
     expect(routes.size).toBe(0);
   });
 

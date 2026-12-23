@@ -20,6 +20,13 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { isRecord } from '../utils.ts';
+import {
+  DEFAULT_SEARCH_MAX_ENTRIES,
+  DEFAULT_SEARCH_MAX_RESULTS,
+  type DirectorySearchMatch,
+  MAX_SEARCH_QUERY_LENGTH,
+  searchDirectory,
+} from './dir-search.ts';
 import type { WorkspaceFilesScopeLike } from './file-io.ts';
 import { type OsClipboardReadResult, readOsClipboardPaths } from './os-clipboard.ts';
 
@@ -148,6 +155,17 @@ export type ListDirectoryResult =
     }
   | FileOpsFailure;
 
+/** 目录搜索结果。 */
+export type SearchDirectoryResult =
+  | {
+      readonly ok: true;
+      readonly path: string;
+      readonly matches: readonly DirectorySearchMatch[];
+      readonly truncated: boolean;
+      readonly incomplete: boolean;
+    }
+  | FileOpsFailure;
+
 /** 粘贴落盘明细。 */
 export interface PastedItem {
   readonly sourcePath: string;
@@ -175,6 +193,7 @@ export interface SidebarFileOpsService {
     rawPath: string,
     signal?: AbortSignal,
   ): Promise<ListDirectoryResult>;
+  search(payload: unknown, signal?: AbortSignal): Promise<SearchDirectoryResult>;
   clipboard(): Promise<{ ok: true; paths: readonly string[]; supported: boolean }>;
   paste(payload: unknown, signal?: AbortSignal): Promise<PasteEntriesResult>;
 }
@@ -185,6 +204,8 @@ export interface SidebarFileOpsDeps {
   readonly readOsClipboard?: () => Promise<OsClipboardReadResult>;
   readonly platform?: NodeJS.Platform;
   readonly maxListEntries?: number;
+  readonly maxSearchResults?: number;
+  readonly maxSearchEntries?: number;
   readonly maxUploadBytes?: number;
 }
 
@@ -493,6 +514,8 @@ function readOptionalString(value: unknown): string | undefined {
 export function createSidebarFileOpsService(deps: SidebarFileOpsDeps): SidebarFileOpsService {
   const platform = deps.platform ?? process.platform;
   const maxListEntries = deps.maxListEntries ?? MAX_LIST_ENTRIES;
+  const maxSearchResults = deps.maxSearchResults ?? DEFAULT_SEARCH_MAX_RESULTS;
+  const maxSearchEntries = deps.maxSearchEntries ?? DEFAULT_SEARCH_MAX_ENTRIES;
   const maxUploadBytes = deps.maxUploadBytes ?? MAX_UPLOAD_PASTE_BYTES;
   const readClipboard = deps.readOsClipboard ?? (() => readOsClipboardPaths({ platform }));
 
@@ -799,6 +822,60 @@ export function createSidebarFileOpsService(deps: SidebarFileOpsDeps): SidebarFi
           truncated,
         };
       } catch (error) {
+        return mapFsError(error);
+      }
+    },
+
+    async search(payload, signal) {
+      if (!isRecord(payload)) return fail(400, 'invalid-request', 'Invalid search payload.');
+      const sessionId = readOptionalString(payload.sessionId);
+      const rawPath = readOptionalString(payload.path);
+      const rawQuery = typeof payload.query === 'string' ? payload.query.trim() : '';
+      if (rawPath === undefined) return fail(400, 'invalid-path', 'Missing search directory path.');
+      if (rawQuery === '' || rawQuery.length > MAX_SEARCH_QUERY_LENGTH) {
+        return fail(400, 'invalid-request', 'Missing or invalid search query.');
+      }
+
+      const workspaceRoot = await resolveWorkspaceRoot(sessionId, signal);
+      const targetDir = resolvePathInput(rawPath, workspaceRoot, platform);
+      if (targetDir === undefined) {
+        return fail(400, 'invalid-path', `Invalid search directory path: "${rawPath}".`);
+      }
+
+      const excludedPaths = Array.isArray(payload.excludedPaths)
+        ? payload.excludedPaths.filter((item): item is string => typeof item === 'string')
+        : [];
+      const includeHidden = payload.includeHidden === true;
+      const respectGitignore = payload.respectGitignore !== false;
+
+      try {
+        const info = await stat(targetDir);
+        if (!info.isDirectory()) {
+          return fail(400, 'not-directory', `Not a directory: "${targetDir}".`);
+        }
+
+        const outcome = await searchDirectory({
+          rootDir: targetDir,
+          query: rawQuery,
+          excludedPaths,
+          includeHidden,
+          respectGitignore,
+          maxResults: maxSearchResults,
+          maxEntries: maxSearchEntries,
+          signal,
+        });
+
+        return {
+          ok: true,
+          path: toPosixSlash(targetDir),
+          matches: outcome.matches,
+          truncated: outcome.truncated,
+          incomplete: outcome.incomplete,
+        };
+      } catch (error) {
+        if (signal?.aborted) {
+          return fail(500, 'operation-failed', 'Search aborted.');
+        }
         return mapFsError(error);
       }
     },

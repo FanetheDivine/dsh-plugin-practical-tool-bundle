@@ -216,6 +216,18 @@ export function apply(ctx: Context, _config?: unknown): void {
     webCtx.effect(
       () =>
         webCtx.connection.fetch.register({
+          path: SIDEBAR_FILE_TOOLS_OPS_PATHS.search,
+          methods: ['POST'],
+          requestBody: 'buffered',
+          fetch: async (request) =>
+            respondOps(await fileOpsService.search(await readJson(request), request.signal)),
+        }),
+      'dsh-plugin-practical-tool-bundle: sidebar-file-tools ops search route',
+    );
+
+    webCtx.effect(
+      () =>
+        webCtx.connection.fetch.register({
           path: SIDEBAR_FILE_TOOLS_OPS_PATHS.clipboard,
           methods: ['GET'],
           requestBody: 'buffered',

@@ -14,6 +14,7 @@ import {
   clearDirBrowserStateCache,
   DIR_BROWSER_KIND,
   dirBrowserCacheKey,
+  getCachedDirSearchState,
   getCachedExpandedDirs,
 } from '../src/client/sidebar-file-tools/dir-browser-tab.tsx';
 import {
@@ -531,10 +532,11 @@ describe('永久删除警告、剪贴板仲裁与文件夹新 Tab 打开', () =>
     expect(getFileClipboard()?.paths).toEqual(['D:/work/proj/src/a.ts']);
   });
 
-  it('目录浏览展开缓存键忽略路径分隔符与大小写差异并支持清空', () => {
+  it('目录浏览展开与搜索缓存键忽略路径分隔符与大小写差异并支持清空', () => {
     clearDirBrowserStateCache();
     expect(dirBrowserCacheKey('s1', 'C:\\Demo\\Ext')).toBe(dirBrowserCacheKey('s1', 'c:/Demo/Ext'));
     expect(getCachedExpandedDirs('s1', 'C:/Demo/Ext')).toEqual([]);
+    expect(getCachedDirSearchState('s1', 'C:/Demo/Ext')).toBeUndefined();
   });
 
   it('openFolderInNewTab 命中已有 Tab 时直接聚焦，未命中时校验目录后新建，非法目标阻断', async () => {

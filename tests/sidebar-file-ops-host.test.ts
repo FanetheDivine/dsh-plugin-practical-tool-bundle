@@ -9,6 +9,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { SIDEBAR_FILE_TOOLS_OPS_PATHS } from '../src/rows.ts';
 import {
+  compileGitignorePattern,
+  isExcludedRelativePath,
+  matchGitignoreRules,
+  parseGitignoreFile,
+  searchDirectory,
+} from '../src/sidebar-file-tools/dir-search.ts';
+import {
   createSidebarFileOpsService,
   normalizeCreateRelativePath,
   resolvePathInput,
@@ -386,7 +393,7 @@ describe('sidebar-file-tools host file ops service', () => {
     expect(parseUriListToPaths('# comment\nfile:///tmp/hello%20world.txt\n')).toHaveLength(1);
   });
 
-  it('apply 注册 7 条 /ops/* 路由并在停用时完整卸载', async () => {
+  it('apply 注册全部 /ops/* 路由（含 /ops/search）并在停用时完整卸载', async () => {
     const ws = await createTempDir();
     const harness = makeOpsRouteHarness(ws);
 
@@ -411,10 +418,169 @@ describe('sidebar-file-tools host file ops service', () => {
     expect(response?.status).toBe(200);
     expect(await readFile(path.join(ws, 'via-route', 'test.txt'), 'utf8')).toBe('');
 
+    const searchRoute = harness.routes.get(SIDEBAR_FILE_TOOLS_OPS_PATHS.search);
+    expect(searchRoute).toBeDefined();
+    const searchResp = await searchRoute?.fetch(
+      new Request(`http://127.0.0.1${SIDEBAR_FILE_TOOLS_OPS_PATHS.search}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 's1',
+          path: ws,
+          query: 'via-route/test',
+          excludedPaths: [],
+          includeHidden: true,
+          respectGitignore: true,
+        }),
+      }),
+    );
+    expect(searchResp?.status).toBe(200);
+    const searchBody = (await searchResp?.json()) as {
+      ok: boolean;
+      matches: Array<{ path: string; type: string }>;
+    };
+    expect(searchBody.ok).toBe(true);
+    expect(searchBody.matches).toEqual([{ path: 'via-route/test.txt', type: 'file' }]);
+
     harness.dispose();
     for (const routePath of Object.values(SIDEBAR_FILE_TOOLS_OPS_PATHS)) {
       expect(harness.routes.has(routePath)).toBe(false);
     }
-    expect(harness.disposedCount).toBeGreaterThanOrEqual(7);
+    expect(harness.disposedCount).toBeGreaterThanOrEqual(8);
+  });
+
+  it('dir-search 纯规则解析：.gitignore 注释/否定/根锚定/目录限定与排除路径判定', () => {
+    expect(compileGitignorePattern('')).toBeUndefined();
+    expect(compileGitignorePattern('# comment')).toBeUndefined();
+
+    const rules = parseGitignoreFile(
+      ['# ignore logs', '*.log', '!keep.log', '/root-only.txt', 'build/', 'docs/**/draft.md'].join(
+        '\n',
+      ),
+    );
+    expect(matchGitignoreRules(rules, 'app.log', false)).toBe(true);
+    expect(matchGitignoreRules(rules, 'keep.log', false)).toBe(false);
+    expect(matchGitignoreRules(rules, 'root-only.txt', false)).toBe(true);
+    expect(matchGitignoreRules(rules, 'sub/root-only.txt', false)).toBe(false);
+    expect(matchGitignoreRules(rules, 'build', true)).toBe(true);
+    expect(matchGitignoreRules(rules, 'build', false)).toBe(false);
+    expect(matchGitignoreRules(rules, 'docs/a/b/draft.md', false)).toBe(true);
+
+    expect(isExcludedRelativePath('node_modules', 'node_modules', ['node_modules'])).toBe(true);
+    expect(isExcludedRelativePath('a/node_modules', 'node_modules', ['node_modules'])).toBe(true);
+    expect(isExcludedRelativePath('packages/dist/a.js', 'a.js', ['packages/dist'])).toBe(true);
+    expect(isExcludedRelativePath('other/dist/a.js', 'a.js', ['packages/dist'])).toBe(false);
+  });
+
+  it('searchDirectory 支持工作区外目录递归搜索、隐藏项、.gitignore（含祖先与否定）、排除剪枝与截断上限', async () => {
+    const repo = await createTempDir();
+    const subRoot = path.join(repo, 'apps', 'web');
+    await mkdir(path.join(repo, '.git'), { recursive: true });
+    await mkdir(path.join(subRoot, 'src', 'components'), { recursive: true });
+    await mkdir(path.join(subRoot, 'node_modules', 'pkg'), { recursive: true });
+    await mkdir(path.join(subRoot, '.secret'), { recursive: true });
+    await mkdir(path.join(subRoot, 'ignored-dir'), { recursive: true });
+
+    await writeFile(
+      path.join(repo, '.gitignore'),
+      '*.log\napps/web/ignored-dir/\n!apps/web/ignored-dir/keep-App.txt\n',
+      'utf8',
+    );
+    await writeFile(path.join(subRoot, 'src', 'App.tsx'), '', 'utf8');
+    await writeFile(path.join(subRoot, 'src', 'components', 'app-bar.ts'), '', 'utf8');
+    await writeFile(path.join(subRoot, 'src', 'debug-app.log'), '', 'utf8');
+    await writeFile(path.join(subRoot, 'node_modules', 'pkg', 'app.js'), '', 'utf8');
+    await writeFile(path.join(subRoot, '.secret', 'app-env.ts'), '', 'utf8');
+    await writeFile(path.join(subRoot, 'ignored-dir', 'drop-app.txt'), '', 'utf8');
+    await writeFile(path.join(subRoot, 'ignored-dir', 'keep-App.txt'), '', 'utf8');
+
+    const defaultRes = await searchDirectory({
+      rootDir: subRoot,
+      query: 'APP',
+      excludedPaths: ['node_modules'],
+      includeHidden: false,
+      respectGitignore: true,
+    });
+    expect(defaultRes.matches.map((m) => m.path)).toEqual([
+      'ignored-dir/keep-App.txt',
+      'src/App.tsx',
+      'src/components/app-bar.ts',
+    ]);
+    expect(defaultRes.truncated).toBe(false);
+    expect(defaultRes.incomplete).toBe(false);
+
+    const byPathRes = await searchDirectory({
+      rootDir: subRoot,
+      query: 'components/app',
+      excludedPaths: ['node_modules'],
+      includeHidden: false,
+      respectGitignore: true,
+    });
+    expect(byPathRes.matches).toEqual([{ path: 'src/components/app-bar.ts', type: 'file' }]);
+
+    const withHiddenAndIgnored = await searchDirectory({
+      rootDir: subRoot,
+      query: 'app',
+      excludedPaths: ['node_modules'],
+      includeHidden: true,
+      respectGitignore: false,
+    });
+    const allPaths = withHiddenAndIgnored.matches.map((m) => m.path);
+    expect(allPaths).toContain('.secret/app-env.ts');
+    expect(allPaths).toContain('src/debug-app.log');
+    expect(allPaths).toContain('ignored-dir/drop-app.txt');
+    expect(allPaths).not.toContain('node_modules/pkg/app.js');
+
+    const truncatedRes = await searchDirectory({
+      rootDir: subRoot,
+      query: 'app',
+      excludedPaths: [],
+      includeHidden: true,
+      respectGitignore: false,
+      maxResults: 2,
+    });
+    expect(truncatedRes.matches).toHaveLength(2);
+    expect(truncatedRes.truncated).toBe(true);
+
+    const incompleteRes = await searchDirectory({
+      rootDir: subRoot,
+      query: 'app',
+      excludedPaths: [],
+      includeHidden: true,
+      respectGitignore: false,
+      maxEntries: 2,
+    });
+    expect(incompleteRes.incomplete).toBe(true);
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      searchDirectory({ rootDir: subRoot, query: 'app', signal: controller.signal }),
+    ).rejects.toThrow();
+  });
+
+  it('fileOpsService.search 校验非法载荷、空查询、不存在目录与非目录目标', async () => {
+    const ws = await createTempDir();
+    const filePath = path.join(ws, 'only-file.txt');
+    await writeFile(filePath, 'hi', 'utf8');
+    const service = createSidebarFileOpsService({
+      workspaceFiles: () => ({ scopeOf: async () => ({ workspaceRoot: ws }) }),
+    });
+
+    const badPayload = await service.search(null);
+    expect(badPayload.ok).toBe(false);
+    if (!badPayload.ok) expect(badPayload.error).toBe('invalid-request');
+
+    const emptyQuery = await service.search({ path: ws, query: '   ' });
+    expect(emptyQuery.ok).toBe(false);
+    if (!emptyQuery.ok) expect(emptyQuery.error).toBe('invalid-request');
+
+    const missingPath = await service.search({ path: path.join(ws, 'nope'), query: 'a' });
+    expect(missingPath.ok).toBe(false);
+    if (!missingPath.ok) expect(missingPath.error).toBe('not-found');
+
+    const notDir = await service.search({ path: filePath, query: 'a' });
+    expect(notDir.ok).toBe(false);
+    if (!notDir.ok) expect(notDir.error).toBe('not-directory');
   });
 });

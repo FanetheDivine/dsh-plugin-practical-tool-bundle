@@ -17,6 +17,81 @@ import {
 } from './file-clipboard.ts';
 import { openFolderInNewTab } from './folder-open.ts';
 
+/** 文件树搜索快捷键按键判定入参。 */
+export interface FileSearchShortcutKeyInput {
+  readonly key: string;
+  readonly code?: string | undefined;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  readonly isComposing?: boolean | undefined;
+  readonly isMac: boolean;
+}
+
+/** 文件树搜索快捷键目标上下文特征标记。 */
+export interface FileSearchTargetFlags {
+  readonly inDialog: boolean;
+  readonly inEditor: boolean;
+  readonly inTerminal: boolean;
+  readonly inInlineTreeInput: boolean;
+  readonly inTextInput: boolean;
+  readonly inFilePage: boolean;
+  readonly inFilePagePathBar: boolean;
+  readonly inFilePageSearchInput: boolean;
+  readonly inRightSidebarPanel: boolean;
+  readonly isDocumentRootFocus: boolean;
+  readonly lastPointerInFilePage: boolean;
+}
+
+/** 文件树搜索快捷键处置动作。 */
+export type FileSearchTargetDisposition =
+  | 'ignore'
+  | 'open-in-page'
+  | 'blur-path-and-open'
+  | 'focus-existing-search'
+  | 'open-in-panel'
+  | 'open-in-last-page';
+
+/** 判断按键是否匹配当前平台的文件树搜索快捷键（macOS 为 Cmd+F，其他平台为 Ctrl+F）。 */
+export function isFileSearchShortcut(input: FileSearchShortcutKeyInput): boolean {
+  if (input.isComposing === true) return false;
+  if (input.altKey || input.shiftKey) return false;
+  const primaryMatch = input.isMac
+    ? input.metaKey && !input.ctrlKey
+    : input.ctrlKey && !input.metaKey;
+  if (!primaryMatch) return false;
+  return input.code === 'KeyF' || input.key.toLowerCase() === 'f';
+}
+
+/** 根据焦点与最近交互上下文决定是否由文件树接管 Ctrl/Cmd+F，隔离编辑器、终端、弹窗与对话区。 */
+export function classifyFileSearchShortcutTarget(
+  flags: FileSearchTargetFlags,
+): FileSearchTargetDisposition {
+  if (flags.inDialog || flags.inEditor || flags.inTerminal || flags.inInlineTreeInput) {
+    return 'ignore';
+  }
+  if (flags.inFilePageSearchInput) return 'focus-existing-search';
+  if (flags.inFilePagePathBar) return 'blur-path-and-open';
+  if (flags.inTextInput) return 'ignore';
+  if (flags.inFilePage) return 'open-in-page';
+  if (flags.inRightSidebarPanel) return 'open-in-panel';
+  if (flags.isDocumentRootFocus && flags.lastPointerInFilePage) return 'open-in-last-page';
+  return 'ignore';
+}
+
+/** 判断当前浏览器运行平台是否为 macOS。 */
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const platform =
+    (navigator as { readonly userAgentData?: { readonly platform?: string } }).userAgentData
+      ?.platform ??
+    navigator.platform ??
+    navigator.userAgent ??
+    '';
+  return /mac/i.test(platform);
+}
+
 /** 判断元素是否处于文本输入、代码编辑器或行内编辑态（此时快捷键必须让位给原生编辑）。 */
 export function isTextEditingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
@@ -84,6 +159,24 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
 
   let lastFocusedEntry: FocusedTreeEntry | undefined;
   let lastTreeContainer: Element | null = null;
+  let lastInteractedFilePage: Element | null = null;
+
+  const isVisibleElement = (el: Element): boolean =>
+    el.getClientRects().length > 0 && el.closest('[hidden], [inert]') === null;
+
+  const findVisibleFilesBody = (scope: ParentNode): Element | undefined => {
+    for (const candidate of scope.querySelectorAll('[data-files-body]')) {
+      if (isVisibleElement(candidate)) return candidate;
+    }
+    return undefined;
+  };
+
+  const findVisibleFilePage = (scope: ParentNode): Element | undefined => {
+    for (const candidate of scope.querySelectorAll('[data-files-page], [data-dsh-sft-dir-page]')) {
+      if (isVisibleElement(candidate)) return candidate;
+    }
+    return undefined;
+  };
 
   const rememberFocus = (target: EventTarget | null, clearWhenBlank: boolean): void => {
     if (!(target instanceof Element)) return;
@@ -103,10 +196,159 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
 
   const onFocusIn = (event: FocusEvent): void => {
     rememberFocus(event.target, false);
+    if (event.target instanceof Element) {
+      const page = event.target.closest('[data-files-page], [data-dsh-sft-dir-page]');
+      if (page !== null && isVisibleElement(page)) {
+        lastInteractedFilePage = page;
+      }
+    }
   };
 
   const onPointerDown = (event: MouseEvent): void => {
     rememberFocus(event.target, true);
+    if (!(event.target instanceof Element)) {
+      lastInteractedFilePage = null;
+      return;
+    }
+    const directPage = event.target.closest('[data-files-page], [data-dsh-sft-dir-page]');
+    if (directPage !== null) {
+      lastInteractedFilePage = directPage;
+      return;
+    }
+    const panel = event.target.closest('[data-sidebar-right-panel]');
+    if (panel !== null) {
+      lastInteractedFilePage = findVisibleFilePage(panel) ?? null;
+      return;
+    }
+    // 指针交互落在主对话区、左侧栏等非文件页区域时清空记录，不抢占浏览器默认 Ctrl+F
+    lastInteractedFilePage = null;
+  };
+
+  /** 聚焦并选中目标文件页的搜索输入框；若搜索栏处于收起态，先点击其搜索切换按钮展开。 */
+  const openFilePageSearch = (page: Element): boolean => {
+    const focusSearch = (): boolean => {
+      const input = page.querySelector<HTMLInputElement>('input[data-files-search]');
+      if (input === null || !isVisibleElement(input)) return false;
+      input.focus();
+      if (input.value !== '') input.select();
+      return true;
+    };
+
+    if (focusSearch()) return true;
+
+    const toggle = page.querySelector<HTMLButtonElement>('button[data-files-search-toggle]');
+    if (toggle === null || !isVisibleElement(toggle)) return false;
+    toggle.click();
+    // 原生 FilesBody 与插件 DirBrowserTab 均在提交渲染后挂载搜索输入框，微任务与帧回调各补一次聚焦全选
+    queueMicrotask(() => {
+      if (!focusSearch() && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          focusSearch();
+        });
+      }
+    });
+    return true;
+  };
+
+  /** 从 DOM 元素采集文件树搜索快捷键作用域特征。 */
+  const collectSearchTargetFlags = (el: Element | null): FileSearchTargetFlags => {
+    const isDocumentRootFocus =
+      el === null || el === document.body || el === document.documentElement;
+    const lastPointerInFilePage =
+      lastInteractedFilePage !== null &&
+      document.contains(lastInteractedFilePage) &&
+      isVisibleElement(lastInteractedFilePage);
+    if (el === null || isDocumentRootFocus) {
+      return {
+        inDialog: false,
+        inEditor: false,
+        inTerminal: false,
+        inInlineTreeInput: false,
+        inTextInput: false,
+        inFilePage: false,
+        inFilePagePathBar: false,
+        inFilePageSearchInput: false,
+        inRightSidebarPanel: false,
+        isDocumentRootFocus: true,
+        lastPointerInFilePage,
+      };
+    }
+    const page = el.closest('[data-files-page], [data-dsh-sft-dir-page]');
+    const inFilePage = page !== null && isVisibleElement(page);
+    const tag = el.tagName.toLowerCase();
+    const isPlainInput =
+      tag === 'input' ||
+      tag === 'textarea' ||
+      tag === 'select' ||
+      (el instanceof HTMLElement && el.isContentEditable) ||
+      el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !==
+        null;
+    return {
+      inDialog: el.closest('[role="dialog"]') !== null,
+      inEditor: el.closest('.cm-editor, [data-code-preview]') !== null,
+      inTerminal: el.closest('[data-sidebar-terminal], .xterm') !== null,
+      inInlineTreeInput: el.closest('[data-dsh-sft-inline-host]') !== null,
+      inTextInput: isPlainInput,
+      inFilePage,
+      inFilePagePathBar: inFilePage && el.closest('[data-dsh-sft-path-edit]') !== null,
+      inFilePageSearchInput: inFilePage && el.closest('input[data-files-search]') !== null,
+      inRightSidebarPanel: el.closest('[data-sidebar-right-panel]') !== null,
+      isDocumentRootFocus: false,
+      lastPointerInFilePage,
+    };
+  };
+
+  /** 尝试在原生文件 Tab 或插件文件夹 Tab 上下文内响应 Ctrl/Cmd+F 打开搜索。 */
+  const tryHandleFileSearchShortcut = (event: KeyboardEvent): boolean => {
+    if (
+      !isFileSearchShortcut({
+        key: event.key,
+        code: event.code,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        isComposing: event.isComposing,
+        isMac: isMacPlatform(),
+      })
+    ) {
+      return false;
+    }
+
+    const activeEl =
+      document.activeElement instanceof Element
+        ? document.activeElement
+        : event.target instanceof Element
+          ? event.target
+          : null;
+    const disposition = classifyFileSearchShortcutTarget(collectSearchTargetFlags(activeEl));
+    if (disposition === 'ignore') return false;
+
+    let targetPage: Element | undefined;
+    if (
+      disposition === 'open-in-page' ||
+      disposition === 'blur-path-and-open' ||
+      disposition === 'focus-existing-search'
+    ) {
+      targetPage = activeEl?.closest('[data-files-page], [data-dsh-sft-dir-page]') ?? undefined;
+    } else if (disposition === 'open-in-panel') {
+      const panel = activeEl?.closest('[data-sidebar-right-panel]');
+      targetPage = panel !== null && panel !== undefined ? findVisibleFilePage(panel) : undefined;
+    } else if (disposition === 'open-in-last-page') {
+      targetPage = lastInteractedFilePage ?? undefined;
+    }
+
+    if (targetPage === undefined || !isVisibleElement(targetPage)) return false;
+
+    if (disposition === 'blur-path-and-open' && activeEl instanceof HTMLElement) {
+      activeEl.blur();
+    }
+
+    const opened = openFilePageSearch(targetPage);
+    if (!opened) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
   };
 
   const onContextMenu = (event: MouseEvent): void => {
@@ -130,16 +372,6 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
         clientY: event.clientY,
       }),
     );
-  };
-
-  const isVisibleElement = (el: Element): boolean =>
-    el.getClientRects().length > 0 && el.closest('[hidden], [inert]') === null;
-
-  const findVisibleFilesBody = (scope: ParentNode): Element | undefined => {
-    for (const candidate of scope.querySelectorAll('[data-files-body]')) {
-      if (isVisibleElement(candidate)) return candidate;
-    }
-    return undefined;
   };
 
   const getActiveTreeContext = ():
@@ -218,6 +450,7 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (tryHandleFileSearchShortcut(event)) return;
     if (isTextEditingTarget(event.target) || isTextEditingTarget(document.activeElement)) return;
     const treeCtx = getActiveTreeContext();
     if (treeCtx === undefined) return;
@@ -294,5 +527,6 @@ export function installFileShortcuts(bridge: FileOpsHostBridge): () => void {
     document.removeEventListener('paste', onPaste, true);
     lastFocusedEntry = undefined;
     lastTreeContainer = null;
+    lastInteractedFilePage = null;
   };
 }
