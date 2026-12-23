@@ -10,6 +10,21 @@ import {
   resolveOpenInAppCatalog,
   writeOpenInAppChoice,
 } from '../src/client/sidebar-file-tools/dir-open-in-app.tsx';
+import {
+  addRule,
+  buildDirSearchTree,
+  DIR_SEARCH_PREFERENCES_KEY,
+  defaultDirSearchPreferences,
+  defaultRules,
+  enabledPaths,
+  isDefaultRules,
+  normalizeRulePath,
+  readDirSearchPreferences,
+  removeRule,
+  resolveEmptyHintKey,
+  setRuleEnabled,
+  writeDirSearchPreferences,
+} from '../src/client/sidebar-file-tools/dir-search-model.ts';
 
 const t = (key: PracticalToolKey): string => zh[key];
 
@@ -65,5 +80,127 @@ describe('dir-open-in-app catalog & choice helpers', () => {
     expect(readOpenInAppChoice(broken)).toBe('');
     expect(() => writeOpenInAppChoice('vscode', broken)).not.toThrow();
     expect(readOpenInAppChoice(null)).toBe('');
+  });
+});
+
+describe('dir-search-model pure logic', () => {
+  it('normalizeRulePath 规范化相对路径并拒绝空值、NUL、绝对路径、越界段与通配符', () => {
+    expect(normalizeRulePath(' ./dist// ')).toEqual({ kind: 'ok', path: 'dist' });
+    expect(normalizeRulePath('packages\\app\\out/')).toEqual({
+      kind: 'ok',
+      path: 'packages/app/out',
+    });
+    expect(normalizeRulePath('   ')).toEqual({ kind: 'invalid', reason: 'empty' });
+    expect(normalizeRulePath('a\0b')).toEqual({ kind: 'invalid', reason: 'nul' });
+    expect(normalizeRulePath('/etc/passwd')).toEqual({ kind: 'invalid', reason: 'absolute' });
+    expect(normalizeRulePath('C:/temp')).toEqual({ kind: 'invalid', reason: 'absolute' });
+    expect(normalizeRulePath('~/docs')).toEqual({ kind: 'invalid', reason: 'absolute' });
+    expect(normalizeRulePath('a/../b')).toEqual({ kind: 'invalid', reason: 'parent' });
+    expect(normalizeRulePath('*.log')).toEqual({ kind: 'invalid', reason: 'glob' });
+  });
+
+  it('addRule / removeRule / setRuleEnabled / enabledPaths / isDefaultRules 维护规则列表边界', () => {
+    const base = defaultRules();
+    expect(isDefaultRules(base)).toBe(true);
+
+    const added = addRule(base, 'tmp/cache');
+    expect(added.kind).toBe('ok');
+    if (added.kind !== 'ok') return;
+    expect(added.rules[0]).toEqual({ path: 'tmp/cache', enabled: true });
+    expect(isDefaultRules(added.rules)).toBe(false);
+
+    const disabled = setRuleEnabled(added.rules, 'tmp/cache', false);
+    expect(enabledPaths(disabled)).not.toContain('tmp/cache');
+
+    // 重新添加已存在且被禁用的规则：去重、置顶并启用
+    const reAdded = addRule(disabled, 'tmp/cache/');
+    expect(reAdded.kind).toBe('ok');
+    if (reAdded.kind !== 'ok') return;
+    expect(reAdded.rules[0]).toEqual({ path: 'tmp/cache', enabled: true });
+    expect(reAdded.rules.filter((r) => r.path === 'tmp/cache')).toHaveLength(1);
+
+    const removed = removeRule(reAdded.rules, 'tmp/cache');
+    expect(isDefaultRules(removed)).toBe(true);
+  });
+
+  it('readDirSearchPreferences 与 writeDirSearchPreferences 共享键持久化且新目录默认显示隐藏项', () => {
+    const storage = makeMemoryStorage();
+    const initial = readDirSearchPreferences('D:/work/proj/', storage);
+    expect(initial.showHidden).toBe(true);
+    expect(initial.respectGitignore).toBe(true);
+    expect(isDefaultRules(initial.rules)).toBe(true);
+
+    writeDirSearchPreferences(
+      'D:/work/proj/',
+      { showHidden: false, respectGitignore: false },
+      storage,
+    );
+    const reloaded = readDirSearchPreferences('D:/work/proj', storage);
+    expect(reloaded.showHidden).toBe(false);
+    expect(reloaded.respectGitignore).toBe(false);
+
+    // 写入另一目录不影响已有目录条目
+    writeDirSearchPreferences('/opt/other', { showHidden: true }, storage);
+    expect(readDirSearchPreferences('D:/work/proj', storage).showHidden).toBe(false);
+    expect(readDirSearchPreferences('/opt/other', storage).showHidden).toBe(true);
+
+    // 损坏 JSON 安全回退默认值
+    const corrupted = makeMemoryStorage({ [DIR_SEARCH_PREFERENCES_KEY]: '{not-json' });
+    expect(readDirSearchPreferences('D:/work/proj', corrupted)).toEqual(
+      defaultDirSearchPreferences(),
+    );
+  });
+
+  it('buildDirSearchTree 自动补齐祖先目录、默认展开并标记无子项命中目录', () => {
+    const tree = buildDirSearchTree('D:/work/proj/', [
+      { path: 'src/a/index.ts', type: 'file' },
+      { path: 'docs', type: 'directory' },
+      { path: '.env', type: 'file' },
+    ]);
+    expect(tree.entries.map((e) => `${e.path}:${e.meta.kind}`)).toEqual([
+      'D:/work/proj/src:directory',
+      'D:/work/proj/src/a:directory',
+      'D:/work/proj/src/a/index.ts:file',
+      'D:/work/proj/docs:directory',
+      'D:/work/proj/.env:file',
+    ]);
+    expect(tree.entries.find((e) => e.name === '.env')?.meta.hidden).toBe(true);
+    expect(tree.expanded).toEqual(['D:/work/proj/src', 'D:/work/proj/src/a', 'D:/work/proj/docs']);
+    expect(tree.directories['D:/work/proj/docs']).toEqual({ omitted: 'unmatched' });
+    expect(tree.directories['D:/work/proj/src']).toEqual({});
+
+    const emptyTree = buildDirSearchTree('/tmp/root', []);
+    expect(emptyTree.entries).toEqual([]);
+    expect(emptyTree.directories['/tmp/root']).toEqual({ omitted: 'unmatched' });
+  });
+
+  it('resolveEmptyHintKey 准确映射 8 种过滤开关组合', () => {
+    const noRules: readonly { path: string; enabled: boolean }[] = [];
+    const oneRule = [{ path: 'dist', enabled: true }];
+
+    expect(
+      resolveEmptyHintKey({ rules: noRules, showHidden: true, respectGitignore: false }),
+    ).toBeUndefined();
+    expect(
+      resolveEmptyHintKey({ rules: noRules, showHidden: false, respectGitignore: false }),
+    ).toBe('sidebarFileTools.ops.dirBrowser.search.emptyHint.hidden');
+    expect(resolveEmptyHintKey({ rules: oneRule, showHidden: true, respectGitignore: false })).toBe(
+      'sidebarFileTools.ops.dirBrowser.search.emptyHint.excluded',
+    );
+    expect(resolveEmptyHintKey({ rules: noRules, showHidden: true, respectGitignore: true })).toBe(
+      'sidebarFileTools.ops.dirBrowser.search.emptyHint.ignored',
+    );
+    expect(
+      resolveEmptyHintKey({ rules: oneRule, showHidden: false, respectGitignore: false }),
+    ).toBe('sidebarFileTools.ops.dirBrowser.search.emptyHint.both');
+    expect(resolveEmptyHintKey({ rules: noRules, showHidden: false, respectGitignore: true })).toBe(
+      'sidebarFileTools.ops.dirBrowser.search.emptyHint.hiddenIgnored',
+    );
+    expect(resolveEmptyHintKey({ rules: oneRule, showHidden: true, respectGitignore: true })).toBe(
+      'sidebarFileTools.ops.dirBrowser.search.emptyHint.excludedIgnored',
+    );
+    expect(resolveEmptyHintKey({ rules: oneRule, showHidden: false, respectGitignore: true })).toBe(
+      'sidebarFileTools.ops.dirBrowser.search.emptyHint.all',
+    );
   });
 });

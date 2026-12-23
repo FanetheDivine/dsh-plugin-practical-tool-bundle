@@ -1,18 +1,41 @@
 /**
  * 任意目录浏览扩展 Tab（US3 / P-001）：
- * 复用 DSH 原生 `FileTypeIcon`、`PathLabel`、`Tooltip`、`IconRefreshOutlineRegular`
+ * 复用 DSH 原生 `FileTypeIcon`、`PathLabel`、`Tooltip`、`StateDot`、`Button`、线性图标
  * 与 `renderFactorySlot('sidebar.files.tree', ...)` 原生文件树工厂，
- * 外观与顶栏能力对齐官方 `files` Tab，支持浏览工作区内子目录与工作区外任意可读目录。
+ * 顶栏能力与搜索交互对齐官方 `files` Tab，支持浏览与搜索工作区子目录及工作区外任意可读目录。
  */
 import {
+  Button,
   FileTypeIcon,
+  IconInfoOutlineRegular,
   IconRefreshOutlineRegular,
+  IconSearchOutlineRegular,
   PathLabel,
+  StateDot,
   Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { PracticalToolKey } from '../locales.ts';
 import { clearOpenInAppCache, DirOpenInAppAction } from './dir-open-in-app.tsx';
+import { DirSearchBar, DirSearchSettingsPanel } from './dir-search-bar.tsx';
+import {
+  buildDirSearchTree,
+  type DirSearchPreferences,
+  type DirSearchState,
+  type ExclusionRule,
+  enabledPaths,
+  readDirSearchPreferences,
+  resolveEmptyHintKey,
+  writeDirSearchPreferences,
+} from './dir-search-model.ts';
 import {
   basenameOfPath,
   buildSessionFileAddress,
@@ -21,6 +44,7 @@ import {
 } from './draft-store.ts';
 import {
   apiListDirectory,
+  apiSearchDirectory,
   formatOpsError,
   type OpsListedEntry,
   subscribeTreeChange,
@@ -36,7 +60,7 @@ import type { SidebarRightLike, SidebarTabRecordLike } from './tab-title-and-clo
 
 export { DIR_BROWSER_KIND, disposeDirBrowserStyle };
 
-/** 复刻宿主 `FilesBody` 与 `FileNavigator` 的布局与文件树样式（全部引用 DSH CSS 变量）。 */
+/** 复刻宿主 `FilesBody`、`FileNavigator`、`SearchSettings` 与 `OpenTargetButton` 的布局与样式。 */
 export const DIR_BROWSER_CSS = `
 [data-dsh-sft-dir-page] {
   display: flex;
@@ -180,11 +204,79 @@ export const DIR_BROWSER_CSS = `
   height: 100%;
   min-width: 0;
   min-height: 0;
+  --files-search-bar-height: 42px;
   color: var(--dsw-alias-label-primary);
   font-size: var(--dsh-content-font-size-secondary, 13px);
   line-height: 1.5;
   background: var(--dsw-alias-bg-base);
   border-left: 0;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-bar {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: var(--files-search-bar-height);
+  padding: 8px 8px 4px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-field {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 2px;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md, 8px);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-field:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-tool {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-tool svg {
+  width: 14px;
+  height: 14px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 4px;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-input::placeholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-status {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 18px;
+  margin: 0;
+  padding: 2px 18px 0;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-status-idle {
+  min-height: 0;
+  padding: 0;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-status-line {
+  display: block;
+  min-width: 0;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-spinner {
+  flex: none;
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-body {
   flex: 1 1 auto;
@@ -196,6 +288,160 @@ export const DIR_BROWSER_CSS = `
 }
 [data-dsh-sft-dir-page] .dsh-sft-dir-body::-webkit-scrollbar-track {
   margin: 2px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-note {
+  margin: 0;
+  padding: 3px 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-empty-note {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-info-btn {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-block: -2px;
+  padding: 0;
+  color: var(--dsw-alias-label-caption);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-failure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  padding-bottom: 6px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-search-retry {
+  margin-left: 10px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-settings {
+  position: absolute;
+  top: var(--files-search-bar-height);
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px 4px 6px 10px;
+  background: var(--dsw-alias-bg-base);
+  border-radius: var(--dsw-radius-lg, 12px);
+  outline: none;
+  box-shadow: var(--dsw-elevation-prominent);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-settings-header {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  align-items: center;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-settings-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 500;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-settings-desc {
+  flex: 0 0 auto;
+  margin: 0 0 4px;
+  padding-right: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xxs-12);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-rule {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 0 0 2px;
+  border-top: 0.5px solid var(--dsw-alias-border-l3);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-settings-option {
+  border-top: none;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-add-rule {
+  padding-right: 6px;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-add-icon {
+  flex: 0 0 auto;
+  color: var(--dsw-alias-label-tertiary);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-add-rule:focus-within {
+  border-top-color: var(--dsw-alias-state-business-primary);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-rule-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-rule-input::placeholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-settings-error {
+  flex: 0 0 auto;
+  margin: 0 0 4px;
+  color: var(--dsw-alias-state-error-primary);
+  font: var(--dsw-font-xxs-12);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-rules {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-rule-label {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  cursor: pointer;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-rule-check {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin: 0 1px;
+  accent-color: var(--dsw-alias-state-business-primary);
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-rule-name {
+  min-width: 0;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+[data-dsh-sft-dir-page] .dsh-sft-dir-rule-off .dsh-sft-dir-rule-name {
+  color: var(--dsw-alias-label-tertiary);
+}
+@media (pointer: coarse) {
+  [data-dsh-sft-dir-page] .dsh-sft-dir-search-tool {
+    width: 32px;
+    height: 32px;
+  }
+  [data-dsh-sft-dir-page] .dsh-sft-dir-navigator {
+    --files-search-bar-height: 50px;
+  }
+  [data-dsh-sft-dir-page] .dsh-sft-dir-rule {
+    min-height: 44px;
+  }
+  [data-dsh-sft-dir-page] .dsh-sft-dir-search-input,
+  [data-dsh-sft-dir-page] .dsh-sft-dir-rule-input {
+    font-size: 16px;
+  }
 }
 `;
 
@@ -219,10 +465,14 @@ type DirLevelRecord =
       readonly truncated: boolean;
     };
 
-/** 按「会话 + 浏览根目录」缓存的目录浏览展开态与层级快照，防止切 Tab 卸载重挂后折叠丢失。 */
+/** 按「会话 + 浏览根目录」缓存的目录浏览与搜索状态快照，切 Tab 重挂后无缝恢复。 */
 interface CachedDirBrowserState {
   expanded: readonly string[];
   levels: Readonly<Record<string, DirLevelRecord>>;
+  searchBarOpen: boolean;
+  searchQuery: string;
+  searchExpanded: readonly string[];
+  searchResult: DirSearchState;
 }
 
 const dirBrowserStateCache = new Map<string, CachedDirBrowserState>();
@@ -237,7 +487,17 @@ export function getCachedExpandedDirs(sessionId: string, dir: string): readonly 
   return dirBrowserStateCache.get(dirBrowserCacheKey(sessionId, dir))?.expanded ?? [];
 }
 
-/** 清空全部目录浏览状态缓存（功能行停用或单测重置时调用）。 */
+/** 读取指定会话与浏览目录缓存的搜索快照（供单测核验）。 */
+export function getCachedDirSearchState(
+  sessionId: string,
+  dir: string,
+): { readonly searchBarOpen: boolean; readonly searchQuery: string } | undefined {
+  const entry = dirBrowserStateCache.get(dirBrowserCacheKey(sessionId, dir));
+  if (entry === undefined) return undefined;
+  return { searchBarOpen: entry.searchBarOpen, searchQuery: entry.searchQuery };
+}
+
+/** 清空全部目录浏览与外部打开缓存（功能行停用或单测重置时调用）。 */
 export function clearDirBrowserStateCache(): void {
   dirBrowserStateCache.clear();
   clearOpenInAppCache();
@@ -260,6 +520,7 @@ interface NativeTreeDirState {
   readonly loading?: true;
   readonly failure?: string;
   readonly truncated?: true;
+  readonly omitted?: 'hidden' | 'unmatched';
 }
 
 /** 宿主 `sidebar.right.pane.tab` 槽位向目录浏览页注入的 props 最小视图。 */
@@ -308,6 +569,38 @@ function treeRootKeyOf(dirPath: string): string {
   return dirPath.replace(/[/\\]+$/, '');
 }
 
+/** 替换数字模板占位符 `{count}`。 */
+function formatCountLabel(template: string, count: number): string {
+  return template.replace('{count}', String(count));
+}
+
+/** 替换消息模板占位符 `{message}`。 */
+function formatMessageLabel(template: string, message: string): string {
+  return template.replace('{message}', message);
+}
+
+/** 在搜索输入框与文件树可见条目按钮之间按方向键移动焦点。 */
+function moveFocusAlongNavigatorRows(navigatorEl: HTMLElement, step: 1 | -1): void {
+  const candidates: HTMLElement[] = [];
+  const searchInput = navigatorEl.querySelector<HTMLElement>('[data-files-search]');
+  if (searchInput !== null) candidates.push(searchInput);
+  for (const btn of navigatorEl.querySelectorAll<HTMLElement>(
+    '[data-files-body] [data-files-path] > div > button',
+  )) {
+    candidates.push(btn);
+  }
+  if (candidates.length === 0) return;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const index = active === null ? -1 : candidates.indexOf(active);
+  const nextIndex =
+    index < 0
+      ? step > 0
+        ? 0
+        : candidates.length - 1
+      : Math.max(0, Math.min(candidates.length - 1, index + step));
+  candidates[nextIndex]?.focus();
+}
+
 /** 创建目录浏览扩展 Tab 的标题与主体组件对。 */
 export function createDirBrowserTabComponents(
   sidebarRight: SidebarRightLike | undefined,
@@ -343,15 +636,47 @@ export function createDirBrowserTabComponents(
     const [levels, setLevels] = useState<Readonly<Record<string, DirLevelRecord>>>(
       () => initialCached?.levels ?? {},
     );
+    const [searchBarOpen, setSearchBarOpen] = useState<boolean>(
+      () => initialCached?.searchBarOpen ?? false,
+    );
+    const [searchQuery, setSearchQuery] = useState<string>(() => initialCached?.searchQuery ?? '');
+    const [searchExpanded, setSearchExpanded] = useState<readonly string[]>(
+      () => initialCached?.searchExpanded ?? [],
+    );
+    const [searchResult, setSearchResult] = useState<DirSearchState>(
+      () => initialCached?.searchResult ?? { kind: 'idle' },
+    );
+    const [searching, setSearching] = useState(false);
+    const [preferences, setPreferences] = useState<DirSearchPreferences>(() =>
+      readDirSearchPreferences(dir),
+    );
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [draftRules, setDraftRules] = useState<readonly ExclusionRule[]>(() => preferences.rules);
     const [reloadTick, setReloadTick] = useState(0);
+    const [searchTick, setSearchTick] = useState(0);
+
+    const searchToggleRef = useRef<HTMLButtonElement | null>(null);
+    const searchInputRef = useRef<HTMLInputElement | null>(null);
+    const settingsTriggerRef = useRef<HTMLButtonElement | null>(null);
+    const navigatorRef = useRef<HTMLElement | null>(null);
+    const bodyRef = useRef<HTMLDivElement | null>(null);
 
     const contextMenu = props.useContextMenu?.();
+    const trimmedQuery = searchQuery.trim();
+    const searchActive = trimmedQuery !== '';
 
-    // 同步展开态与已加载层级回模块级缓存，切 Tab 返回时无缝恢复
+    // 同步浏览态与搜索态回模块级缓存，切 Tab 返回时无缝恢复
     useEffect(() => {
       if (cacheKey === '') return;
-      dirBrowserStateCache.set(cacheKey, { expanded, levels });
-    }, [cacheKey, expanded, levels]);
+      dirBrowserStateCache.set(cacheKey, {
+        expanded,
+        levels,
+        searchBarOpen,
+        searchQuery,
+        searchExpanded,
+        searchResult,
+      });
+    }, [cacheKey, expanded, levels, searchBarOpen, searchQuery, searchExpanded, searchResult]);
 
     const loadDirectory = useCallback(
       async (dirToLoad: string, signal?: AbortSignal, silent = false) => {
@@ -378,12 +703,21 @@ export function createDirBrowserTabComponents(
       [sessionId],
     );
 
-    // 挂载或切换浏览目录时恢复该目录缓存的展开态，并静默校验根目录与已展开子目录
+    // 挂载或切换浏览目录时恢复缓存状态与偏好，并静默校验根目录与已展开子目录
     useEffect(() => {
       ensureDirBrowserStyle();
+      const loadedPrefs = readDirSearchPreferences(dir);
+      setPreferences(loadedPrefs);
+      setDraftRules(loadedPrefs.rules);
+      setSettingsOpen(false);
+
       if (dir === '') {
         setExpanded([]);
         setLevels({});
+        setSearchBarOpen(false);
+        setSearchQuery('');
+        setSearchExpanded([]);
+        setSearchResult({ kind: 'idle' });
         return;
       }
       const cached = dirBrowserStateCache.get(cacheKey);
@@ -391,6 +725,10 @@ export function createDirBrowserTabComponents(
       const nextLevels = cached?.levels ?? {};
       setExpanded(nextExpanded);
       setLevels(nextLevels);
+      setSearchBarOpen(cached?.searchBarOpen ?? false);
+      setSearchQuery(cached?.searchQuery ?? '');
+      setSearchExpanded(cached?.searchExpanded ?? []);
+      setSearchResult(cached?.searchResult ?? { kind: 'idle' });
 
       const controller = new AbortController();
       const targets = [dir, ...nextExpanded];
@@ -403,7 +741,7 @@ export function createDirBrowserTabComponents(
       };
     }, [cacheKey, dir, loadDirectory]);
 
-    // 手动刷新或外部文件操作完成时静默重载根目录与所有当前已展开子目录（零闪烁）
+    // 手动刷新或外部文件操作完成时静默重载根目录与已展开子目录
     useEffect(() => {
       if (reloadTick === 0 || dir === '') return;
       const controller = new AbortController();
@@ -419,8 +757,64 @@ export function createDirBrowserTabComponents(
     useEffect(() => {
       return subscribeTreeChange(() => {
         setReloadTick((n) => n + 1);
+        setSearchTick((n) => n + 1);
       });
     }, []);
+
+    // 目录内递归文件名与相对路径搜索（每次新查询自动取消前次在途请求）
+    const excludedRuleList = useMemo(() => enabledPaths(preferences.rules), [preferences.rules]);
+
+    useEffect(() => {
+      if (searchTick < 0 || dir === '' || trimmedQuery === '') {
+        setSearching(false);
+        setSearchResult({ kind: 'idle' });
+        return;
+      }
+      const controller = new AbortController();
+      setSearching(true);
+      void apiSearchDirectory(
+        {
+          sessionId,
+          path: dir,
+          query: trimmedQuery,
+          excludedPaths: excludedRuleList,
+          includeHidden: preferences.showHidden,
+          respectGitignore: preferences.respectGitignore,
+        },
+        controller.signal,
+      ).then((res) => {
+        if (controller.signal.aborted) return;
+        setSearching(false);
+        if (res.ok) {
+          const built = buildDirSearchTree(dir, res.matches);
+          setSearchExpanded(built.expanded);
+          setSearchResult({
+            kind: 'ready',
+            query: trimmedQuery,
+            matches: res.matches,
+            truncated: res.truncated,
+            incomplete: res.incomplete,
+          });
+        } else {
+          setSearchResult({
+            kind: 'failed',
+            query: trimmedQuery,
+            message: formatOpsError(res.error, t),
+          });
+        }
+      });
+      return () => {
+        controller.abort();
+      };
+    }, [
+      dir,
+      excludedRuleList,
+      preferences.respectGitignore,
+      preferences.showHidden,
+      searchTick,
+      sessionId,
+      trimmedQuery,
+    ]);
 
     const onToggle = useCallback(
       (entry: NativeTreeEntry, nextExpanded: boolean) => {
@@ -436,6 +830,15 @@ export function createDirBrowserTabComponents(
       },
       [levels, loadDirectory],
     );
+
+    const onToggleSearchDir = useCallback((entry: NativeTreeEntry, nextExpanded: boolean) => {
+      setSearchExpanded((prev) => {
+        const exists = prev.includes(entry.path);
+        if (nextExpanded && !exists) return [...prev, entry.path];
+        if (!nextExpanded && exists) return prev.filter((item) => item !== entry.path);
+        return prev;
+      });
+    }, []);
 
     const onOpen = useCallback(
       (entry: NativeTreeEntry) => {
@@ -480,10 +883,16 @@ export function createDirBrowserTabComponents(
         } else if (record.kind === 'failed') {
           directories[key] = { failure: record.message };
         } else {
-          const state: { truncated?: true } = {};
+          const visibleItems = preferences.showHidden
+            ? record.entries
+            : record.entries.filter((item) => !item.hidden);
+          const state: { truncated?: true; omitted?: 'hidden' } = {};
           if (record.truncated) state.truncated = true;
+          if (!preferences.showHidden && record.entries.length > 0 && visibleItems.length === 0) {
+            state.omitted = 'hidden';
+          }
           directories[key] = state;
-          for (const item of record.entries) {
+          for (const item of visibleItems) {
             entries.push({
               path: item.path,
               name: item.name,
@@ -493,7 +902,14 @@ export function createDirBrowserTabComponents(
         }
       }
       return { treeEntries: entries, treeDirectories: directories };
-    }, [dir, expanded, levels, rootKey]);
+    }, [dir, expanded, levels, preferences.showHidden, rootKey]);
+
+    const searchTree = useMemo(() => {
+      if (searchResult.kind !== 'ready') {
+        return { entries: [], expanded: [], directories: {} };
+      }
+      return buildDirSearchTree(dir, searchResult.matches);
+    }, [dir, searchResult]);
 
     const rowTriggerProps = useCallback(
       (entry: NativeTreeEntry, kind: 'file' | 'directory') =>
@@ -504,11 +920,96 @@ export function createDirBrowserTabComponents(
       [contextMenu, sessionId],
     );
 
+    const commitAndCloseSettings = useCallback(
+      (refocusTrigger: boolean) => {
+        setSettingsOpen(false);
+        const saved = writeDirSearchPreferences(dir, { rules: draftRules });
+        setPreferences(saved);
+        if (refocusTrigger) {
+          queueMicrotask(() => {
+            settingsTriggerRef.current?.focus();
+          });
+        }
+      },
+      [dir, draftRules],
+    );
+
+    const handleToggleSettings = useCallback(() => {
+      if (settingsOpen) {
+        commitAndCloseSettings(false);
+        return;
+      }
+      setDraftRules(preferences.rules);
+      setSettingsOpen(true);
+    }, [commitAndCloseSettings, preferences.rules, settingsOpen]);
+
+    const handleToggleSearchBar = useCallback(() => {
+      if (searchBarOpen) {
+        if (settingsOpen) {
+          const saved = writeDirSearchPreferences(dir, { rules: draftRules });
+          setPreferences(saved);
+          setSettingsOpen(false);
+        }
+        setSearchBarOpen(false);
+        queueMicrotask(() => {
+          searchToggleRef.current?.focus();
+        });
+        return;
+      }
+      setSearchBarOpen(true);
+      queueMicrotask(() => {
+        const input = searchInputRef.current;
+        if (input !== null) {
+          input.focus();
+          if (input.value !== '') input.select();
+        }
+      });
+    }, [dir, draftRules, searchBarOpen, settingsOpen]);
+
+    const handleReload = useCallback(() => {
+      setReloadTick((n) => n + 1);
+      if (trimmedQuery !== '') {
+        setSearchTick((n) => n + 1);
+      }
+    }, [trimmedQuery]);
+
+    const handleNavigatorKeyDown = useCallback(
+      (event: ReactKeyboardEvent<HTMLElement>) => {
+        if (event.nativeEvent.isComposing) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('[data-files-search-settings]') !== null) return;
+        if (event.key === 'Escape' && searchQuery !== '') {
+          event.preventDefault();
+          event.stopPropagation();
+          setSearchQuery('');
+          if (!searchBarOpen) {
+            bodyRef.current?.focus();
+          }
+          return;
+        }
+        if (
+          (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.altKey &&
+          !event.shiftKey &&
+          navigatorRef.current !== null
+        ) {
+          event.preventDefault();
+          moveFocusAlongNavigatorRows(navigatorRef.current, event.key === 'ArrowDown' ? 1 : -1);
+        }
+      },
+      [searchBarOpen, searchQuery],
+    );
+
     const rootTriggerProps =
       dir !== '' && sessionId !== ''
         ? (contextMenu?.getTriggerProps({ kind: 'directory', value: { sessionId, path: dir } }) ??
           {})
         : {};
+
+    const emptyHintKey = resolveEmptyHintKey(preferences);
+    const resultCount = searchResult.kind === 'ready' ? searchResult.matches.length : 0;
 
     return (
       <div data-files-page="" data-dsh-sft-dir-page="true" data-dsh-sft-dir-root={dir}>
@@ -526,9 +1027,27 @@ export function createDirBrowserTabComponents(
               aria-label={t('sidebarFileTools.ops.dirBrowser.reload')}
               data-files-reload=""
               data-dsh-sft-dir-reload="true"
-              onClick={() => setReloadTick((n) => n + 1)}
+              onClick={handleReload}
             >
               <IconRefreshOutlineRegular />
+            </button>
+          </Tooltip>
+          <Tooltip
+            label={t('sidebarFileTools.ops.dirBrowser.search.placeholder')}
+            side="bottom"
+            delayMs={500}
+          >
+            <button
+              ref={searchToggleRef}
+              type="button"
+              className="dsh-sft-dir-tool"
+              aria-label={t('sidebarFileTools.ops.dirBrowser.search.placeholder')}
+              aria-expanded={searchBarOpen}
+              data-files-search-toggle=""
+              data-dsh-sft-dir-search-toggle="true"
+              onClick={handleToggleSearchBar}
+            >
+              <IconSearchOutlineRegular />
             </button>
           </Tooltip>
           <div className="dsh-sft-dir-external-actions">
@@ -536,17 +1055,161 @@ export function createDirBrowserTabComponents(
           </div>
         </div>
         <div className="dsh-sft-dir-content" data-files-content="">
-          <aside className="dsh-sft-dir-navigator" data-files-state="tree" data-files-root={dir}>
-            <div className="dsh-sft-dir-body" data-files-body="" tabIndex={-1}>
-              {props.renderFactorySlot?.('sidebar.files.tree', {
-                root: rootKey,
-                entries: treeEntries,
-                expanded,
-                directories: treeDirectories,
-                onToggle,
-                onOpen,
-                rowTriggerProps,
-              })}
+          <aside
+            ref={navigatorRef}
+            className="dsh-sft-dir-navigator"
+            data-files-state="tree"
+            data-files-root={dir}
+            onKeyDown={handleNavigatorKeyDown}
+          >
+            {searchBarOpen && (
+              <DirSearchBar
+                query={searchQuery}
+                preferences={preferences}
+                settingsOpen={settingsOpen}
+                inputRef={searchInputRef}
+                settingsTriggerRef={settingsTriggerRef}
+                onQueryChange={setSearchQuery}
+                onClearQuery={() => {
+                  setSearchQuery('');
+                }}
+                onToggleSettings={handleToggleSettings}
+                onToggleShowHidden={() => {
+                  const saved = writeDirSearchPreferences(dir, {
+                    showHidden: !preferences.showHidden,
+                  });
+                  setPreferences(saved);
+                }}
+                t={t}
+              />
+            )}
+            {searchBarOpen && settingsOpen && (
+              <DirSearchSettingsPanel
+                rules={draftRules}
+                respectGitignore={preferences.respectGitignore}
+                triggerRef={settingsTriggerRef}
+                onRespectGitignore={(next) => {
+                  const saved = writeDirSearchPreferences(dir, { respectGitignore: next });
+                  setPreferences(saved);
+                }}
+                onChangeRules={setDraftRules}
+                onClose={commitAndCloseSettings}
+                t={t}
+              />
+            )}
+            <p
+              className={
+                searchActive
+                  ? 'dsh-sft-dir-search-status'
+                  : 'dsh-sft-dir-search-status dsh-sft-dir-search-status-idle'
+              }
+              data-files-search-status=""
+              aria-live="polite"
+            >
+              {searchActive && (
+                <>
+                  {searchResult.kind === 'ready' && (
+                    <span className="dsh-sft-dir-search-status-line">
+                      {formatCountLabel(
+                        t('sidebarFileTools.ops.dirBrowser.search.results'),
+                        resultCount,
+                      )}
+                    </span>
+                  )}
+                  {searching && (
+                    <StateDot state="ongoing" size={12} className="dsh-sft-dir-search-spinner" />
+                  )}
+                </>
+              )}
+            </p>
+            <div
+              ref={bodyRef}
+              className="dsh-sft-dir-body"
+              data-files-body=""
+              data-files-view={searchActive ? 'search' : 'tree'}
+              tabIndex={-1}
+            >
+              {searchActive ? (
+                searchResult.kind === 'failed' ? (
+                  <div className="dsh-sft-dir-search-failure">
+                    <p className="dsh-sft-dir-note" data-files-row="search-failed">
+                      {formatMessageLabel(
+                        t('sidebarFileTools.ops.dirBrowser.search.failed'),
+                        searchResult.message,
+                      )}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="dsh-sft-dir-search-retry"
+                      data-files-search-retry=""
+                      onClick={() => {
+                        setSearchTick((n) => n + 1);
+                      }}
+                    >
+                      {t('sidebarFileTools.ops.dirBrowser.search.retry')}
+                    </Button>
+                  </div>
+                ) : searchResult.kind === 'ready' ? (
+                  <>
+                    {searchResult.matches.length > 0 &&
+                      props.renderFactorySlot?.('sidebar.files.tree', {
+                        root: rootKey,
+                        entries: searchTree.entries,
+                        expanded: searchExpanded,
+                        directories: searchTree.directories,
+                        highlight: searchResult.query,
+                        onToggle: onToggleSearchDir,
+                        onOpen,
+                        rowTriggerProps,
+                      })}
+                    {searchResult.matches.length === 0 && !searching && (
+                      <div
+                        className="dsh-sft-dir-note dsh-sft-dir-empty-note"
+                        data-files-row="search-empty"
+                      >
+                        <span>{t('sidebarFileTools.ops.dirBrowser.search.empty')}</span>
+                        {emptyHintKey !== undefined && (
+                          <Tooltip label={t(emptyHintKey)} side="bottom" portal openOnClick>
+                            <button
+                              type="button"
+                              className="dsh-sft-dir-tool dsh-sft-dir-info-btn"
+                              aria-label={t(
+                                'sidebarFileTools.ops.dirBrowser.search.emptyHint.label',
+                              )}
+                            >
+                              <IconInfoOutlineRegular />
+                            </button>
+                          </Tooltip>
+                        )}
+                      </div>
+                    )}
+                    {searchResult.truncated && (
+                      <p className="dsh-sft-dir-note" data-files-row="search-truncated">
+                        {formatCountLabel(
+                          t('sidebarFileTools.ops.dirBrowser.search.truncated'),
+                          searchResult.matches.length,
+                        )}
+                      </p>
+                    )}
+                    {searchResult.incomplete && (
+                      <p className="dsh-sft-dir-note" data-files-row="search-incomplete">
+                        {t('sidebarFileTools.ops.dirBrowser.search.incomplete')}
+                      </p>
+                    )}
+                  </>
+                ) : null
+              ) : (
+                props.renderFactorySlot?.('sidebar.files.tree', {
+                  root: rootKey,
+                  entries: treeEntries,
+                  expanded,
+                  directories: treeDirectories,
+                  onToggle,
+                  onOpen,
+                  rowTriggerProps,
+                })
+              )}
             </div>
           </aside>
         </div>

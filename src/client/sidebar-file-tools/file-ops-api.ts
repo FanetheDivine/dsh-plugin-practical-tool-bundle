@@ -15,6 +15,7 @@ const OPS_API = {
   delete: relApi(SIDEBAR_FILE_TOOLS_OPS_PATHS.delete),
   resolve: relApi(SIDEBAR_FILE_TOOLS_OPS_PATHS.resolve),
   list: relApi(SIDEBAR_FILE_TOOLS_OPS_PATHS.list),
+  search: relApi(SIDEBAR_FILE_TOOLS_OPS_PATHS.search),
   clipboard: relApi(SIDEBAR_FILE_TOOLS_OPS_PATHS.clipboard),
   paste: relApi(SIDEBAR_FILE_TOOLS_OPS_PATHS.paste),
 } as const;
@@ -231,6 +232,27 @@ export async function apiListDirectory(
       message: error instanceof Error ? error.message : String(error),
     };
   }
+}
+
+/** 调用宿主任意目录搜索接口。 */
+export function apiSearchDirectory(
+  params: OpsSearchParams,
+  signal?: AbortSignal,
+): Promise<OpsSearchSuccess | OpsApiError> {
+  return postJson<OpsSearchSuccess>(
+    OPS_API.search,
+    {
+      ...(params.sessionId !== undefined && params.sessionId !== ''
+        ? { sessionId: params.sessionId }
+        : {}),
+      path: params.path,
+      query: params.query,
+      excludedPaths: params.excludedPaths,
+      includeHidden: params.includeHidden,
+      respectGitignore: params.respectGitignore,
+    },
+    signal,
+  );
 }
 
 /** 读取宿主本机系统剪贴板中的文件/文件夹路径列表。 */

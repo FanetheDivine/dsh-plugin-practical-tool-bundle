@@ -43,6 +43,7 @@ export const SIDEBAR_FILE_TOOLS_OPS_PATHS = {
   delete: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/delete`,
   resolve: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/resolve`,
   list: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/list`,
+  search: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/search`,
   clipboard: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/clipboard`,
   paste: `${SIDEBAR_FILE_TOOLS_OPS_PREFIX}/paste`,
 } as const;
