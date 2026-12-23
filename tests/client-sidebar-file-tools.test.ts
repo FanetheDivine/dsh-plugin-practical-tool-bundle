@@ -276,6 +276,73 @@ describe('sidebar-file-tools 隐藏项偏好与桥接解析', () => {
     dispose();
     expect(listeners.size).toBe(0);
   });
+
+  it('保留单个工作目录的手动关闭记录且不阻断其他未关闭目录同步', () => {
+    const subDir = '/repo/alpha/worktrees/094';
+    const rootDir = '/repo/alpha';
+    const storage = makeMemoryStorage();
+    recordManualHiddenToggle(storage, `${subDir}/`, false);
+
+    let sessionSnapshot: Record<string, unknown> = {
+      ids: ['s1'],
+      byId: {
+        s1: {
+          cwd: rootDir,
+          projectionValues: { workingDirectory: subDir },
+        },
+      },
+      projectionsBySession: {
+        s1: { values: { workingDirectory: subDir } },
+      },
+    };
+    const listeners = new Set<() => void>();
+    const memoryPrefs = new Map<string, boolean>();
+    const setCalls: Array<{ cwd: string; showHidden: boolean }> = [];
+
+    const mockCtx = {
+      get: (name: string) =>
+        name === 'sessions'
+          ? {
+              list: {
+                getSnapshot: () => sessionSnapshot,
+                subscribe: (listener: () => void) => {
+                  listeners.add(listener);
+                  return () => listeners.delete(listener);
+                },
+              },
+            }
+          : undefined,
+    } as unknown as Context;
+
+    const dispose = installHiddenFilesSync({
+      getKnownCwds: () => collectKnownCwds(mockCtx),
+      subscribeCwds: (onChange) => {
+        const sub = mockCtx.get('sessions' as never) as {
+          list: { subscribe: (fn: () => void) => () => void };
+        };
+        return sub.list.subscribe(onChange);
+      },
+      preferencesBridge: {
+        setShowHidden: (cwd, showHidden) => {
+          setCalls.push({ cwd, showHidden });
+          memoryPrefs.set(workspaceKey(cwd), showHidden);
+          return true;
+        },
+        getShowHidden: (cwd) => memoryPrefs.get(workspaceKey(cwd)) ?? false,
+      },
+      storage,
+    });
+
+    expect(setCalls).toEqual([{ cwd: rootDir, showHidden: true }]);
+    expect(memoryPrefs.get(subDir)).toBeUndefined();
+
+    // 再次触发订阅时已开启的根目录不再重复写入，已手动关闭的子目录保持跳过
+    sessionSnapshot = { ...sessionSnapshot };
+    for (const listener of listeners) listener();
+    expect(setCalls).toEqual([{ cwd: rootDir, showHidden: true }]);
+
+    dispose();
+  });
 });
 
 describe('sidebar-file-tools 文本二态编辑、地址解析与槽位覆盖', () => {

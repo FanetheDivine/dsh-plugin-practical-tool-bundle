@@ -38,7 +38,7 @@
 
 ### Tests for User Story 2
 
-- [ ] T003 [US2] [Unit: Function I/O] 在 `tests/client-sidebar-file-tools.test.ts` 中补充多工作目录手动关闭记忆保留单元测试（子目录手动关闭后，`subscribeCwds` 同步触发时跳过该子目录且继续对未手动关闭的根目录调用 `setShowHidden(root, true)`，以及已开启目录不重复写入）
+- [X] T003 [US2] [Unit: Function I/O] 在 `tests/client-sidebar-file-tools.test.ts` 中补充多工作目录手动关闭记忆保留单元测试（子目录手动关闭后，`subscribeCwds` 同步触发时跳过该子目录且继续对未手动关闭的根目录调用 `setShowHidden(root, true)`，以及已开启目录不重复写入）
 
 **Checkpoint**: User Story 1 与 User Story 2 均可独立通过纯函数单元测试验证。
 
