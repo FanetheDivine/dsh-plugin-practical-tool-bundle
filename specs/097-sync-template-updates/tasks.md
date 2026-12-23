@@ -53,8 +53,8 @@ description: "Task list for syncing template release polling scripts and quiet b
 
 **Purpose**: 补充变更日志并执行全量质量门禁与 `quickstart.md` 验收。
 
-- [ ] T008 [P] 更新 `CHANGELOG.md`：在 `## Unreleased` 的 `### Changed` 下记录本次模板同步两条更新
-- [ ] T009 运行 `pnpm format && pnpm run full-check` 与 `specs/097-sync-template-updates/quickstart.md` 验收，确认退出码为 0
+- [X] T008 [P] 更新 `CHANGELOG.md`：在 `## Unreleased` 的 `### Changed` 下记录本次模板同步两条更新
+- [X] T009 运行 `pnpm format && pnpm run full-check` 与 `specs/097-sync-template-updates/quickstart.md` 验收，确认退出码为 0
 
 ---
 
