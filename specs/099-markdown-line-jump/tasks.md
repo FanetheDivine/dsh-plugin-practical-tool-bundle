@@ -49,8 +49,8 @@ description: "Task list for Markdown file line jump highlight fix and prompt lab
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] 更新 `COMMUNICATION` 文件引用规则与单行/多行/Windows 示例标签为 `[file.ts:10](/abs/path#L10)`、`[file.ts:10-20](/abs/path#L10-L20)`、`[file.ts:10](C:/path#L10)`，同时保持 GitHub `#L` 片段格式与词数预算 in `src/codex-behavior/prompts.ts`
-- [ ] T007 [US2] 运行 `pnpm test:code tests/codex-behavior.test.ts` 回归验证 `codex-behavior` 五段注册与总词数预算 in `tests/codex-behavior.test.ts`
+- [X] T006 [US2] 更新 `COMMUNICATION` 文件引用规则与单行/多行/Windows 示例标签为 `[file.ts:10](/abs/path#L10)`、`[file.ts:10-20](/abs/path#L10-L20)`、`[file.ts:10](C:/path#L10)`，同时保持 GitHub `#L` 片段格式与词数预算 in `src/codex-behavior/prompts.ts`
+- [X] T007 [US2] 运行 `pnpm test:code tests/codex-behavior.test.ts` 回归验证 `codex-behavior` 五段注册与总词数预算 in `tests/codex-behavior.test.ts`
 
 **Checkpoint**: User Story 1 与 User Story 2 全部通过源码单测。
 
