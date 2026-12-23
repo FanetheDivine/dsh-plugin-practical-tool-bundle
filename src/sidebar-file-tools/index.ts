@@ -67,9 +67,12 @@ export function mountSidebarTerminalUtf8(
 ): void {
   ctx.inject(['subprocess'], (injected) => {
     const subCtx = injected as Context & { readonly subprocess?: unknown };
-    if (subCtx.subprocess === undefined) return;
+    const rawSubprocess =
+      (typeof subCtx.get === 'function' ? subCtx.get('subprocess' as never) : undefined) ??
+      subCtx.subprocess;
+    if (rawSubprocess === undefined) return;
     subCtx.effect(
-      () => installTerminalUtf8Bridge(subCtx.subprocess, options),
+      () => installTerminalUtf8Bridge(rawSubprocess, options),
       'dsh-plugin-practical-tool-bundle: sidebar-file-tools terminal utf8 bridge',
     );
   });

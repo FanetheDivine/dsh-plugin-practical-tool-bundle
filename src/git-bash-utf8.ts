@@ -153,25 +153,27 @@ export function installTerminalUtf8Bridge(
     return original.call(target, nextSpec);
   };
 
+  let wrote = false;
   try {
-    target.spawnTerminal = patched;
+    wrote = Reflect.set(target, 'spawnTerminal', patched);
   } catch {
     return () => undefined;
   }
 
-  if (target.spawnTerminal !== patched) {
+  // 通过 own descriptor 校验写入身份，兼容 Cordis Service Proxy（其 get 陷阱每次返回新包装函数）
+  if (!wrote || Object.getOwnPropertyDescriptor(target, 'spawnTerminal')?.value !== patched) {
     return () => undefined;
   }
 
   return () => {
     if (disposed) return;
     disposed = true;
-    if (target.spawnTerminal !== patched) return;
+    if (Object.getOwnPropertyDescriptor(target, 'spawnTerminal')?.value !== patched) return;
     try {
       if (ownDescriptor !== undefined) {
         Object.defineProperty(target, 'spawnTerminal', ownDescriptor);
       } else {
-        delete (target as { spawnTerminal?: unknown }).spawnTerminal;
+        Reflect.deleteProperty(target, 'spawnTerminal');
       }
     } catch {
       // 宿主对象变为不可写/密封时保持现状

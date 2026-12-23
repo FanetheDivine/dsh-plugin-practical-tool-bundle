@@ -80,8 +80,17 @@
 
 **Purpose**: 审查测试与宪章合规性，运行全量构建门禁，并在无 `~/.bashrc` 干扰的隔离 DSH `0.3.0-rc.2` 宿主上完成实机验证。
 
-- [ ] T011 审查全部新增源码、注释与单元测试是否符合宪章原则 II/III/V，并运行 `pnpm format && pnpm run full-check` 验证退出码 `0`
-- [ ] T012 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/092-git-bash-utf8/quickstart.md` 在隔离 DSH `0.3.0-rc.2` 宿主执行实机验证（无 `~/.bashrc` 影响下的 `bash -i` `echo "$LANG"` 为 `C.UTF-8`、粘贴 `你好世界` 后 4 次退格逐字清空且 `$ ` 完整、停用 `sidebar-file-tools` 后恢复、全量基线 `run-test.mjs` 与 `browser-test.mjs` 通过、零控制台报错）并清理隔离目录
+- [X] T011 审查全部新增源码、注释与单元测试是否符合宪章原则 II/III/V，并运行 `pnpm format && pnpm run full-check` 验证退出码 `0`
+- [X] T012 按 `.dsh/skills/real-device-test/SKILL.md` 与 `specs/092-git-bash-utf8/quickstart.md` 在隔离 DSH `0.3.0-rc.2` 宿主执行实机验证（无 `~/.bashrc` 影响下的 `bash -i` `echo "$LANG"` 为 `C.UTF-8`、粘贴 `你好世界` 后 4 次退格逐字清空且 `$ ` 完整、停用 `sidebar-file-tools` 后恢复、全量基线 `run-test.mjs` 与 `browser-test.mjs` 通过、零控制台报错）并清理隔离目录
+
+---
+
+## Phase 6: Issue Convergence (`I-001` — Cordis Service Proxy Unwrap)
+
+**Purpose**: 修复 `mountSidebarTerminalUtf8` 对 Cordis `Service` Proxy 的误判，确保停用 `sidebar-file-tools` 时完整还原宿主 `spawnTerminal`。
+
+- [X] T013 [US1] 在 `tests/sidebar-file-tools-host.test.ts` 补充基于真实 `@deepseek-ai/cordis` `Context` 与 `Service` 的挂载与 `fiber.dispose()` 还原单元测试 in `tests/sidebar-file-tools-host.test.ts`
+- [X] T014 [US1] 在 `src/sidebar-file-tools/index.ts` 通过 `subCtx.get('subprocess' as never) ?? subCtx.subprocess` 解析底层真实服务实例传给 `installTerminalUtf8Bridge` in `src/sidebar-file-tools/index.ts`
 
 ---
 
