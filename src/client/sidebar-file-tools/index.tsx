@@ -33,12 +33,12 @@ import {
 import { clearFileClipboard } from './file-clipboard.ts';
 import { installFileShortcuts } from './file-shortcuts.ts';
 import { installFontSizeController } from './font-size.ts';
-import { installHiddenFilesEnhancement } from './hidden-files.ts';
+import { installHiddenFilesEnhancement, workspaceKey } from './hidden-files.ts';
 import { installHostShortcutBridge } from './host-shortcut-bridge.ts';
 import { type HostServicesLike, installHoverMentionEnhancement } from './hover-mention.ts';
 import { disposeInlineTreeInput } from './inline-tree-input.tsx';
 import { installPathBarEdit } from './path-bar-edit.tsx';
-import { readHostSessionDirectory } from './session-cwd.ts';
+import { readHostSessionDirectory, readSessionDirectory } from './session-cwd.ts';
 import { DIR_BROWSER_KIND, disposeDirBrowserStyle } from './sft-styles.ts';
 import {
   CONFLICT_DIFF_KIND,
@@ -89,16 +89,56 @@ interface DocumentPreviewRegistryLike {
 }
 
 /** 从可选的 `ctx.workspaces` 与 `ctx.sessions` 服务读取已知工作区目录路径列表。 */
-function collectKnownCwds(ctx: Context): readonly string[] {
-  const cwds = new Set<string>();
+export function collectKnownCwds(ctx: Context): readonly string[] {
+  if (ctx === undefined || ctx === null) return [];
+  const cwds: string[] = [];
+  const seenKeys = new Set<string>();
+  const addCwd = (value: unknown): void => {
+    if (typeof value !== 'string' || value.trim() === '') return;
+    const key = workspaceKey(value);
+    if (key === '' || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    cwds.push(value);
+  };
   const visit = (item: unknown): void => {
     if (typeof item !== 'object' || item === null) return;
     const record = item as Record<string, unknown>;
     for (const field of ['cwd', 'path', 'root', 'directory']) {
-      if (typeof record[field] === 'string' && record[field].trim() !== '') {
-        cwds.add(record[field]);
+      addCwd(record[field]);
+    }
+    const projectionValues = record.projectionValues;
+    if (typeof projectionValues === 'object' && projectionValues !== null) {
+      addCwd((projectionValues as Record<string, unknown>).workingDirectory);
+    }
+  };
+  const collectSessionIds = (snapshot: unknown): Set<string> => {
+    const ids = new Set<string>();
+    if (typeof snapshot !== 'object' || snapshot === null || Array.isArray(snapshot)) return ids;
+    const rec = snapshot as Record<string, unknown>;
+    if (Array.isArray(rec.ids)) {
+      for (const id of rec.ids) {
+        if (typeof id === 'string' && id.trim() !== '') ids.add(id);
       }
     }
+    if (Array.isArray(rec.items)) {
+      for (const item of rec.items) {
+        if (typeof item !== 'object' || item === null) continue;
+        const row = item as Record<string, unknown>;
+        const id = row.id ?? row.sessionId;
+        if (typeof id === 'string' && id.trim() !== '') ids.add(id);
+      }
+    }
+    if (typeof rec.byId === 'object' && rec.byId !== null) {
+      for (const id of Object.keys(rec.byId as Record<string, unknown>)) {
+        if (id.trim() !== '') ids.add(id);
+      }
+    }
+    if (typeof rec.projectionsBySession === 'object' && rec.projectionsBySession !== null) {
+      for (const id of Object.keys(rec.projectionsBySession as Record<string, unknown>)) {
+        if (id.trim() !== '') ids.add(id);
+      }
+    }
+    return ids;
   };
   const collectFromSnapshot = (snapshot: unknown): void => {
     if (typeof snapshot !== 'object' || snapshot === null) return;
@@ -111,6 +151,17 @@ function collectKnownCwds(ctx: Context): readonly string[] {
     if (Array.isArray(rec.workspaces)) for (const item of rec.workspaces) visit(item);
     if (typeof rec.byId === 'object' && rec.byId !== null) {
       for (const item of Object.values(rec.byId as Record<string, unknown>)) visit(item);
+    }
+    if (typeof rec.projectionsBySession === 'object' && rec.projectionsBySession !== null) {
+      for (const projection of Object.values(
+        rec.projectionsBySession as Record<string, unknown>,
+      )) {
+        if (typeof projection !== 'object' || projection === null) continue;
+        const values = (projection as { readonly values?: unknown }).values;
+        if (typeof values === 'object' && values !== null) {
+          addCwd((values as Record<string, unknown>).workingDirectory);
+        }
+      }
     }
   };
 
@@ -137,10 +188,14 @@ function collectKnownCwds(ctx: Context): readonly string[] {
       }
     | undefined;
   if (sessions !== undefined) {
-    collectFromSnapshot(sessions.list?.getSnapshot?.() ?? sessions.getSnapshot?.());
+    const snapshot = sessions.list?.getSnapshot?.() ?? sessions.getSnapshot?.();
+    collectFromSnapshot(snapshot);
+    for (const sessionId of collectSessionIds(snapshot)) {
+      addCwd(readSessionDirectory(sessions, sessionId));
+    }
   }
 
-  return [...cwds];
+  return cwds;
 }
 
 /** 订阅宿主工作区与会话列表变动，以便新工作区打开时即时同步隐藏项偏好。 */

@@ -31,6 +31,7 @@ import {
   resolveEditorLanguage,
 } from '../src/client/sidebar-file-tools/editor-engine.ts';
 import {
+  installHiddenFilesSync,
   MANUAL_HIDDEN_OFF_KEY,
   readManualHiddenOff,
   recordManualHiddenToggle,
@@ -39,6 +40,7 @@ import {
   workspaceKey,
 } from '../src/client/sidebar-file-tools/hidden-files.ts';
 import {
+  collectKnownCwds,
   DOCUMENT_BODY_SLOT,
   installSidebarFileTools,
   TAB_BODY_SLOT,
@@ -122,6 +124,157 @@ describe('sidebar-file-tools 隐藏项偏好与桥接解析', () => {
     expect(setCalls).toEqual([{ cwd: '/repo/alpha', showHidden: true }]);
     expect(bridge?.getShowHidden?.('/repo/alpha')).toBe(true);
     expect(resolveHostSearchPreferencesBridge({ entries: () => [] })).toBeUndefined();
+  });
+
+  it('收集已知目录时覆盖 workspaces、初始 cwd、workingDirectory 投影并去重', () => {
+    expect(collectKnownCwds({} as Context)).toEqual([]);
+
+    const mockCtx = {
+      workspaces: {
+        list: {
+          getSnapshot: () => ({
+            items: [{ path: '/repo/ws-1/' }, { root: '   ' }],
+            workspaces: [{ directory: '/repo/ws-2' }],
+          }),
+        },
+      },
+      get: (name: string) => {
+        if (name !== 'sessions') return undefined;
+        return {
+          list: {
+            getSnapshot: () => ({
+              ids: ['s1', 's2', 's3'],
+              byId: {
+                s1: {
+                  cwd: '/repo/ws-1',
+                  projectionValues: { workingDirectory: '/repo/ws-1/worktrees/a' },
+                },
+                s2: {
+                  cwd: '/repo/s2-root',
+                  projectionValues: { workingDirectory: '   ' },
+                },
+              },
+              projectionsBySession: {
+                s1: { values: { workingDirectory: '/repo/ws-1/worktrees/a/' } },
+                s2: { values: { workingDirectory: '/repo/s2-root/packages/app' } },
+              },
+            }),
+          },
+          binding: (sessionId: string) =>
+            sessionId === 's3'
+              ? {
+                  session: {
+                    projections: {
+                      faceOf: (key: string) =>
+                        key === 'workingDirectory'
+                          ? { getSnapshot: () => '/repo/s3-live/sub' }
+                          : undefined,
+                    },
+                  },
+                }
+              : undefined,
+        };
+      },
+    } as unknown as Context;
+
+    expect(collectKnownCwds(mockCtx)).toEqual([
+      '/repo/ws-1/',
+      '/repo/ws-2',
+      '/repo/ws-1/worktrees/a',
+      '/repo/s2-root',
+      '/repo/s2-root/packages/app',
+      '/repo/s3-live/sub',
+    ]);
+  });
+
+  it('会话订阅触发 workingDirectory 变更后为新增子目录开启 showHidden', () => {
+    let sessionSnapshot: Record<string, unknown> = {
+      ids: ['s1'],
+      byId: { s1: { cwd: '/repo/alpha' } },
+      projectionsBySession: {},
+    };
+    const listeners = new Set<() => void>();
+    const memoryPrefs = new Map<string, boolean>();
+    const setCalls: Array<{ cwd: string; showHidden: boolean }> = [];
+    const storage = makeMemoryStorage();
+
+    const mockCtx = {
+      get: (name: string) =>
+        name === 'sessions'
+          ? {
+              list: {
+                getSnapshot: () => sessionSnapshot,
+                subscribe: (listener: () => void) => {
+                  listeners.add(listener);
+                  return () => listeners.delete(listener);
+                },
+              },
+            }
+          : undefined,
+    } as unknown as Context;
+
+    const slots = {
+      entries: (slotName: string) =>
+        slotName === 'sidebar.right.pane.tab'
+          ? [
+              {
+                key: '@deepseek-ai/dsh-client-ui-sidebar-files',
+                store: { create: () => ({ actions: {} }) },
+                inject: () => ({
+                  setSearchPreferences: (cwd: string, patch: { showHidden: boolean }) => {
+                    setCalls.push({ cwd, showHidden: patch.showHidden });
+                    memoryPrefs.set(workspaceKey(cwd), patch.showHidden);
+                  },
+                  keyedHooks: {
+                    searchPreferences: (cwd: string) => ({
+                      getSnapshot: () => ({
+                        showHidden: memoryPrefs.get(workspaceKey(cwd)) ?? false,
+                      }),
+                    }),
+                  },
+                }),
+              },
+            ]
+          : [],
+    };
+
+    const dispose = installHiddenFilesSync({
+      getKnownCwds: () => collectKnownCwds(mockCtx),
+      subscribeCwds: (onChange) => {
+        const sub = mockCtx.get('sessions' as never) as {
+          list: { subscribe: (fn: () => void) => () => void };
+        };
+        return sub.list.subscribe(onChange);
+      },
+      slots,
+      storage,
+    });
+
+    expect(setCalls).toEqual([{ cwd: '/repo/alpha', showHidden: true }]);
+    expect(memoryPrefs.get('/repo/alpha')).toBe(true);
+
+    sessionSnapshot = {
+      ids: ['s1'],
+      byId: {
+        s1: {
+          cwd: '/repo/alpha',
+          projectionValues: { workingDirectory: '/repo/alpha/worktrees/094' },
+        },
+      },
+      projectionsBySession: {
+        s1: { values: { workingDirectory: '/repo/alpha/worktrees/094' } },
+      },
+    };
+    for (const listener of listeners) listener();
+
+    expect(setCalls).toEqual([
+      { cwd: '/repo/alpha', showHidden: true },
+      { cwd: '/repo/alpha/worktrees/094', showHidden: true },
+    ]);
+    expect(memoryPrefs.get('/repo/alpha/worktrees/094')).toBe(true);
+
+    dispose();
+    expect(listeners.size).toBe(0);
   });
 });
 

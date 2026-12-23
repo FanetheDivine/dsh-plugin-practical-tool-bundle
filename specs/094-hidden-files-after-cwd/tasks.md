@@ -20,11 +20,11 @@
 
 ### Tests for User Story 1
 
-- [ ] T001 [US1] [Unit: Function I/O] 在 `tests/client-sidebar-file-tools.test.ts` 中编写 `collectKnownCwds` 与订阅新增目录同步单元测试（覆盖空/缺省服务、`workspaces` 与 `sessions.list` 初始 `cwd`、`projectionsBySession.<id>.values.workingDirectory`、`byId.<id>.projectionValues.workingDirectory`、`sessions.binding(id)` 实时投影、空白过滤与 `workspaceKey` 去重，以及 `subscribeCwds` 触发后对未关闭子目录调用 `setShowHidden`）
+- [X] T001 [US1] [Unit: Function I/O] 在 `tests/client-sidebar-file-tools.test.ts` 中编写 `collectKnownCwds` 与订阅新增目录同步单元测试（覆盖空/缺省服务、`workspaces` 与 `sessions.list` 初始 `cwd`、`projectionsBySession.<id>.values.workingDirectory`、`byId.<id>.projectionValues.workingDirectory`、`sessions.binding(id)` 实时投影、空白过滤与 `workspaceKey` 去重，以及 `subscribeCwds` 触发后对未关闭子目录调用 `setShowHidden`）
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 扩展并导出 `collectKnownCwds`：依据 `specs/094-hidden-files-after-cwd/data-model.md` 的 `KnownWorkspacePaths`（涵盖 `workspaces` 快照、`sessions.list` 的 `items`/`byId.cwd`/`byId.projectionValues.workingDirectory`/`projectionsBySession.<id>.values.workingDirectory` 及 `sessions.binding(id)` 调用 `readSessionDirectory`），过滤空白并使用 `workspaceKey` 去重
+- [X] T002 [US1] 在 `src/client/sidebar-file-tools/index.tsx` 扩展并导出 `collectKnownCwds`：依据 `specs/094-hidden-files-after-cwd/data-model.md` 的 `KnownWorkspacePaths`（涵盖 `workspaces` 快照、`sessions.list` 的 `items`/`byId.cwd`/`byId.projectionValues.workingDirectory`/`projectionsBySession.<id>.values.workingDirectory` 及 `sessions.binding(id)` 调用 `readSessionDirectory`），过滤空白并使用 `workspaceKey` 去重
 
 **Checkpoint**: User Story 1 的单元测试全部通过，切换目录后默认显示隐藏项的核心能力可独立验证。
 
