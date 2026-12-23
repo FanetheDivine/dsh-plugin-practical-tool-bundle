@@ -33,7 +33,7 @@
 - Windows 上的 `pwsh` 由 `agent-optimization` 行的 `bashInsteadOfPwsh` 选项统一替换为 `bash`，简洁模式不再自带该逻辑。
 - 注册模块在 `apply` 上设置 `Symbol.for('cordis.group')`，让 Loader 保留 `plugins` 中的 `!!js` 节点，由预设注册表挂载时求值。
 - persona 前缀为空串，系统提示词保留宿主身份句与保留模块的官方工具指引段。
-- `codex-behavior` 注册五段通用行为约束提示词：`codex:scope-changes`（100）、`codex:actions-risk`（110）、`codex:execution-decisions`（120，含探索/并行委派 `subagent` 与 `send_message` 唤醒规则）、`codex:verification-honesty`（130）、`codex:communication`（140，含使用标准 Markdown 链接、无 `file://` 前缀的文件系统绝对路径与 GitHub `#L<n>`/`#L<n>-L<m>` 行号片段引用文件的规则），位于工具规则之前。
+- `codex-behavior` 注册五段通用行为约束提示词：`codex:scope-changes`（100）、`codex:actions-risk`（110）、`codex:execution-decisions`（120，含探索/并行委派 `subagent` 与 `send_message` 唤醒规则）、`codex:verification-honesty`（130）、`codex:communication`（140，含使用标准 Markdown 链接、无 `file://` 前缀的文件系统绝对路径与 GitHub `#L<n>`/`#L<n>-L<m>` 行号片段引用文件的规则，并明确 Windows 盘符路径省略前导 `/`），位于工具规则之前。
 - `lite-send-message` 注册 `send_message` 工具与 `lite-send-message:identity` 身份上下文；根代理与子代理按名称互相回话。
 - 预设贡献 15 个工具名；会话工具目录另含宿主全局行提供的工具。
 - 预设改动只影响新建会话；热替换出现重复 id 时保留旧注册并记录 warning。

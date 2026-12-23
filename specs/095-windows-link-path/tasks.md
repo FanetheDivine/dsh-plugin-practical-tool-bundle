@@ -38,9 +38,9 @@ description: "Task list for concise mode system prompt Windows file link path ru
 
 **Purpose**: 同步技术文档与变更日志，完成合规审查与全量质量门禁
 
-- [ ] T003 [P] 更新 `docs/how-it-works.md` 中 `codex:communication`（order `140`）的说明，补充 Windows 盘符绝对路径省略前导 `/` 规则
-- [ ] T004 [P] 更新 `CHANGELOG.md` 的 `## Unreleased`，录入简洁模式系统提示词补充 Windows 盘符绝对路径规范（禁止 `/C:/...` 前导 `/`）的条目
-- [ ] T005 审查 `src/codex-behavior/prompts.ts`、`tests/codex-behavior.test.ts`、`docs/how-it-works.md` 与 `CHANGELOG.md` 满足宪章原则 II、原则 III 与原则 V，运行 `pnpm format && pnpm run full-check` 并验证退出码为 `0`
+- [X] T003 [P] 更新 `docs/how-it-works.md` 中 `codex:communication`（order `140`）的说明，补充 Windows 盘符绝对路径省略前导 `/` 规则
+- [X] T004 [P] 更新 `CHANGELOG.md` 的 `## Unreleased`，录入简洁模式系统提示词补充 Windows 盘符绝对路径规范（禁止 `/C:/...` 前导 `/`）的条目
+- [X] T005 审查 `src/codex-behavior/prompts.ts`、`tests/codex-behavior.test.ts`、`docs/how-it-works.md` 与 `CHANGELOG.md` 满足宪章原则 II、原则 III 与原则 V，运行 `pnpm format && pnpm run full-check` 并验证退出码为 `0`
 
 ---
 
