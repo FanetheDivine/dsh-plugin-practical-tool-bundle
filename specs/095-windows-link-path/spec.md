@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Approved
 
 **Input**: User description: "在window下 /D:/xx 是错误的路径 需要在系统提示词说明"
 

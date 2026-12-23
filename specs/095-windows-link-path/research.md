@@ -12,3 +12,25 @@
 - `tests/codex-behavior.test.ts` 校验插件名、依赖、五段段名与段序、非空、无 `{{` 插值与禁用品牌名、总词数处于 `(500, 700]` 区间及卸载释放 5 次。
 - `.specify/constitution.md` 原则 II 规定单元测试只验证插件行为与边界约束，禁止断言提示词原文；原则 V 规定跟踪文件仅允许公网 URL、仓库内相对路径与占位符路径。
 - `docs/how-it-works.md` 与 `CHANGELOG.md` 记录简洁模式及 `codex:communication` 的文件引用规则说明。
+
+## Technical Decisions
+
+### Decision 1: 静态英文提示词措辞与词数控制
+
+- **Decision**: 将 `src/codex-behavior/prompts.ts` 中 `COMMUNICATION` 第 49 行更新为 25 词静态英文规则：
+  `- Reference files as Markdown links using absolute paths (no file://) and GitHub line fragments: [label](/abs/path#L10), [label](/abs/path#L10-L20); on Windows omit leading / ([label](C:/path#L10), never /C:/path).`
+- **Rationale**:
+  - 同时给出 POSIX 示例（`[label](/abs/path#L10)`、`[label](/abs/path#L10-L20)`）、Windows 正例（`[label](C:/path#L10)`）与明确反例（`never /C:/path`），直接消除模型在 Windows 盘符前加前导 `/` 的歧义。
+  - 全平台共用同一份静态提示词，延续 `codex-behavior` 五段静态无条件注册设计。
+  - 五段总词数由 695 词增至 698 词，保持在 `(500, 700]` 预算内。
+  - 示例路径均为占位符（`/abs/path`、`C:/path`、`/C:/path`），符合宪章原则 V。
+- **Alternatives considered**:
+  - 按 `process.platform` 动态切换提示词文本：破坏静态常量设计，且在远程或跨平台讨论中缺失另一平台规则。
+  - 放宽 `tests/codex-behavior.test.ts` 的 700 词上限并增加多行说明：增加每轮系统提示词 token 消耗，简洁单行配正反例已足够清晰。
+
+### Decision 2: 测试与文档同步边界
+
+- **Decision**: 保持 `tests/codex-behavior.test.ts` 与 `tests/lite-preset.test.ts` 既有注册行为、静态约束、词数预算与卸载释放断言；同步更新 `docs/how-it-works.md` 与 `CHANGELOG.md`，执行 `pnpm format && pnpm run full-check` 完成全量回归。
+- **Rationale**: 遵守宪章原则 II，禁止编写提示词原文断言；本次仅修改静态提示词文本常量与技术文档，维持现有前端 UI、DOM、宿主装载流程与 HTTP 路由不变。
+- **Alternatives considered**:
+  - 在 `tests/codex-behavior.test.ts` 新增正则断言匹配 `never /C:/path`：违反宪章原则 II，予以拒绝。
