@@ -44,3 +44,35 @@
 - 原则 IV：交付前通过 `pnpm format && pnpm run full-check`。
 - 原则 V：跟踪文件仅包含公网 URL 与仓库内相对路径。
 - 原则 VI：前端界面优先复用 `@deepseek-ai/dsh-client-ui-primitives` 组件、图标与 `--dsw-*` 主题令牌，对齐 DSH 原生视觉与交互风格。
+
+## Technical Decisions
+
+### Decision 1: 后端任意目录递归搜索路由
+
+- **Decision**: 在 `src/sidebar-file-tools/dir-search.ts` 实现纯 Node.js 递归文件名与相对路径搜索，通过 `src/sidebar-file-tools/file-ops.ts` 接入 `POST /api/dsh-practical-tools/sidebar-file-tools/ops/search`（路由常量置于 `src/rows.ts`）。
+- **Rationale**: 宿主 `workspaceFiles.search` 限制于会话工作区根目录且无目录参数；纯 Node 实现零新增依赖、支持 `.gitignore` 与排除路径目录提前剪枝、可在隔离临时目录中 100% 确定性单测。
+- **Alternatives considered**:
+  - 复用宿主 `workspaceFiles.search`：无法支持工作区子目录限定与工作区外目录，拒绝。
+  - 直接依赖 `@deepseek-ai/dsh-util-ripgrep`：需额外声明未锁定宿主包，破坏原则 I 与可移植性，拒绝。
+
+### Decision 2: 插件文件夹 Tab 外部应用打开按钮
+
+- **Decision**: 新增 `src/client/sidebar-file-tools/dir-open-in-app.tsx`（随 `client.sft-dir-browser.js` 按需加载），调用宿主 HTTP 路由 `GET open-in-app/apps`、`GET open-in-app/icon/<id>` 与 `POST open-in-app/open`，复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Menu`、`Tooltip` 与线性图标渲染与原生 `OpenTargetButton` 对齐的 `24px` 拆分按钮，并与宿主共用 `localStorage['dsh.open-in-app.choice']`。
+- **Rationale**: `@deepseek-ai/dsh-client-ui-slots` 禁止插件重复声明或跨声明者渲染 `sidebar.right.tab.files.actions`，`@deepseek-ai/dsh-client-ui-open-in-app` 不向 `ctx` 暴露服务；宿主 HTTP 路由原生支持任意可读绝对目录，且共享 `localStorage` 键保证两类 Tab 默认应用记忆同步。
+- **Alternatives considered**:
+  - 反射调用 `ctx.slots.entries('sidebar.right.tab.files.actions')` 内部组件：依赖宿主未公开内部 hook 注入形状，升级极易断裂，拒绝。
+
+### Decision 3: 搜索栏、设置弹窗与结果树复用
+
+- **Decision**: 新增纯逻辑模块 `src/client/sidebar-file-tools/dir-search-model.ts` 与组件模块 `src/client/sidebar-file-tools/dir-search-bar.tsx`（打入 `client.sft-dir-browser.js`），与宿主 `dsh.sidebar-files.workspace-search.v1` 存储格式对齐，并在结果视图中直接调用宿主 `renderFactorySlot('sidebar.files.tree', { ..., highlight })` 渲染高亮搜索树。
+- **Rationale**: 复用宿主 `sidebar.files.tree` 工厂自动获得原生图标、排序、`<mark>` 高亮、右键菜单与悬停 `@` 提及兼容性；纯逻辑独立成模块便于纯 Node 边界单测。
+- **Alternatives considered**:
+  - 自绘独立搜索结果列表：视觉与交互（悬停 `@`、右键菜单、折叠树）易与原生偏移，违反原则 VI，拒绝。
+
+### Decision 4: 双 Tab 统一 `Ctrl+F` / `Cmd+F` 快捷键拦截
+
+- **Decision**: 在 `src/client/sidebar-file-tools/file-shortcuts.ts` 文档捕获阶段拦截主修饰键单键 `F`（macOS `Cmd+F`，Windows/Linux `Ctrl+F`），统一作用于带 `[data-files-page]` 的原生文件 Tab 与插件文件夹 Tab；基于焦点与最近指针区域精确区分多分栏目标，在顶部路径栏输入态下先失焦复位再聚焦搜索框，在编辑器、终端、弹窗、对话区与其他输入控件内放行。
+- **Rationale**: 宿主 Web 端 `ctx.shortcuts.register` 禁止注册单修饰符 `Primary+KeyF`，且宿主自身文档预览也采用容器局部拦截；捕获阶段监听可在 `PathBarEditor` 冒泡 `stopPropagation` 之前生效，同时统一覆盖原生 `files` Tab 与插件文件夹 Tab。
+- **Alternatives considered**:
+  - 注册到 `ctx.shortcuts`：Web 端被拒绝且与宿主 `documentPreview.source.find` 冲突，拒绝。
+
