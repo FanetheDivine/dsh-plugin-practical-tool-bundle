@@ -38,7 +38,10 @@ function captureOriginalFields(mutable: Record<string, unknown>): Record<Patched
     parameters: { existed: Object.hasOwn(mutable, 'parameters'), value: mutable.parameters },
     execute: { existed: Object.hasOwn(mutable, 'execute'), value: mutable.execute },
     presentCall: { existed: Object.hasOwn(mutable, 'presentCall'), value: mutable.presentCall },
-    presentResult: { existed: Object.hasOwn(mutable, 'presentResult'), value: mutable.presentResult },
+    presentResult: {
+      existed: Object.hasOwn(mutable, 'presentResult'),
+      value: mutable.presentResult,
+    },
   };
 }
 

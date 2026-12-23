@@ -79,11 +79,11 @@
 
 **Purpose**: 同步文案、技术文档、实机测试断言，完成质量门禁审查与 `@deepseek-ai/dsh@0.3.0-rc.5` 隔离实机验证。
 
-- [ ] T012 [P] 更新 `src/client/locales.ts` 中 `agentOptimization.slimToolSchema.hint` 的中英文描述以体现 `bash`/`pwsh` 的 `description` 参数裁剪
-- [ ] T013 [P] 更新 `docs/how-it-works.md`「精简工具 Schema」小节与 `docs/known-risks.md` 宿主版本（`0.3.0-rc.5`）及契约说明
-- [ ] T014 [P] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 的 E2 断言，校验完全权限 `bash` 与受限模式 `pwsh` 的模型可见 Schema 不含 `description` 参数及顶层引导句
-- [ ] T015 按宪章原则 II 与原则 VII 审查新增与修改测试及脚本合规性，运行 `pnpm format && pnpm run full-check` 确认退出码为 0
-- [ ] T016 在四重隔离的 `@deepseek-ai/dsh@0.3.0-rc.5` 实机环境执行 `specs/098-slim-shell-description/quickstart.md` 全套后端与浏览器实机验证，确认全通后清理临时运行目录
+- [X] T012 [P] 更新 `src/client/locales.ts` 中 `agentOptimization.slimToolSchema.hint` 的中英文描述以体现 `bash`/`pwsh` 的 `description` 参数裁剪
+- [X] T013 [P] 更新 `docs/how-it-works.md`「精简工具 Schema」小节与 `docs/known-risks.md` 宿主版本（`0.3.0-rc.5`）及契约说明
+- [X] T014 [P] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 的 E2 断言，校验完全权限 `bash` 与受限模式 `pwsh` 的模型可见 Schema 不含 `description` 参数及顶层引导句
+- [X] T015 按宪章原则 II 与原则 VII 审查新增与修改测试及脚本合规性，运行 `pnpm format && pnpm run full-check` 确认退出码为 0
+- [X] T016 在四重隔离的 `@deepseek-ai/dsh@0.3.0-rc.5` 实机环境执行 `specs/098-slim-shell-description/quickstart.md` 全套后端与浏览器实机验证，确认全通后清理临时运行目录
 
 ---
 

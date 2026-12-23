@@ -18,7 +18,10 @@ import {
   stripShellDescriptionGuidance,
   type ToolDefinitionLike,
 } from '../src/slim-tool-schema/transform.ts';
-import { notifyShellToolsChanged, releaseScopedShellShadow } from '../src/tool-change-coordinator.ts';
+import {
+  notifyShellToolsChanged,
+  releaseScopedShellShadow,
+} from '../src/tool-change-coordinator.ts';
 import { makeCtx } from './helpers.ts';
 
 /** 造一个带沙箱提权参数的工具定义。 */
@@ -30,7 +33,11 @@ function makeTool(
 ): ToolDefinitionLike {
   const execute = vi.fn(async (args: unknown) => ({ ok: true, args }));
   const presentCall = vi.fn((args: unknown) => ({ card: 'terminal', args }));
-  const presentResult = vi.fn((args: unknown, result: unknown) => ({ card: 'terminal', args, result }));
+  const presentResult = vi.fn((args: unknown, result: unknown) => ({
+    card: 'terminal',
+    args,
+    result,
+  }));
   return {
     name: toolName,
     description,
@@ -229,7 +236,10 @@ describe('slimToolDefinition 纯变换', () => {
     // bash/pwsh 包装回调剥离无效 description，透传省略与合法非空值
     const bashExec = slimBash?.execute as (args: unknown, exec?: unknown) => Promise<unknown>;
     const bashPresentCall = slimBash?.presentCall as (args: unknown) => unknown;
-    const bashPresentResult = slimBash?.presentResult as (args: unknown, result: unknown) => unknown;
+    const bashPresentResult = slimBash?.presentResult as (
+      args: unknown,
+      result: unknown,
+    ) => unknown;
 
     await bashExec({ command: 'ls', description: '   ' }, { id: 1 });
     expect(bash.execute).toHaveBeenLastCalledWith({ command: 'ls' }, { id: 1 });
@@ -261,9 +271,9 @@ describe('slimToolDefinition 纯变换', () => {
     const slimGitBash = slimToolDefinition(gitBash);
     expect(slimGitBash).toBeDefined();
     expect(slimGitBash?.description).toBe('Run Git Bash.');
-    expect((slimGitBash?.parameters.properties ?? {}) as Record<string, unknown>).not.toHaveProperty(
-      'description',
-    );
+    expect(
+      (slimGitBash?.parameters.properties ?? {}) as Record<string, unknown>,
+    ).not.toHaveProperty('description');
     expect(slimGitBash?.parameters.required).toEqual(['command']);
 
     const read = makeTool('read', 'Read file', { file_path: { type: 'string' } }, ['file_path']);
@@ -462,7 +472,11 @@ describe('共享可逆原地补丁（in-place）', () => {
     const wrappedExecute = vi.fn(async (a: unknown) => a);
     const wrappedPresentCall = vi.fn((a: unknown) => a);
     const wrappedPresentResult = vi.fn((a: unknown, r: unknown) => ({ a, r }));
-    const nextParams = { type: 'object', properties: { command: { type: 'string' } }, patched: true };
+    const nextParams = {
+      type: 'object',
+      properties: { command: { type: 'string' } },
+      patched: true,
+    };
 
     const applied = applyInPlaceToolPatch(tool, (base) => ({
       ...base,

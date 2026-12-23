@@ -574,56 +574,83 @@ try {
 
   await check('C3 手机断点加载样式并放大触控控件', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForTimeout(600);
-    const mobile = await page.evaluate(() => {
-      const html = document.documentElement.getAttribute('data-dsh-mobile-css');
-      const rules = [...document.styleSheets]
-        .flatMap((sheet) => {
-          try {
-            return [...sheet.cssRules];
-          } catch {
-            return [];
-          }
-        })
-        .map((rule) => rule.cssText)
-        .join('\n');
-      const sizeOf = (label) => {
-        const button = document.querySelector(`button[aria-label="${label}"]`);
-        if (button === null) return null;
-        const style = getComputedStyle(button);
-        return {
-          minWidth: Number.parseFloat(style.minWidth) || 0,
-          minHeight: Number.parseFloat(style.minHeight) || 0,
+    try {
+      await page
+        .waitForFunction(
+          () => {
+            const flag = document.documentElement.getAttribute('data-dsh-mobile-css');
+            if (flag !== 'link' && flag !== 'style') return false;
+            return [...document.styleSheets].some((sheet) => {
+              try {
+                return [...sheet.cssRules].some((rule) => /328px/.test(rule.cssText));
+              } catch {
+                return false;
+              }
+            });
+          },
+          undefined,
+          { timeout: 5000 },
+        )
+        .catch(() => {});
+      const mobile = await page.evaluate(() => {
+        const html = document.documentElement.getAttribute('data-dsh-mobile-css');
+        const link = document.querySelector('link[data-plugin-css]');
+        const rules = [...document.styleSheets]
+          .flatMap((sheet) => {
+            try {
+              return [...sheet.cssRules];
+            } catch {
+              return [];
+            }
+          })
+          .map((rule) => rule.cssText)
+          .join('\n');
+        const sizeOf = (label) => {
+          const button = document.querySelector(`button[aria-label="${label}"]`);
+          if (button === null) return null;
+          const style = getComputedStyle(button);
+          return {
+            minWidth: Number.parseFloat(style.minWidth) || 0,
+            minHeight: Number.parseFloat(style.minHeight) || 0,
+          };
         };
-      };
-      return {
-        html,
-        media: matchMedia('(max-width: 767px)').matches,
-        hasTouchRule: /min-height:\s*44px/.test(rules),
-        hasDrawerWidth: /328px/.test(rules),
-        sweep: sizeOf('清理会话'),
-        restart: sizeOf('重启 DSH'),
-      };
-    });
-    assert.equal(
-      mobile.html === 'link' || mobile.html === 'style',
-      true,
-      `html 标记为 ${mobile.html}`,
-    );
-    assert.equal(mobile.media, true, '390px 宽度未命中手机断点');
-    assert.equal(mobile.hasTouchRule, true, '样式表缺少 44px 触控尺寸规则');
-    assert.equal(mobile.hasDrawerWidth, true, '样式表缺少 328px 抽屉宽度');
-    for (const [label, size] of [
-      ['清理会话', mobile.sweep],
-      ['重启 DSH', mobile.restart],
-    ]) {
-      assert(size, `手机断点下找不到${label}按钮`);
-      assert(size.minWidth >= 44, `${label} 的最小宽度为 ${size.minWidth}px`);
-      assert(size.minHeight >= 44, `${label} 的最小高度为 ${size.minHeight}px`);
+        return {
+          html,
+          href: link?.getAttribute('href') ?? null,
+          resolvedHref: link?.href ?? null,
+          url: location.href,
+          media: matchMedia('(max-width: 767px)').matches,
+          hasTouchRule: /min-height:\s*44px/.test(rules),
+          hasDrawerWidth: /328px/.test(rules),
+          sweep: sizeOf('清理会话'),
+          restart: sizeOf('重启 DSH'),
+        };
+      });
+      assert.equal(
+        mobile.html === 'link' || mobile.html === 'style',
+        true,
+        `html 标记为 ${mobile.html}`,
+      );
+      assert.equal(mobile.media, true, '390px 宽度未命中手机断点');
+      assert.equal(mobile.hasTouchRule, true, '样式表缺少 44px 触控尺寸规则');
+      assert.equal(
+        mobile.hasDrawerWidth,
+        true,
+        `样式表缺少 328px 抽屉宽度 (url=${mobile.url}, resolvedHref=${mobile.resolvedHref})`,
+      );
+      for (const [label, size] of [
+        ['清理会话', mobile.sweep],
+        ['重启 DSH', mobile.restart],
+      ]) {
+        assert(size, `手机断点下找不到${label}按钮`);
+        assert(size.minWidth >= 44, `${label} 的最小宽度为 ${size.minWidth}px`);
+        assert(size.minHeight >= 44, `${label} 的最小高度为 ${size.minHeight}px`);
+      }
+      await page.screenshot({ path: join(shots, 'c3-mobile.png'), fullPage: true });
+      return { flag: mobile.html, drawer: 328, touch: 44 };
+    } finally {
+      await page.setViewportSize({ width: 1280, height: 1000 });
     }
-    await page.screenshot({ path: join(shots, 'c3-mobile.png'), fullPage: true });
-    await page.setViewportSize({ width: 1280, height: 1000 });
-    return { flag: mobile.html, drawer: 328, touch: 44 };
   });
 
   await check('C5 悬停文件出现 @ 伪元素并插入引用', async () => {
@@ -961,9 +988,22 @@ try {
     const fullChangeWorkdir = fullToolDefs.find((t) => t.name === 'change_workdir');
     assert(fullChangeWorkdir, '完全权限请求工具列表缺少 change_workdir');
     assert.equal(fullBash?.parameters?.properties?.workdir, undefined, 'bash Schema 仍含 workdir');
+    assert.equal(
+      fullBash?.parameters?.properties?.description,
+      undefined,
+      'bash Schema 仍含 description',
+    );
+    assert(
+      !(fullBash?.parameters?.required ?? []).includes('description'),
+      'bash required 仍含 description',
+    );
     assert(
       !String(fullBash?.description ?? '').includes('pass `workdir`'),
       'bash 描述仍含 pass workdir 引导',
+    );
+    assert(
+      !String(fullBash?.description ?? '').includes('Provide `description` before `command`'),
+      'bash 描述仍含 description 顺序引导',
     );
     await page.screenshot({ path: join(shots, 'e2-full-access.png'), fullPage: true });
 
@@ -987,9 +1027,22 @@ try {
       undefined,
       'pwsh Schema 仍含 workdir',
     );
+    assert.equal(
+      restrictedPwsh?.parameters?.properties?.description,
+      undefined,
+      'pwsh Schema 仍含 description',
+    );
+    assert(
+      !(restrictedPwsh?.parameters?.required ?? []).includes('description'),
+      'pwsh required 仍含 description',
+    );
     assert(
       !String(restrictedPwsh?.description ?? '').includes('pass `workdir`'),
       'pwsh 描述仍含 pass workdir 引导',
+    );
+    assert(
+      !String(restrictedPwsh?.description ?? '').includes('Provide `description` before `command`'),
+      'pwsh 描述仍含 description 顺序引导',
     );
     const released = await waitForProbe(
       (probe) => (probe.features?.bashUnmounts ?? 0) > beforeUnmounts,
