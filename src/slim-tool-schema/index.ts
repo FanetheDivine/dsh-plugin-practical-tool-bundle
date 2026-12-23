@@ -1,7 +1,7 @@
 /**
  * 精简工具 Schema 行：在原生工具执行（native）会话的作用域内为 `bash`/`pwsh`/`edit`/`write`
- * 注册影子定义，移除 `sandbox_permissions` 与 `justification` 参数，保留工具原有顶层描述。
- * 自动跳过 PTC 等自定义执行器预设；本行停用时随 fiber 卸载影子，恢复官方原始 Schema。
+ * 注册影子定义，移除 `sandbox_permissions` 与 `justification` 参数，同时移除 `bash`/`pwsh` 的 `description` 参数与对应引导句。
+ * 对会话自有层同名 shell 工具回退共享可逆原地补丁；自动跳过 PTC 等自定义执行器预设；停用时恢复官方原始 Schema。
  */
 import {
   readShadowCapabilities,
@@ -11,7 +11,9 @@ import {
   suppressToolsChange,
 } from '../tool-change-coordinator.ts';
 import type { Context } from '../types.ts';
+import { applyInPlaceToolPatch, restoreInPlaceTool } from './in-place.ts';
 import {
+  isSlimShellTarget,
   SLIM_NON_SHELL_TOOL_NAMES,
   SLIM_TOOL_NAMES,
   slimToolDefinition,
@@ -71,54 +73,18 @@ export function usesCustomExecutor(ctx: Context, agent: AgentLike): boolean {
   }
 }
 
-/**
- * 在一个 live Agent 的作用域内同步裁剪后的影子定义。
- * 先释放旧影子再读底层定义，避免读到自己注册的影子并能响应底层工具热更新。
- */
-export function syncAgentShadows(
-  host: HostContext,
-  agent: AgentLike,
-  shadows: Map<AgentLike, Map<string, () => void>>,
-): void {
-  suppressToolsChange(host, () => {
-    const previous = shadows.get(agent);
-    if (previous !== undefined) {
-      shadows.delete(agent);
-      recordAgentOptimizationProbe(host, 'slimShadowsReleased', previous.size);
-      for (const dispose of previous.values()) dispose();
-    }
-    if (usesCustomExecutor(host, agent)) return;
-
-    // 当 changeWorkdir 同时启用时，`bash` 与 `pwsh` 影子由合并影子协调注册，避免同作用域重名冲突。
-    const targets = readShadowCapabilities(host).changeWorkdir
-      ? SLIM_NON_SHELL_TOOL_NAMES
-      : SLIM_TOOL_NAMES;
-
-    const registered = new Map<string, () => void>();
-    for (const toolName of targets) {
-      const original = host.tools.get(toolName, agent);
-      if (original === undefined) continue;
-      const slimmed = slimToolDefinition(original);
-      if (slimmed === undefined) continue;
-      try {
-        registered.set(toolName, agent.ctx.tools.register(slimmed));
-      } catch {
-        // 若该会话在自身作用域已存在同名私有工具，跳过以免冲突。
-      }
-    }
-    if (registered.size > 0) {
-      shadows.set(agent, registered);
-      recordAgentOptimizationProbe(host, 'slimShadowsRegistered', registered.size);
-    }
-  });
-}
-
-/** 释放某个 Agent 的全部影子注册。 */
+/** 释放某个 Agent 的全部影子注册与原地补丁。 */
 function releaseAgentShadows(
   host: HostContext,
   agent: AgentLike,
   shadows: Map<AgentLike, Map<string, () => void>>,
+  inPlaceByAgent?: Map<AgentLike, Set<ToolDefinitionLike>>,
 ): void {
+  const patchedSet = inPlaceByAgent?.get(agent);
+  if (patchedSet !== undefined) {
+    inPlaceByAgent?.delete(agent);
+    for (const tool of patchedSet) restoreInPlaceTool(tool);
+  }
   const disposers = shadows.get(agent);
   if (disposers === undefined) return;
   shadows.delete(agent);
@@ -128,13 +94,24 @@ function releaseAgentShadows(
   });
 }
 
-/** 释放某个 Agent 指定工具名的影子注册。 */
+/** 释放某个 Agent 指定工具名的影子注册与原地补丁。 */
 function releaseSingleShadow(
   host: HostContext,
   agent: AgentLike,
   toolName: string,
   shadows: Map<AgentLike, Map<string, () => void>>,
+  inPlaceByAgent?: Map<AgentLike, Set<ToolDefinitionLike>>,
 ): void {
+  const patchedSet = inPlaceByAgent?.get(agent);
+  if (patchedSet !== undefined) {
+    for (const tool of [...patchedSet]) {
+      if (tool.name === toolName) {
+        restoreInPlaceTool(tool);
+        patchedSet.delete(tool);
+      }
+    }
+    if (patchedSet.size === 0) inPlaceByAgent?.delete(agent);
+  }
   const disposers = shadows.get(agent);
   const dispose = disposers?.get(toolName);
   if (disposers === undefined || dispose === undefined) return;
@@ -147,13 +124,63 @@ function releaseSingleShadow(
 }
 
 /**
- * 插件启用时挂载已有与后续创建的原生会话，并在工具变更时重同步；停用时释放全部影子。
+ * 在一个 live Agent 的作用域内同步裁剪后的影子定义。
+ * 先释放旧影子与原地补丁再读底层定义，避免读到自己注册的影子并能响应底层工具热更新。
+ */
+export function syncAgentShadows(
+  host: HostContext,
+  agent: AgentLike,
+  shadows: Map<AgentLike, Map<string, () => void>>,
+  inPlaceByAgent?: Map<AgentLike, Set<ToolDefinitionLike>>,
+): void {
+  suppressToolsChange(host, () => {
+    releaseAgentShadows(host, agent, shadows, inPlaceByAgent);
+    if (usesCustomExecutor(host, agent)) return;
+
+    // 当 changeWorkdir 同时启用时，`bash` 与 `pwsh` 影子由合并影子协调注册，避免同作用域重名冲突。
+    const targets = readShadowCapabilities(host).changeWorkdir
+      ? SLIM_NON_SHELL_TOOL_NAMES
+      : SLIM_TOOL_NAMES;
+
+    const registered = new Map<string, () => void>();
+    const patched = new Set<ToolDefinitionLike>();
+    for (const toolName of targets) {
+      const original = host.tools.get(toolName, agent);
+      if (original === undefined) continue;
+      const slimmed = slimToolDefinition(original);
+      if (slimmed === undefined) continue;
+      try {
+        registered.set(toolName, agent.ctx.tools.register(slimmed));
+      } catch {
+        // 会话自有层已注册同名 shell 工具（如 bashInsteadOfPwsh 的 bash）时回退共享可逆原地补丁。
+        if (
+          isSlimShellTarget(toolName) &&
+          inPlaceByAgent !== undefined &&
+          applyInPlaceToolPatch(original, (base) => slimToolDefinition(base))
+        ) {
+          patched.add(original);
+        }
+      }
+    }
+    if (registered.size > 0) {
+      shadows.set(agent, registered);
+      recordAgentOptimizationProbe(host, 'slimShadowsRegistered', registered.size);
+    }
+    if (patched.size > 0 && inPlaceByAgent !== undefined) {
+      inPlaceByAgent.set(agent, patched);
+    }
+  });
+}
+
+/**
+ * 插件启用时挂载已有与后续创建的原生会话，并在工具变更时重同步；停用时释放全部影子与原地补丁。
  * @param ctx - 宿主上下文。
  */
 export function apply(ctx: Context): void {
   const host = ctx as HostContext;
   ctx.effect(() => {
     const shadows = new Map<AgentLike, Map<string, () => void>>();
+    const inPlaceByAgent = new Map<AgentLike, Set<ToolDefinitionLike>>();
     let syncing = false;
 
     const withGuard = (fn: () => void): void => {
@@ -169,7 +196,7 @@ export function apply(ctx: Context): void {
     const syncAll = (): void => {
       withGuard(() => {
         for (const agent of host.agents.list()) {
-          syncAgentShadows(host, agent, shadows);
+          syncAgentShadows(host, agent, shadows, inPlaceByAgent);
         }
       });
     };
@@ -178,7 +205,7 @@ export function apply(ctx: Context): void {
       const agent = payload?.agent;
       if (agent === undefined) return;
       withGuard(() => {
-        syncAgentShadows(host, agent, shadows);
+        syncAgentShadows(host, agent, shadows, inPlaceByAgent);
       });
     };
 
@@ -186,7 +213,7 @@ export function apply(ctx: Context): void {
       const agent = payload?.agent;
       if (agent === undefined) return;
       withGuard(() => {
-        releaseAgentShadows(host, agent, shadows);
+        releaseAgentShadows(host, agent, shadows, inPlaceByAgent);
       });
     };
 
@@ -202,12 +229,12 @@ export function apply(ctx: Context): void {
           return;
         }
         withGuard(() => {
-          syncAgentShadows(host, targetAgent as AgentLike, shadows);
+          syncAgentShadows(host, targetAgent as AgentLike, shadows, inPlaceByAgent);
         });
       },
       onReleaseTool: (targetAgent, toolName) => {
         withGuard(() => {
-          releaseSingleShadow(host, targetAgent as AgentLike, toolName, shadows);
+          releaseSingleShadow(host, targetAgent as AgentLike, toolName, shadows, inPlaceByAgent);
         });
       },
     });
@@ -222,8 +249,8 @@ export function apply(ctx: Context): void {
       offDisposed();
       offTools();
       withGuard(() => {
-        for (const agent of [...shadows.keys()]) {
-          releaseAgentShadows(host, agent, shadows);
+        for (const agent of [...new Set([...shadows.keys(), ...inPlaceByAgent.keys()])]) {
+          releaseAgentShadows(host, agent, shadows, inPlaceByAgent);
         }
       });
       offCapability();

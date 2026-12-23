@@ -45,11 +45,11 @@
 
 ### Tests for User Story 2
 
-- [ ] T006 [US2] 在 `tests/slim-tool-schema.test.ts` 更新并新增函数边界测试：覆盖 `stripShellDescriptionGuidance`、`stripInvalidDescriptionArg`（非对象、缺键、有效非空字符串、空串、纯空白、非字符串）、`slimToolDefinition` 对 `bash`/`pwsh`（仅沙箱、仅 `description`、仅引导句、组合、无变更）与 `edit`/`write`/`read` 的隔离语义
+- [X] T006 [US2] 在 `tests/slim-tool-schema.test.ts` 更新并新增函数边界测试：覆盖 `stripShellDescriptionGuidance`、`stripInvalidDescriptionArg`（非对象、缺键、有效非空字符串、空串、纯空白、非字符串）、`slimToolDefinition` 对 `bash`/`pwsh`（仅沙箱、仅 `description`、仅引导句、组合、无变更）与 `edit`/`write`/`read` 的隔离语义
 
 ### Implementation for User Story 2
 
-- [ ] T007 [US2] 更新 `src/slim-tool-schema/transform.ts`：导出 `REMOVED_SHELL_DESCRIPTION_PARAMETERS`、`SLIM_SHELL_REMOVED_PARAMETERS`、`isSlimShellTarget`、`stripShellDescriptionGuidance`、`stripInvalidDescriptionArg`，并更新 `slimToolDefinition` 裁剪 `bash`/`pwsh` 的 `description` 参数、顶层引导句及包装 `execute`/`presentCall`/`presentResult`
+- [X] T007 [US2] 更新 `src/slim-tool-schema/transform.ts`：导出 `REMOVED_SHELL_DESCRIPTION_PARAMETERS`、`SLIM_SHELL_REMOVED_PARAMETERS`、`isSlimShellTarget`、`stripShellDescriptionGuidance`、`stripInvalidDescriptionArg`，并更新 `slimToolDefinition` 裁剪 `bash`/`pwsh` 的 `description` 参数、顶层引导句及包装 `execute`/`presentCall`/`presentResult`
 
 **Checkpoint**: 纯变换层对 `bash`/`pwsh` 的 `description` 裁剪与无效入参防御独立可测且通过。
 
@@ -63,13 +63,13 @@
 
 ### Tests for User Story 3
 
-- [ ] T008 [P] [US3] 在 `tests/slim-tool-schema.test.ts` 新增生命周期协同测试：覆盖 `changeWorkdir` 关闭时对 `bashInsteadOfPwsh` 自有层 `bash` 的原地补丁、`onReleaseTool` 单项恢复、停用全量恢复与 PTC 自定义执行器跳过
-- [ ] T009 [P] [US3] 在 `tests/change-workdir.test.ts` 扩展多能力组合测试：覆盖 `slimToolSchema` + `changeWorkdir` + `bashInsteadOfPwsh` 同时裁剪 `workdir`/`description`/沙箱参数与两条引导句、任意启停顺序精确恢复、以及同时传入 `workdir` 与无效 `description` 时的入参净化
+- [X] T008 [P] [US3] 在 `tests/slim-tool-schema.test.ts` 新增生命周期协同测试：覆盖 `changeWorkdir` 关闭时对 `bashInsteadOfPwsh` 自有层 `bash` 的原地补丁、`onReleaseTool` 单项恢复、停用全量恢复与 PTC 自定义执行器跳过
+- [X] T009 [P] [US3] 在 `tests/change-workdir.test.ts` 扩展多能力组合测试：覆盖 `slimToolSchema` + `changeWorkdir` + `bashInsteadOfPwsh` 同时裁剪 `workdir`/`description`/沙箱参数与两条引导句、任意启停顺序精确恢复、以及同时传入 `workdir` 与无效 `description` 时的入参净化
 
 ### Implementation for User Story 3
 
-- [ ] T010 [US3] 更新 `src/slim-tool-schema/index.ts`：接入 `src/slim-tool-schema/in-place.ts`，当 `agent.ctx.tools.register` 因自有层同名 `bash` 抛错时回退可逆原地补丁，并在重同步、`onReleaseTool`、`agent/disposed` 与卸载时恢复原地补丁
-- [ ] T011 [US3] 更新 `src/change-workdir/shell-workdir.ts`：改为复用 `src/slim-tool-schema/in-place.ts`，并在 `buildShellShadowDefinition` 当 `stripSandbox` 为 `true` 时联动移除 `description` 参数与引导句并在 `execute`/`presentCall`/`presentResult` 叠加无效 `description` 剥离
+- [X] T010 [US3] 更新 `src/slim-tool-schema/index.ts`：接入 `src/slim-tool-schema/in-place.ts`，当 `agent.ctx.tools.register` 因自有层同名 `bash` 抛错时回退可逆原地补丁，并在重同步、`onReleaseTool`、`agent/disposed` 与卸载时恢复原地补丁
+- [X] T011 [US3] 更新 `src/change-workdir/shell-workdir.ts`：改为复用 `src/slim-tool-schema/in-place.ts`，并在 `buildShellShadowDefinition` 当 `stripSandbox` 为 `true` 时联动移除 `description` 参数与引导句并在 `execute`/`presentCall`/`presentResult` 叠加无效 `description` 剥离
 
 **Checkpoint**: 全部后端逻辑与多能力协同单测通过。
 

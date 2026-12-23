@@ -1,6 +1,7 @@
 // 精简工具 Schema 行测试：仅移除沙箱提权参数并保留原始顶层描述、PTC 跳过、tools/change 重同步与热卸载恢复。
 import { describe, expect, it, vi } from 'vitest';
 
+import { BASH_DESCRIPTION, decorateBashTool } from '../src/bash-instead-of-pwsh/description.ts';
 import { applyInPlaceToolPatch, restoreInPlaceTool } from '../src/slim-tool-schema/in-place.ts';
 import {
   type AgentLike,
@@ -17,6 +18,7 @@ import {
   stripShellDescriptionGuidance,
   type ToolDefinitionLike,
 } from '../src/slim-tool-schema/transform.ts';
+import { notifyShellToolsChanged, releaseScopedShellShadow } from '../src/tool-change-coordinator.ts';
 import { makeCtx } from './helpers.ts';
 
 /** 造一个带沙箱提权参数的工具定义。 */
@@ -382,6 +384,59 @@ describe('slim-tool-schema 插件生命周期', () => {
     host.ctx._emit('agent/disposed', { agent: a1 });
     expect(host.scopedTools.get(a1)?.size).toBe(0);
     expect(host.scopedTools.get(a2)?.size).toBe(1);
+  });
+
+  it('changeWorkdir 关闭时对 bashInsteadOfPwsh 自有层 bash 执行可逆原地补丁并支持释放与卸载恢复', async () => {
+    const host = makeHost();
+    const agent = host.makeAgent('session-gitbash', ['@deepseek-ai/dsh-tool-registry-native']);
+    host.liveAgents.push(agent);
+
+    const execSpy = vi.fn(async (args: unknown) => args);
+    const ownBash: ToolDefinitionLike = {
+      name: 'bash',
+      description: 'Original bash description',
+      parameters: {
+        type: 'object',
+        properties: {
+          command: { type: 'string' },
+          description: { type: 'string' },
+        },
+        required: ['description', 'command'],
+      },
+      execute: execSpy,
+    };
+    agent.ctx.tools.register(ownBash);
+    decorateBashTool(ownBash);
+    const decoratedExecute = ownBash.execute;
+
+    apply(host.ctx);
+
+    const patchedProps = (ownBash.parameters.properties ?? {}) as Record<string, unknown>;
+    expect(patchedProps.description).toBeUndefined();
+    expect(ownBash.parameters.required).toEqual(['command']);
+    expect(ownBash.description).toBe(stripShellDescriptionGuidance(BASH_DESCRIPTION));
+    expect(ownBash.description).not.toContain('Provide `description` before `command`');
+
+    await (ownBash.execute as (args: unknown) => Promise<unknown>)({
+      command: 'git status',
+      description: '   ',
+    });
+    expect(execSpy).toHaveBeenLastCalledWith({ command: 'git status' }, undefined);
+
+    // 模拟 bashInsteadOfPwsh 单项释放与重新同步
+    releaseScopedShellShadow(host.ctx as never, agent, 'bash');
+    expect(ownBash.description).toBe(BASH_DESCRIPTION);
+    expect((ownBash.parameters.properties as Record<string, unknown>).description).toBeDefined();
+
+    notifyShellToolsChanged(host.ctx as never, agent);
+    expect((ownBash.parameters.properties as Record<string, unknown>).description).toBeUndefined();
+
+    // 停用 slimToolSchema 后无损恢复 BASH_DESCRIPTION、description 参数与装饰后 execute
+    host.ctx._dispose();
+    expect(ownBash.description).toBe(BASH_DESCRIPTION);
+    expect((ownBash.parameters.properties as Record<string, unknown>).description).toBeDefined();
+    expect(ownBash.parameters.required).toEqual(['description', 'command']);
+    expect(ownBash.execute).toBe(decoratedExecute);
   });
 });
 

@@ -2,10 +2,14 @@
  * 移除 `bash` 与 `pwsh` 的 `workdir` 参数并清理工具描述引导，
  * 通过共享影子协调器与 `slimToolSchema`、`bashInsteadOfPwsh` 安全共存。
  */
+import { applyInPlaceToolPatch, restoreInPlaceTool } from '../slim-tool-schema/in-place.ts';
 import {
   REMOVED_PARAMETERS,
+  REMOVED_SHELL_DESCRIPTION_PARAMETERS,
   SLIM_SHELL_TOOL_NAMES,
+  stripInvalidDescriptionArg,
   stripParameters,
+  stripShellDescriptionGuidance,
   type ToolDefinitionLike,
 } from '../slim-tool-schema/transform.ts';
 import {
@@ -50,21 +54,6 @@ export interface ShellHostContext extends Context {
   readonly agents: { list(): readonly ShellAgentLike[] };
   readonly agentPresets?: AgentPresetsLike;
 }
-
-/** 记录原地补丁前的原始字段与已写入补丁字段，支持外部局部覆写后的无损恢复。 */
-interface SavedInPlaceTool {
-  originalDescription: unknown;
-  originalParameters: unknown;
-  originalExecute: unknown;
-  originalPresentCall: unknown;
-  patchedDescription: unknown;
-  patchedParameters: unknown;
-  patchedExecute: unknown;
-  patchedPresentCall: unknown;
-}
-
-/** 原地补丁过的工具对象状态表（主要服务于 `bashInsteadOfPwsh` 在 `agent.ctx` 直接挂载的 `bash`）。 */
-const patchedTools = new WeakMap<object, SavedInPlaceTool>();
 
 /** 判断目标 Agent 是否运行在非原生自定义执行器预设（如 PTC）。 */
 function isCustomExecutorAgent(host: ShellHostContext, agent: ShellAgentLike): boolean {
@@ -124,20 +113,31 @@ export function stripWorkdirFromArgs(args: unknown): unknown {
   return cloned;
 }
 
-/** 构造 `execute` 包装函数，在进入底层执行器前剥离 `workdir`。 */
+/** 构造 `execute` 包装函数，在进入底层执行器前按需剥离 `workdir` 与无效 `description`。 */
 function wrapExecute(
   execute: ((args: unknown, exec?: unknown) => Promise<unknown>) | undefined,
+  sanitize: (args: unknown) => unknown,
 ): ((args: unknown, exec?: unknown) => Promise<unknown>) | undefined {
   if (typeof execute !== 'function') return execute;
-  return (args: unknown, exec?: unknown) => execute(stripWorkdirFromArgs(args), exec);
+  return (args: unknown, exec?: unknown) => execute(sanitize(args), exec);
 }
 
-/** 构造 `presentCall` 包装函数，剥离待展示参数中的 `workdir`。 */
+/** 构造 `presentCall` 包装函数，按需剥离待展示参数中的 `workdir` 与无效 `description`。 */
 function wrapPresentCall(
   presentCall: ((args: unknown) => unknown) | undefined,
+  sanitize: (args: unknown) => unknown,
 ): ((args: unknown) => unknown) | undefined {
   if (typeof presentCall !== 'function') return presentCall;
-  return (args: unknown) => presentCall(stripWorkdirFromArgs(args));
+  return (args: unknown) => presentCall(sanitize(args));
+}
+
+/** 构造 `presentResult` 包装函数，按需剥离待展示参数中的无效 `description`。 */
+function wrapPresentResult(
+  presentResult: ((args: unknown, result: unknown) => unknown) | undefined,
+  sanitize: (args: unknown) => unknown,
+): ((args: unknown, result: unknown) => unknown) | undefined {
+  if (typeof presentResult !== 'function') return presentResult;
+  return (args: unknown, result: unknown) => presentResult(sanitize(args), result);
 }
 
 /**
@@ -149,26 +149,41 @@ export function buildShellShadowDefinition(
 ): ToolDefinitionLike | undefined {
   if (!isRecord(original.parameters)) return undefined;
   const removedKeys: string[] = [];
-  if (options.stripSandbox) removedKeys.push(...REMOVED_PARAMETERS);
+  if (options.stripSandbox) {
+    removedKeys.push(...REMOVED_PARAMETERS, ...REMOVED_SHELL_DESCRIPTION_PARAMETERS);
+  }
   if (options.stripWorkdir) removedKeys.push(...REMOVED_SHELL_WORKDIR_PARAMETERS);
 
   const nextParameters = stripParameters(original.parameters, removedKeys);
   const originalDescription =
     typeof original.description === 'string' ? original.description : undefined;
-  const nextDescription =
-    options.stripWorkdir && originalDescription !== undefined
-      ? stripWorkdirFromDescription(originalDescription)
-      : originalDescription;
+  let nextDescription = originalDescription;
+  if (options.stripWorkdir && nextDescription !== undefined) {
+    nextDescription = stripWorkdirFromDescription(nextDescription);
+  }
+  if (options.stripSandbox && nextDescription !== undefined) {
+    nextDescription = stripShellDescriptionGuidance(nextDescription);
+  }
 
   const parametersChanged = nextParameters !== original.parameters;
   const descriptionChanged = nextDescription !== originalDescription;
-  if (!parametersChanged && !descriptionChanged && !options.stripWorkdir) {
-    return undefined;
-  }
-  // 原生工具既无 workdir 也无沙箱参数可裁剪且描述未含 workdir 时不注册多余影子。
   if (!parametersChanged && !descriptionChanged) {
     return undefined;
   }
+
+  const descriptionStripped =
+    options.stripSandbox &&
+    (stripParameters(original.parameters, REMOVED_SHELL_DESCRIPTION_PARAMETERS) !==
+      original.parameters ||
+      (originalDescription !== undefined &&
+        stripShellDescriptionGuidance(originalDescription) !== originalDescription));
+
+  const sanitizeArgs = (args: unknown): unknown => {
+    let next = options.stripWorkdir ? stripWorkdirFromArgs(args) : args;
+    if (descriptionStripped) next = stripInvalidDescriptionArg(next);
+    return next;
+  };
+  const shouldWrapArgs = options.stripWorkdir || descriptionStripped;
 
   const mutableOriginal = original as Record<string, unknown>;
   const origExecute =
@@ -179,92 +194,25 @@ export function buildShellShadowDefinition(
     typeof mutableOriginal.presentCall === 'function'
       ? (mutableOriginal.presentCall as (args: unknown) => unknown)
       : undefined;
+  const origPresentResult =
+    typeof mutableOriginal.presentResult === 'function'
+      ? (mutableOriginal.presentResult as (args: unknown, result: unknown) => unknown)
+      : undefined;
 
   return {
     ...original,
     ...(nextDescription !== undefined ? { description: nextDescription } : {}),
     parameters: nextParameters,
-    ...(options.stripWorkdir && origExecute !== undefined
-      ? { execute: wrapExecute(origExecute) }
+    ...(shouldWrapArgs && origExecute !== undefined
+      ? { execute: wrapExecute(origExecute, sanitizeArgs) }
       : {}),
-    ...(options.stripWorkdir && origPresentCall !== undefined
-      ? { presentCall: wrapPresentCall(origPresentCall) }
+    ...(shouldWrapArgs && origPresentCall !== undefined
+      ? { presentCall: wrapPresentCall(origPresentCall, sanitizeArgs) }
+      : {}),
+    ...(descriptionStripped && origPresentResult !== undefined
+      ? { presentResult: wrapPresentResult(origPresentResult, sanitizeArgs) }
       : {}),
   };
-}
-
-/** 将已记录外部更新的原始字段写回原地补丁对象并清除记录。 */
-function restoreInPlaceTool(tool: ToolDefinitionLike): void {
-  const saved = patchedTools.get(tool);
-  if (saved === undefined) return;
-  const mutable = tool as Record<string, unknown>;
-  if (mutable.description === saved.patchedDescription) {
-    mutable.description = saved.originalDescription;
-  }
-  if (mutable.parameters === saved.patchedParameters) {
-    mutable.parameters = saved.originalParameters;
-  }
-  if (mutable.execute === saved.patchedExecute) {
-    mutable.execute = saved.originalExecute;
-  }
-  if (mutable.presentCall === saved.patchedPresentCall) {
-    mutable.presentCall = saved.originalPresentCall;
-  }
-  patchedTools.delete(tool);
-}
-
-/** 对 `agent.ctx` 自有层中的工具执行可逆原地补丁（用于 `bashInsteadOfPwsh` 挂载的 `bash`）。 */
-function applyInPlaceToolPatch(
-  tool: ToolDefinitionLike,
-  options: { readonly stripSandbox: boolean },
-): boolean {
-  const mutable = tool as Record<string, unknown>;
-  const existing = patchedTools.get(tool);
-  if (existing !== undefined) {
-    // 捕获外部（如 decorateBashTool）在补丁期间更新的新原始字段。
-    if (mutable.description !== existing.patchedDescription) {
-      existing.originalDescription = mutable.description;
-    }
-    if (mutable.parameters !== existing.patchedParameters) {
-      existing.originalParameters = mutable.parameters;
-    }
-    if (mutable.execute !== existing.patchedExecute) {
-      existing.originalExecute = mutable.execute;
-    }
-    if (mutable.presentCall !== existing.patchedPresentCall) {
-      existing.originalPresentCall = mutable.presentCall;
-    }
-    restoreInPlaceTool(tool);
-  }
-
-  const savedOriginalDescription = mutable.description;
-  const savedOriginalParameters = mutable.parameters;
-  const savedOriginalExecute = mutable.execute;
-  const savedOriginalPresentCall = mutable.presentCall;
-
-  const built = buildShellShadowDefinition(tool, {
-    stripSandbox: options.stripSandbox,
-    stripWorkdir: true,
-  });
-  if (built === undefined) return false;
-
-  const builtRecord = built as Record<string, unknown>;
-  mutable.description = builtRecord.description;
-  mutable.parameters = builtRecord.parameters;
-  if (builtRecord.execute !== undefined) mutable.execute = builtRecord.execute;
-  if (builtRecord.presentCall !== undefined) mutable.presentCall = builtRecord.presentCall;
-
-  patchedTools.set(tool, {
-    originalDescription: savedOriginalDescription,
-    originalParameters: savedOriginalParameters,
-    originalExecute: savedOriginalExecute,
-    originalPresentCall: savedOriginalPresentCall,
-    patchedDescription: mutable.description,
-    patchedParameters: mutable.parameters,
-    patchedExecute: mutable.execute,
-    patchedPresentCall: mutable.presentCall,
-  });
-  return true;
 }
 
 /**
@@ -345,8 +293,12 @@ export function installShellWorkdirSync(host: ShellHostContext): () => void {
         try {
           registered.set(toolName, agent.ctx.tools.register(shadow));
         } catch {
-          // 作用域自身已注册同名私有工具（如 bashInsteadOfPwsh 的 bash）时回退到可逆原地补丁。
-          if (applyInPlaceToolPatch(original, { stripSandbox })) {
+          // 作用域自身已注册同名私有工具（如 bashInsteadOfPwsh 的 bash）时回退到共享可逆原地补丁。
+          if (
+            applyInPlaceToolPatch(original, (base) =>
+              buildShellShadowDefinition(base, { stripSandbox, stripWorkdir: true }),
+            )
+          ) {
             patched.add(original);
           }
         }
