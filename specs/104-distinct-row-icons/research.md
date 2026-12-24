@@ -19,8 +19,8 @@
 
 ### Decision 2: 「简洁模式」新图标图形
 
-- **Decision**: 沿用蓝紫渐变圆角方块底色，主体改为白色羽毛，`<title>` 保持 `Concise mode preset`。
-- **Rationale**: 羽毛表达轻量简洁，与闪电图形差异明显，也不同于其余行的文件夹、文档、开关、清扫刷与循环箭头。
+- **Decision**: 沿用蓝紫渐变圆角方块底色，主体绘制带两侧缺口、渐变羽轴与白色羽茎的羽毛，`<title>` 保持 `Concise mode preset`。
+- **Rationale**: 带缺口与羽茎的羽毛图形细节接近同包其余行图标，与闪电图形差异明显，也不同于其余行的文件夹、文档、开关、清扫刷与循环箭头。
 - **Alternatives considered**: 聊天气泡；与 `reasoning-reset` 行的卡片图形接近。三条横线；与文档类图标接近。
 
 ### Decision 3: 验证方式

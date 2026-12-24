@@ -30,3 +30,10 @@
 - T001 与 T002 修改不同文件，可并行执行。
 - T003、T004、T005 依赖 T001 与 T002 完成后的图标形态。
 - T006、T007 在实现与文档任务完成后执行。
+
+## Phase 4: Issue I-001 - 重画「简洁模式」羽毛图标
+
+**Goal**: 为 `rows/lite-preset/icon.svg` 绘制细节完整的羽毛图标，替换过于简陋的版本。
+
+- [ ] T008 [US2] 重绘 `rows/lite-preset/icon.svg`：蓝紫渐变圆角方块内绘制带两侧缺口羽片、渐变羽轴与白色羽茎的白色羽毛，保持 36×36、`role="img"` 与 `Concise mode preset` 标题，符合 `data-model.md` 中「简洁模式图标」约束
+- [ ] T009 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功且地址不同
