@@ -1,6 +1,6 @@
 /**
  * 「性能优化」前端分包：
- * 禁用宿主包含右侧栏轨道的布局容器在 `[data-animating]` 期间的宽度过渡动画；
+ * 关闭宿主左右侧边栏展开与收起时的宽度、抽屉位移、遮罩、停靠滑动及内容渐显（`wide-in`）动画；
  * 为宿主终端标签页类型补上 `keepMounted`，切换标签页与会话时保留终端实例与连接。
  */
 import type { Context } from '@deepseek-ai/cordis';
@@ -17,10 +17,20 @@ const CSS_OWNER = 'dsh-plugin-practical-tool-bundle: perf optimization';
 /** 日志前缀。 */
 const LOG_PREFIX = '[dsh-plugin-practical-tool-bundle] perf-optimization:';
 
-/** 仅禁用含右侧栏轨道容器的动画过渡，不影响其他组件动效。 */
+/** 仅禁用宿主左右侧边栏开关期间的过渡与渐显动画，不影响按钮悬停与非侧栏组件动效。 */
 export const PERF_OPTIMIZATION_CSS = [
-  'div:has(> [data-rightbar-col])[data-animating] {',
+  'div:has(> [data-rightbar-col])[data-animating],',
+  'div:has(> [data-rightbar-col])[data-animating] > [data-side],',
+  'div:has(> [data-rightbar-col])[data-sidebar-drawer] > [data-sidebar-mask],',
+  'div:has(> [data-rightbar-col])[data-sidebar-drawer] > div:has([data-sidebar-toggle]),',
+  '[data-sidebar-animating],',
+  'div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="fading"] > *,',
+  '[data-sidebar-right-panel] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {',
   '  transition: none !important;',
+  '}',
+  'div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="wide"],',
+  'div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="railIn"] * {',
+  '  animation: none !important;',
   '}',
 ].join('\n');
 

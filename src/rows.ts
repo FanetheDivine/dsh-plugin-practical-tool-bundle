@@ -21,9 +21,6 @@ export const SWEEP_PATH = `${API_BASE}/sweep`;
 export const RESTART_INFO_PATH = `${API_BASE}/restart/info`;
 export const RESTART_ACTION_PATH = `${API_BASE}/restart`;
 
-/** 手机样式表路由。 */
-export const MOBILE_CSS_PATH = `${API_BASE}/mobile.css`;
-
 /** 官方功能管理路由：读取受管官方宿主行状态，或切换其中一个。 */
 export const OFFICIAL_FEATURES_PATH = `${API_BASE}/official-features`;
 
@@ -55,7 +52,6 @@ export const ROW_IDS = {
   reasoningReset: 'reasoning-reset',
   claudeSkills: 'claude-skills',
   restart: 'restart-button',
-  mobile: 'mobile-touch-ui',
   officialFeatures: 'official-features',
   agentOptimization: 'agent-optimization',
   sidebarFileTools: 'sidebar-file-tools',
@@ -68,7 +64,6 @@ export type RowName =
   | 'reasoningReset'
   | 'claudeSkills'
   | 'restart'
-  | 'mobile'
   | 'officialFeatures'
   | 'agentOptimization'
   | 'sidebarFileTools'
@@ -80,7 +75,6 @@ export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
   reasoningReset: ROW_IDS.reasoningReset,
   claudeSkills: ROW_IDS.claudeSkills,
   restart: ROW_IDS.restart,
-  mobile: ROW_IDS.mobile,
   officialFeatures: ROW_IDS.officialFeatures,
   agentOptimization: ROW_IDS.agentOptimization,
   sidebarFileTools: ROW_IDS.sidebarFileTools,

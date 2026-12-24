@@ -19,10 +19,10 @@ description: 在完全隔离的同版本真实 DSH 宿主上端到端测试本�
 | 类别 | 验证内容 |
 | --- | --- |
 | A 宿主装载 | 四重隔离不变量、版本对齐、根行与功能行激活、状态路由、探针读取、已安装 dist 与仓库一致 |
-| B 后端路由 | 清理会话、重启 info、手机样式表、官方功能、压缩参数配置、已移除路由 404 |
-| C 前端交互 | 侧栏按钮、悬停样式、手机断点、悬停 `@` 与原生右键引用、控制台零报错 |
+| B 后端路由 | 清理会话、重启 info、官方功能、压缩参数配置、已移除路由 404 |
+| C 前端交互 | 侧栏按钮、悬停样式、侧栏无渐变与过渡、悬停 `@` 与原生右键引用、控制台零报错 |
 | D 宿主漂移 | 宿主接口或行为与插件假设不一致 |
-| E 探针与配置 | 真实会话工具写入压力、完全权限 Git Bash 挂载与释放、Agent优化配置面板实时开关 |
+| E 探针与配置 | 真实会话工具写入压力、完全权限 Git Bash 挂载与释放、Agent优化配置面板实时开关、性能优化启停卸载恢复 |
 
 用例随功能变化。推导方法与报告结构见 [cases.md](references/cases.md)。
 
@@ -58,7 +58,7 @@ eval "$(bash .dsh/skills/real-device-test/scripts/setup-env.sh --export "$(pwd)"
 | --- | --- |
 | A1 隔离装载 | 四重隔离不变量与宿主版本对齐，根行与全部功能行在 loader 中启用且入口模块名正确 |
 | A2 产物一致 | 已安装版本与 `dist/index.mjs` 哈希和仓库一致 |
-| A3 已删除的行不在 loader | 已删除的行不出现在 loader 条目中 |
+| A3 已删除的行不在 loader | 已删除的行（含 `mobile-touch-ui`）不出现在 loader 条目中 |
 
 结果写入 `$RDT_PROFILE_DIR/results.json`，全通退出码为 0。
 
@@ -71,11 +71,11 @@ node .dsh/skills/real-device-test/scripts/browser-test.mjs
 
 | 用例 | 操作 | 断言 |
 | --- | --- | --- |
-| A3 状态路由 | 页面内 `fetch('/api/dsh-practical-tools/status')` | `rows.sweeper === true` 与 `rows.agentOptimization === true`，九行均为布尔值 |
+| A3 状态路由 | 页面内 `fetch('/api/dsh-practical-tools/status')` | `rows.sweeper === true` 与 `rows.agentOptimization === true`，八行均为布尔值 |
 | A4 探针读取 | `GET /api/dsh-practical-tools/agent-optimization/probe` | `available:true`，活跃监听、事件、批次与功能计数齐全，错误为 0 |
 | C1 侧栏按钮 | 查看侧栏底部 | 存在 `button[aria-label="清理会话"]` 与 `button[aria-label="重启 DSH"]` |
 | C2 悬停一致 | 分别悬停两个按钮 | 背景 alpha 均为 12%，静止时为透明 |
-| C3 手机放大 | 视口改为 390px | `html[data-dsh-mobile-css]` 为 `link` 或 `style`，两个按钮最小尺寸 44px |
+| C3 侧栏无渐变 | 桌面端展开/收起左右侧栏及 390px 抽屉 | 存在 `#dsh-perf-optimization-style`、无 `data-dsh-mobile-css`；`wide` `animationName === 'none'`，主框架/抽屉/遮罩/右侧停靠 `transitionDuration === '0s'` |
 | C5 文件悬停 @ | 悬停 `README.md` 并点击名称右侧 `@` 热区 | `::after` 显示 `@`，热区变绿，点击追加引用且保持选区 |
 | C6 文件夹 @ | 点击 `src` 文件夹行 `@` 热区 | 插入文件夹引用，展开状态不变 |
 | C7 原生右键 | 文件行右键选择「添加到对话」 | 保留选区与光标，只出现一项原生菜单 |
@@ -83,8 +83,9 @@ node .dsh/skills/real-device-test/scripts/browser-test.mjs
 | E1 探针与压力 | 新建会话、发送 mock 消息，重置后执行 100 轮压力 | 影子计数增长；压力单批刷新，四项能力各同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0 |
 | E2 权限切换 | 切到完全权限发送并等待挂载，再切回工作区内修改 | 探针挂载与卸载计数增长；请求包含 `change_workdir`；完全权限只含 `bash` 且无 `workdir`，切回后只含 `pwsh` 且无 `workdir` |
 | E3 配置面板 | 打开Agent优化配置，关闭再开启精简工具 Schema 并保存 | 四个开关与路径输入；活跃监听数变化后恢复，profile 持久化 |
+| E4 性能优化启停 | 在插件明细页关闭再开启「性能优化」开关 | 停用后样式卸载且 `wide` 渐显恢复；重新开启后样式重新注入且 `wide` 渐显关闭 |
 | C4 控制台零报错 | 全程收集 `console.error` 与 `pageerror` | 报错条数为 0 |
-| B1–B8 路由用例 | 页面内同源请求各功能与已移除路由 | 清理会话校验、重启 info、手机样式表、官方功能、压缩配置与 404 路由均符合契约 |
+| B1–B8 路由用例 | 页面内同源请求各功能与已移除路由 | 清理会话校验、重启 info、已移除 `/mobile.css` 返回 404、官方功能、压缩配置与 `/worktree-config` 404 均符合契约 |
 
 结果写入 `$RDT_PROFILE_DIR/browser-results.json` 与 `$RDT_PROFILE_DIR/report.md`，截图写入 `$RDT_PROFILE_DIR/shots/`。
 

@@ -107,7 +107,6 @@ const ROWS = [
   { key: 'reasoningReset', id: 'reasoning-reset', name: `${PLUGIN}/reasoning-reset` },
   { key: 'claudeSkills', id: 'claude-skills', name: `${PLUGIN}/claude-skills` },
   { key: 'restart', id: 'restart-button', name: `${PLUGIN}/restart` },
-  { key: 'mobile', id: 'mobile-touch-ui', name: `${PLUGIN}/mobile` },
   { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
   { key: 'sidebarFileTools', id: 'sidebar-file-tools', name: `${PLUGIN}/sidebar-file-tools` },
   { key: 'presetLite', id: 'preset-lite', name: `${PLUGIN}/lite-preset` },
@@ -123,6 +122,7 @@ const REMOVED_ROWS = [
   'slim-tool-schema',
   'job-background-wait',
   'bash-instead-of-pwsh',
+  'mobile-touch-ui',
 ];
 
 /** 运行一条用例并记录结果。 */

@@ -1,6 +1,6 @@
 # 本包由一行根行与若干功能行组成：根行提供前端产物与聚合状态路由，功能行分别提供
 # 官方插件配置、侧栏能力增强、简洁模式预设、性能优化、加载项目 Claude 技能、重启按钮、
-# 一键清理会话、推理报错自动重试、手机大按钮、精简工具 Schema、后台任务等待规范与 pwsh→bash 替换。
+# 一键清理会话、推理报错自动重试、精简工具 Schema、后台任务等待规范与 pwsh→bash 替换。
 # 停用任一行只下线该行的路由或 provider，其余行照常运行；前端从根行的状态路由得知哪些行可用。
 # Declaration only; no global/host configuration is touched.
 - insert:
@@ -99,7 +99,7 @@
                   tailChars: 1024
           - id: codex-behavior
             name: dsh-plugin-practical-tool-bundle/codex-behavior
-    # 性能优化：关闭宿主右侧栏展开与收起时的宽度过渡动画，减少布局重排。
+    # 性能优化：关闭左右侧边栏展开与收起时的渐变及过渡动画，并保持终端标签页挂载。
     - id: perf-optimization
       name: dsh-plugin-practical-tool-bundle/perf-optimization
     # 加载项目 Claude 技能：把项目 .claude/skills 并入技能目录，只读。
@@ -114,6 +114,3 @@
     # 推理报错自动重试：provider 拒绝历史推理块时去掉推理块并重试同一步。
     - id: reasoning-reset
       name: dsh-plugin-practical-tool-bundle/reasoning-reset
-    # 手机大按钮：≤767px 生效的样式表路由。
-    - id: mobile-touch-ui
-      name: dsh-plugin-practical-tool-bundle/mobile

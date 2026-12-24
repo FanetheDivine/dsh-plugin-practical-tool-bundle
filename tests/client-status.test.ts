@@ -94,7 +94,7 @@ describe('startRowWatch', () => {
   });
 
   it('可用行为 true 时按需加载并挂载对应界面块', async () => {
-    const mock = makeWatchEnv({ sweeper: true, restart: false, mobile: null });
+    const mock = makeWatchEnv({ sweeper: true, restart: false, perfOptimization: null });
     const spy = vi
       .spyOn(chunkLoader, 'loadClientChunk')
       .mockResolvedValue({ installSweeper: () => undefined });
@@ -110,7 +110,7 @@ describe('startRowWatch', () => {
   });
 
   it('状态变为 false 时卸载已在运行的块，null 与页面隐藏保持现状', async () => {
-    const mock = makeWatchEnv({ sweeper: true, restart: false, mobile: null });
+    const mock = makeWatchEnv({ sweeper: true, restart: false, perfOptimization: null });
     vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({ installSweeper: () => undefined });
     const { ctx, mounted } = makeWatchCtx();
 
@@ -118,7 +118,7 @@ describe('startRowWatch', () => {
     await flushMicrotasks();
     expect(mounted).toHaveLength(1);
 
-    mock.setRows({ sweeper: false, restart: null, mobile: null });
+    mock.setRows({ sweeper: false, restart: null, perfOptimization: null });
     mock.setHidden(true);
     mock.tick();
     await flushMicrotasks();
@@ -134,7 +134,7 @@ describe('startRowWatch', () => {
   });
 
   it('请求失败时保留已挂载的界面块', async () => {
-    const mock = makeWatchEnv({ sweeper: true, restart: false, mobile: false });
+    const mock = makeWatchEnv({ sweeper: true, restart: false, perfOptimization: false });
     vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({ installSweeper: () => undefined });
     const { ctx, mounted } = makeWatchCtx();
 
@@ -159,14 +159,14 @@ describe('startRowWatch', () => {
     const mock = makeWatchEnv({
       sweeper: true,
       restart: true,
-      mobile: true,
       officialFeatures: true,
+      perfOptimization: true,
     });
     vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
       installSweeper: () => undefined,
       installRestart: () => undefined,
-      installMobile: () => undefined,
       installOfficialFeatures: () => undefined,
+      installPerfOptimization: () => undefined,
     });
     const { ctx, mounted } = makeWatchCtx();
 
@@ -182,7 +182,7 @@ describe('startRowWatch', () => {
   });
 
   it('按需加载返回前若行状态已变为 false 则放弃挂载', async () => {
-    const mock = makeWatchEnv({ sweeper: true, restart: false, mobile: false });
+    const mock = makeWatchEnv({ sweeper: true, restart: false, perfOptimization: false });
     let resolveLoad: ((val: { installSweeper: () => void }) => void) | undefined;
     vi.spyOn(chunkLoader, 'loadClientChunk').mockImplementation(
       () =>
@@ -196,7 +196,7 @@ describe('startRowWatch', () => {
     await flushMicrotasks();
     expect(resolveLoad).toBeDefined();
 
-    mock.setRows({ sweeper: false, restart: false, mobile: false });
+    mock.setRows({ sweeper: false, restart: false, perfOptimization: false });
     mock.emit('focus');
     await flushMicrotasks();
 

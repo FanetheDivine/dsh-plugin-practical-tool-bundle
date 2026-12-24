@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | loader 中按行 id 找不到条目 | bundle 行带组路径前缀，例如 `include:session-sweeper` | 先按完整 id 查，再按 `:${行 id}` 后缀匹配 |
 | `entry.fiber.state` 判断失效 | `FiberState` 是 `const enum`，运行时没有值 | 按序号：`2` 已激活，`3` 加载失败 |
-| 状态路由九行都是 `null` | 宿主 loader 服务不可用 | 确认 `ctx.get('loader')`；前端对 `null` 保持当前界面 |
+| 状态路由八行都是 `null` | 宿主 loader 服务不可用 | 确认 `ctx.get('loader')`；前端对 `null` 保持当前界面 |
 | 状态路由某行为 `false` | 该行被停用，或 fiber 未进入 ACTIVE | 查 profile 的 `cordis.patch.yml` 与行入口的 `apply` |
 | 工作区报 `missing or foreign unit header`，会话控制器等服务一直等待 | `workspace.json` 的 `version` 写在了顶层 | 写成 `unit: { name: 'workspace', version: 2 }` |
 | GUI 停在「正在加载工作区」 | `workspace.json` 的路径或时间戳格式错误 | `path` 用反斜杠 Windows 路径，时间戳用 ISO 字符串 |
@@ -36,7 +36,6 @@
 | 页面内 `fetch('/api/...')` 返回 401 | 页面未从 `gui-up.sh` 导出的带 token 地址打开 | 用 `RDT_GUI_URL` 打开，不要手输端口 |
 | 清理路由返回 503 | Workspace registry 尚未就绪 | 等 GUI 完成加载再执行 B2 |
 | 清理路由删除范围超出预期 | 清理会归档未置顶会话并永久删除全部已归档日志 | 只在 `setup-env.sh` 创建的隔离 profile 中执行 |
-| `mobile.css` 返回 500 或带 `unavailable` 注释 | `assets/mobile.css` 未随包发布 | 检查 `package.json` 的 `files` 与构建产物 |
 | `restart/info` 缺少 `runtime` | 宿主版本早于运行形态字段 | 按 `web` 处理，或先升级本地宿主 |
 
 ## 热更新
@@ -58,8 +57,8 @@
 | --- | --- |
 | 清理会话按钮 | `button[aria-label="清理会话"]` |
 | 重启按钮 | `button[aria-label="重启 DSH"]` |
-| 手机样式标记 | `document.documentElement` 的 `data-dsh-mobile-css`，取值为 `link`、`style` 或 `failed` |
-| 手机样式规则 | `document.styleSheets` 中的 `min-height: 44px` 与 `328px` |
+| 性能优化样式表 | `document.getElementById('dsh-perf-optimization-style')` |
+| 侧栏渐变与过渡 | `getComputedStyle(...).animationName` 与 `transitionDuration` |
 | 悬停底色 | `getComputedStyle(button).backgroundColor` 的 alpha |
 | 控制台异常 | `page.on('console')` 的 error 与 `page.on('pageerror')` |
 
@@ -68,8 +67,7 @@
 | 打开 GUI 先出现「预览版说明」或「内测声明」弹窗 | 欢迎弹窗只在配置的版本号与宿主常量完全一致时隐藏 | `setup-env.sh` 从宿主读取该常量写入配置；`browser-test.mjs` 会自动点「继续」 |
 | 找不到两个侧栏按钮 | 状态路由未回答 `true`，界面块尚未挂载 | 等一个 3 秒轮询周期；检查 A3；确认行 fiber 已激活 |
 | 按钮存在但标签不是中文 | 宿主 locale 为英文，`aria-label` 取自英文字典 | 让 profile 使用中文 locale，或按 `locale/<语言>.json` 调整选择器 |
-| 手机标记为 `failed` | 手机样式路由不可用，或远程页面取样式失败 | 检查 B4 与 `mobile-touch-ui` 行状态 |
-| 手机断点下 44px 断言失败 | 宿主侧栏类名改版，锚点未命中 | 对照宿主 DOM 更新 `assets/mobile.css` 的 `[class*="…"]` 锚点 |
+| 侧栏渐显或过渡断言失败 | 宿主改版了 `AppFrame`/`SidebarRoot`/`SidebarRight` 属性或类前缀 | 对照宿主 DOM 更新 `src/client/perf-optimization.ts` 的 `PERF_OPTIMIZATION_CSS` |
 | 悬停 alpha 不是 0.12 | 按钮改用了别的悬停底色 | 对照 `src/client/sweeper.tsx` 与 `src/client/restart.tsx` 的 `triggerStyle` |
 | GUI 每次启动 token 不同 | token 每次轮换 | 用 `gui-up.sh` 导出的 `RDT_GUI_URL` |
 | 旧版宿主日志里没有 token | 旧版默认不启用访问令牌 | `gui-up.sh` 直接使用日志中的地址 |

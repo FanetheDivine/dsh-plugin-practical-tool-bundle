@@ -10,19 +10,18 @@
 | `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 任意文本文件全量读写与文件操作路由 |
 | `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、官方宿主功能开关 |
 | `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
-| `dist/perf-optimization.mjs` | `perf-optimization` | 性能优化：启用时通过前端分包禁用右侧栏宽度过渡动画并保持终端标签页挂载 |
+| `dist/perf-optimization.mjs` | `perf-optimization` | 性能优化：启用时通过前端分包关闭左右侧边栏开关渐变与过渡动画，并保持终端标签页挂载 |
 | `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源（有界并发读取） |
 | `dist/restart.mjs` | `restart-button` | 重启路由 |
 | `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
 | `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
-| `dist/mobile.mjs` | `mobile-touch-ui` | 手机样式表路由 |
 | `dist/agent-optimization.mjs` | `agent-optimization` | Agent优化：精简工具 Schema、后台任务等待规范、pwsh 替换与 `change_workdir` 四个可配置能力 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
-| `dist/client.*.js` | 随根行 | 22 个浏览器按需分包：七大界面功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
+| `dist/client.*.js` | 随根行 | 22 个浏览器按需分包：六大界面功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
 
-`assets/launcher.cjs` 由重启行以 detached 进程启动，`assets/mobile.css` 由手机样式行读取。两者用 `new URL('../assets/...', import.meta.url)` 定位，因此必须随包发布。
+`assets/launcher.cjs` 由重启行以 detached 进程启动，通过 `new URL('../assets/launcher.cjs', import.meta.url)` 定位，因此必须随包发布。
 
 ## 简洁模式预设
 
@@ -104,7 +103,6 @@
 | `POST /sweep` | `session-sweeper` | 归档未置顶会话并删除已归档日志 |
 | `GET /restart/info` | `restart-button` | 当前进程标识与运行形态 |
 | `POST /restart` | `restart-button` | 重启服务或应用 |
-| `GET /mobile.css` | `mobile-touch-ui` | 手机样式表 |
 | `GET /official-features` | `official-features` | 六项官方宿主功能的状态、受管行明细与 `disabledRows` 汇总 |
 | `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
 | `GET /compaction-config` | `official-features` | 读取上下文压缩当前阈值与默认值 |
@@ -131,7 +129,7 @@
 - `FiberState` 在 cordis 中是 `const enum`，运行时没有值，代码按序号 2 比较。
 - loader 不可用时全部状态字段回答 `null`；前端对 `null` 保持当前界面。
 - 前端每 10 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
-- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,mobile,perf-optimization,official-features,sidebar-file-tools}.js`，停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
+- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,perf-optimization,official-features,agent-optimization,sidebar-file-tools}.js`，停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
 - 重型视图继续向下拆分：配置详情页按需拉取 `client.official-config.js`，目录浏览与草稿富预览按需拉取 `client.sft-dir-browser.js` / `client.sft-draft-preview.js`，正文编辑器与 Diff 视图按需拉取 `client.editor.js` 与单例核心 `client.cm-core.js`；10 个 CodeMirror 语言包拆为独立 `client.lang-*.js` 分包，编辑器以纯文本先挂载立即可交互，再异步热注入语法高亮并在加载失败时保持纯文本可用。
 
 ## 官方插件配置
@@ -197,16 +195,14 @@
 - 桌面场景：生成 VBS 交给 `explorer.exe`，由它在应用进程树之外关闭应用并重新启动。
 - 页面轮询 `/restart/info`，`pid` 或 `startedAt` 变化即刷新；超过阈值进入「较慢」提示并继续轮询。
 
-### 手机触控放大
-
-- 样式表在 767px 以下生效，抽屉宽度由 `__DRAWER_WIDTH__` 替换为 328。
-- 本地页面用 `<link media="(max-width: 767px)">`，首屏即按放大尺寸绘制。
-- 远程配对页面用带凭据的 `fetch` 取文本并注入 `<style>`：远程通道不改写 `<link href>`，直接引用会 401。
-- `<html data-dsh-mobile-css>` 记录 `link` / `style` / `failed`，便于在手机上排查。
-
 ### 性能优化
 
-- 前端分包启用时注入样式，禁用包含 `[data-rightbar-col]` 轨道的 `[data-animating]` 容器过渡动画；停用时移除样式。
+- 前端分包启用时向 `<head>` 注入 `<style id="dsh-perf-optimization-style">`，关闭左右侧边栏开关期间的渐变与过渡动画：
+  - 主框架与手柄：`div:has(> [data-rightbar-col])[data-animating]` 与 `> [data-side]` 禁用列宽及手柄位置过渡；
+  - 窄屏抽屉：`[data-sidebar-drawer]` 下的 `[data-sidebar-mask]` 与侧栏列 `div:has([data-sidebar-toggle])` 禁用遮罩透明度与抽屉位移动画；
+  - 左侧边栏：`[data-sidebar-animating]`、`[class*="fading"] > *` 禁用宽度与收起渐隐过渡，`[class*="wide"]`、`[class*="railIn"] *` 禁用展开透明度渐显（`wide-in`）与窄轨切入动画；
+  - 右侧边栏：`[data-sidebar-right-panel]` 内 `[data-dockkit-host="dock"]`、`[data-dockkit-empty]`、`[data-dockkit-divider]` 禁用停靠滑动过渡。
+- 停用或卸载时移除 `<style id="dsh-perf-optimization-style">`，恢复宿主默认渐变与过渡。
 - 通过 `ctx.inject(['sidebarRightTabs'], ...)` 读取宿主可选注册表，为 `terminal` 标签页定义写入可配置的 `keepMounted: true`，并订阅注册表变化为晚注册或热重载的定义补写；宿主已设为 `true` 时保持原值。
 - 停用「性能优化」行或卸载插件时取消订阅并将修改过的定义恢复为原属性描述符；注册表接口缺失、定义不可扩展或属性不可写时跳过并输出警告日志。
 
@@ -219,7 +215,7 @@
 - 注释切换：编辑态提供 `Ctrl/Cmd+/`、`Ctrl/Cmd+?` 与 `Ctrl/Cmd+Shift+/` 切换当前行或选区覆盖行注释；行注释按选区独立判断添加或取消，跳过空行并保留每行缩进。注释语法按语言扩展优先、文件路径回退解析，覆盖全部可编辑后缀、`.env` 等隐藏配置文件与 `Dockerfile`；无行注释语法时按块注释包裹选中文本或当前行，纯文本保持原样；只读视图、渲染预览与 Diff 只读面板不修改内容，单次操作可撤销。桌面端宿主会优先分发 `shortcuts.open` 命令，`host-shortcut-bridge.ts` 在该命令有效绑定为注释键位时包装其 `resolve`，焦点位于已注册的编辑器 `.cm-content` 正文且无模态弹窗时转交 `editor-shortcut-bridge.ts` 注册的注释切换回调并消费按键，只读与无注释语法文件静默消费；焦点位于编辑器外时保持宿主默认，停用、宿主改绑或重注册命令后还原原实现。
 - 正文字号联动：`font-size.ts` 直接向页面注入绑定宿主 `--dsh-content-font-size`（自适应行高 `1.6`）的样式，仅作用于右侧文档正文区域。
 - 悬停引用：`hover-mention.ts` 通过纯 CSS 伪元素挂载在文件树文件与文件夹行的主操作元素（`button::after` / `span::after`）紧邻名称右侧展示 `@`，竖直内边距为 0、字号继承文件名字号并以 `align-self: stretch` 顶满操作区高度，由文档级 `pointermove` 与 `pointerout` 热区检测（纵向覆盖整行高度并加宽水平命中区）在指针悬停 `@` 自身时切换宿主成功色令牌；点击在文档捕获阶段按热区坐标拦截并读取行所属 `[data-sidebar-right-session]` 会话，复用宿主 `sessions.binding` 与 `conversation.input.for` 的 `canInsertReferences`、`addReferences` 与 `focus`，在光标处写入与原生右键「添加到对话」一致的引用芯片并保持选区不变。
-- 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成带绝对路径与 1-based 行列的引用 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片（标签展示 `<文件名> <起始行>:<起始列>-<结束行>:<结束列>`，与宿主 `@` 芯片保持一致）；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 复用已有 Tab 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
+- 选中文本引用与点击跳转：`text-quote-popover.ts` 在文件无未保存修改时监听代码编辑态与 Markdown 渲染态的非空选区，展示与宿主 `dsh-message-quotes` 风格一致的「引用文本 / Quote text」浮窗；点击时通过 `text-quote-format.ts` 生成带绝对路径与 1-based 行列的引用 `[<绝对路径> <起始行>:<起始列>-<结束行>:<结束列>](<转义文本>)`，借 `addReferences` 插入原子引用芯片（标签展示 `<文件名> <起始行>:<起始列>-<结束行>:<结束行>`，与宿主 `@` 芯片保持一致）；`text-quote-integration.tsx` 注册非键盘触发 `inputTriggers` 源（`dsh-sft-text-quote`）、`uiConversation.userText` 规则与 `conversation.user.text.node` `ReferenceChip` 渲染器，点击输入框或已发送消息中的引用芯片均经 `text-quote-jump.ts` 复用已有 Tab 打开文件、切至代码模式并按钳制后的 1-based 行列范围滚动选中。
 - 文件树操作与路径栏跳转：通过宿主 `ctx.contextMenus.register` 为 `file` 与 `directory` 目标注册新建文件、新建文件夹、复制、粘贴、重命名与删除，直接复用 `@deepseek-ai/dsh-client-ui-primitives` 的 `Input`、`Modal`、`Button`、`PathLabel` 与线性图标。`folder-open.ts` 在文档捕获阶段跟踪 `contextmenu` 与 `keydown`（`ContextMenu`、`Shift+F10`）手势来源，`context-menu.tsx` 仅在来源匹配右侧文件树文件行（`li[data-files-entry="file"][data-files-path]`）、目录行（`li[data-files-entry="directory"][data-files-path]`）或文件树/目录浏览页根目录路径栏（`[data-files-page], [data-dsh-sft-dir-page]` 内 `[data-files-path]:not([data-files-entry])`，含空白区域转发）时返回操作项，排除对话区 Markdown 文件链接（`.GRA1Wq_fileMention.GRA1Wq_fileLink`）、工具调用行、引用芯片与文档预览路径栏等非文件树目标。上方 `[data-files-path]:not([data-files-entry])` 与 `[data-textpreview-path]` 常驻展示两态轻量输入框，支持直接选中复制与回车跳转并在提交、取消、失焦、聚焦偏离或路径变化时重置为当前路径；会话当前目录经 `session-cwd.ts` 按宿主 `workingDirectory` 投影优先、初始 `cwd` 回退解析，路径栏、工作区根目录保护、目录浏览与文本引用统一使用该目录。目标为非默认工作区的有效目录时，通过 `dsh-sft-dir-browser` 扩展 Tab 复用宿主 `sidebar.files.tree` 工厂呈现目录树并缓存展开态、搜索态与静默刷新；其顶栏与原生 `files` Tab 同步提供常驻路径输入框、刷新、搜索切换（`dir-search-bar.tsx`、`dir-search-model.ts` 与后端 `/ops/search` 纯 Node 递归搜索，支持 `.gitignore`、排除规则、隐藏项开关与 `highlight` 高亮结果树）以及外部应用打开拆分按钮（`dir-open-in-app.tsx` 消费宿主 `open-in-app/*` 路由并共享 `localStorage['dsh.open-in-app.choice']`）。重命名同步迁移 `SidebarDraftStore` 并通过 `replaceTab` 原地替换关联 Tab；删除联动关闭关联 Tab 并沿用未保存关闭确认保护。聚焦文件树且非文本输入态时支持 `F2`、`Delete` 与 `Ctrl/Cmd+C/V`，空白区域支持右键根目录菜单与聚焦粘贴；原生 `files` Tab 与 `dsh-sft-dir-browser` Tab 均支持 `Ctrl+F`（macOS `Cmd+F`）展开并聚焦当前 Tab 搜索框（含顶栏路径栏失焦复位与多分栏隔离），编辑器、终端、弹窗与对话区保持原有快捷键行为。子文件夹行右键菜单提供「在新tab打开」，Ctrl/Cmd+左键点击同样触发；当前会话已有该目录的目录浏览 Tab 时聚焦已有 Tab，否则经 `/ops/resolve` 校验目标后新建；文件行、工作区根目录与页面顶部路径标签不提供该操作。
 - Shell 卡片输入与快捷键增强：`terminal-shortcuts.ts` 在文档捕获阶段拦截焦点位于 `[data-sidebar-terminal]` 内 `.xterm` 的按键事件，通过非冒泡 `copy` 事件探测 xterm 真实选区文本，借非冒泡 `mousedown` 与 `mouseup` 清除选区，以 `.xterm-helper-textarea` 的 `readOnly` 属性判定终端可写态，并由 `terminal-input-model.ts` 纯函数模型结合 `DomRenderer` 视口行（`.xterm-rows`）、光标（`.xterm-cursor`）与选区矩形（`.xterm-selection`）解析活动提示符边界、Unicode 列宽偏移与软/硬换行。Windows/Linux 下 `Ctrl+C` 有选区时复制并保留选区（按住未松键期间抑制重复事件防止误发中断、所选文本仅由点击或后续编辑清除）、无选区时放行 `^C` 中断，`Ctrl+Shift+C` 仅复制；`Ctrl+V` 与 `Ctrl+Shift+V` 在可写态（含按住产生的重复按键事件）每次按键均仅停止事件传播让浏览器原生 `paste` 直接交由 xterm 完成换行归一化与括号粘贴，若同轮宏任务未触发原生 `paste` 再降级读取 `navigator.clipboard.readText()` 派发合成 `paste`，粘贴完成后按 `planTerminalPasteCompletion` 计划派发空 `paste` 清除 readline 活动选区高亮并清空隐藏输入框残留；macOS 下 `Cmd+C`/`Cmd+V` 负责复制粘贴（`Cmd+V` 同样响应重复按键事件）并保持 `Ctrl+C` 中断。在可写非全屏命令行提示符编辑态下，支持选中当前命令文本后按 `Backspace`/`Delete` 直接删除以及键入字符或粘贴时先删选区再替换（命中历史输出或提示符前缀时仅清除选区），多行或折行命令按 `↑`/`↓` 先行内上下移动光标（保留粘性列号）并在首行/末行边界放行切换历史命令，退格到达提示符起点时阻断越界删除以防止粘贴英文或中文多字节文本后误删 `$ `，并以 `TerminalUndoStack` 配合差分序列（含换行文本走括号粘贴）提供 Windows/Linux `Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z`（macOS `Cmd+Z` / `Cmd+Shift+Z`）撤销重做，撤销/重做每次按键（含按住重复事件）推进一次，连续请求由 `TerminalUndoDispatcher` 基于上一请求的预期命令快照计算差分以适配终端回显滞后，新编辑、粘贴、点击、提交、中断或历史切换时清除预期；运行态与 TUI 下 `Ctrl+Z` 与方向键放行原生行为。只读或已退出终端允许复制并禁止写入，停用该行时注销全部监听与回退定时器。
 - Windows 终端 UTF-8 自动注入：`src/sidebar-file-tools/index.ts` 通过 `ctx.inject(['subprocess'], ...)` 与 `ctx.effect` 挂载 `installTerminalUtf8Bridge`，在 Windows 上包装宿主 `ctx.subprocess.spawnTerminal`；当传入环境与进程环境中 `LANG`、`LC_ALL`、`LC_CTYPE` 均未设置为有效非默认区域（或 `LANG` 为 `C`/`POSIX`）且调用方未显式声明 `LANG` 墓碑时，自动补全 `LANG=C.UTF-8`（按 Windows 环境变量名大小写无关匹配），使侧栏直接启动 Git Bash 或在默认终端内启动 `bash -i` 时启用 `readline` UTF-8 多字节退格编辑；行停用或卸载时通过引用相等校验还原宿主原实现。

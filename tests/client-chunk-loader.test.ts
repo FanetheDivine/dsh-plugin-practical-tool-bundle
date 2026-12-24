@@ -35,8 +35,10 @@ describe('loadClientChunk', () => {
       return { recovered: true };
     });
 
-    await expect(loadClientChunk('client.mobile.js', loader)).rejects.toThrow('network down');
-    const second = await loadClientChunk('client.mobile.js', loader);
+    await expect(loadClientChunk('client.perf-optimization.js', loader)).rejects.toThrow(
+      'network down',
+    );
+    const second = await loadClientChunk('client.perf-optimization.js', loader);
     expect(second).toEqual({ recovered: true });
     expect(attempt).toBe(2);
   });

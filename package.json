@@ -24,7 +24,6 @@
     "session-sweeper",
     "restart",
     "claude-skills",
-    "mobile",
     "official-features"
   ],
   "exports": {
@@ -56,12 +55,6 @@
     },
     "./restart/locale/*.json": "./rows/restart/locale/*.json",
     "./restart/icon": "./rows/restart/icon.svg",
-    "./mobile": {
-      "types": "./dist/mobile/index.d.ts",
-      "import": "./dist/mobile.mjs"
-    },
-    "./mobile/locale/*.json": "./rows/mobile/locale/*.json",
-    "./mobile/icon": "./rows/mobile/icon.svg",
     "./official-features": {
       "types": "./dist/official-features/index.d.ts",
       "import": "./dist/official-features.mjs"
