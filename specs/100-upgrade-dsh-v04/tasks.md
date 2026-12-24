@@ -14,8 +14,8 @@ description: "DSH 0.4.0-alpha.1 升级与实机验证实施任务清单"
 
 **Purpose**: 准备目标版本对齐的基础依赖清单与构建白名单规划
 
-- [ ] T001 核对 `@deepseek-ai/dsh@0.4.0-alpha.1` 的全部 `@deepseek-ai/*` 直接与传递依赖版本并更新 `package.json`
-- [ ] T002 更新 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 以匹配目标版本的 `@deepseek-ai/*` 包
+- [X] T001 核对 `@deepseek-ai/dsh@0.4.0-alpha.1` 的全部 `@deepseek-ai/*` 直接与传递依赖版本并更新 `package.json`
+- [X] T002 更新 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 以匹配目标版本的 `@deepseek-ai/*` 包
 
 ---
 
@@ -25,8 +25,8 @@ description: "DSH 0.4.0-alpha.1 升级与实机验证实施任务清单"
 
 **⚠️ CRITICAL**: 必须完成依赖安装与 `pnpm peers check` 后再展开代码适配与构建
 
-- [ ] T003 运行 `pnpm install` 刷新 `pnpm-lock.yaml` 并补充传递 `@deepseek-ai/*` 包至 `pnpm-workspace.yaml`
-- [ ] T004 运行 `pnpm peers check` 与 `pnpm test:code -- tests/dependency-versions.test.ts` 验证依赖锁定与 peer 兼容性
+- [X] T003 运行 `pnpm install` 刷新 `pnpm-lock.yaml` 并补充传递 `@deepseek-ai/*` 包至 `pnpm-workspace.yaml`
+- [X] T004 运行 `pnpm peers check` 与 `pnpm test:code -- tests/dependency-versions.test.ts` 验证依赖锁定与 peer 兼容性
 
 **Checkpoint**: 基础依赖与锁文件已对齐 `0.4.0-alpha.1`，可开始各 Story 的适配与测试。
 
