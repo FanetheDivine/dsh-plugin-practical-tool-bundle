@@ -52,7 +52,6 @@ function requiredPackedFiles(): string[] {
     ...declaredStaticExportPaths(),
     ...rowLocaleFiles(),
     'assets/launcher.cjs',
-    'assets/mobile.css',
     'cordis.patch.yml',
     'README.md',
     'locale/en.json',

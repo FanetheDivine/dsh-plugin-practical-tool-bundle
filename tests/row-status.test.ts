@@ -26,7 +26,6 @@ describe('readRowStatus', () => {
         entry('reasoning-reset', { state: 2 }),
         entry('claude-skills', { state: 2 }),
         entry('restart-button', { state: 2 }),
-        entry('mobile-touch-ui', { state: 2 }),
         entry('official-features', { state: 2 }),
         entry('agent-optimization', { state: 2 }),
         entry('sidebar-file-tools', { state: 2 }),
@@ -38,7 +37,6 @@ describe('readRowStatus', () => {
       reasoningReset: true,
       claudeSkills: true,
       restart: true,
-      mobile: true,
       officialFeatures: true,
       agentOptimization: true,
       sidebarFileTools: true,
@@ -51,7 +49,6 @@ describe('readRowStatus', () => {
       loader([
         entry('session-sweeper', { disabled: true, state: 2 }),
         entry('restart-button', { state: 1 }),
-        entry('mobile-touch-ui'),
         entry('official-features', { state: 0 }),
         entry('agent-optimization', { disabled: true, state: 2 }),
         entry('sidebar-file-tools', { disabled: true, state: 2 }),
@@ -65,7 +62,6 @@ describe('readRowStatus', () => {
     expect(status.perfOptimization).toBe(false);
     expect(status.sweeper).toBe(false);
     expect(status.restart).toBe(false);
-    expect(status.mobile).toBe(false);
     expect(status.claudeSkills).toBe(false);
     expect(status.reasoningReset).toBe(false);
   });
@@ -76,7 +72,6 @@ describe('readRowStatus', () => {
       reasoningReset: null,
       claudeSkills: null,
       restart: null,
-      mobile: null,
       officialFeatures: null,
       agentOptimization: null,
       sidebarFileTools: null,

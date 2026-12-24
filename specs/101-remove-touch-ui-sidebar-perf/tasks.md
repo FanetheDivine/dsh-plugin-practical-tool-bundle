@@ -24,20 +24,20 @@
 
 > **NOTE: 先更新测试以建立无 `mobile` 约束，再清理对应源码与配置**
 
-- [ ] T002 [P] [US1] 删除 `tests/mobile.test.ts`
-- [ ] T003 [P] [US1] 更新 `tests/row-status.test.ts`，移除 `mobile-touch-ui` 条目及 `status.mobile` 断言，覆盖 8 行可用/不可用/缺失边界
-- [ ] T004 [P] [US1] 更新 `tests/status-route.test.ts`，移除 `mobile-touch-ui` 样例条目与 `rows.mobile` 断言（依据 `contracts/status-route.md`）
-- [ ] T005 [P] [US1] 更新 `tests/client-status.test.ts` 与 `tests/client-chunk-loader.test.ts`，移除 `mobile` 行键并把 `client.mobile.js` 失败重试用例替换为现存分包名 `client.perf-optimization.js`
-- [ ] T006 [P] [US1] 更新 `tests/package-pack.test.ts`，从 `requiredPackedFiles()` 移除 `'assets/mobile.css'`
+- [X] T002 [P] [US1] 删除 `tests/mobile.test.ts`
+- [X] T003 [P] [US1] 更新 `tests/row-status.test.ts`，移除 `mobile-touch-ui` 条目及 `status.mobile` 断言，覆盖 8 行可用/不可用/缺失边界
+- [X] T004 [P] [US1] 更新 `tests/status-route.test.ts`，移除 `mobile-touch-ui` 样例条目与 `rows.mobile` 断言（依据 `contracts/status-route.md`）
+- [X] T005 [P] [US1] 更新 `tests/client-status.test.ts` 与 `tests/client-chunk-loader.test.ts`，移除 `mobile` 行键并把 `client.mobile.js` 失败重试用例替换为现存分包名 `client.perf-optimization.js`
+- [X] T006 [P] [US1] 更新 `tests/package-pack.test.ts`，从 `requiredPackedFiles()` 移除 `'assets/mobile.css'`
 
 ### Implementation for User Story 1
 
-- [ ] T007 [P] [US1] 删除 `src/mobile/index.ts`、`src/client/mobile.ts`、`assets/mobile.css` 与 `rows/mobile/` 目录（`icon.svg`、`locale/zh.json`、`locale/en.json`）
-- [ ] T008 [P] [US1] 更新 `src/rows.ts`，移除 `MOBILE_CSS_PATH`、`ROW_IDS.mobile`、`RowName` 中的 `'mobile'` 与 `ROW_NAME_TO_ID.mobile`（依据 `data-model.md` 的 `ROW_IDS` 与 `RowName` 8 行映射）
-- [ ] T009 [US1] 更新 `src/row-status.ts`，从 `readRowStatus` 移除 `mobile` 字段（依赖 T008）
-- [ ] T010 [US1] 更新 `src/client/status.ts`，从 `ChunkKey` 与 `CHUNKS` 移除 `mobile` 与 `client.mobile.js` 挂载项（依赖 T008）
-- [ ] T011 [P] [US1] 更新 `cordis.patch.yml`，删除 `mobile-touch-ui` 行声明与顶部注释中的「手机大按钮」
-- [ ] T012 [P] [US1] 更新 `package.json`（删除 `keywords` 中的 `"mobile"` 及 `./mobile`、`./mobile/locale/*.json`、`./mobile/icon` 导出）与 `tsdown.config.ts`（删除 `CLIENT_CHUNKS` 中的 `client.mobile.js` 与 `HOST_ENTRIES.mobile`）
+- [X] T007 [P] [US1] 删除 `src/mobile/index.ts`、`src/client/mobile.ts`、`assets/mobile.css` 与 `rows/mobile/` 目录（`icon.svg`、`locale/zh.json`、`locale/en.json`）
+- [X] T008 [P] [US1] 更新 `src/rows.ts`，移除 `MOBILE_CSS_PATH`、`ROW_IDS.mobile`、`RowName` 中的 `'mobile'` 与 `ROW_NAME_TO_ID.mobile`（依据 `data-model.md` 的 `ROW_IDS` 与 `RowName` 8 行映射）
+- [X] T009 [US1] 更新 `src/row-status.ts`，从 `readRowStatus` 移除 `mobile` 字段（依赖 T008）
+- [X] T010 [US1] 更新 `src/client/status.ts`，从 `ChunkKey` 与 `CHUNKS` 移除 `mobile` 与 `client.mobile.js` 挂载项（依赖 T008）
+- [X] T011 [P] [US1] 更新 `cordis.patch.yml`，删除 `mobile-touch-ui` 行声明与顶部注释中的「手机大按钮」
+- [X] T012 [P] [US1] 更新 `package.json`（删除 `keywords` 中的 `"mobile"` 及 `./mobile`、`./mobile/locale/*.json`、`./mobile/icon` 导出）与 `tsdown.config.ts`（删除 `CLIENT_CHUNKS` 中的 `client.mobile.js` 与 `HOST_ENTRIES.mobile`）
 
 **Checkpoint**: User Story 1 完成并可通过 `pnpm check` 源码与类型验证
 

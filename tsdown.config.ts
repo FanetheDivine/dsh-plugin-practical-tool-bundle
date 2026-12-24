@@ -282,10 +282,6 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
     entry: 'src/client/restart.tsx',
   },
   {
-    fileName: 'client.mobile.js',
-    entry: 'src/client/mobile.ts',
-  },
-  {
     fileName: 'client.perf-optimization.js',
     entry: 'src/client/perf-optimization.ts',
   },
@@ -408,7 +404,6 @@ export const HOST_ENTRIES = {
   'reasoning-reset': 'src/reasoning-reset/index.ts',
   'claude-skills': 'src/claude-skills/index.ts',
   restart: 'src/restart/index.ts',
-  mobile: 'src/mobile/index.ts',
   'official-features': 'src/official-features/index.ts',
   'codex-behavior': 'src/codex-behavior/index.ts',
   'lite-send-message': 'src/lite-send-message/index.ts',

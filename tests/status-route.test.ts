@@ -59,7 +59,7 @@ describe('状态路由', () => {
       loaderEntries: [
         { id: 'session-sweeper', disabled: false, fiber: { state: 2 } },
         { id: 'restart-button', disabled: true, fiber: { state: 2 } },
-        { id: 'mobile-touch-ui', disabled: false },
+        { id: 'perf-optimization', disabled: false },
       ],
     });
     apply(ctx as never);
@@ -78,7 +78,6 @@ describe('状态路由', () => {
       reasoningReset: false,
       claudeSkills: false,
       restart: false,
-      mobile: false,
       officialFeatures: false,
       agentOptimization: false,
       sidebarFileTools: false,
@@ -111,7 +110,6 @@ describe('状态路由', () => {
       reasoningReset: null,
       claudeSkills: null,
       restart: null,
-      mobile: null,
       officialFeatures: null,
       agentOptimization: null,
       sidebarFileTools: null,
