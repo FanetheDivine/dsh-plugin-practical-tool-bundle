@@ -60,7 +60,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 
 ## 性能优化
 
-- 禁用右侧栏过渡动画依赖宿主三栏容器的 `[data-animating]` 与子轨道 `[data-rightbar-col]` 属性约定；宿主改名时样式规则失效并恢复默认过渡。
+- 关闭左右侧边栏过渡与渐显动画依赖宿主 `AppFrame`（`[data-animating]`、`[data-rightbar-col]`、`[data-side]`、`[data-sidebar-drawer]`、`[data-sidebar-mask]`）、`SidebarRoot` 与 `WorkspaceBrowser`（`[data-sidebar-toggle]`、`[data-sidebar-animating]` 与 CSS Module 语义类名片段 `wide`、`fading`、`railIn`）以及 `SidebarRight`（`[data-sidebar-right-panel]`、`[data-dockkit-host="dock"]`、`[data-dockkit-empty]`、`[data-dockkit-divider]`）约定；宿主改版调整这些属性或类名结构时对应规则失效并恢复默认动画。
 - 终端标签页保持挂载依赖宿主 `terminal` 标签页 kind、`sidebarRightTabs.get`/`subscribe` 接口与未冻结的可扩展定义对象；宿主改名、冻结定义或调整保留机制时跳过写入并输出警告，终端恢复宿主默认行为。
 - 直接修改定义属性不会触发宿主注册表通知，切换标签页或会话时才按新值保留或卸载正文。
 - 每个访问过的终端在关闭前保留 xterm 实例与输出流，占用内存并继续接收输出；停用「性能优化」行可恢复宿主默认重连行为。
@@ -119,11 +119,6 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 技能目录不存在时按 5 秒间隔探测，目录创建前不会报错。
 - 同时监听的项目数上限为 64，超出后淘汰最久未使用的项目。
 - 单个技能文件超过 256KB 时跳过。
-
-## 手机样式
-
-- 远程页面走 `fetch` 注入样式，注入前页面按原尺寸绘制，可能出现一次尺寸跳变。
-- 样式依赖宿主既有的 767px 断点与 `AppFrame` 抽屉结构（`[data-sidebar-drawer]`、`[data-sidebar-collapsed]`、`[data-sidebar-opener]`、`[data-composer-card]` 等）；宿主改版后选择器可能失效。
 
 ## Windows 长路径
 

@@ -41,8 +41,8 @@
 
 | 构建组 | 入口 | 产物 |
 | --- | --- | --- |
-| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/mobile/index.ts`、`src/perf-optimization/index.ts`、`src/official-features/index.ts`、`src/agent-optimization.ts`、`src/sidebar-file-tools/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
-| 浏览器入口与按需分包 | `src/client/index.ts` 与 `tsdown.config.ts` 的 `CLIENT_CHUNKS` | `dist/client.js`、`dist/client.*.js`（共 23 个分包） |
+| 宿主 | `src/index.ts`、`src/sweeper/index.ts`、`src/reasoning-reset/index.ts`、`src/claude-skills/index.ts`、`src/restart/index.ts`、`src/perf-optimization/index.ts`、`src/official-features/index.ts`、`src/agent-optimization.ts`、`src/sidebar-file-tools/index.ts`、`src/codex-behavior/index.ts`、`src/lite-send-message/index.ts` | `dist/<name>.mjs` |
+| 浏览器入口与按需分包 | `src/client/index.ts` 与 `tsdown.config.ts` 的 `CLIENT_CHUNKS` | `dist/client.js`、`dist/client.*.js`（共 22 个按需分包） |
 
 - 宿主构建用对象形式的 `entry`，产物名与 `package.json` 的 `exports` 子路径一一对应。
 - `neverBundle: true` 让宿主依赖保持 external；`alwaysBundle: ['yaml']` 只把 yaml 打进产物。
@@ -100,7 +100,6 @@
 | `tests/restart.test.ts` | 重启计划、端口推导、重复请求、响应形状 |
 | `tests/reasoning-reset.test.ts` | 失败分类、去推理块、投影、每步一次 |
 | `tests/claude-skills.test.ts` | 项目根查找、frontmatter、技能过滤、provider 注册 |
-| `tests/mobile.test.ts` | 宽度替换、响应头、读取失败 |
 | `tests/official-features-*.test.ts` | 官方宿主功能状态、profile 补丁覆写、条件行保护与路由 |
 | `tests/compaction-config.test.ts` | 压缩参数校验、快照读取、configEditor 热重载与路由 |
 | `tests/slim-tool-schema.test.ts` | 工具 Schema 参数裁剪、原描述保留、PTC 跳过与热卸载恢复 |
@@ -118,6 +117,7 @@
 | `tests/client-compaction-config.test.ts` | 上下文压缩配置区块、字典与输入校验 |
 | `tests/client-sweeper.test.ts` | 扫帚槽位、悬停样式、面板文案 |
 | `tests/client-restart.test.ts` | 按钮槽位、确认流程、rail 样式 |
+| `tests/client-perf-optimization.test.ts` | 性能优化终端标签页保留纯函数与边界测试 |
 | `tests/client-status.test.ts` | 10 秒状态轮询、行状态变更通知与分包按需装卸、竞态取消 |
 | `tests/client-chunk-loader.test.ts` | 客户端分包按需加载器并发去重、缓存与失败重试 |
 | `tests/client-language-loader.test.ts` | 10 种语言分包按需映射、纯文本先行热注入与降级 |
@@ -211,8 +211,7 @@ worktree 与 CI 轮询脚本在 `.specify/scripts/`，配置在 `.specify/worktr
 ```text
 cordis.patch.yml            # 根行、功能行与简洁模式预设
 assets/
-├── launcher.cjs            # 重启用的 detached 启动器
-└── mobile.css              # 手机样式表
+└── launcher.cjs            # 重启用的 detached 启动器
 icon.svg                    # 插件图标
 locale/                     # 插件元数据资源，规范见 i18n.md
 rows/<子路径>/              # 功能行的元数据与图标，规范见 i18n.md
@@ -230,7 +229,7 @@ src/
 │   ├── index.ts            # 注册技能 provider
 │   └── provider.ts         # 技能目录扫描与监听
 ├── restart/index.ts        # 重启路由
-├── mobile/index.ts         # 手机样式表路由
+├── perf-optimization/index.ts # 性能优化功能行入口
 ├── official-features/      # 官方宿主功能声明表、状态、profile 补丁辅助与路由
 ├── agent-optimization.ts          # Agent优化行入口桶
 ├── agent-optimization/            # 合并行配置 schema、规范化、能力装配与探针路由
@@ -247,10 +246,10 @@ src/
     ├── status.ts           # 状态轮询与界面装卸
     ├── sweeper.tsx         # 扫帚按钮与面板
     ├── restart.tsx         # 重启按钮、对话框与遮罩
+    ├── perf-optimization.ts# 性能优化样式注入与终端标签页保留
     ├── official-features.tsx # 官方功能开关配置面板
     ├── compaction-config.tsx # 配置压缩参数面板
-    ├── agent-optimization.tsx     # Agent优化行配置面板
-    └── mobile.ts           # 手机样式表挂载
+    └── agent-optimization.tsx     # Agent优化行配置面板
 dist/                       # 构建产物
 scripts/release-archive.mjs # 发布时归档 CHANGELOG
 tests/                      # vitest 测试

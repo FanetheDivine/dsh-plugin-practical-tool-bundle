@@ -68,13 +68,13 @@
 
 **Purpose**: 同步用户与开发者文档、核查宪章测试/脚本约束并完成全量质量门禁与隔离实机验证
 
-- [ ] T018 [P] 更新 `README.md` 与 `AGENTS.md`，删除「手机大按钮」条目并在 `AGENTS.md` 更新功能行说明
-- [ ] T019 [P] 更新 `docs/how-it-works.md`、`docs/development.md` 与 `docs/known-risks.md`，移除 `mobile-touch-ui` / `/mobile.css` / `assets/mobile.css` 说明，更新分包数量、文件地图与「性能优化」机制及已知风险选择器
-- [ ] T020 [P] 更新 `.dsh/skills/real-device-test/SKILL.md`、`.dsh/skills/real-device-test/references/cases.md` 与 `.dsh/skills/real-device-test/references/pitfalls.md`，同步 8 行状态、404 路由与侧边栏无渐变验证条目
-- [ ] T021 对照 `.specify/constitution.md` 原则 II 与原则 VII 审查本次变更的测试与实机脚本合规性
-- [ ] T022 运行 `pnpm format && pnpm run full-check`，确认格式化、类型检查、lint、源码测试、全量构建与产物打包测试全部通过（退出码 `0`）
-- [ ] T023 按 `specs/101-remove-touch-ui-sidebar-perf/quickstart.md` 执行四重隔离实机测试（`setup-env.sh`、`run-test.mjs`、`gui-up.sh`、`browser-test.mjs`、`gui-down.sh` 并清理临时目录），确认全用例 PASS 且控制台报错数为 `0`
-- [ ] T024 更新 `CHANGELOG.md` 的 `Unreleased` 条目并完成最终提交
+- [X] T018 [P] 更新 `README.md` 与 `AGENTS.md`，删除「手机大按钮」条目并在 `AGENTS.md` 更新功能行说明
+- [X] T019 [P] 更新 `docs/how-it-works.md`、`docs/development.md` 与 `docs/known-risks.md`，移除 `mobile-touch-ui` / `/mobile.css` / `assets/mobile.css` 说明，更新分包数量、文件地图与「性能优化」机制及已知风险选择器
+- [X] T020 [P] 更新 `.dsh/skills/real-device-test/SKILL.md`、`.dsh/skills/real-device-test/references/cases.md` 与 `.dsh/skills/real-device-test/references/pitfalls.md`，同步 8 行状态、404 路由与侧边栏无渐变验证条目
+- [X] T021 对照 `.specify/constitution.md` 原则 II 与原则 VII 审查本次变更的测试与实机脚本合规性
+- [X] T022 运行 `pnpm format && pnpm run full-check`，确认格式化、类型检查、lint、源码测试、全量构建与产物打包测试全部通过（退出码 `0`）
+- [X] T023 按 `specs/101-remove-touch-ui-sidebar-perf/quickstart.md` 执行四重隔离实机测试（`setup-env.sh`、`run-test.mjs`、`gui-up.sh`、`browser-test.mjs`、`gui-down.sh` 并清理临时目录），确认全用例 PASS 且控制台报错数为 `0`
+- [X] T024 更新 `CHANGELOG.md` 的 `Unreleased` 条目并完成最终提交
 
 ---
 

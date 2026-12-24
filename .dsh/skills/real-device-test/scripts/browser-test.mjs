@@ -626,13 +626,7 @@ try {
     });
     assert.equal(reopenedWide, 'none', `重新展开左侧边栏仍存在渐显：${reopenedWide}`);
 
-    await openFilesPanel(page);
-    const rightDockTransition = await page.evaluate(() => {
-      const dock = document.querySelector('[data-sidebar-right-panel] [data-dockkit-host="dock"]');
-      return dock ? getComputedStyle(dock).transitionDuration : null;
-    });
-    assert.equal(rightDockTransition, '0s', `右侧边栏停靠过渡未关闭：${rightDockTransition}`);
-
+    let drawerResult;
     await page.setViewportSize({ width: 390, height: 844 });
     try {
       await page.waitForSelector('div:has(> [data-rightbar-col])[data-sidebar-drawer]', {
@@ -662,16 +656,25 @@ try {
       assert.equal(drawer.colDuration, '0s', `抽屉位移过渡未关闭：${drawer.colDuration}`);
       assert.equal(drawer.wideAnimation, 'none', `抽屉内 wide 渐显未关闭：${drawer.wideAnimation}`);
       await page.screenshot({ path: join(shots, 'c3-sidebar-perf.png'), fullPage: true });
-      return {
-        desktopWide: reopenedWide,
-        rightDock: rightDockTransition,
-        drawerMask: drawer.maskDuration,
-        drawerCol: drawer.colDuration,
-      };
+      drawerResult = drawer;
     } finally {
       await page.setViewportSize({ width: 1280, height: 1000 });
       await page.waitForTimeout(200);
     }
+
+    await openFilesPanel(page);
+    const rightDockTransition = await page.evaluate(() => {
+      const dock = document.querySelector('[data-sidebar-right-panel] [data-dockkit-host="dock"]');
+      return dock ? getComputedStyle(dock).transitionDuration : null;
+    });
+    assert.equal(rightDockTransition, '0s', `右侧边栏停靠过渡未关闭：${rightDockTransition}`);
+
+    return {
+      desktopWide: reopenedWide,
+      rightDock: rightDockTransition,
+      drawerMask: drawerResult.maskDuration,
+      drawerCol: drawerResult.colDuration,
+    };
   });
 
   await check('C5 悬停文件出现 @ 伪元素并插入引用', async () => {
