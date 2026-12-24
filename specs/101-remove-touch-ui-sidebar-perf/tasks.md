@@ -10,7 +10,7 @@
 
 **Purpose**: 准备当前 worktree 的本地依赖环境
 
-- [ ] T001 在当前 worktree 运行 `pnpm install --offline` 链接工作区依赖并核对工作区状态
+- [X] T001 在当前 worktree 运行 `pnpm install --offline` 链接工作区依赖并核对工作区状态
 
 ---
 
