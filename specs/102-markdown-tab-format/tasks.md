@@ -26,7 +26,7 @@ description: "Task list for preserving existing Markdown tab format on line navi
 
 ### Verification for User Story 1
 
-- [ ] T001 [US1] 在隔离实机 DSH 确认未打开 Markdown 标签页时通过 `src/client/sidebar-file-tools/markdown-line-highlight.tsx` 完成宿主渲染态滚顶与 2 秒渐隐高亮（依赖 US2 构建产物就绪后与实机回归合并验证）
+- [X] T001 [US1] 在隔离实机 DSH 确认未打开 Markdown 标签页时通过 `src/client/sidebar-file-tools/markdown-line-highlight.tsx` 完成宿主渲染态滚顶与 2 秒渐隐高亮（依赖 US2 构建产物就绪后与实机回归合并验证）
 
 ---
 
@@ -76,9 +76,9 @@ description: "Task list for preserving existing Markdown tab format on line navi
 
 **Purpose**: 同步技术文档、审查测试合规、运行全量门禁并完成四重隔离实机验证。
 
-- [ ] T008 [P] 更新「侧栏能力增强」行号导航与文件夹 Tab 树条目原色对齐宿主的说明 in `docs/how-it-works.md`
-- [ ] T009 按宪章原则 II / IV / V 核查变更文件与单元测试（纯 Node 确定性、无静态文案/CSS 字面值断言、无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 确认退出码为 0
-- [ ] T010 按 `specs/102-markdown-tab-format/quickstart.md` 与 `.dsh/skills/real-device-test/SKILL.md` 执行四重隔离实机 DSH 验证（覆盖未打开 `.md` 渲染态打开高亮、已打开 `.md` 四种形态沿用原格式滚顶高亮、切 Tab 无误闪、插件文件夹 Tab 与宿主 `files` Tab `.` 开头条目颜色一致，以及控制台 0 报错）
+- [X] T008 [P] 更新「侧栏能力增强」行号导航与文件夹 Tab 树条目原色对齐宿主的说明 in `docs/how-it-works.md`
+- [X] T009 按宪章原则 II / IV / V 核查变更文件与单元测试（纯 Node 确定性、无静态文案/CSS 字面值断言、无本机绝对路径），并运行 `pnpm format && pnpm run full-check` 确认退出码为 0
+- [X] T010 按 `specs/102-markdown-tab-format/quickstart.md` 与 `.dsh/skills/real-device-test/SKILL.md` 执行四重隔离实机 DSH 验证（覆盖未打开 `.md` 渲染态打开高亮、已打开 `.md` 四种形态沿用原格式滚顶高亮、切 Tab 无误闪、插件文件夹 Tab 与宿主 `files` Tab `.` 开头条目颜色一致，以及控制台 0 报错）
 
 ---
 
