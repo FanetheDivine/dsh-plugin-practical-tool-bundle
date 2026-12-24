@@ -84,6 +84,7 @@ node .dsh/skills/real-device-test/scripts/browser-test.mjs
 | E2 权限切换 | 切到完全权限发送并等待挂载，再切回工作区内修改 | 探针挂载与卸载计数增长；请求包含 `change_workdir`；完全权限只含 `bash` 且无 `workdir`，切回后只含 `pwsh` 且无 `workdir` |
 | E3 配置面板 | 打开Agent优化配置，关闭再开启精简工具 Schema 并保存 | 四个开关与路径输入；活跃监听数变化后恢复，profile 持久化 |
 | E4 性能优化启停 | 在插件明细页关闭再开启「性能优化」开关 | 停用后样式卸载且 `wide` 渐显恢复；重新开启后样式重新注入且 `wide` 渐显关闭 |
+| E5 行图标区分 | 读取插件明细页「简洁模式」与「性能优化」两行图标 | 两行图标均加载成功且地址不同 |
 | C4 控制台零报错 | 全程收集 `console.error` 与 `pageerror` | 报错条数为 0 |
 | B1–B8 路由用例 | 页面内同源请求各功能与已移除路由 | 清理会话校验、重启 info、已移除 `/mobile.css` 返回 404、官方功能、压缩配置与 `/worktree-config` 404 均符合契约 |
 
