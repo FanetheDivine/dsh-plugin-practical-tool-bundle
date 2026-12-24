@@ -13,7 +13,7 @@
 
 **Goal**: `rows/lite-preset/icon.svg` 使用新的蓝紫渐变圆角方块内白色羽毛图形，与性能优化图标明显区分。
 
-- [ ] T002 [P] [US2] 重绘 `rows/lite-preset/icon.svg`：36×36、`role="img"`、蓝紫渐变圆角方块内白色羽毛，`<title>` 保持 `Concise mode preset`，符合 `data-model.md` 中「简洁模式图标」的尺寸与图形约束
+- [X] T002 [P] [US2] 重绘 `rows/lite-preset/icon.svg`：36×36、`role="img"`、蓝紫渐变圆角方块内白色羽毛，`<title>` 保持 `Concise mode preset`，符合 `data-model.md` 中「简洁模式图标」的尺寸与图形约束
 
 ## Phase 3: Polish & Verification
 
