@@ -1,0 +1,32 @@
+# Tasks: 区分「简洁模式」与「性能优化」功能行图标
+
+**Input**: `specs/104-distinct-row-icons/` 下的 `spec.md`、`plan.md`、`research.md`、`data-model.md` 与 `quickstart.md`
+**Tests**: 无新增单元测试；涉及前端 UI 资产，收尾阶段执行隔离实机验证与 `pnpm format && pnpm run full-check`。
+
+## Phase 1: User Story 1 - 「性能优化」使用原「简洁模式」图标 (Priority: P1)
+
+**Goal**: `rows/perf-optimization/icon.svg` 使用原简洁模式蓝紫渐变闪电图形，并保留 `Performance optimization` 标题。
+
+- [ ] T001 [P] [US1] 更新 `rows/perf-optimization/icon.svg`：沿用原 `rows/lite-preset/icon.svg` 的蓝紫渐变圆角方块与白色闪电图形，`<title>` 保持 `Performance optimization`，符合 `data-model.md` 中「性能优化图标」的尺寸与图形约束
+
+## Phase 2: User Story 2 - 「简洁模式」获得可区分的新图标 (Priority: P1)
+
+**Goal**: `rows/lite-preset/icon.svg` 使用新的蓝紫渐变圆角方块内白色羽毛图形，与性能优化图标明显区分。
+
+- [ ] T002 [P] [US2] 重绘 `rows/lite-preset/icon.svg`：36×36、`role="img"`、蓝紫渐变圆角方块内白色羽毛，`<title>` 保持 `Concise mode preset`，符合 `data-model.md` 中「简洁模式图标」的尺寸与图形约束
+
+## Phase 3: Polish & Verification
+
+**Goal**: 同步实机用例、文档与质量门禁，完成隔离实机图标验证。
+
+- [ ] T003 [P] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs`：在插件明细页新增用例，读取「简洁模式」与「性能优化」行图标渲染地址，断言两者均加载成功且地址不同，并保存截图
+- [ ] T004 [P] 更新 `.dsh/skills/real-device-test/references/cases.md` 与 `.dsh/skills/real-device-test/SKILL.md`，记录新增的行图标区分用例
+- [ ] T005 [P] 更新 `CHANGELOG.md`，记录「简洁模式」与「性能优化」两行图标调整
+- [ ] T006 运行 `pnpm format && pnpm run full-check`，确保退出码为 `0`
+- [ ] T007 按 `quickstart.md` 执行隔离实机验证，确认插件管理页两行显示不同图标且控制台报错数为 `0`
+
+## Dependencies & Execution Order
+
+- T001 与 T002 修改不同文件，可并行执行。
+- T003、T004、T005 依赖 T001 与 T002 完成后的图标形态。
+- T006、T007 在实现与文档任务完成后执行。
