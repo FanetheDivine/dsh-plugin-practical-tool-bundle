@@ -35,14 +35,14 @@
 
 **Goal**: 为 `rows/lite-preset/icon.svg` 绘制细节完整的羽毛图标，替换过于简陋的版本。
 
-- [X] T008 [US2] 重绘 `rows/lite-preset/icon.svg`：蓝紫渐变圆角方块内放置白色主四角星与 4 颗小四角星（Simple Icons googlegemini 适配），圆角方块尺寸与留白对齐性能优化图标，保持 36×36、`role="img"` 与 `Concise mode preset` 标题，符合 `data-model.md` 中「简洁模式图标」约束
+- [X] T008 [US2] 重绘 `rows/lite-preset/icon.svg`：蓝紫渐变圆角方块内放置白色谷歌 Gemini 四角星（Simple Icons googlegemini 适配），圆角方块尺寸与留白对齐性能优化图标，保持 36×36、`role="img"` 与 `Concise mode preset` 标题，符合 `data-model.md` 中「简洁模式图标」约束
 - [X] T009 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功且地址不同
 
 ## Phase 5: Issue I-002 & I-003 - 使用谷歌 Gemini 图标并对齐视觉尺寸
 
 **Goal**: `rows/lite-preset/icon.svg` 使用谷歌 Gemini 四角星，圆角方块尺寸与留白和 `rows/perf-optimization/icon.svg` 一致。
 
-- [X] T010 [US2] 重绘 `rows/lite-preset/icon.svg`：采用与性能优化行相同的 23×23 `rx="6"` 蓝紫渐变圆角方块，放置缩放居中的白色主四角星与 4 颗小四角星，`<title>` 保持 `Concise mode preset`
+- [X] T010 [US2] 重绘 `rows/lite-preset/icon.svg`：采用与性能优化行相同的 23×23 `rx="6"` 蓝紫渐变圆角方块，放置缩放居中的白色谷歌 Gemini 四角星，`<title>` 保持 `Concise mode preset`
 - [X] T011 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同且视觉大小一致
 
 ## Phase 6: Issue I-004 - 背景使用谷歌 Gemini 渐变配色
@@ -58,3 +58,10 @@
 
 - [X] T014 [US2] 在 `rows/lite-preset/icon.svg` 主星周围按四角分布添加 4 颗小四角星，保持白色主星清晰与 23×23 圆角方块尺寸
 - [X] T015 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同并留存截图
+
+## Phase 8: Issue I-006 - 去除小星星
+
+**Goal**: 移除「简洁模式」图标中的 4 颗小星星，保留 Gemini 渐变背景与居中主星。
+
+- [ ] T016 [US2] 更新 `rows/lite-preset/icon.svg`，删除 4 颗小星星并保留白色主四角星与 Gemini 渐变背景
+- [ ] T017 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同并留存截图

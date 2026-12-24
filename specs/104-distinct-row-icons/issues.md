@@ -7,3 +7,4 @@
 | I-003 | 2026-12-24 | 指定「简洁模式」使用谷歌 Gemini 图标 | New Requirement | `/speckit-specify` | Resolved | 使用 Simple Icons googlegemini 图形 |
 | I-004 | 2026-12-24 | 「简洁模式」与「性能优化」背景色重复，背景改用谷歌 Gemini 渐变配色 | Spec Mismatch | `/speckit-specify` | Resolved | 背景改用 #4285F4 → #9B72CB → #D96570 渐变 |
 | I-005 | 2026-12-24 | 「简洁模式」图标补充小星星，参考 Gemini 华丽风格 | New Requirement | `/speckit-specify` | Resolved | 主星周围已添加 4 颗大小与透明度不同的小星星 |
+| I-006 | 2026-12-24 | 去掉「简洁模式」图标中的小星星，保留 Gemini 渐变背景与主星 | Spec Mismatch | `/speckit-specify` | Routed | 用户删除 I-005 新增的小星星 |
