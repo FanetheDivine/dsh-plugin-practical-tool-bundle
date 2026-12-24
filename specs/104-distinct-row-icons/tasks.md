@@ -19,11 +19,11 @@
 
 **Goal**: 同步实机用例、文档与质量门禁，完成隔离实机图标验证。
 
-- [ ] T003 [P] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs`：在插件明细页新增用例，读取「简洁模式」与「性能优化」行图标渲染地址，断言两者均加载成功且地址不同，并保存截图
-- [ ] T004 [P] 更新 `.dsh/skills/real-device-test/references/cases.md` 与 `.dsh/skills/real-device-test/SKILL.md`，记录新增的行图标区分用例
-- [ ] T005 [P] 更新 `CHANGELOG.md`，记录「简洁模式」与「性能优化」两行图标调整
-- [ ] T006 运行 `pnpm format && pnpm run full-check`，确保退出码为 `0`
-- [ ] T007 按 `quickstart.md` 执行隔离实机验证，确认插件管理页两行显示不同图标且控制台报错数为 `0`
+- [X] T003 [P] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs`：在插件明细页新增用例，读取「简洁模式」与「性能优化」行图标渲染地址，断言两者均加载成功且地址不同，并保存截图
+- [X] T004 [P] 更新 `.dsh/skills/real-device-test/references/cases.md` 与 `.dsh/skills/real-device-test/SKILL.md`，记录新增的行图标区分用例
+- [X] T005 [P] 更新 `CHANGELOG.md`，记录「简洁模式」与「性能优化」两行图标调整
+- [X] T006 运行 `pnpm format && pnpm run full-check`，确保退出码为 `0`
+- [X] T007 按 `quickstart.md` 执行隔离实机验证，确认插件管理页两行显示不同图标且控制台报错数为 `0`
 
 ## Dependencies & Execution Order
 

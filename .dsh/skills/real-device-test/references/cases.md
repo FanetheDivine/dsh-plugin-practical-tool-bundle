@@ -71,6 +71,7 @@ B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在�
 | E2 | 在会话中切到完全权限并确认风险，立即发送一轮消息后等待挂载再发送一轮，最后切回工作区内修改并发送消息 | 探针 `bashMounts` 与 `bashDecorations` 增长，切回后 `bashUnmounts` 增长；立即发送与挂载后的请求工具列表只含 `bash` 且不含 `workdir`，切回后只含 `pwsh` 且不含 `workdir`，请求含 `change_workdir`，权限标签恢复 |
 | E3 | 打开 Plugins 页Agent优化配置面板，关闭再开启精简工具 Schema 并保存 | 面板有四个开关与路径输入；关闭后 `activeListeners` 减 1 且 `slimShadowsReleased` 增长；重新开启后恢复；profile 补丁持久化且不残留关闭值 |
 | E4 | 在 Plugins 明细页关闭再开启「性能优化」开关 | 停用后 `#dsh-perf-optimization-style` 卸载且 `wide` 渐显恢复；重新开启后样式重新注入且 `wide` 渐显关闭 |
+| E5 | 读取 Plugins 明细页「简洁模式」与「性能优化」两行图标 | 两行图标均成功加载且 `src` 不同，截图留存 |
 
 ### D 宿主漂移
 
