@@ -29,3 +29,32 @@
   - 原则 II：单元测试仅覆盖纯函数输入输出与边界，`package-pack` 与 `dependency-versions`；禁止测试 CSS 源码字面值、静态文案、假 DOM 与自指断言；涉及前端 UI 与宿主装载的变更须通过隔离实机测试验证。
   - 原则 III：用户可见行为与文件结构变化须同步更新 `README.md`、`rows/`、`docs/` 与 `AGENTS.md`。
   - 原则 IV：交付前须通过 `pnpm format && pnpm run full-check`。
+
+## Technical Decisions
+
+### Decision 1: 彻底移除 `mobile-touch-ui` 行与全部附属资产
+
+- **Decision**:
+  - 从 `cordis.patch.yml` 删除 `mobile-touch-ui` 行声明；从 `package.json` 删除 `./mobile`、`./mobile/locale/*.json`、`./mobile/icon` 导出与 `keywords` 中的 `"mobile"`；从 `tsdown.config.ts` 删除 `client.mobile.js` 分包与 `mobile` 宿主入口。
+  - 删除 `src/mobile/`、`src/client/mobile.ts`、`assets/mobile.css`、`rows/mobile/` 与 `tests/mobile.test.ts`。
+  - 从 `src/rows.ts`、`src/row-status.ts` 与 `src/client/status.ts` 移除 `MOBILE_CSS_PATH`、`ROW_IDS.mobile`、`mobile` 状态键与按需加载项；同步清理 `tests/` 中的 `mobile` 引用。
+- **Rationale**: 满足用户彻底删除 `mobile-touch-ui` 行的要求，确保构建产物清单（`expectedBuildProducts`）、打包边界测试（`package-pack.test.ts`）与状态路由前后端契约一致，且在 DSH `0.4.0-alpha.1` 原生响应式布局下无残留死代码。
+- **Alternatives considered**: 仅从 `cordis.patch.yml` 禁用或保留空路由；会留下无用构建产物、冗余路由与失效资产，不符合「删掉这一行」要求。
+
+### Decision 2: 在 `perf-optimization` 单份样式表内关闭左右侧边栏开关渐变与过渡
+
+- **Decision**:
+  - 在 `src/client/perf-optimization.ts` 的 `PERF_OPTIMIZATION_CSS` 中保留既有 `div:has(> [data-rightbar-col])[data-animating] { transition: none !important; }`，并补充以下规则：
+    1. 宿主三栏拖拽手柄与窄屏抽屉：`div:has(> [data-rightbar-col])[data-animating] > [data-side]`、`div:has(> [data-rightbar-col])[data-sidebar-drawer] > [data-sidebar-mask]`、`div:has(> [data-rightbar-col])[data-sidebar-drawer] > div:has([data-sidebar-toggle])` 设置 `transition: none !important;`。
+    2. 左侧边栏宽度、展开渐显与收起过渡：`[data-sidebar-animating]`、`div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="fading"] > *` 设置 `transition: none !important;`；`div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="wide"]` 与 `div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="railIn"] *` 设置 `animation: none !important;`。
+    3. 右侧边栏停靠面板滑入滑出：`[data-sidebar-right-panel] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider])` 设置 `transition: none !important;`。
+- **Rationale**: 结合宿主 `AppFrame`、`SidebarRoot`、`WorkspaceBrowser` 与 `SidebarRight` 的稳定属性和局部类名片段精准关闭侧边栏展开/收起时的渐显（`wide-in`）、宽度、抽屉位移、遮罩透明度及右侧停靠滑动动画，同时保留按钮悬停色与滚动条交互，且停用「性能优化」行时随 `<style id="dsh-perf-optimization-style">` 移除即刻恢复宿主默认动画。
+- **Alternatives considered**: 使用全局 `* { transition: none !important; animation: none !important; }`；会误杀气泡提示、加载骨架、按钮悬停反馈与终端光标闪烁，作用域过宽。
+
+### Decision 3: 测试边界与实机验证策略
+
+- **Decision**:
+  - 依据 `.specify/constitution.md` 原则 II，纯 Node 单元测试仅覆盖 `readRowStatus`、`GET /status`、`startRowWatch`、`loadClientChunk`、`retainTerminalTabs` 与 `package-pack` 等纯逻辑与打包边界；不编写 CSS 字面值或假 DOM 断言。
+  - 在 `.dsh/skills/real-device-test/scripts/` 中移除原 `mobile` 行与手机断点检查，新增 `mobile-touch-ui` 未装载、`/mobile.css` 404 以及「性能优化」关闭左右侧边栏渐显/过渡计算样式与停用恢复的隔离实机验证用例。
+- **Rationale**: 既严格遵守宪章测试规范，又通过真实 `@deepseek-ai/dsh@0.4.0-alpha.1` 宿主浏览器端到端证明侧边栏无渐变效果与插件启停清理正确性。
+- **Alternatives considered**: 仅靠单测覆盖或保留失效 `mobile` 实机脚本；会导致 `real-device-test` 失败或缺乏真实浏览器 CSS 计算样式验证。
