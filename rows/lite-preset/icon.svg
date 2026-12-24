@@ -10,12 +10,7 @@
       <stop stop-color="#FFFFFF" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.88" />
     </linearGradient>
-    <path id="lite-star-shape" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" />
   </defs>
   <rect x="6.5" y="6.5" width="23" height="23" rx="6" fill="url(#lite-bg)" />
-  <use href="#lite-star-shape" transform="translate(12 12) scale(0.5)" fill="url(#lite-star)" />
-  <use href="#lite-star-shape" transform="translate(24.6 7.6) scale(0.16)" fill="#FFFFFF" fill-opacity="0.95" />
-  <use href="#lite-star-shape" transform="translate(7.4 24.8) scale(0.13)" fill="#FFFFFF" fill-opacity="0.82" />
-  <use href="#lite-star-shape" transform="translate(25.4 21.2) scale(0.1)" fill="#FFFFFF" fill-opacity="0.7" />
-  <use href="#lite-star-shape" transform="translate(8.9 8.6) scale(0.09)" fill="#FFFFFF" fill-opacity="0.65" />
+  <path transform="translate(11 11) scale(0.5833333)" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81" fill="url(#lite-star)" />
 </svg>

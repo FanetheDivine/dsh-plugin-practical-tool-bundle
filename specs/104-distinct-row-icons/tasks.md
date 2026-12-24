@@ -63,5 +63,5 @@
 
 **Goal**: 移除「简洁模式」图标中的 4 颗小星星，保留 Gemini 渐变背景与居中主星。
 
-- [ ] T016 [US2] 更新 `rows/lite-preset/icon.svg`，删除 4 颗小星星并保留白色主四角星与 Gemini 渐变背景
-- [ ] T017 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同并留存截图
+- [X] T016 [US2] 更新 `rows/lite-preset/icon.svg`，删除 4 颗小星星并保留白色主四角星与 Gemini 渐变背景
+- [X] T017 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同并留存截图
