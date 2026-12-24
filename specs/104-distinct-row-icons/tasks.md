@@ -56,5 +56,5 @@
 
 **Goal**: 在「简洁模式」图标主星周围补充 4 颗大小与透明度各异的小四角星。
 
-- [ ] T014 [US2] 在 `rows/lite-preset/icon.svg` 主星周围按四角分布添加 4 颗小四角星，保持白色主星清晰与 23×23 圆角方块尺寸
-- [ ] T015 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同并留存截图
+- [X] T014 [US2] 在 `rows/lite-preset/icon.svg` 主星周围按四角分布添加 4 颗小四角星，保持白色主星清晰与 23×23 圆角方块尺寸
+- [X] T015 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同并留存截图
