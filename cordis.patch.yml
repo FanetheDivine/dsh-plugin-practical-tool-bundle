@@ -99,7 +99,7 @@
                   tailChars: 1024
           - id: codex-behavior
             name: dsh-plugin-practical-tool-bundle/codex-behavior
-    # 性能优化：关闭宿主右侧栏展开与收起时的宽度过渡动画，减少布局重排。
+    # 性能优化：关闭左右侧边栏展开与收起时的渐变及过渡动画，并保持终端标签页挂载。
     - id: perf-optimization
       name: dsh-plugin-practical-tool-bundle/perf-optimization
     # 加载项目 Claude 技能：把项目 .claude/skills 并入技能目录，只读。

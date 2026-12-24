@@ -51,14 +51,14 @@
 
 ### Tests & Real-Device Verification Prep for User Story 2
 
-- [ ] T013 [P] [US2] 复核 `tests/client-perf-optimization.test.ts` 的 `retainTerminalTabs` 纯函数边界用例，确认无需引入假 DOM 或 CSS 字面值断言
-- [ ] T014 [P] [US2] 更新 `.dsh/skills/real-device-test/scripts/run-test.mjs`，从 `ROWS` 移除 `mobile` 并把 `'mobile-touch-ui'` 加入 `REMOVED_ROWS`
-- [ ] T015 [P] [US2] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs`：更新 `A3` 状态键为 8 行、把 `B4` 改为校验 `GET /api/dsh-practical-tools/mobile.css` 返回 404 且无 `data-dsh-mobile-css`、把 `C3` 改为验证「性能优化」关闭左右侧边栏（宽屏与抽屉模式）渐显/过渡计算样式及停用恢复
+- [X] T013 [P] [US2] 复核 `tests/client-perf-optimization.test.ts` 的 `retainTerminalTabs` 纯函数边界用例，确认无需引入假 DOM 或 CSS 字面值断言
+- [X] T014 [P] [US2] 更新 `.dsh/skills/real-device-test/scripts/run-test.mjs`，从 `ROWS` 移除 `mobile` 并把 `'mobile-touch-ui'` 加入 `REMOVED_ROWS`
+- [X] T015 [P] [US2] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs`：更新 `A3` 状态键为 8 行、把 `B4` 改为校验 `GET /api/dsh-practical-tools/mobile.css` 返回 404 且无 `data-dsh-mobile-css`、把 `C3` 改为验证「性能优化」关闭左右侧边栏（宽屏与抽屉模式）渐显/过渡计算样式及停用恢复
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] 更新 `src/client/perf-optimization.ts` 的 `PERF_OPTIMIZATION_CSS` 与文件头注释，按 `data-model.md` 五组选择器（三栏轨道与手柄、窄屏抽屉与遮罩、左侧边栏根与收起渐隐、左侧边栏展开渐显 `wide` 与窄轨 `railIn`、右侧边栏停靠 `[data-sidebar-right-panel]`）关闭侧边栏渐变与过渡动画
-- [ ] T017 [P] [US2] 更新 `rows/perf-optimization/locale/zh.json`、`rows/perf-optimization/locale/en.json` 与 `cordis.patch.yml` 的 `perf-optimization` 注释，准确描述关闭左右侧边栏打开渐变与过渡动画
+- [X] T016 [US2] 更新 `src/client/perf-optimization.ts` 的 `PERF_OPTIMIZATION_CSS` 与文件头注释，按 `data-model.md` 五组选择器（三栏轨道与手柄、窄屏抽屉与遮罩、左侧边栏根与收起渐隐、左侧边栏展开渐显 `wide` 与窄轨 `railIn`、右侧边栏停靠 `[data-sidebar-right-panel]`）关闭侧边栏渐变与过渡动画
+- [X] T017 [P] [US2] 更新 `rows/perf-optimization/locale/zh.json`、`rows/perf-optimization/locale/en.json` 与 `cordis.patch.yml` 的 `perf-optimization` 注释，准确描述关闭左右侧边栏打开渐变与过渡动画
 
 **Checkpoint**: User Story 2 完成并可通过 `pnpm check`
 

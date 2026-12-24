@@ -482,7 +482,7 @@ try {
   const dismissed = await dismissWelcome(page);
   console.log('GUI 已加载', JSON.stringify({ welcome: dismissed }));
 
-  await check('A3 状态路由报告九行可用', async () => {
+  await check('A3 状态路由报告八行可用', async () => {
     const answer = await api('/api/dsh-practical-tools/status');
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
@@ -497,7 +497,6 @@ try {
       'reasoningReset',
       'claudeSkills',
       'restart',
-      'mobile',
       'officialFeatures',
       'agentOptimization',
       'sidebarFileTools',
@@ -568,84 +567,110 @@ try {
     return { sweep, restart, alpha: sweepAlpha };
   });
 
-  await check('C3 手机断点加载样式并放大触控控件', async () => {
+  await check('C3 性能优化关闭侧边栏渐变与过渡动画', async () => {
+    await page.waitForSelector('#dsh-perf-optimization-style', {
+      state: 'attached',
+      timeout: 15000,
+    });
+    const desktop = await page.evaluate(() => {
+      const mobileFlag = document.documentElement.getAttribute('data-dsh-mobile-css');
+      const frame = document.querySelector('div:has(> [data-rightbar-col])');
+      const wideEl = document.querySelector(
+        'div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="wide"]',
+      );
+      return {
+        mobileFlag,
+        hasFrame: frame !== null,
+        wideAnimation: wideEl ? getComputedStyle(wideEl).animationName : null,
+      };
+    });
+    assert.equal(desktop.mobileFlag, null, `不应存在 data-dsh-mobile-css：${desktop.mobileFlag}`);
+    assert.equal(desktop.hasFrame, true, '找不到宿主三栏布局容器');
+    assert.equal(
+      desktop.wideAnimation,
+      'none',
+      `左侧边栏 wide 渐显未关闭：${desktop.wideAnimation}`,
+    );
+
+    const sidebarToggle = page.locator('button[data-sidebar-toggle]').first();
+    await sidebarToggle.click();
+    await page.waitForTimeout(40);
+    const collapseTransition = await page.evaluate(() => {
+      const frame = document.querySelector('div:has(> [data-rightbar-col])');
+      const rootEl = document.querySelector('[data-sidebar-animating]');
+      return {
+        frameDuration: frame ? getComputedStyle(frame).transitionDuration : null,
+        sidebarDuration: rootEl ? getComputedStyle(rootEl).transitionDuration : null,
+      };
+    });
+    assert.equal(
+      collapseTransition.frameDuration,
+      '0s',
+      `主框架列宽过渡未关闭：${collapseTransition.frameDuration}`,
+    );
+    if (collapseTransition.sidebarDuration !== null) {
+      assert.equal(
+        collapseTransition.sidebarDuration,
+        '0s',
+        `左侧边栏宽度过渡未关闭：${collapseTransition.sidebarDuration}`,
+      );
+    }
+    await page.waitForTimeout(220);
+    await sidebarToggle.click();
+    await page.waitForTimeout(150);
+    const reopenedWide = await page.evaluate(() => {
+      const wideEl = document.querySelector(
+        'div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="wide"]',
+      );
+      return wideEl ? getComputedStyle(wideEl).animationName : null;
+    });
+    assert.equal(reopenedWide, 'none', `重新展开左侧边栏仍存在渐显：${reopenedWide}`);
+
+    await openFilesPanel(page);
+    const rightDockTransition = await page.evaluate(() => {
+      const dock = document.querySelector('[data-sidebar-right-panel] [data-dockkit-host="dock"]');
+      return dock ? getComputedStyle(dock).transitionDuration : null;
+    });
+    assert.equal(rightDockTransition, '0s', `右侧边栏停靠过渡未关闭：${rightDockTransition}`);
+
     await page.setViewportSize({ width: 390, height: 844 });
     try {
-      await page
-        .waitForFunction(
-          () => {
-            const flag = document.documentElement.getAttribute('data-dsh-mobile-css');
-            if (flag !== 'link' && flag !== 'style') return false;
-            return [...document.styleSheets].some((sheet) => {
-              try {
-                return [...sheet.cssRules].some((rule) => /328px/.test(rule.cssText));
-              } catch {
-                return false;
-              }
-            });
-          },
-          undefined,
-          { timeout: 5000 },
-        )
-        .catch(() => {});
-      const mobile = await page.evaluate(() => {
-        const html = document.documentElement.getAttribute('data-dsh-mobile-css');
-        const link = document.querySelector('link[data-plugin-css]');
-        const rules = [...document.styleSheets]
-          .flatMap((sheet) => {
-            try {
-              return [...sheet.cssRules];
-            } catch {
-              return [];
-            }
-          })
-          .map((rule) => rule.cssText)
-          .join('\n');
-        const sizeOf = (label) => {
-          const button = document.querySelector(`button[aria-label="${label}"]`);
-          if (button === null) return null;
-          const style = getComputedStyle(button);
-          return {
-            minWidth: Number.parseFloat(style.minWidth) || 0,
-            minHeight: Number.parseFloat(style.minHeight) || 0,
-          };
-        };
+      await page.waitForSelector('div:has(> [data-rightbar-col])[data-sidebar-drawer]', {
+        state: 'attached',
+        timeout: 10000,
+      });
+      const opener = page.locator('button[data-sidebar-opener]').first();
+      if (await opener.isVisible().catch(() => false)) {
+        await opener.click();
+        await page.waitForTimeout(80);
+      }
+      const drawer = await page.evaluate(() => {
+        const mask = document.querySelector(
+          'div:has(> [data-rightbar-col])[data-sidebar-drawer] > [data-sidebar-mask]',
+        );
+        const col = document.querySelector(
+          'div:has(> [data-rightbar-col])[data-sidebar-drawer] > div:has([data-sidebar-toggle])',
+        );
+        const wideEl = col?.querySelector('[class*="wide"]') ?? null;
         return {
-          html,
-          href: link?.getAttribute('href') ?? null,
-          resolvedHref: link?.href ?? null,
-          url: location.href,
-          media: matchMedia('(max-width: 767px)').matches,
-          hasTouchRule: /min-height:\s*44px/.test(rules),
-          hasDrawerWidth: /328px/.test(rules),
-          sweep: sizeOf('清理会话'),
-          restart: sizeOf('重启 DSH'),
+          maskDuration: mask ? getComputedStyle(mask).transitionDuration : null,
+          colDuration: col ? getComputedStyle(col).transitionDuration : null,
+          wideAnimation: wideEl ? getComputedStyle(wideEl).animationName : null,
         };
       });
-      assert.equal(
-        mobile.html === 'link' || mobile.html === 'style',
-        true,
-        `html 标记为 ${mobile.html}`,
-      );
-      assert.equal(mobile.media, true, '390px 宽度未命中手机断点');
-      assert.equal(mobile.hasTouchRule, true, '样式表缺少 44px 触控尺寸规则');
-      assert.equal(
-        mobile.hasDrawerWidth,
-        true,
-        `样式表缺少 328px 抽屉宽度 (url=${mobile.url}, resolvedHref=${mobile.resolvedHref})`,
-      );
-      for (const [label, size] of [
-        ['清理会话', mobile.sweep],
-        ['重启 DSH', mobile.restart],
-      ]) {
-        assert(size, `手机断点下找不到${label}按钮`);
-        assert(size.minWidth >= 44, `${label} 的最小宽度为 ${size.minWidth}px`);
-        assert(size.minHeight >= 44, `${label} 的最小高度为 ${size.minHeight}px`);
-      }
-      await page.screenshot({ path: join(shots, 'c3-mobile.png'), fullPage: true });
-      return { flag: mobile.html, drawer: 328, touch: 44 };
+      assert.equal(drawer.maskDuration, '0s', `抽屉遮罩过渡未关闭：${drawer.maskDuration}`);
+      assert.equal(drawer.colDuration, '0s', `抽屉位移过渡未关闭：${drawer.colDuration}`);
+      assert.equal(drawer.wideAnimation, 'none', `抽屉内 wide 渐显未关闭：${drawer.wideAnimation}`);
+      await page.screenshot({ path: join(shots, 'c3-sidebar-perf.png'), fullPage: true });
+      return {
+        desktopWide: reopenedWide,
+        rightDock: rightDockTransition,
+        drawerMask: drawer.maskDuration,
+        drawerCol: drawer.colDuration,
+      };
     } finally {
       await page.setViewportSize({ width: 1280, height: 1000 });
+      await page.waitForTimeout(200);
     }
   });
 
@@ -1150,6 +1175,74 @@ try {
     };
   });
 
+  await check('E4 停用并恢复性能优化时侧边栏渐变同步卸载和恢复', async () => {
+    const back = page.getByRole('button', { name: 'DSH 实用工具组合包' }).first();
+    if (await back.isVisible().catch(() => false)) {
+      await back.click();
+    } else {
+      await page.getByRole('button', { name: '插件', exact: true }).click();
+      const bundle = page.getByRole('button', { name: 'DSH 实用工具组合包', exact: true }).first();
+      await bundle.waitFor({ state: 'visible', timeout: 20000 });
+      await bundle.click();
+    }
+    const perfSwitch = page
+      .locator('[data-plugin-row$="perf-optimization"] [role="switch"]')
+      .first();
+    await perfSwitch.waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(await perfSwitch.getAttribute('aria-checked'), 'true', '性能优化初始未开启');
+
+    await perfSwitch.click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-plugin-row$="perf-optimization"] [role="switch"]')
+          ?.getAttribute('aria-checked') === 'false',
+      undefined,
+      { timeout: 15000 },
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.waitForFunction(
+      () => document.getElementById('dsh-perf-optimization-style') === null,
+      undefined,
+      { timeout: 15000 },
+    );
+    const afterOff = await page.evaluate(() => {
+      const wideEl = document.querySelector(
+        'div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="wide"]',
+      );
+      return {
+        stylePresent: document.getElementById('dsh-perf-optimization-style') !== null,
+        wideAnimation: wideEl ? getComputedStyle(wideEl).animationName : null,
+      };
+    });
+    assert.equal(afterOff.stylePresent, false, '停用后性能样式表未卸载');
+    assert.notEqual(afterOff.wideAnimation, 'none', '停用后左侧边栏渐显动画未恢复');
+
+    await perfSwitch.click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-plugin-row$="perf-optimization"] [role="switch"]')
+          ?.getAttribute('aria-checked') === 'true',
+      undefined,
+      { timeout: 15000 },
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.waitForFunction(
+      () => document.getElementById('dsh-perf-optimization-style') !== null,
+      undefined,
+      { timeout: 15000 },
+    );
+    const afterOn = await page.evaluate(() => {
+      const wideEl = document.querySelector(
+        'div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="wide"]',
+      );
+      return wideEl ? getComputedStyle(wideEl).animationName : null;
+    });
+    assert.equal(afterOn, 'none', '重新开启后左侧边栏渐显未再次关闭');
+    return { restoredAnimation: afterOff.wideAnimation, reenabledAnimation: afterOn };
+  });
+
   await check('C4 控制台无 error', async () => {
     assert.deepEqual(
       consoleErrors,
@@ -1196,14 +1289,10 @@ try {
     return { pid: answer.body.pid, runtime: answer.body.runtime };
   });
 
-  await check('B4 手机样式表路由返回 328 宽度', async () => {
+  await check('B4 已移除的手机样式表路由返回 404', async () => {
     const answer = await api('/api/dsh-practical-tools/mobile.css');
-    assert.equal(answer.status, 200, `手机样式表返回 HTTP ${answer.status}`);
-    assert.match(answer.contentType, /text\/css/, `内容类型为 ${answer.contentType}`);
-    assert(!answer.text.includes('__DRAWER_WIDTH__'), '样式表仍含未替换的宽度占位符');
-    assert(answer.text.includes('328px'), '样式表缺少 328px 抽屉宽度');
-    assert(answer.text.includes('max-width: 767px'), '样式表缺少手机断点');
-    return { bytes: answer.text.length };
+    assert.equal(answer.status, 404, `手机样式表路由应返回 404，实际 ${answer.status}`);
+    return { status: answer.status };
   });
 
   await check('B5 已删除的调度状态路由返回 404', async () => {
