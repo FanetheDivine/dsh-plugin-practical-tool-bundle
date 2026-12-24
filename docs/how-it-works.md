@@ -60,7 +60,7 @@
 
 - 在 `system-prompt/assemble` 瀑布上注册监听：`next()` 之后把 `tool:jobs` 段的文本换成等待规则，段名、位置与段数不变。
 - 注入条件是装配上下文的 `toolStep.declarations` 命中 `job_output`、`job_list`、`job_kill` 之一；PTC 根只声明 `run_code` 时，按装配结果 `tools:sdk` 段里的顶层工具声明识别 job 绑定；缺少 `toolStep` 的旁路装配保持原文。
-- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与共享协调器的 `tools/change` 刷新，通过 `host.tools.registered('job_output', agent)`（缺失时回退 `tools.get`）读取底层 `job_output` 定义，在 `agent.ctx.tools.register()` 注册覆盖影子，同时生效于原生工具表与 PTC `tools:sdk` 绑定。
+- 启动时遍历 `ctx.agents.list()` 并监听 `agent/created`、`agent/disposed` 与共享协调器的 `tools/change` 刷新，通过 `host.tools.getRegistration('job_output', agent)`（缺失时依次回退 `tools.registered` 与 `tools.get`）读取底层 `job_output` 定义，在 `agent.ctx.tools.register()` 注册覆盖影子，同时生效于原生工具表与 PTC `tools:sdk` 绑定。
 - 影子定义移除 `parameters` 中的 `wait` 与 `timeout_ms`、替换顶层 `description`，并在 `execute` 与 `presentCall` 调用前剥离越界传入的 `wait`/`timeout_ms`；其余 `output`、`finalizeContent` 等宿主成员原样保留。
 - 监听注册在宿主层；`dsh-scope` 放行未打标签的监听者，因此每个会话的装配都会经过本能力，预设 id 不参与判定。
 - 预设声明 `complete` 提示词时，宿主在瀑布之后把该段恢复为唯一段落，本能力的提示词修改随之丢弃。
@@ -138,7 +138,7 @@
 
 本行在 `plugins.row.config` 面板内按顺序展示上下文压缩配置与关闭的插件配置两个区块，均采用 `@deepseek-ai/dsh-client-ui-primitives` 原生控件。
 
-- 上下文压缩：启用时按本行 `config.compaction`（默认 `thresholdRatio: 0.4`、`retainRatio: 0.05`）动态挂载宿主 `@deepseek-ai/dsh-compaction-basic`，保存后经 `configEditor.edit` 持久化并热重载。
+- 上下文压缩：启用时按本行 `config.compaction`（默认 `thresholdRatio: 0.4`、`retainRatio: 0.05`，写入时附带 `retainTail: true` 并清理已废弃字段）动态挂载宿主 `@deepseek-ai/dsh-compaction-basic`，保存后经 `configEditor.edit` 持久化并热重载。
 - 官方宿主行开关：采用声明式宿主行配置表（`src/official-features/catalog.ts`），只管理直接引入 DSH 宿主层的安全行，不改写预设声明。
 
 ### 受管宿主行
@@ -181,7 +181,7 @@
 ### 清理推理块
 
 - 注册一条消息投影 `plugin:dsh-plugin-practical-tool-bundle/reasoning-reset`。
-- `agent/request-error` 里识别两类 400：签名属于另一段对话、加密内容无法解密。命中后写入一条记录（列出要改写的 assistant 消息序号）并返回 `{ kind: 'retry' }`。
+- 在 `agent/request-finish`（且 `reason.kind === 'error'`、未中止）里识别两类 400：签名属于另一段对话、加密内容无法解密。命中后写入一条记录（列出要改写的 assistant 消息序号）并返回 `{ kind: 'retry' }`。
 - 投影只改模型可见历史：去掉 reasoning 块，并丢弃 `source.replayState`。日志与用户看到的对话不变。
 - 每个 turn/step 最多处理一次，避免与循环互相触发。
 

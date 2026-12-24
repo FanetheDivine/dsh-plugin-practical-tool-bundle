@@ -107,9 +107,9 @@ description: "DSH 0.4.0-alpha.1 升级与实机验证实施任务清单"
 
 **Purpose**: 文档同步、测试宪章复查与最终门禁交付
 
-- [ ] T026 [P] 同步更新 `docs/known-risks.md`（宿主锁定版本 `0.4.0-alpha.1`、Node.js 版本、PTC/compression/mobile 等风险口径）与 `docs/how-it-works.md`（若涉及 `agent/request-finish` 或平台白名单口径）
-- [ ] T027 [P] 根据变更内容评估并更新 `README.md`（若存在用户可见变化）与 `CHANGELOG.md`（按分支规则记录）
-- [ ] T028 逐项复查全量单测与脚本是否符合 `.specify/constitution.md` 原则 II、V、VII，并运行最终 `pnpm format && pnpm run full-check` 与 `pnpm peers check`
+- [X] T026 [P] 同步更新 `docs/known-risks.md`（宿主锁定版本 `0.4.0-alpha.1`、Node.js 版本、PTC/compression/mobile 等风险口径）与 `docs/how-it-works.md`（若涉及 `agent/request-finish` 或平台白名单口径）
+- [X] T027 [P] 根据变更内容评估并更新 `README.md`（若存在用户可见变化）与 `CHANGELOG.md`（按分支规则记录）
+- [X] T028 逐项复查全量单测与脚本是否符合 `.specify/constitution.md` 原则 II、V、VII，并运行最终 `pnpm format && pnpm run full-check` 与 `pnpm peers check`
 
 ---
 
