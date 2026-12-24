@@ -40,12 +40,12 @@ description: "Task list for preserving existing Markdown tab format on line navi
 
 > **NOTE: 先编写纯逻辑单测并确认未实现前失败，再执行实现**
 
-- [ ] T002 [US2] 编写 `LineNavigationInput.preservePreview` 纯逻辑单测（覆盖 `previewDraft: true` + `preservePreview: true` 在 `draftLoaded` 未就绪等待、仅 `draftLoaded: true` 且 `editorReady: false` 时返回 `reveal`、带与不带 `revision` 去重，以及 `preservePreview: false/undefined` 返回 `exit-preview`）in `tests/client-sidebar-line-navigation.test.ts`
+- [X] T002 [US2] 编写 `LineNavigationInput.preservePreview` 纯逻辑单测（覆盖 `previewDraft: true` + `preservePreview: true` 在 `draftLoaded` 未就绪等待、仅 `draftLoaded: true` 且 `editorReady: false` 时返回 `reveal`、带与不带 `revision` 去重，以及 `preservePreview: false/undefined` 返回 `exit-preview`）in `tests/client-sidebar-line-navigation.test.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T003 [US2] 在 `LineNavigationTracker.plan` 实现 `preservePreview` 支持（对齐 `specs/102-markdown-tab-format/data-model.md` 的 `LineNavigationInput.key`、`LineNavigationInput.revision`、`LineNavigationInput.rawLine`、`LineNavigationInput.draftLoaded`、`LineNavigationInput.draftFailed`、`LineNavigationInput.editorReady`、`LineNavigationInput.previewDraft` 与 `LineNavigationInput.preservePreview` 约束）in `src/client/sidebar-file-tools/line-navigation.ts`
-- [ ] T004 [US2] 更新 `EditableDocumentBody` 行号导航协调逻辑：移除干净源码态点击 `[data-document-viewer-menu]` 与未保存源码态强制 `setPreviewDraft(true)` 分支，统一传入 `preservePreview: isMarkdownDoc`，在 `isMarkdownDoc && previewDraft` 下保留草稿渲染预览态定位高亮，其余源码态等待编辑器就绪后就地调用 `editor.revealLine` in `src/client/sidebar-file-tools/editable-document.tsx`
+- [X] T003 [US2] 在 `LineNavigationTracker.plan` 实现 `preservePreview` 支持（对齐 `specs/102-markdown-tab-format/data-model.md` 的 `LineNavigationInput.key`、`LineNavigationInput.revision`、`LineNavigationInput.rawLine`、`LineNavigationInput.draftLoaded`、`LineNavigationInput.draftFailed`、`LineNavigationInput.editorReady`、`LineNavigationInput.previewDraft` 与 `LineNavigationInput.preservePreview` 约束）in `src/client/sidebar-file-tools/line-navigation.ts`
+- [X] T004 [US2] 更新 `EditableDocumentBody` 行号导航协调逻辑：移除干净源码态点击 `[data-document-viewer-menu]` 与未保存源码态强制 `setPreviewDraft(true)` 分支，统一传入 `preservePreview: isMarkdownDoc`，在 `isMarkdownDoc && previewDraft` 下保留草稿渲染预览态定位高亮，其余源码态等待编辑器就绪后就地调用 `editor.revealLine` in `src/client/sidebar-file-tools/editable-document.tsx`
 
 **Checkpoint**: `pnpm test:code tests/client-sidebar-line-navigation.test.ts` 全部通过，User Story 2 源码与纯函数测试就绪。
 

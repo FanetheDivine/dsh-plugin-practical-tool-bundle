@@ -12,6 +12,7 @@ export interface LineNavigationInput {
   readonly draftFailed: boolean;
   readonly editorReady: boolean;
   readonly previewDraft: boolean;
+  readonly preservePreview?: boolean;
 }
 
 /** 行导航协调器返回的确定性动作。 */
@@ -59,7 +60,12 @@ export class LineNavigationTracker {
       if (input.draftFailed && !input.draftLoaded) {
         return { kind: 'settle', revision: input.revision };
       }
-      if (input.previewDraft) return { kind: 'exit-preview' };
+      if (input.previewDraft) {
+        if (input.preservePreview !== true) return { kind: 'exit-preview' };
+        return input.draftLoaded
+          ? { kind: 'reveal', line, revision: input.revision }
+          : { kind: 'wait' };
+      }
       if (!input.draftLoaded || !input.editorReady) return { kind: 'wait' };
       return { kind: 'reveal', line, revision: input.revision };
     }
@@ -71,7 +77,10 @@ export class LineNavigationTracker {
     }
     if (this.fallbackLine.get(input.key) === line) return { kind: 'noop' };
     if (input.draftFailed && !input.draftLoaded) return { kind: 'settle', revision: undefined };
-    if (input.previewDraft) return { kind: 'exit-preview' };
+    if (input.previewDraft) {
+      if (input.preservePreview !== true) return { kind: 'exit-preview' };
+      return input.draftLoaded ? { kind: 'reveal', line, revision: undefined } : { kind: 'wait' };
+    }
     if (!input.draftLoaded || !input.editorReady) return { kind: 'wait' };
     return { kind: 'reveal', line, revision: undefined };
   }

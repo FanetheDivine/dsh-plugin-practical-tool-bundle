@@ -837,7 +837,6 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   );
   const lastAddressRef = useRef<string>(props.resourceAddress);
   const lastHostTextRef = useRef<string>(hostText);
-  const switchedToMdRenderRevRef = useRef<number | undefined>(undefined);
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
@@ -1096,8 +1095,8 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
   );
 
   // 响应聊天消息行号跳转参数：
-  // - Markdown 文件：干净态自动切回宿主渲染态由 MarkdownLineHighlighter 定位高亮；未保存态切至草稿渲染态定位高亮
-  // - 其他代码/文本文件：等待正文加载并同步进编辑器后滚动至视口顶部高亮
+  // - 沿用已打开标签页当前展示格式：Markdown 处于草稿渲染态时原地渲染高亮，源码编辑态则就地滚顶高亮
+  // - 非 Markdown 富预览文件处于草稿渲染态时退出预览回到源码编辑态定位高亮
   useEffect(() => {
     void editorReadyTick;
     // 若存在选中文本引用跳转意图，优先保持代码编辑态供行列范围选中逻辑消费
@@ -1108,72 +1107,6 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     const contentReady = draft.loaded || fallbackTextReady;
     const contentFailed = draft.errorCode !== undefined && !fallbackTextReady;
 
-    if (isMarkdownDoc) {
-      const action = lineNavigationTracker.plan({
-        key: navKey,
-        revision: navRevision,
-        rawLine: targetLineRaw,
-        draftLoaded: contentReady,
-        draftFailed: contentFailed,
-        editorReady: true,
-        previewDraft: false,
-      });
-      if (action.kind === 'noop' || action.kind === 'wait') return;
-      if (action.kind === 'settle') {
-        lineNavigationTracker.commit(navKey, action.revision);
-        return;
-      }
-      if (action.kind !== 'reveal') return;
-
-      // 干净态（且未停留在草稿预览态）：静默切回宿主 Markdown 渲染态，保留未消费的 revision 交由宿主渲染态定位高亮
-      if (!dirty && !previewDraft) {
-        if (navRevision !== undefined && switchedToMdRenderRevRef.current === navRevision) return;
-        const preview = shellRef.current?.closest('[data-textpreview-url]');
-        const trigger = preview?.querySelector<HTMLElement>('[data-document-viewer-menu]');
-        if (trigger !== null && trigger !== undefined) {
-          switchedToMdRenderRevRef.current = navRevision;
-          trigger.click();
-          return;
-        }
-      }
-
-      // 存在未保存草稿（或已处于草稿渲染态）：切至草稿渲染预览态并在渲染容器内滚顶高亮
-      if (!previewDraft) {
-        setPreviewDraft(true);
-        return;
-      }
-
-      let raf1 = 0;
-      let raf2 = 0;
-      let cancelled = false;
-      const tryRevealDraft = (attemptsLeft: number): void => {
-        if (cancelled) return;
-        const previewHost = shellRef.current?.querySelector<HTMLElement>(
-          '[data-dsh-sft-draft-preview-body]',
-        );
-        const mdContainer = previewHost?.querySelector('[data-document-markdown]');
-        if (mdContainer !== null && mdContainer !== undefined) {
-          revealMarkdownRenderedLine({
-            markdownContainer: mdContainer,
-            scrollport: previewHost ?? null,
-            source: draft.draftText,
-            line: action.line,
-          });
-          lineNavigationTracker.commit(navKey, action.revision, action.line);
-          return;
-        }
-        if (attemptsLeft > 0) {
-          raf2 = requestAnimationFrame(() => tryRevealDraft(attemptsLeft - 1));
-        }
-      };
-      raf1 = requestAnimationFrame(() => tryRevealDraft(30));
-      return () => {
-        cancelled = true;
-        cancelAnimationFrame(raf1);
-        cancelAnimationFrame(raf2);
-      };
-    }
-
     const editor = editorRef.current;
     const action = lineNavigationTracker.plan({
       key: navKey,
@@ -1183,6 +1116,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       draftFailed: contentFailed,
       editorReady: editor !== null,
       previewDraft,
+      preservePreview: isMarkdownDoc,
     });
     switch (action.kind) {
       case 'noop':
@@ -1195,6 +1129,37 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
         lineNavigationTracker.commit(navKey, action.revision);
         return;
       case 'reveal': {
+        if (isMarkdownDoc && previewDraft) {
+          let raf1 = 0;
+          let raf2 = 0;
+          let cancelled = false;
+          const tryRevealDraft = (attemptsLeft: number): void => {
+            if (cancelled) return;
+            const previewHost = shellRef.current?.querySelector<HTMLElement>(
+              '[data-dsh-sft-draft-preview-body]',
+            );
+            const mdContainer = previewHost?.querySelector('[data-document-markdown]');
+            if (mdContainer !== null && mdContainer !== undefined) {
+              revealMarkdownRenderedLine({
+                markdownContainer: mdContainer,
+                scrollport: previewHost ?? null,
+                source: draft.draftText,
+                line: action.line,
+              });
+              lineNavigationTracker.commit(navKey, action.revision, action.line);
+              return;
+            }
+            if (attemptsLeft > 0) {
+              raf2 = requestAnimationFrame(() => tryRevealDraft(attemptsLeft - 1));
+            }
+          };
+          raf1 = requestAnimationFrame(() => tryRevealDraft(30));
+          return () => {
+            cancelled = true;
+            cancelAnimationFrame(raf1);
+            cancelAnimationFrame(raf2);
+          };
+        }
         if (editor === null) return;
         if (editor.getValue() !== draft.draftText) {
           editor.setDoc(draft.draftText);
@@ -1205,7 +1170,6 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
       }
     }
   }, [
-    dirty,
     draft.draftText,
     draft.errorCode,
     draft.loaded,

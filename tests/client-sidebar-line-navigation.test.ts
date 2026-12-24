@@ -336,4 +336,105 @@ describe('LineNavigationTracker 状态机', () => {
       }),
     ).toEqual({ kind: 'reveal', line: 20, revision: 5 });
   });
+
+  it('preservePreview 为 true 时在草稿渲染预览态跳过 exit-preview 并仅等待正文就绪', () => {
+    const tracker = new LineNavigationTracker();
+    const key = 'tab:md-draft';
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 42,
+        draftLoaded: false,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: true,
+        preservePreview: true,
+      }),
+    ).toEqual({ kind: 'wait' });
+
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 42,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: true,
+        preservePreview: true,
+      }),
+    ).toEqual({ kind: 'reveal', line: 42, revision: 1 });
+
+    tracker.commit(key, 1, 42);
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 42,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: true,
+        preservePreview: true,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    // 无 revision 降级路径同样保留草稿渲染预览态
+    const noRevKey = 'addr:dsh-resource://file/s/guide.md';
+    expect(
+      tracker.plan({
+        key: noRevKey,
+        revision: undefined,
+        rawLine: 12,
+        draftLoaded: false,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: true,
+        preservePreview: true,
+      }),
+    ).toEqual({ kind: 'wait' });
+
+    expect(
+      tracker.plan({
+        key: noRevKey,
+        revision: undefined,
+        rawLine: 12,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: true,
+        preservePreview: true,
+      }),
+    ).toEqual({ kind: 'reveal', line: 12, revision: undefined });
+
+    tracker.commit(noRevKey, undefined, 12);
+    expect(
+      tracker.plan({
+        key: noRevKey,
+        revision: undefined,
+        rawLine: 12,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: false,
+        previewDraft: true,
+        preservePreview: true,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    // preservePreview 为 false 时维持退出预览态行为
+    expect(
+      tracker.plan({
+        key: 'tab:html-1',
+        revision: 2,
+        rawLine: 8,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: true,
+        preservePreview: false,
+      }),
+    ).toEqual({ kind: 'exit-preview' });
+  });
 });
