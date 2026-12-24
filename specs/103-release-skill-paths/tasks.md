@@ -32,8 +32,8 @@ description: "Task list for unifying release skill script invocation paths"
 
 ### Implementation for User Story 1
 
-- [ ] T002 [P] [US1] 将步骤 4 与步骤 5 的脚本调用路径更新为 `.dsh/skills/release/scripts/wait-ci-run.sh <run-id>` 与 `.dsh/skills/release/scripts/wait-npm-version.sh` in `.dsh/skills/release/SKILL.md`
-- [ ] T003 [P] [US1] 在 `## Unreleased` 下新增 `release` skill 脚本调用路径统一说明 in `CHANGELOG.md`
+- [X] T002 [P] [US1] 将步骤 4 与步骤 5 的脚本调用路径更新为 `.dsh/skills/release/scripts/wait-ci-run.sh <run-id>` 与 `.dsh/skills/release/scripts/wait-npm-version.sh` in `.dsh/skills/release/SKILL.md`
+- [X] T003 [P] [US1] 在 `## Unreleased` 下新增 `release` skill 脚本调用路径统一说明 in `CHANGELOG.md`
 
 **Checkpoint**: `release` skill 命令块与 `CHANGELOG.md` 均已更新，可独立验证。
 
