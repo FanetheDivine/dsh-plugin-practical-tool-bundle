@@ -13,3 +13,11 @@
   - 原则 III：机制变化须同步更新 `docs/how-it-works.md`。
   - 原则 IV：交付前通过 `pnpm format && pnpm run full-check`。
   - 原则 V：跟踪文件仅使用仓库内相对路径或公网 URL。
+
+## Technical Decisions
+
+### Decision 1: 复用宿主默认渲染选中与 `LineNavigationInput.preservePreview` 统一调度
+
+- **Decision**: 保持未打开标签页依赖宿主 `TextPreview` 默认命中 `MARKDOWN_BODY_ID` 渲染态的路径；在 `LineNavigationInput` 增加可选 `preservePreview?: boolean`，由 `EditableDocumentBody` 传入 `preservePreview: isMarkdownDoc`，并在 `EditableDocumentBody` 移除切回宿主渲染态与切入草稿渲染态的强制切换分支。
+- **Rationale**: 宿主 `TextPreview` 在新建 `.md`/`.markdown` 标签页时固定选择 `candidates[0]`（`MARKDOWN_BODY_ID`），已打开标签页则保留 `TextStore.byTab[tabId].rendererId`。移除 `EditableDocumentBody` 中的强制切换并由 `preservePreview` 区分「Markdown 草稿渲染态原地定位」与「源码态就地 `revealLine`」，使四种已打开状态全部严格沿用当前格式且纯函数状态机可在 Node 下完整单测。
+- **Alternatives considered**: 在 `EditableDocumentBody` 通过读取 `sidebarRight.tabsIn` 猜测当前是否新开标签页——`TextPreview` 挂载时新标签页已写入 `tabsIn` 列表，无法可靠区分新旧状态且耦合宿主私有生命周期。
