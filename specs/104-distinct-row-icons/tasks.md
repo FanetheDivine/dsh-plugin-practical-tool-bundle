@@ -7,7 +7,7 @@
 
 **Goal**: `rows/perf-optimization/icon.svg` 使用原简洁模式蓝紫渐变闪电图形，并保留 `Performance optimization` 标题。
 
-- [ ] T001 [P] [US1] 更新 `rows/perf-optimization/icon.svg`：沿用原 `rows/lite-preset/icon.svg` 的蓝紫渐变圆角方块与白色闪电图形，`<title>` 保持 `Performance optimization`，符合 `data-model.md` 中「性能优化图标」的尺寸与图形约束
+- [X] T001 [P] [US1] 更新 `rows/perf-optimization/icon.svg`：沿用原 `rows/lite-preset/icon.svg` 的蓝紫渐变圆角方块与白色闪电图形，`<title>` 保持 `Performance optimization`，符合 `data-model.md` 中「性能优化图标」的尺寸与图形约束
 
 ## Phase 2: User Story 2 - 「简洁模式」获得可区分的新图标 (Priority: P1)
 
