@@ -8,7 +8,7 @@
 
 ## Repository Findings
 
-- `rows/lite-preset/icon.svg` 采用 23×23 `rx="6"` 蓝紫渐变圆角方块加白色谷歌 Gemini 四角星，`<title>` 为 `Concise mode preset`。
+- `rows/lite-preset/icon.svg` 采用 23×23 `rx="6"` 谷歌 Gemini 蓝紫粉渐变圆角方块加白色四角星，`<title>` 为 `Concise mode preset`。
 - `rows/perf-optimization/icon.svg` 采用同尺寸蓝紫渐变圆角方块加白色闪电，`<title>` 为 `Performance optimization`。
 - 两行图标均通过 `package.json` `exports` 的 `./lite-preset/icon` 与 `./perf-optimization/icon` 导出，随 `files` 中 `rows` 进包。
 - `docs/how-it-works.md`、`docs/development.md` 与 `docs/i18n.md` 未记录单个行图标的图形内容，仅记录图标路径约定。
@@ -25,8 +25,8 @@
 
 ### Decision 2: 「简洁模式」新图标图形
 
-- **Decision**: 沿用与「性能优化」相同的 23×23 圆角方块尺寸与渐变底色，主体采用 Simple Icons `googlegemini` 四角星图形并填充白色到浅青渐变，`<title>` 保持 `Concise mode preset`。
-- **Rationale**: 用户明确指定使用谷歌 Gemini 图标；四角星造型简洁现代，与闪电图形差异明显，相同的圆角方块尺寸与居中留白保证两行视觉大小一致。
+- **Decision**: 沿用与「性能优化」相同的 23×23 圆角方块尺寸，背景采用谷歌 Gemini 蓝紫粉渐变 `#4285F4 → #9B72CB → #D96570`，主体采用 Simple Icons `googlegemini` 四角星图形并填充白色，`<title>` 保持 `Concise mode preset`。
+- **Rationale**: 用户明确指定使用谷歌 Gemini 图标与渐变配色；蓝紫粉渐变与「性能优化」的蓝紫渐变区分明显，相同圆角方块尺寸与居中留白保证两行视觉大小一致。
 - **Alternatives considered**: 聊天气泡；与 `reasoning-reset` 行的卡片图形接近。三条横线；与文档类图标接近。
 
 ### Decision 3: 验证方式
