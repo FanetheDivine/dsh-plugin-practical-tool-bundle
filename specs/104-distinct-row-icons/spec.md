@@ -12,7 +12,7 @@
 
 ### Session 2026-12-24
 
-- [D-001] Q: 「简洁模式」的新图标采用什么视觉含义？ -> A: 谷歌 Gemini 蓝紫粉渐变圆角方块内放置白色谷歌 Gemini 四角星图形，体现轻量简洁。
+- [D-001] Q: 「简洁模式」的新图标采用什么视觉含义？ -> A: 谷歌 Gemini 蓝紫粉渐变圆角方块内放置白色主四角星与 4 颗大小、透明度各异的小四角星，体现轻量简洁。
 - [D-002] Q: 两行图标是否保留各自的 `<title>`？ -> A: 保留，`简洁模式` 为 `Concise mode preset`，`性能优化` 为 `Performance optimization`。
 
 ## User Scenarios & Testing *(mandatory)*
@@ -38,11 +38,11 @@
 
 **Why this priority**: 用户要求为「简洁模式」设计新图标，消除两行图标相近的问题。
 
-**Independent Test**: 读取 `rows/lite-preset/icon.svg`，确认其为 36×36、谷歌 Gemini 蓝紫粉渐变圆角方块内白色四角星，圆角方块尺寸与 `rows/perf-optimization/icon.svg` 一致（23×23、`rx="6"`），图形不同。
+**Independent Test**: 读取 `rows/lite-preset/icon.svg`，确认其为 36×36、谷歌 Gemini 蓝紫粉渐变圆角方块内白色主四角星与 4 颗小四角星，圆角方块尺寸与 `rows/perf-optimization/icon.svg` 一致（23×23、`rx="6"`），图形不同。
 
 **Acceptance Scenarios**:
 
-1. **Given** 插件已构建，**When** 读取 `rows/lite-preset/icon.svg`，**Then** `[Unit: Function I/O]` 图标为 36×36 的谷歌 Gemini 蓝紫粉渐变 23×23 圆角方块内白色四角星，`<title>` 为 `Concise mode preset`。
+1. **Given** 插件已构建，**When** 读取 `rows/lite-preset/icon.svg`，**Then** `[Unit: Function I/O]` 图标为 36×36 的谷歌 Gemini 蓝紫粉渐变 23×23 圆角方块内白色主四角星与 4 颗小四角星，`<title>` 为 `Concise mode preset`。
 2. **Given** 插件在隔离真实 DSH 宿主中装载，**When** 打开 Plugins 页查看「简洁模式」与「性能优化」两行，**Then** `[Real-Device: DSH]` 两行图标图形明显不同，页面控制台无报错。
 
 ---
@@ -57,7 +57,7 @@
 ### Functional Requirements
 
 - **FR-001**: `rows/perf-optimization/icon.svg` MUST 使用原 `rows/lite-preset/icon.svg` 的蓝紫渐变圆角方块与白色闪电图形，`<title>` 保持 `Performance optimization`。
-- **FR-002**: `rows/lite-preset/icon.svg` MUST 使用与性能优化行相同的 23×23 圆角方块尺寸，背景采用谷歌 Gemini 渐变配色 `#4285F4 → #9B72CB → #D96570`，并放置白色谷歌 Gemini 四角星，`<title>` 保持 `Concise mode preset`。
+- **FR-002**: `rows/lite-preset/icon.svg` MUST 使用与性能优化行相同的 23×23 圆角方块尺寸，背景采用谷歌 Gemini 渐变配色 `#4285F4 → #9B72CB → #D96570`，并放置白色主四角星与 4 颗大小、透明度各异的小四角星，`<title>` 保持 `Concise mode preset`。
 - **FR-003**: 两个图标 MUST 保持 36×36 `viewBox`、`role="img"` 与合法独立 SVG 结构，并分别与各自行的中文标题对应。
 - **FR-004**: 中英文行元数据（`rows/lite-preset/locale/*.json`、`rows/perf-optimization/locale/*.json`）与 `package.json` 图标导出 MUST 保持不变。
 

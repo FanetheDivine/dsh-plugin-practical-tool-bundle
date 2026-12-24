@@ -4,7 +4,7 @@
 
 ## Summary
 
-将 `rows/lite-preset/icon.svg` 现有的蓝紫渐变闪电图标移交给 `rows/perf-optimization/icon.svg`，并为 `rows/lite-preset/icon.svg` 绘制蓝紫渐变圆角方块内谷歌 Gemini 蓝紫粉渐变圆角方块内白色四角星新图标。保留两行 `<title>`、本地化元数据与包导出，不改动前端逻辑与宿主配置。
+将 `rows/lite-preset/icon.svg` 现有的蓝紫渐变闪电图标移交给 `rows/perf-optimization/icon.svg`，并为 `rows/lite-preset/icon.svg` 绘制蓝紫渐变圆角方块内谷歌 Gemini 蓝紫粉渐变圆角方块内白色主四角星与 4 颗小四角星新图标。保留两行 `<title>`、本地化元数据与包导出，不改动前端逻辑与宿主配置。
 
 ## Technical Context
 
@@ -61,7 +61,7 @@ specs/104-distinct-row-icons/
 
 ```text
 rows/perf-optimization/icon.svg          # 替换为原简洁模式蓝紫渐变闪电图标，保留 Performance optimization 标题
-rows/lite-preset/icon.svg                # 替换为蓝紫渐变圆角方块内谷歌 Gemini 蓝紫粉渐变圆角方块内白色四角星图标，保留 Concise mode preset 标题
+rows/lite-preset/icon.svg                # 替换为蓝紫渐变圆角方块内谷歌 Gemini 蓝紫粉渐变圆角方块内白色主四角星与 4 颗小四角星图标，保留 Concise mode preset 标题
 CHANGELOG.md                             # 记录行图标调整
 .dsh/skills/real-device-test/scripts/browser-test.mjs  # 新增 Plugins 页行图标区分实机用例
 .dsh/skills/real-device-test/references/cases.md       # 记录新增实机用例

@@ -26,8 +26,8 @@
 
 ### Decision 2: 「简洁模式」新图标图形
 
-- **Decision**: 沿用与「性能优化」相同的 23×23 圆角方块尺寸，背景采用谷歌 Gemini 蓝紫粉渐变 `#4285F4 → #9B72CB → #D96570`，主体采用 Simple Icons `googlegemini` 四角星图形并填充白色，`<title>` 保持 `Concise mode preset`。
-- **Rationale**: 用户明确指定使用谷歌 Gemini 图标与渐变配色；蓝紫粉渐变与「性能优化」的蓝紫渐变区分明显，相同圆角方块尺寸与居中留白保证两行视觉大小一致。
+- **Decision**: 沿用与「性能优化」相同的 23×23 圆角方块尺寸，背景采用谷歌 Gemini 蓝紫粉渐变 `#4285F4 → #9B72CB → #D96570`，主体采用 Simple Icons `googlegemini` 四角星图形并填充白色，主星周围按四角分布放置 4 颗大小与透明度各异的小四角星，`<title>` 保持 `Concise mode preset`。
+- **Rationale**: 用户明确指定使用谷歌 Gemini 图标与渐变配色；蓝紫粉渐变与「性能优化」的蓝紫渐变区分明显，相同圆角方块尺寸与居中留白保证两行视觉大小一致；小星星丰富图标层次并保持主星清晰。
 - **Alternatives considered**: 聊天气泡；与 `reasoning-reset` 行的卡片图形接近。三条横线；与文档类图标接近。
 
 ### Decision 3: 验证方式
