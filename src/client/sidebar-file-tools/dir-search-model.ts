@@ -71,7 +71,7 @@ export interface DirSearchTreeModel {
   readonly entries: readonly {
     readonly path: string;
     readonly name: string;
-    readonly meta: { readonly kind: 'file' | 'directory' | 'other'; readonly hidden: boolean };
+    readonly meta: { readonly kind: 'file' | 'directory' | 'other' };
   }[];
   readonly expanded: readonly string[];
   readonly directories: Readonly<Record<string, { readonly omitted?: 'unmatched' }>>;
@@ -283,7 +283,7 @@ export function buildDirSearchTree(
     {
       readonly path: string;
       readonly name: string;
-      readonly meta: { readonly kind: 'file' | 'directory' | 'other'; readonly hidden: boolean };
+      readonly meta: { readonly kind: 'file' | 'directory' | 'other' };
     }
   >();
   const dirHasChildren = new Set<string>();
@@ -307,7 +307,7 @@ export function buildDirSearchTree(
         byPath.set(absPath, {
           path: absPath,
           name,
-          meta: { kind, hidden: name.startsWith('.') },
+          meta: { kind },
         });
       }
       if (kind === 'directory') {

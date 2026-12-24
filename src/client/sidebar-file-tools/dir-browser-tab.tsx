@@ -506,21 +506,71 @@ export function clearDirBrowserStateCache(): void {
 registerDirBrowserCacheCleaner(clearDirBrowserStateCache);
 
 /** 宿主 `sidebar.files.tree` 工厂接受的条目结构。 */
-interface NativeTreeEntry {
+export interface NativeTreeEntry {
   readonly path: string;
   readonly name: string;
   readonly meta?: {
     readonly kind?: 'file' | 'directory' | 'other';
-    readonly hidden?: boolean;
   };
 }
 
 /** 宿主 `sidebar.files.tree` 工厂接受的目录状态结构。 */
-interface NativeTreeDirState {
+export interface NativeTreeDirState {
   readonly loading?: true;
   readonly failure?: string;
   readonly truncated?: true;
   readonly omitted?: 'hidden' | 'unmatched';
+}
+
+/** 将已加载的目录层级组装为传给宿主 `sidebar.files.tree` 工厂的条目与目录状态，条目仅传 `meta.kind` 以对齐宿主原色样式。 */
+export function buildDirBrowseTreeState(input: {
+  readonly dir: string;
+  readonly expanded: readonly string[];
+  readonly levels: Readonly<Record<string, DirLevelRecord>>;
+  readonly showHidden: boolean;
+  readonly rootKey: string;
+}): {
+  readonly treeEntries: NativeTreeEntry[];
+  readonly treeDirectories: Record<string, NativeTreeDirState>;
+} {
+  const { dir, expanded, levels, showHidden, rootKey } = input;
+  const entries: NativeTreeEntry[] = [];
+  const directories: Record<string, NativeTreeDirState> = {};
+
+  if (dir !== '' && !(dir in levels)) {
+    directories[rootKey] = { loading: true };
+  }
+
+  for (const exp of expanded) {
+    directories[exp] = { loading: true };
+  }
+
+  for (const [levelPath, record] of Object.entries(levels)) {
+    const key = levelPath === dir ? rootKey : levelPath;
+    if (record.kind === 'loading') {
+      directories[key] = { loading: true };
+    } else if (record.kind === 'failed') {
+      directories[key] = { failure: record.message };
+    } else {
+      const visibleItems = showHidden
+        ? record.entries
+        : record.entries.filter((item) => !item.hidden);
+      const state: { truncated?: true; omitted?: 'hidden' } = {};
+      if (record.truncated) state.truncated = true;
+      if (!showHidden && record.entries.length > 0 && visibleItems.length === 0) {
+        state.omitted = 'hidden';
+      }
+      directories[key] = state;
+      for (const item of visibleItems) {
+        entries.push({
+          path: item.path,
+          name: item.name,
+          meta: { kind: item.type },
+        });
+      }
+    }
+  }
+  return { treeEntries: entries, treeDirectories: directories };
 }
 
 /** 宿主 `sidebar.right.pane.tab` 槽位向目录浏览页注入的 props 最小视图。 */
@@ -864,45 +914,17 @@ export function createDirBrowserTabComponents(
       [cwd, panel?.id, panel?.isFloating, sessionId, tab.actions],
     );
 
-    const { treeEntries, treeDirectories } = useMemo(() => {
-      const entries: NativeTreeEntry[] = [];
-      const directories: Record<string, NativeTreeDirState> = {};
-
-      if (dir !== '' && !(dir in levels)) {
-        directories[rootKey] = { loading: true };
-      }
-
-      for (const exp of expanded) {
-        directories[exp] = { loading: true };
-      }
-
-      for (const [levelPath, record] of Object.entries(levels)) {
-        const key = levelPath === dir ? rootKey : levelPath;
-        if (record.kind === 'loading') {
-          directories[key] = { loading: true };
-        } else if (record.kind === 'failed') {
-          directories[key] = { failure: record.message };
-        } else {
-          const visibleItems = preferences.showHidden
-            ? record.entries
-            : record.entries.filter((item) => !item.hidden);
-          const state: { truncated?: true; omitted?: 'hidden' } = {};
-          if (record.truncated) state.truncated = true;
-          if (!preferences.showHidden && record.entries.length > 0 && visibleItems.length === 0) {
-            state.omitted = 'hidden';
-          }
-          directories[key] = state;
-          for (const item of visibleItems) {
-            entries.push({
-              path: item.path,
-              name: item.name,
-              meta: { kind: item.type, hidden: item.hidden },
-            });
-          }
-        }
-      }
-      return { treeEntries: entries, treeDirectories: directories };
-    }, [dir, expanded, levels, preferences.showHidden, rootKey]);
+    const { treeEntries, treeDirectories } = useMemo(
+      () =>
+        buildDirBrowseTreeState({
+          dir,
+          expanded,
+          levels,
+          showHidden: preferences.showHidden,
+          rootKey,
+        }),
+      [dir, expanded, levels, preferences.showHidden, rootKey],
+    );
 
     const searchTree = useMemo(() => {
       if (searchResult.kind !== 'ready') {

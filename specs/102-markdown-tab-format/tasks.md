@@ -61,12 +61,12 @@ description: "Task list for preserving existing Markdown tab format on line navi
 
 > **NOTE: 先编写/更新纯逻辑单测并确认未修改前失败，再执行实现**
 
-- [ ] T005 [US3] 更新 `buildDirSearchTree` 单测并新增 `buildDirBrowseTreeState` 纯函数单测（验证 `.env`/`.claude` 等以 `.` 开头的文件与目录映射 `meta` 仅包含 `kind` 且 `showHidden: false` 过滤与 `omitted: 'hidden'` 保持完整）in `tests/client-dir-search-and-shortcuts.test.ts`
+- [X] T005 [US3] 更新 `buildDirSearchTree` 单测并新增 `buildDirBrowseTreeState` 纯函数单测（验证 `.env`/`.claude` 等以 `.` 开头的文件与目录映射 `meta` 仅包含 `kind` 且 `showHidden: false` 过滤与 `omitted: 'hidden'` 保持完整）in `tests/client-dir-search-and-shortcuts.test.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T006 [US3] 在 `buildDirSearchTree` 与 `DirSearchTreeModel` 移除 `meta.hidden`，仅向树条目传递 `meta: { kind }` in `src/client/sidebar-file-tools/dir-search-model.ts`
-- [ ] T007 [US3] 提取纯函数 `buildDirBrowseTreeState` 并移除 `NativeTreeEntry.meta.hidden` 传递，仅传递 `meta: { kind: item.type }` 并保留 `showHidden` 过滤与 `omitted: 'hidden'` 逻辑 in `src/client/sidebar-file-tools/dir-browser-tab.tsx`
+- [X] T006 [US3] 在 `buildDirSearchTree` 与 `DirSearchTreeModel` 移除 `meta.hidden`，仅向树条目传递 `meta: { kind }` in `src/client/sidebar-file-tools/dir-search-model.ts`
+- [X] T007 [US3] 提取纯函数 `buildDirBrowseTreeState` 并移除 `NativeTreeEntry.meta.hidden` 传递，仅传递 `meta: { kind: item.type }` 并保留 `showHidden` 过滤与 `omitted: 'hidden'` 逻辑 in `src/client/sidebar-file-tools/dir-browser-tab.tsx`
 
 **Checkpoint**: `pnpm test:code tests/client-dir-search-and-shortcuts.test.ts` 全部通过，User Story 3 源码与纯函数测试就绪。
 
