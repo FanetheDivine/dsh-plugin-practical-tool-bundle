@@ -88,16 +88,16 @@ description: "DSH 0.4.0-alpha.1 升级与实机验证实施任务清单"
 
 ### Tests for User Story 3
 
-- [ ] T019 [P] [US3] 检查 `tests/mobile.test.ts` 与 `tests/client-restart.test.ts`，补充或确认与 `assets/mobile.css` / 路由相关的纯函数边界测试
-- [ ] T020 [US3] 核对 `.dsh/skills/real-device-test/scripts/` 与 `0.4.0-alpha.1` 宿主的隔离实机用例（若宿主文案或结构变化导致脚本选择器漂移，仅在 `real-device-test` 兼容范围内记录或同步）
+- [X] T019 [P] [US3] 检查 `tests/mobile.test.ts` 与 `tests/client-restart.test.ts`，补充或确认与 `assets/mobile.css` / 路由相关的纯函数边界测试
+- [X] T020 [US3] 核对 `.dsh/skills/real-device-test/scripts/` 与 `0.4.0-alpha.1` 宿主的隔离实机用例（若宿主文案或结构变化导致脚本选择器漂移，仅在 `real-device-test` 兼容范围内记录或同步）
 
 ### Implementation for User Story 3
 
-- [ ] T021 [US3] 重写 `assets/mobile.css` 移除 `[data-mobile-nav=...]` 与旧 CSS Module 哈希类名，改为基于 `0.4.0-alpha.1` `AppFrame`（`[data-sidebar-drawer]`、`[data-sidebar-collapsed]`、`[data-sidebar-opener]`、`[data-composer-card]` 等稳定属性与类名片段）实现抽屉宽度 `328px` 与 `>= 44px` 触控放大
-- [ ] T022 [US3] 运行 `pnpm format && pnpm run full-check` 验证构建与产物全通
-- [ ] T023 [US3] 执行隔离实机测试阶段 1–2（`setup-env.sh` + `run-test.mjs`），验证 `@deepseek-ai/dsh@0.4.0-alpha.1` 隔离安装与后端装载（A1–A3）
-- [ ] T024 [US3] 执行隔离实机测试阶段 3（`gui-up.sh` + `browser-test.mjs`），验证状态路由、探针、权限切换、配置面板、侧栏按钮、390px 窄屏样式、文件悬停 `@` 与原生右键引用及零控制台报错（A3–A4、B1–B8、C1–C8、E1–E3）
-- [ ] T025 [US3] 执行隔离实机补充验证（验证 PTC 会话下的 `job_output`/`change_workdir`、压缩配置 `retainTail: true` 持久化及 `lite-send-message` / `reasoning-reset` 装载无报错），若发现新兼容缺陷按 `speckit-intake` 处理并在完成验证后执行 `gui-down.sh` 清理隔离临时目录
+- [X] T021 [US3] 重写 `assets/mobile.css` 移除 `[data-mobile-nav=...]` 与旧 CSS Module 哈希类名，改为基于 `0.4.0-alpha.1` `AppFrame`（`[data-sidebar-drawer]`、`[data-sidebar-collapsed]`、`[data-sidebar-opener]`、`[data-composer-card]` 等稳定属性与类名片段）实现抽屉宽度 `328px` 与 `>= 44px` 触控放大
+- [X] T022 [US3] 运行 `pnpm format && pnpm run full-check` 验证构建与产物全通
+- [X] T023 [US3] 执行隔离实机测试阶段 1–2（`setup-env.sh` + `run-test.mjs`），验证 `@deepseek-ai/dsh@0.4.0-alpha.1` 隔离安装与后端装载（A1–A3）
+- [X] T024 [US3] 执行隔离实机测试阶段 3（`gui-up.sh` + `browser-test.mjs`），验证状态路由、探针、权限切换、配置面板、侧栏按钮、390px 窄屏样式、文件悬停 `@` 与原生右键引用及零控制台报错（A3–A4、B1–B8、C1–C8、E1–E3）
+- [X] T025 [US3] 执行隔离实机补充验证（验证 PTC 会话下的 `job_output`/`change_workdir`、压缩配置 `retainTail: true` 持久化及 `lite-send-message` / `reasoning-reset` 装载无报错），若发现新兼容缺陷按 `speckit-intake` 处理并在完成验证后执行 `gui-down.sh` 清理隔离临时目录
 
 **Checkpoint**: 隔离 `0.4.0-alpha.1` 实机验证全部通过并完成清理。
 
