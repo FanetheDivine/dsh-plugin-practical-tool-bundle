@@ -32,3 +32,55 @@
   - `.specify/constitution.md` 原则 I 约束全部 `@deepseek-ai/dsh-*` 锁定同版本、`peerDependencies` 使用 `>=<锁定版本>`、`cordis`/`cosmokit`/`schemastery` 与宿主一致并通过 `pnpm peers check`、受约束包列入 `minimumReleaseAgeExclude`。
   - 原则 II 约束单测禁止假 DOM/静态 HTML/mock 自测，且涉及前端 UI、DOM、宿主装载或前后端通信变更与 `dsh` 版本变更后须执行隔离实机测试并提醒用户目标版本号。
   - 原则 III 要求变更宿主版本说明时同步更新 `docs/known-risks.md`、`docs/how-it-works.md`、`README.md`（若用户可见行为变化）及 `CHANGELOG`。
+
+## Technical Decisions
+
+### Decision 1: 依赖与前端外部模块白名单对齐策略
+
+- **Decision**:
+  - `package.json` 中所有 `@deepseek-ai/dsh-*` 开发依赖锁定为 `0.4.0-alpha.1`，`peerDependencies` 中的 `@deepseek-ai/dsh-*` 更新为 `>=0.4.0-alpha.1`。
+  - `cordis` 更新至 `~4.2.2-alpha.3`、`@deepseek-ai/cordis-plugin-loader` 更新至 `~1.2.2-alpha.3`、`@deepseek-ai/schemastery` 更新至 `~3.20.2-alpha.3`，`pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude` 清理 `0.3.0-rc.5` 与旧 `cordis`/`schemastery` 条目并写入安装后 `pnpm-lock.yaml` 解析到的全部直接与传递 `@deepseek-ai/*` 精确版本。
+  - `tsdown.config.ts` 的 `PLATFORM_MODULES` 同步为 `packages/client/web/src/platform.ts` 的 11 项冻结列表：`react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`、`@deepseek-ai/cordis`、`zod`、`@tanstack/react-virtual`、`@deepseek-ai/dsh-client-store`、`@deepseek-ai/dsh-client-ui-slots`、`@deepseek-ai/dsh-client-ui-primitives`、`@deepseek-ai/dsh-client-ui-dockkit`。
+- **Rationale**: 满足 `.specify/constitution.md` 原则 I 与原则 II（`dependency-versions.test.ts`），同时避免浏览器分包把宿主已冻结共享库重复打包。
+- **Alternatives considered**: 保留旧版 `PLATFORM_MODULES` 或仅升级部分 `dsh-*` 包；会直接违反 `dependency-versions.test.ts` 或引发打包/运行时双实例冲突，故拒绝。
+
+### Decision 2: `ToolsService.getRegistration()` 与 `tools:sdk` 解析适配
+
+- **Decision**:
+  - 在 `src/job-background-wait/shadow.ts`（`resolveJobOutput`）与 `src/change-workdir/shell-workdir.ts`（`resolveShellTool`）中，优先调用 `tools.getRegistration(name, agent)`，仅当宿主不提供 `getRegistration` 时回退到 `tools.registered(name, agent)` 与 `tools.get(name, agent)`。
+  - 在 `src/job-background-wait/index.ts` 的 `declaresSdkTool` 中同时匹配新格式（``Available `run_code` tool `${name}`:`` 与顶层 `tools.${name}:`）和旧格式（2 空格缩进接口成员）。
+- **Rationale**: 优先走 `0.4.0-alpha.1` 的官方 `getRegistration()` 与新 `tools:sdk` 格式，确保 PTC 模式下 `job_output` 影子化、等待规则注入与 `bash`/`pwsh` `workdir` 剥离正常生效，同时保留函数边界兼容性。
+- **Alternatives considered**: 通过监听 `tools/change` 猜工具名；PTC 下 `tools.get()` 仅暴露 `run_code`，无法取得目标工具定义与 schema，故拒绝。
+
+### Decision 3: `reasoning-reset` 迁移至 `agent/request-finish`
+
+- **Decision**:
+  - 在 `src/reasoning-reset/index.ts` 将事件订阅从 `agent/request-error` 迁移到 `agent/request-finish`。
+  - 处理器检查 `payload.reason.kind === 'error'` 后再读取 `payload.reason.failure` 与 `payload.config.provider`；非错误分支（如完成或无失败对象的中止）必须直接委托 `next()` 且不触发剥离与重试。
+  - 对失败分支沿用既有 `shouldReset`、`stripReasoning` 与 `next()` 瀑布流逻辑；`{ kind: 'retry' }` 返回形态按 `@deepseek-ai/dsh-agent` 的 `RequestFinishAction` 契约输出（`{ kind: 'retry' }` 或先调用上游退避再返回）。
+- **Rationale**: 契合 `0.4.0-alpha.1` 的 `RequestFinishPayload` 与 `RequestFinishAction` 契约，避免漏判或误重试成功请求。
+- **Alternatives considered**: 仅从 `agent/error` 事后补救；`agent/error` 属于 emit 通知而非拦截重试点，无法像 `agent/request-finish` 一样就地重试当前步，故拒绝。
+
+### Decision 4: `compaction-config` 显式写入 `retainTail: true`
+
+- **Decision**:
+  - 在 `src/compaction-config.ts` 中，当保存或构建包含 `retainRatio` 的 `compaction-basic` 配置时显式保留 `retainTail: true`，读取时同步校验并返回有效配置；禁止写入已移除的 `compactionRetries`。
+  - `src/client/compaction-config.tsx` 与 `src/official-features/index.ts` 保持现有用户可见表单字段（`thresholdRatio`、`retainRatio`），由写入映射确保在 `0.4.0-alpha.1` 下 `retainRatio` 真正起效。
+- **Rationale**: 在不破坏现有 UI 交互与用户已有配置习惯的前提下，避免 `retainTail: false` 默认值使 `retainRatio` 静默归零。
+- **Alternatives considered**: 在前端面板新增独立 `retainTail` 开关或改为暴露 `quoteRatio`；属于非必要交互变更，先保证现有两个配置项行为与先前一致。
+
+### Decision 5: `lite-send-message` 适配 `Agent` 对象与必传 `AbortSignal`
+
+- **Decision**:
+  - 更新 `src/lite-send-message/index.ts` 中的类型声明与运行时判断：`agent` 与 `sender` 接收 `Agent` 对象（兼容提取 `agent.id` 用于空值校验与日志安全格式化），`resolveName(caller, name, signal)` 始终传入 `exec.signal ?? new AbortController().signal`。
+- **Rationale**: 完全对齐 `@deepseek-ai/dsh-subagent`、`@deepseek-ai/dsh-tools` 与 `@deepseek-ai/dsh-agent` 的类型及运行时要求，消除 `JSON.stringify(agent)` 潜在循环引用或冗余输出风险。
+- **Alternatives considered**: 通过 `String(agent)` 强转字符串；无法通过 `subagents.namesOf` / `resolveName` / `sendMessage` 的运行时校验，故拒绝。
+
+### Decision 6: `assets/mobile.css` 基于 `AppFrame` 属性重写
+
+- **Decision**:
+  - 移除 `assets/mobile.css` 中全部 `[data-mobile-nav="frame"]`、`[data-mobile-nav="toggle"]`、`[data-mobile-nav="files"]` 及 `0.3.0-rc.5` 哈希类名（`ZKlsPq_trigger` 等）。
+  - 改用 `0.4.0-alpha.1` `AppFrame`、`HeaderLeadingControls`、`SidebarRoot`、`WorkspaceBrowser`、`ConversationRoot`、`InputBar` 的稳定结构与属性：`[data-sidebar-drawer]`、`[data-sidebar-collapsed]`、`[data-sidebar-opener]`、`[data-composer-card]`、`[data-composer-input]`、`[class*="sidebarCol"]`、`[class*="footerActions"]`、`[class*="headerActions"]`、`[class*="modes"]`、`[class*="tools"]`、`[class*="primary"]` 等，并在无旧移动层 `!important` 压制时简化合理特异性，同时保持对 `328px` 抽屉宽度与 `min-height: 44px` 触控按钮尺寸的支持。
+- **Rationale**: 适配 `0.4.0-alpha.1` 原生响应式框架并满足原则 VI 与 `real-device-test` C3 验收。
+- **Alternatives considered**: 删除 `mobile` 行；会缩减插件既有功能范围，违背向后兼容用户需求。
+
