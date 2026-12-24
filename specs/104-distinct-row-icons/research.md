@@ -4,7 +4,7 @@
 
 | Source | Public URL | License | Usage |
 | --- | --- | --- | --- |
-| Phosphor Icons `feather-fill` | https://unpkg.com/@phosphor-icons/core@2.1.1/assets/fill/feather-fill.svg | MIT | 「简洁模式」新图标羽毛图形来源 |
+| Simple Icons `googlegemini` | https://unpkg.com/simple-icons@15.0.0/icons/googlegemini.svg | CC0 1.0 | 「简洁模式」新图标四角星图形来源（Google Gemini 商标归 Google 所有） |
 
 ## Repository Findings
 
@@ -25,8 +25,8 @@
 
 ### Decision 2: 「简洁模式」新图标图形
 
-- **Decision**: 沿用蓝紫渐变圆角方块底色，主体采用 Phosphor Icons `feather-fill` 羽毛图形并填充白色到浅青渐变，`<title>` 保持 `Concise mode preset`。
-- **Rationale**: Phosphor 羽毛图形线条简洁、羽枝与羽茎清晰，细节接近同包其余行图标，与闪电图形差异明显，也不同于其余行的文件夹、文档、开关、清扫刷与循环箭头。
+- **Decision**: 沿用与「性能优化」相同的 23×23 圆角方块尺寸与渐变底色，主体采用 Simple Icons `googlegemini` 四角星图形并填充白色到浅青渐变，`<title>` 保持 `Concise mode preset`。
+- **Rationale**: 用户明确指定使用谷歌 Gemini 图标；四角星造型简洁现代，与闪电图形差异明显，相同的圆角方块尺寸与居中留白保证两行视觉大小一致。
 - **Alternatives considered**: 聊天气泡；与 `reasoning-reset` 行的卡片图形接近。三条横线；与文档类图标接近。
 
 ### Decision 3: 验证方式

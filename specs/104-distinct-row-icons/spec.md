@@ -38,7 +38,7 @@
 
 **Why this priority**: 用户要求为「简洁模式」设计新图标，消除两行图标相近的问题。
 
-**Independent Test**: 读取 `rows/lite-preset/icon.svg`，确认其为 36×36、蓝紫渐变圆角方块内带羽枝与羽茎的白色羽毛图形，且与 `rows/perf-optimization/icon.svg` 图形不同。
+**Independent Test**: 读取 `rows/lite-preset/icon.svg`，确认其为 36×36、蓝紫渐变圆角方块内带羽枝与羽茎的白色羽毛图形，且与 `rows/perf-optimization/icon.svg` 使用相同的 23×23 圆角方块尺寸与留白，图形不同。
 
 **Acceptance Scenarios**:
 
@@ -57,7 +57,7 @@
 ### Functional Requirements
 
 - **FR-001**: `rows/perf-optimization/icon.svg` MUST 使用原 `rows/lite-preset/icon.svg` 的蓝紫渐变圆角方块与白色闪电图形，`<title>` 保持 `Performance optimization`。
-- **FR-002**: `rows/lite-preset/icon.svg` MUST 绘制蓝紫渐变圆角方块内的羽毛图形，含两侧缺口羽片、渐变羽轴与白色羽茎，`<title>` 保持 `Concise mode preset`。
+- **FR-002**: `rows/lite-preset/icon.svg` MUST 绘制蓝紫渐变圆角方块内的羽毛图形，放置白色谷歌 Gemini 四角星，`<title>` 保持 `Concise mode preset`。
 - **FR-003**: 两个图标 MUST 保持 36×36 `viewBox`、`role="img"` 与合法独立 SVG 结构，并分别与各自行的中文标题对应。
 - **FR-004**: 中英文行元数据（`rows/lite-preset/locale/*.json`、`rows/perf-optimization/locale/*.json`）与 `package.json` 图标导出 MUST 保持不变。
 
