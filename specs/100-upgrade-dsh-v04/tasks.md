@@ -40,12 +40,12 @@ description: "DSH 0.4.0-alpha.1 升级与实机验证实施任务清单"
 
 ### Tests for User Story 1
 
-- [ ] T005 [US1] 核对 `tests/dependency-versions.test.ts` 与 `tests/package-pack.test.ts` 对 `0.4.0-alpha.1` 依赖及导出白名单的覆盖
+- [X] T005 [US1] 核对 `tests/dependency-versions.test.ts` 与 `tests/package-pack.test.ts` 对 `0.4.0-alpha.1` 依赖及导出白名单的覆盖
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] 更新 `tsdown.config.ts` 的 `PLATFORM_MODULES` 为 `0.4.0-alpha.1` 平台冻结模块列表（移除 `dsh-client-web-react`、`dsh-client-ui-attachment`、`dsh-client-schema-form`，补充 `zod`、`@tanstack/react-virtual`、`@deepseek-ai/dsh-client-store`、`@deepseek-ai/dsh-client-ui-dockkit`）
-- [ ] T007 [US1] 运行 `pnpm typecheck` 检查全量源码在 `0.4.0-alpha.1` 类型定义下的编译结果并记录全部类型误差
+- [X] T006 [US1] 更新 `tsdown.config.ts` 的 `PLATFORM_MODULES` 为 `0.4.0-alpha.1` 平台冻结模块列表（移除 `dsh-client-web-react`、`dsh-client-ui-attachment`、`dsh-client-schema-form`，补充 `zod`、`@tanstack/react-virtual`、`@deepseek-ai/dsh-client-store`、`@deepseek-ai/dsh-client-ui-dockkit`）
+- [X] T007 [US1] 运行 `pnpm typecheck` 检查全量源码在 `0.4.0-alpha.1` 类型定义下的编译结果并记录全部类型误差
 
 **Checkpoint**: 依赖与前端外部模块白名单完成对齐，全量类型差异已收敛定位。
 
