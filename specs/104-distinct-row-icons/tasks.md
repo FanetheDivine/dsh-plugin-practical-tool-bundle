@@ -31,9 +31,16 @@
 - T003、T004、T005 依赖 T001 与 T002 完成后的图标形态。
 - T006、T007 在实现与文档任务完成后执行。
 
-## Phase 4: Issue I-001 - 重画「简洁模式」羽毛图标
+## Phase 4: Issue I-001 - 重画「简洁模式」图标
 
 **Goal**: 为 `rows/lite-preset/icon.svg` 绘制细节完整的羽毛图标，替换过于简陋的版本。
 
 - [X] T008 [US2] 重绘 `rows/lite-preset/icon.svg`：蓝紫渐变圆角方块内放置白色谷歌 Gemini 四角星（Simple Icons googlegemini 适配），圆角方块尺寸与留白对齐性能优化图标，保持 36×36、`role="img"` 与 `Concise mode preset` 标题，符合 `data-model.md` 中「简洁模式图标」约束
 - [X] T009 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功且地址不同
+
+## Phase 5: Issue I-002 & I-003 - 使用谷歌 Gemini 图标并对齐视觉尺寸
+
+**Goal**: `rows/lite-preset/icon.svg` 使用谷歌 Gemini 四角星，圆角方块尺寸与留白和 `rows/perf-optimization/icon.svg` 一致。
+
+- [X] T010 [US2] 重绘 `rows/lite-preset/icon.svg`：采用与性能优化行相同的 23×23 `rx="6"` 蓝紫渐变圆角方块，放置缩放居中的白色谷歌 Gemini 四角星，`<title>` 保持 `Concise mode preset`
+- [X] T011 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同且视觉大小一致

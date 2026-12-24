@@ -1268,8 +1268,21 @@ try {
     assert(lite.complete && lite.naturalWidth > 0, '简洁模式行图标未成功加载');
     assert(perf.complete && perf.naturalWidth > 0, '性能优化行图标未成功加载');
     assert.notEqual(lite.src, perf.src, '简洁模式与性能优化两行图标相同');
+    assert.equal(lite.width, perf.width, '简洁模式与性能优化两行图标渲染宽度不一致');
     await page.locator('[data-plugin-rows]').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: join(shots, 'e5-row-icons.png'), fullPage: true });
+    await page.screenshot({ path: join(shots, 'e5-row-icons-page.png'), fullPage: true });
+    const liteBox = await page.locator('[data-plugin-row$="preset-lite"]').boundingBox();
+    const perfBox = await page.locator('[data-plugin-row$="perf-optimization"]').boundingBox();
+    if (liteBox !== null && perfBox !== null) {
+      const x = Math.min(liteBox.x, perfBox.x) - 8;
+      const y = Math.min(liteBox.y, perfBox.y) - 8;
+      const width = Math.max(liteBox.x + liteBox.width, perfBox.x + perfBox.width) - x + 8;
+      const height = Math.max(liteBox.y + liteBox.height, perfBox.y + perfBox.height) - y + 8;
+      await page.screenshot({
+        path: join(shots, 'e5-row-icons.png'),
+        clip: { x, y, width, height },
+      });
+    }
     return { liteWidth: lite.width, perfWidth: perf.width };
   });
 
