@@ -49,5 +49,5 @@
 
 **Goal**: `rows/lite-preset/icon.svg` 背景改用谷歌 Gemini 蓝紫粉渐变，与「性能优化」背景色区分。
 
-- [ ] T012 [US2] 将 `rows/lite-preset/icon.svg` 圆角方块背景改为 `#4285F4 → #9B72CB → #D96570` 渐变，保持 23×23 尺寸与白色 Gemini 四角星居中留白
-- [ ] T013 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同并留存截图
+- [X] T012 [US2] 将 `rows/lite-preset/icon.svg` 圆角方块背景改为 `#4285F4 → #9B72CB → #D96570` 渐变，保持 23×23 尺寸与白色 Gemini 四角星居中留白
+- [X] T013 运行 `pnpm format && pnpm run full-check` 并执行隔离实机 E5 用例，确认两行图标加载成功、地址不同并留存截图

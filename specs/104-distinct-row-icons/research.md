@@ -5,6 +5,7 @@
 | Source | Public URL | License | Usage |
 | --- | --- | --- | --- |
 | Simple Icons `googlegemini` | https://unpkg.com/simple-icons@15.0.0/icons/googlegemini.svg | CC0 1.0 | 「简洁模式」新图标四角星图形来源（Google Gemini 商标归 Google 所有） |
+| Google Design Gemini visual design | https://design.google/library/gemini-ai-visual-design | 公开文章 | Gemini 渐变配色 `#4285F4 → #9B72CB → #D96570` 参考 |
 
 ## Repository Findings
 
