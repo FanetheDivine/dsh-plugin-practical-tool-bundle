@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { type PracticalToolKey, zh } from '../src/client/locales.ts';
+import { buildDirBrowseTreeState } from '../src/client/sidebar-file-tools/dir-browser-tab.tsx';
 import {
   OPEN_IN_APP_CHOICE_STORAGE_KEY,
   readOpenInAppChoice,
@@ -156,10 +157,11 @@ describe('dir-search-model pure logic', () => {
     );
   });
 
-  it('buildDirSearchTree 自动补齐祖先目录、默认展开并标记无子项命中目录', () => {
+  it('buildDirSearchTree 自动补齐祖先目录、默认展开并标记无子项命中目录，且省略 meta.hidden', () => {
     const tree = buildDirSearchTree('D:/work/proj/', [
       { path: 'src/a/index.ts', type: 'file' },
       { path: 'docs', type: 'directory' },
+      { path: '.claude/rule.md', type: 'file' },
       { path: '.env', type: 'file' },
     ]);
     expect(tree.entries.map((e) => `${e.path}:${e.meta.kind}`)).toEqual([
@@ -167,16 +169,100 @@ describe('dir-search-model pure logic', () => {
       'D:/work/proj/src/a:directory',
       'D:/work/proj/src/a/index.ts:file',
       'D:/work/proj/docs:directory',
+      'D:/work/proj/.claude:directory',
+      'D:/work/proj/.claude/rule.md:file',
       'D:/work/proj/.env:file',
     ]);
-    expect(tree.entries.find((e) => e.name === '.env')?.meta.hidden).toBe(true);
-    expect(tree.expanded).toEqual(['D:/work/proj/src', 'D:/work/proj/src/a', 'D:/work/proj/docs']);
+    const hiddenDir = tree.entries.find((e) => e.name === '.claude');
+    const hiddenFile = tree.entries.find((e) => e.name === '.env');
+    expect(hiddenDir?.meta).toEqual({ kind: 'directory' });
+    expect(hiddenFile?.meta).toEqual({ kind: 'file' });
+    expect('hidden' in (hiddenDir?.meta ?? {})).toBe(false);
+    expect('hidden' in (hiddenFile?.meta ?? {})).toBe(false);
+    expect(tree.expanded).toEqual([
+      'D:/work/proj/src',
+      'D:/work/proj/src/a',
+      'D:/work/proj/docs',
+      'D:/work/proj/.claude',
+    ]);
     expect(tree.directories['D:/work/proj/docs']).toEqual({ omitted: 'unmatched' });
     expect(tree.directories['D:/work/proj/src']).toEqual({});
 
     const emptyTree = buildDirSearchTree('/tmp/root', []);
     expect(emptyTree.entries).toEqual([]);
     expect(emptyTree.directories['/tmp/root']).toEqual({ omitted: 'unmatched' });
+  });
+
+  it('buildDirBrowseTreeState 保留 showHidden 过滤语义且不向树条目传递 meta.hidden', () => {
+    const levels = {
+      'D:/work/proj': {
+        kind: 'ready' as const,
+        truncated: false,
+        entries: [
+          {
+            name: '.claude',
+            path: 'D:/work/proj/.claude',
+            type: 'directory' as const,
+            isSymlink: false,
+            hidden: true,
+          },
+          {
+            name: '.env',
+            path: 'D:/work/proj/.env',
+            type: 'file' as const,
+            isSymlink: false,
+            hidden: true,
+          },
+          {
+            name: 'src',
+            path: 'D:/work/proj/src',
+            type: 'directory' as const,
+            isSymlink: false,
+            hidden: false,
+          },
+        ],
+      },
+      'D:/work/proj/.only-hidden': {
+        kind: 'ready' as const,
+        truncated: false,
+        entries: [
+          {
+            name: '.keep',
+            path: 'D:/work/proj/.only-hidden/.keep',
+            type: 'file' as const,
+            isSymlink: false,
+            hidden: true,
+          },
+        ],
+      },
+    };
+
+    const shown = buildDirBrowseTreeState({
+      dir: 'D:/work/proj',
+      expanded: ['D:/work/proj/.only-hidden'],
+      levels,
+      showHidden: true,
+      rootKey: 'D:/work/proj',
+    });
+    expect(shown.treeEntries).toEqual([
+      { path: 'D:/work/proj/.claude', name: '.claude', meta: { kind: 'directory' } },
+      { path: 'D:/work/proj/.env', name: '.env', meta: { kind: 'file' } },
+      { path: 'D:/work/proj/src', name: 'src', meta: { kind: 'directory' } },
+      { path: 'D:/work/proj/.only-hidden/.keep', name: '.keep', meta: { kind: 'file' } },
+    ]);
+    expect(shown.treeDirectories['D:/work/proj/.only-hidden']).toEqual({});
+
+    const hiddenOff = buildDirBrowseTreeState({
+      dir: 'D:/work/proj',
+      expanded: ['D:/work/proj/.only-hidden'],
+      levels,
+      showHidden: false,
+      rootKey: 'D:/work/proj',
+    });
+    expect(hiddenOff.treeEntries).toEqual([
+      { path: 'D:/work/proj/src', name: 'src', meta: { kind: 'directory' } },
+    ]);
+    expect(hiddenOff.treeDirectories['D:/work/proj/.only-hidden']).toEqual({ omitted: 'hidden' });
   });
 
   it('resolveEmptyHintKey 准确映射 8 种过滤开关组合', () => {
