@@ -8,6 +8,7 @@
 1. 未打开标签页时由宿主 `TextPreview` 默认以 `MARKDOWN_BODY_ID` 渲染态打开并由 `MarkdownLineHighlighter` 滚顶高亮。
 2. 在 `line-navigation.ts` 的 `LineNavigationInput` 新增可选 `preservePreview` 开关：为真且处于 `previewDraft` 时跳过 `exit-preview`、仅等待 `draftLoaded` 即规划 `reveal`；为假时维持退出草稿预览的行为。
 3. 在 `editable-document.tsx` 移除干净源码态触发 `[data-document-viewer-menu]` 切换宿主渲染态以及未保存源码态强制 `setPreviewDraft(true)` 的分支，使已打开标签页沿用当前格式完成滚顶高亮。
+4. （`I-001`）在 `dir-browser-tab.tsx` 与 `dir-search-model.ts` 移除传给宿主 `sidebar.files.tree` 工厂的 `meta.hidden` 字段，使 `.` 开头文件与文件夹以原色展示并对齐宿主原生 `files` Tab。
 
 ## Technical Context
 
@@ -25,7 +26,7 @@
 
 **Constraints**: 遵循宿主 `sidebar.right.tab.document` 与 `sidebar.right.tab.document.action` 槽位契约；保持非 Markdown 富预览文件与选中文本引用跳转原有语义
 
-**Scale/Scope**: 涉及 `line-navigation.ts`、`editable-document.tsx`、`tests/client-sidebar-line-navigation.test.ts` 与 `docs/how-it-works.md`
+**Scale/Scope**: 涉及 `line-navigation.ts`、`editable-document.tsx`、`dir-browser-tab.tsx`、`dir-search-model.ts`、`tests/client-sidebar-line-navigation.test.ts`、`tests/client-dir-search-and-shortcuts.test.ts` 与 `docs/how-it-works.md`
 
 ## Constitution Check
 
@@ -49,6 +50,8 @@
 | 模块 | 函数 / 类 | 输入边界与测试断言 |
 | --- | --- | --- |
 | `src/client/sidebar-file-tools/line-navigation.ts` | `LineNavigationTracker.plan` | `previewDraft: true` + `preservePreview: true` 在 `draftLoaded: false/true`、`editorReady: false/true`、有无 `revision` 下分别返回 `wait` / `reveal` 且跳过 `exit-preview`；`previewDraft: true` + `preservePreview: false/undefined` 返回 `exit-preview`；`previewDraft: false` 仍等待 `draftLoaded && editorReady` 后返回 `reveal` |
+| `src/client/sidebar-file-tools/dir-search-model.ts` | `buildDirSearchTree` | `.env` 等以 `.` 开头的文件与目录映射 `meta` 仅包含 `kind`，不包含 `hidden` |
+| `src/client/sidebar-file-tools/dir-browser-tab.tsx` | `buildDirBrowseTreeState` | 正常目录树映射在 `showHidden: true` 时保留 `.` 开头条目且 `meta` 仅包含 `kind`，在 `showHidden: false` 时过滤 `item.hidden` 条目并在全隐藏目录标记 `omitted: 'hidden'` |
 
 ### 隔离实机场景（Real-Device: DSH）
 
@@ -56,6 +59,7 @@
 2. **已打开处于源码编辑态（干净与未保存）的 Markdown 文件点击行引用**：手动切至「源码」后点击 `[guide.md:95](path#L95)`，验证停留在源码编辑态、CodeMirror 将第 95 行滚顶并高亮 2 秒；输入未保存草稿后再点击 `[guide.md:60](path#L60)`，验证保留草稿并停留在源码编辑态滚顶高亮第 60 行。
 3. **已打开处于草稿渲染预览态的 Markdown 文件点击行引用**：在未保存状态下点击顶栏「Markdown」进入草稿渲染预览态后点击 `[guide.md:95](path#L95)`，验证停留在草稿渲染预览态并滚顶高亮第 95 行对应渲染元素。
 4. **已打开处于宿主渲染态的 Markdown 文件点击行引用**：保存或切回宿主 Markdown 渲染态后点击 `[guide.md:60](path#L60)`，验证停留在宿主渲染态并滚顶高亮第 60 行对应渲染元素；切换标签页返回无误闪且控制台 0 报错。
+5. **插件文件夹 Tab 与宿主 `files` Tab 的 `.` 开头文件与文件夹颜色一致（`I-001`）**：开启隐藏项后，在宿主原生 `files` Tab 与插件 `dsh-sft-dir-browser` Tab 的目录浏览态及搜索态对比 `.` 开头文件与文件夹（如 `.claude`、`.gitignore`）的计算颜色，确认一致为主前景色。
 
 ## Project Structure
 
@@ -76,10 +80,13 @@ specs/102-markdown-tab-format/
 ```text
 src/client/sidebar-file-tools/
 ├── line-navigation.ts
-└── editable-document.tsx
+├── editable-document.tsx
+├── dir-browser-tab.tsx
+└── dir-search-model.ts
 
 tests/
-└── client-sidebar-line-navigation.test.ts
+├── client-sidebar-line-navigation.test.ts
+└── client-dir-search-and-shortcuts.test.ts
 
 docs/
 └── how-it-works.md

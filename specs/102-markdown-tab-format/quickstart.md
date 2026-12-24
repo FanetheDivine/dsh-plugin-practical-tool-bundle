@@ -28,3 +28,5 @@ pnpm format && pnpm run full-check
    - 点击聊天区 `[guide.md:95](...#L95)`，确认停留在草稿渲染预览态且 `[data-dsh-sft-draft-preview-body]` 内对应渲染元素滚动至顶部并高亮。
 5. **已打开处于宿主渲染态的 `.md` 标签页点击行号链接**：
    - 撤销或保存后切回宿主渲染态，点击聊天区 `[guide.md:60](...#L60)`，确认停留在宿主渲染态并滚顶高亮；切换标签页返回 0 次误闪且控制台 0 报错。
+6. **插件文件夹 Tab `.` 开头文件与文件夹颜色对齐宿主 `files` Tab（`I-001`）**：
+   - 同时打开宿主原生 `files` Tab 与插件 `dsh-sft-dir-browser` Tab，确认开启显示隐藏项后，两者的目录树与搜索树中 `.` 开头文件与文件夹计算文字颜色一致（主前景色 `--dsw-alias-label-primary`）。
