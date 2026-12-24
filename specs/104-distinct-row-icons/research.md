@@ -8,3 +8,24 @@
 - `docs/how-it-works.md`、`docs/development.md` 与 `docs/i18n.md` 未记录单个行图标的图形内容，仅记录图标路径约定。
 - `tests/package-pack.test.ts` 校验行元数据与图标资产进包，不校验图形内容。
 - 其余行图标风格：36×36 `viewBox`、`role="img"`、英文 `<title>`、渐变圆角主体加白色图形。
+
+## Technical Decisions
+
+### Decision 1: 「性能优化」图标来源
+
+- **Decision**: 直接复用原 `rows/lite-preset/icon.svg` 的图形与渐变定义，`<title>` 保持 `Performance optimization`。
+- **Rationale**: 用户明确要求把「简洁模式」现在的图标交给「性能优化」，现有蓝紫渐变闪电与性能含义契合。
+- **Alternatives considered**: 重新绘制性能图标；会偏离用户指定的资产交接。
+
+### Decision 2: 「简洁模式」新图标图形
+
+- **Decision**: 沿用蓝紫渐变圆角方块底色，主体改为白色羽毛，`<title>` 保持 `Concise mode preset`。
+- **Rationale**: 羽毛表达轻量简洁，与闪电图形差异明显，也不同于其余行的文件夹、文档、开关、清扫刷与循环箭头。
+- **Alternatives considered**: 聊天气泡；与 `reasoning-reset` 行的卡片图形接近。三条横线；与文档类图标接近。
+
+### Decision 3: 验证方式
+
+- **Decision**: 不新增 SVG 字面值单元测试，依赖既有打包测试与新增隔离实机 Plugins 页图标用例验证两行渲染不同图标。
+- **Rationale**: 宪章原则 II 禁止测试静态文案与资源字面值，前端 UI 资产通过隔离实机验证覆盖。
+- **Alternatives considered**: 在单元测试中断言 SVG 路径字符串；违反宪章原则 II。
+
