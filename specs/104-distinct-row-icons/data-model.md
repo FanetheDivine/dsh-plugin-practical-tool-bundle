@@ -2,7 +2,7 @@
 
 | 资产 | 路径 | 行 | `<title>` | 图形 |
 | --- | --- | --- | --- | --- |
-| 简洁模式图标 | `rows/lite-preset/icon.svg` | 简洁模式（`lite-preset`） | `Concise mode preset` | 蓝紫渐变圆角方块内带缺口羽片、羽轴与羽茎的白色羽毛 |
+| 简洁模式图标 | `rows/lite-preset/icon.svg` | 简洁模式（`lite-preset`） | `Concise mode preset` | 蓝紫渐变圆角方块内带羽枝与羽茎的白色羽毛 |
 | 性能优化图标 | `rows/perf-optimization/icon.svg` | 性能优化（`perf-optimization`） | `Performance optimization` | 蓝紫渐变圆角方块内白色闪电 |
 
 校验规则：
