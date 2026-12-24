@@ -357,12 +357,8 @@ function alphaOf(color) {
 /** 创建会话并打开右侧文件页，返回时文件树已渲染。 */
 async function openFilesPanel(page) {
   if ((await page.locator('[data-sidebar-right-session]').count()) === 0) {
-    const trigger = page.getByRole('button', { name: '选择工作区' });
-    if ((await trigger.count()) > 0) {
-      await trigger.click();
-      await page.getByRole('menuitem').filter({ hasNotText: '添加工作区' }).first().click();
-      await page.waitForTimeout(1200);
-    }
+    await selectWorkspaceDraft();
+    await sendMockPrompt('files panel session');
   }
   const expand = page.locator('[data-sidebar-right-expand]');
   if ((await expand.count()) > 0 && (await expand.first().isVisible())) {
@@ -1069,7 +1065,7 @@ try {
 
   await check('E3 配置面板渲染并实时开关能力', async () => {
     await page.getByRole('button', { name: '插件', exact: true }).click();
-    const bundle = page.getByRole('button', { name: '查看 DSH 实用工具组合包' });
+    const bundle = page.getByRole('button', { name: 'DSH 实用工具组合包', exact: true }).first();
     await bundle.waitFor({ state: 'visible', timeout: 20000 });
     await bundle.click();
     await page.waitForTimeout(1200);
@@ -1253,7 +1249,7 @@ try {
       await back.click();
     } else {
       await page.getByRole('button', { name: '插件', exact: true }).click();
-      const bundle = page.getByRole('button', { name: '查看 DSH 实用工具组合包' });
+      const bundle = page.getByRole('button', { name: 'DSH 实用工具组合包', exact: true }).first();
       await bundle.waitFor({ state: 'visible', timeout: 20000 });
       await bundle.click();
     }

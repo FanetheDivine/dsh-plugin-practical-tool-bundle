@@ -420,11 +420,24 @@ describe('job-background-wait PTC SDK 绑定', () => {
     expect(result).toBe(assembly);
   });
 
-  it('SDK 工具声明识别只匹配顶层属性行', () => {
-    const text =
+  it('SDK 工具声明识别只匹配顶层属性行与新版 tools:sdk 签名行', () => {
+    const legacy =
       'declare const tools: {\n  job_kill: {\n    job_id: string;\n    job_output: string;\n  };\n};';
-    expect(declaresSdkTool(text, 'job_kill')).toBe(true);
-    expect(declaresSdkTool(text, 'job_output')).toBe(false);
+    expect(declaresSdkTool(legacy, 'job_kill')).toBe(true);
+    expect(declaresSdkTool(legacy, 'job_output')).toBe(false);
+
+    const v04Sdk = [
+      'Available `run_code` tool `job_output`:',
+      '',
+      'Read a background job; stop with job_kill.',
+      '```ts',
+      'tools.job_output: (args: {',
+      '  job_id: string;',
+      '}) => Promise<string>',
+      '```',
+    ].join('\n');
+    expect(declaresSdkTool(v04Sdk, 'job_output')).toBe(true);
+    expect(declaresSdkTool(v04Sdk, 'job_kill')).toBe(false);
   });
 });
 
@@ -531,13 +544,21 @@ describe('job_output 作用域影子同步（原生与 PTC）', () => {
     expect(host.registeredTool(JOB_OUTPUT_TOOL_NAME, minimalAgent)).toBeUndefined();
   });
 
-  it('tools.registered 缺失时回退到 tools.get', () => {
+  it('tools.getRegistration 存在时优先调用它，缺失时再回退 registered 与 get', () => {
     const { tool } = makeJobOutputTool();
     const agent = { id: 'a', ctx: {} } as unknown as JobAgentLike;
-    const get = vi.fn(() => tool);
-    const resolved = resolveJobOutput({ get, register: () => () => {} }, agent);
-    expect(resolved).toBe(tool);
-    expect(get).toHaveBeenCalledWith(JOB_OUTPUT_TOOL_NAME, agent);
+    const getRegistration = vi.fn(() => tool);
+    const registered = vi.fn(() => undefined);
+    const get = vi.fn(() => undefined);
+    expect(
+      resolveJobOutput({ getRegistration, registered, get, register: () => () => {} }, agent),
+    ).toBe(tool);
+    expect(getRegistration).toHaveBeenCalledWith(JOB_OUTPUT_TOOL_NAME, agent);
+    expect(registered).not.toHaveBeenCalled();
+    expect(get).not.toHaveBeenCalled();
+
+    const fallback = resolveJobOutput({ get: vi.fn(() => tool), register: () => () => {} }, agent);
+    expect(fallback).toBe(tool);
   });
 
   it('新会话创建、工具变更重同步与销毁释放正常工作且不重复套娃', async () => {

@@ -236,14 +236,19 @@ export function createCompactionConfigService(deps: CompactionConfigDeps): Compa
       return { ok: false, error: 'unavailable', message: 'configEditor unavailable' };
     }
     try {
-      await editor.edit(editorEntry, (current) => ({
-        ...current,
-        compaction: {
-          ...(isRecord(current.compaction) ? current.compaction : {}),
-          thresholdRatio: parsed.thresholdRatio,
-          retainRatio: parsed.retainRatio,
-        },
-      }));
+      await editor.edit(editorEntry, (current) => {
+        const nextCompaction = isRecord(current.compaction) ? { ...current.compaction } : {};
+        delete nextCompaction.compactionRetries;
+        return {
+          ...current,
+          compaction: {
+            ...nextCompaction,
+            retainTail: true,
+            thresholdRatio: parsed.thresholdRatio,
+            retainRatio: parsed.retainRatio,
+          },
+        };
+      });
       override = parsed;
       return { ok: true };
     } catch (error) {

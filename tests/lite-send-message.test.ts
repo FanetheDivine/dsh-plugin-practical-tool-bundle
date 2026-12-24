@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  type AgentLike,
   apply,
   IDENTITY_SECTION,
   identityText,
@@ -30,7 +31,7 @@ interface RegisteredTool {
   };
   execute: (
     args: SendMessageArgs,
-    exec: { agent?: string; signal?: AbortSignal },
+    exec: { agent?: AgentLike; signal?: AbortSignal },
   ) => Promise<{ messageId: string }>;
 }
 
@@ -40,7 +41,7 @@ interface RegisteredContext {
   order: number;
   required: boolean;
   interpolate: boolean;
-  text: (input: { agent?: string }) => string;
+  text: (input: { agent?: AgentLike }) => string;
 }
 
 /** 构造带工具、子代理与提示词服务的 ctx。 */
@@ -49,11 +50,13 @@ function makeHost() {
   const tools: RegisteredTool[] = [];
   const contexts: RegisteredContext[] = [];
   const disposed: string[] = [];
-  const resolveName = vi.fn(async (_sender: string, name: string) => `id:${name}`);
+  const resolveName = vi.fn(
+    async (_sender: AgentLike, name: string, _signal: AbortSignal) => `id:${name}`,
+  );
   const sendMessage = vi.fn(async () => 'message-1');
   const subagents = {
-    namesOf: (agent: string) =>
-      agent === 'lead' ? { self: 'lead' } : { self: agent, parent: 'lead' },
+    namesOf: (agent: AgentLike) =>
+      agent.id === 'lead' ? { self: 'lead' } : { self: agent.id, parent: 'lead' },
     resolveName,
     sendMessage,
   };
@@ -104,15 +107,16 @@ describe('lite-send-message', () => {
     ]);
   });
 
-  it('执行时按名称解析并发送一个文本块', async () => {
+  it('执行时传入 Agent 对象与必传 AbortSignal 解析并发送一个文本块', async () => {
     const host = makeHost();
     apply(host.ctx);
     const tool = host.tools[0] as RegisteredTool;
-    const result = await tool.execute({ agent: 'worker', message: 'hello' }, { agent: 'lead' });
+    const sender = { id: 'lead' };
+    const result = await tool.execute({ agent: 'worker', message: 'hello' }, { agent: sender });
     expect(result).toEqual({ messageId: 'message-1' });
-    expect(host.resolveName).toHaveBeenCalledWith('lead', 'worker', undefined);
+    expect(host.resolveName).toHaveBeenCalledWith(sender, 'worker', expect.any(AbortSignal));
     expect(host.sendMessage).toHaveBeenCalledWith(
-      'lead',
+      sender,
       'id:worker',
       [{ type: 'text', text: 'hello' }],
       { signal: undefined },
@@ -123,9 +127,11 @@ describe('lite-send-message', () => {
     const host = makeHost();
     apply(host.ctx);
     const tool = host.tools[0] as RegisteredTool;
-    await expect(tool.execute({ agent: '', message: 'x' }, { agent: 'lead' })).rejects.toThrow();
     await expect(
-      tool.execute({ agent: 'worker', message: '  ' }, { agent: 'lead' }),
+      tool.execute({ agent: '', message: 'x' }, { agent: { id: 'lead' } }),
+    ).rejects.toThrow();
+    await expect(
+      tool.execute({ agent: 'worker', message: '  ' }, { agent: { id: 'lead' } }),
     ).rejects.toThrow();
     await expect(tool.execute({ agent: 'worker', message: 'x' }, {})).rejects.toThrow();
     expect(host.sendMessage).not.toHaveBeenCalled();
@@ -144,18 +150,18 @@ describe('lite-send-message', () => {
 
   it('身份文本区分根代理与子代理', () => {
     const host = makeHost();
-    expect(identityText(host.subagents, 'lead')).toBe(
+    expect(identityText(host.subagents, { id: 'lead' })).toBe(
       'You are the root agent. Your name is "lead". ' +
         'To message a subagent you started, use send_message({ agent: "<agent-name>", message: "..." }).',
     );
-    expect(identityText(host.subagents, 'agent-1')).toBe(
+    expect(identityText(host.subagents, { id: 'agent-1' })).toBe(
       'You are a subagent delegated by agent "lead".' +
         '\nYour name is "agent-1". To message your parent, use send_message({ agent: "lead", message: "..." }).',
     );
     expect(identityText(host.subagents, undefined)).toBe('');
   });
 
-  it('无法解析代理时给回退文本', () => {
+  it('无法解析代理时给回退文本并只序列化 agent.id', () => {
     const host = makeHost();
     const failing = {
       ...host.subagents,
@@ -163,7 +169,7 @@ describe('lite-send-message', () => {
         throw new Error('unauthorized');
       },
     };
-    expect(identityText(failing, 'orphan')).toBe(
+    expect(identityText(failing, { id: 'orphan' })).toBe(
       'Your agent id is "orphan". Your subagent tree root is unavailable.',
     );
   });
