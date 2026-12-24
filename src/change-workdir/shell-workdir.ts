@@ -28,9 +28,10 @@ const CUSTOM_EXECUTOR_PATTERN = /tool-(?:executor|registry)-(?!native\b)/;
 /** 从 `bash` 与 `pwsh` 参数中移除的工作目录参数名。 */
 export const REMOVED_SHELL_WORKDIR_PARAMETERS = ['workdir'] as const;
 
-/** 宿主工具服务最小接口（兼容 Native `get` 与 PTC `registered`）。 */
+/** 宿主工具服务最小接口（兼容 Native `get` 与 PTC `getRegistration` / `registered`）。 */
 export interface ShellToolsServiceLike {
   get(name: string, scope?: object): ToolDefinitionLike | undefined;
+  getRegistration?(name: string, scope?: object): ToolDefinitionLike | undefined;
   registered?(name: string, scope?: object): ToolDefinitionLike | undefined;
   register(definition: ToolDefinitionLike): () => void;
 }
@@ -72,12 +73,15 @@ function isCustomExecutorAgent(host: ShellHostContext, agent: ShellAgentLike): b
   }
 }
 
-/** 从工具底层读取定义（优先 `registered` 以便覆盖 PTC `tools.*` 绑定）。 */
+/** 从工具底层读取定义（优先 `getRegistration` 以便覆盖 PTC `tools.*` 绑定）。 */
 function resolveShellTool(
   tools: ShellToolsServiceLike,
   toolName: string,
   agent: ShellAgentLike,
 ): ToolDefinitionLike | undefined {
+  if (typeof tools.getRegistration === 'function') {
+    return tools.getRegistration(toolName, agent) ?? tools.get(toolName, agent);
+  }
   if (typeof tools.registered === 'function') {
     return tools.registered(toolName, agent) ?? tools.get(toolName, agent);
   }

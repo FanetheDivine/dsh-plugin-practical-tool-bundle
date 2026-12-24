@@ -17,6 +17,11 @@ export const TOOL_NAME = 'send_message';
 /** 身份上下文段名。 */
 export const IDENTITY_SECTION = 'lite-send-message:identity';
 
+/** 代理实例最小接口。 */
+export interface AgentLike {
+  readonly id: string;
+}
+
 /** 工具参数。 */
 export interface SendMessageArgs {
   readonly agent: string;
@@ -25,7 +30,7 @@ export interface SendMessageArgs {
 
 /** 工具执行上下文。 */
 interface ToolExecution {
-  readonly agent?: string;
+  readonly agent?: AgentLike;
   readonly signal?: AbortSignal;
 }
 
@@ -60,10 +65,10 @@ interface ToolsService {
 
 /** 子代理服务。 */
 export interface SubagentsService {
-  namesOf(agent: string): { self: string; parent?: string };
-  resolveName(sender: string, name: string, signal?: AbortSignal): Promise<string>;
+  namesOf(agent: AgentLike): { self: string; parent?: string };
+  resolveName(sender: AgentLike, name: string, signal: AbortSignal): Promise<string>;
   sendMessage(
-    sender: string,
+    sender: AgentLike,
     target: string,
     content: Array<{ type: 'text'; text: string }>,
     options: { signal?: AbortSignal | undefined },
@@ -77,7 +82,7 @@ interface SystemPromptService {
     order: number;
     required: boolean;
     interpolate: boolean;
-    text: (input: { agent?: string }) => string;
+    text: (input: { agent?: AgentLike }) => string;
   }): () => void;
   getContextOrder(name: 'SUBAGENT_DELEGATION'): number;
 }
@@ -123,13 +128,13 @@ const SEND_MESSAGE: ToolDefinitionBase = {
 };
 
 /** 身份上下文文本。 */
-export function identityText(subagents: SubagentsService, agent: string | undefined): string {
-  if (agent === undefined || agent === '') return '';
+export function identityText(subagents: SubagentsService, agent: AgentLike | undefined): string {
+  if (agent === undefined) return '';
   let names: { self: string; parent?: string };
   try {
     names = subagents.namesOf(agent);
   } catch {
-    return `Your agent id is ${JSON.stringify(agent)}. Your subagent tree root is unavailable.`;
+    return `Your agent id is ${JSON.stringify(agent.id)}. Your subagent tree root is unavailable.`;
   }
   if (names.parent === undefined) {
     return (
@@ -167,10 +172,11 @@ export function apply(ctx: Context): void {
     async execute(args, exec) {
       validateArgs(args);
       const sender = exec.agent;
-      if (sender === undefined || sender === '') {
+      if (sender === undefined) {
         throw new Error('send_message requires a calling agent (exec.agent was undefined)');
       }
-      const target = await host.subagents.resolveName(sender, args.agent, exec.signal);
+      const signal = exec.signal ?? new AbortController().signal;
+      const target = await host.subagents.resolveName(sender, args.agent, signal);
       const messageId = await host.subagents.sendMessage(
         sender,
         target,

@@ -197,12 +197,20 @@ interface SessionsService {
   registerMessageProjection(projection: MessageProjection): () => Promise<void>;
 }
 
-/** `agent/request-error` 恢复点的载荷，只取本行用到的字段。 */
-interface RequestErrorPayload {
+/** `agent/request-finish` 的失败结构最小子集。 */
+interface FailureLike {
+  readonly message?: string | undefined;
+  readonly code?: string | undefined;
+}
+
+/** `agent/request-finish` 恢复点的载荷，只取本行用到的字段。 */
+interface RequestFinishPayload {
   readonly agent: { readonly session: Session };
   readonly turn: number;
   readonly step: number;
-  readonly failure: { readonly message?: string | undefined; readonly code?: string | undefined };
+  readonly reason:
+    | { readonly kind: 'error'; readonly failure: FailureLike }
+    | { readonly kind: string; readonly failure?: FailureLike | undefined };
   readonly signal?: { readonly aborted?: boolean | undefined } | undefined;
 }
 
@@ -212,11 +220,11 @@ interface AgentStatusPayload {
   readonly status: string;
 }
 
-/** 宿主 Events 未声明这两个事件，用本地最小签名订阅。 */
+/** 宿主 Events 未按本行精简字段声明时的最小签名订阅。 */
 interface AgentEvents {
   (
-    name: 'agent/request-error',
-    listener: (payload: RequestErrorPayload, next: () => unknown) => unknown,
+    name: 'agent/request-finish',
+    listener: (payload: RequestFinishPayload, next: () => unknown) => unknown,
   ): unknown;
   (name: 'agent/status', listener: (payload: AgentStatusPayload) => void): unknown;
 }
@@ -274,10 +282,12 @@ export function apply(ctx: Context): void {
 
   const on = ctx.on as unknown as AgentEvents;
 
-  on('agent/request-error', async ({ agent, turn, step, failure, signal }, next) => {
+  on('agent/request-finish', async ({ agent, turn, step, reason, signal }, next) => {
     if (signal?.aborted === true) return next();
-    const reason = classifyReasoningFailure(failure);
-    if (reason === undefined) return next();
+    if (reason.kind !== 'error' || reason.failure === undefined) return next();
+    const failure = reason.failure;
+    const failureReason = classifyReasoningFailure(failure);
+    if (failureReason === undefined) return next();
     const entry = attempts.get(agent) ?? { turn, step, strips: 0 };
     if (entry.turn !== turn || entry.step !== step) {
       entry.turn = turn;
@@ -291,11 +301,15 @@ export function apply(ctx: Context): void {
       if (!installProjection()) return next();
       const seqs = reasoningNodes(agent.session);
       if (seqs.length === 0) return next();
-      appendPluginRecord(agent.session, RESET_RECORD, { seqs, reason, code: failure.code });
+      appendPluginRecord(agent.session, RESET_RECORD, {
+        seqs,
+        reason: failureReason,
+        code: failure.code,
+      });
       entry.strips += 1;
       attempts.set(agent, entry);
       ctx.logger?.warn(
-        `reasoning-reset: dropped reasoning blocks from ${seqs.length} earlier assistant message(s) after "${failure.code}" (${reason}); retrying turn ${turn} step ${step}`,
+        `reasoning-reset: dropped reasoning blocks from ${seqs.length} earlier assistant message(s) after "${failure.code}" (${failureReason}); retrying turn ${turn} step ${step}`,
       );
       return { kind: 'retry' };
     } catch (error) {

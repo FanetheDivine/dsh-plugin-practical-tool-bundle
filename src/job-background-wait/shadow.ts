@@ -27,6 +27,7 @@ export interface JobToolDefinitionLike {
 
 /** 宿主工具服务用到的最小方法集。 */
 export interface JobToolsServiceLike {
+  getRegistration?(name: string, scope?: object): JobToolDefinitionLike | undefined;
   registered?(name: string, scope?: object): JobToolDefinitionLike | undefined;
   get(name: string, scope?: object): JobToolDefinitionLike | undefined;
   register(definition: JobToolDefinitionLike): () => void;
@@ -125,11 +126,14 @@ export function slimJobOutputDefinition<T extends JobToolDefinitionLike>(tool: T
   };
 }
 
-/** 解析指定会话底层可见的 `job_output` 定义，优先走 `registered()` 以同时支持原生与 PTC 预设。 */
+/** 解析指定会话底层可见的 `job_output` 定义，优先走 `getRegistration()` 以同时支持原生与 PTC 预设。 */
 export function resolveJobOutput(
   tools: JobToolsServiceLike,
   agent: JobAgentLike,
 ): JobToolDefinitionLike | undefined {
+  if (typeof tools.getRegistration === 'function') {
+    return tools.getRegistration(JOB_OUTPUT_TOOL_NAME, agent);
+  }
   if (typeof tools.registered === 'function') {
     return tools.registered(JOB_OUTPUT_TOOL_NAME, agent);
   }

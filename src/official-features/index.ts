@@ -290,6 +290,7 @@ function mountCompactionSubplugin(ctx: Context, rawConfig: unknown): () => void 
       if (disposed || plugin === undefined) return;
       try {
         fiber = mountable.plugin?.(plugin, {
+          retainTail: true,
           thresholdRatio: thresholds.thresholdRatio,
           retainRatio: thresholds.retainRatio,
         });

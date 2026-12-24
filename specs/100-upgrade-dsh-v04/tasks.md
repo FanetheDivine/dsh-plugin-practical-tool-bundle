@@ -61,20 +61,20 @@ description: "DSH 0.4.0-alpha.1 升级与实机验证实施任务清单"
 
 > **NOTE: Write/update unit tests FIRST to cover the `0.4.0-alpha.1` contract boundaries before editing implementation**
 
-- [ ] T008 [P] [US2] 在 `tests/agent-optimization.test.ts` 或 `tests/change-workdir.test.ts` 为 `resolveJobOutput` 与 `resolveShellTool` 增加 `tools.getRegistration()` 优先及 PTC `get()` 返回 `undefined` 的纯函数边界测试
-- [ ] T009 [P] [US2] 在 `tests/agent-optimization.test.ts` 为 `declaresSdkTool` 增加 `0.4.0-alpha.1` `tools:sdk` 新格式（``Available `run_code` tool ...`` / `tools.<name>:`）与未声明边界测试
-- [ ] T010 [P] [US2] 在 `tests/reasoning-reset.test.ts` 更新纯函数边界用例，覆盖 `agent/request-finish` 的 `reason.kind === 'error'`、`aborted`、成功完成（不误重试）与 `config.provider` 提取
-- [ ] T011 [P] [US2] 在 `tests/compaction-config.test.ts` 增加写入 `retainRatio` 时必须同时包含 `retainTail: true` 且不包含已移除 `compactionRetries` 的边界用例
-- [ ] T012 [P] [US2] 在 `tests/lite-preset.test.ts`（或新增 `tests/lite-send-message.test.ts`）为 `lite-send-message` 增加 `Agent` 对象入参、无 `exec.signal` 兜底传递 `AbortSignal` 及安全日志边界用例
+- [X] T008 [P] [US2] 在 `tests/agent-optimization.test.ts` 或 `tests/change-workdir.test.ts` 为 `resolveJobOutput` 与 `resolveShellTool` 增加 `tools.getRegistration()` 优先及 PTC `get()` 返回 `undefined` 的纯函数边界测试
+- [X] T009 [P] [US2] 在 `tests/agent-optimization.test.ts` 为 `declaresSdkTool` 增加 `0.4.0-alpha.1` `tools:sdk` 新格式（``Available `run_code` tool ...`` / `tools.<name>:`）与未声明边界测试
+- [X] T010 [P] [US2] 在 `tests/reasoning-reset.test.ts` 更新纯函数边界用例，覆盖 `agent/request-finish` 的 `reason.kind === 'error'`、`aborted`、成功完成（不误重试）与 `config.provider` 提取
+- [X] T011 [P] [US2] 在 `tests/compaction-config.test.ts` 增加写入 `retainRatio` 时必须同时包含 `retainTail: true` 且不包含已移除 `compactionRetries` 的边界用例
+- [X] T012 [P] [US2] 在 `tests/lite-preset.test.ts`（或新增 `tests/lite-send-message.test.ts`）为 `lite-send-message` 增加 `Agent` 对象入参、无 `exec.signal` 兜底传递 `AbortSignal` 及安全日志边界用例
 
 ### Implementation for User Story 2
 
-- [ ] T013 [P] [US2] 更新 `src/job-background-wait/shadow.ts` 的 `resolveJobOutput` 优先使用 `tools.getRegistration('job_output', agent)`
-- [ ] T014 [P] [US2] 更新 `src/change-workdir/shell-workdir.ts` 的 `resolveShellTool` 优先使用 `tools.getRegistration(toolName, agent)`
-- [ ] T015 [P] [US2] 更新 `src/job-background-wait/index.ts` 的 `declaresSdkTool` 同时识别新版 `tools:sdk` 声明格式
-- [ ] T016 [US2] 更新 `src/reasoning-reset/index.ts` 将事件监听从 `agent/request-error` 迁移至 `agent/request-finish` 并正确处理 `RequestFinishPayload` 与 `RequestFinishAction`
-- [ ] T017 [US2] 更新 `src/compaction-config.ts`（及必要时的 `src/official-features/index.ts` / `src/client/compaction-config.tsx`）在配置 `retainRatio` 时写入 `retainTail: true` 并清理 `compactionRetries`
-- [ ] T018 [US2] 更新 `src/lite-send-message/index.ts` 适配 `Agent` 对象类型与 `subagents.resolveName(caller, name, signal)` 必传 `AbortSignal`
+- [X] T013 [P] [US2] 更新 `src/job-background-wait/shadow.ts` 的 `resolveJobOutput` 优先使用 `tools.getRegistration('job_output', agent)`
+- [X] T014 [P] [US2] 更新 `src/change-workdir/shell-workdir.ts` 的 `resolveShellTool` 优先使用 `tools.getRegistration(toolName, agent)`
+- [X] T015 [P] [US2] 更新 `src/job-background-wait/index.ts` 的 `declaresSdkTool` 同时识别新版 `tools:sdk` 声明格式
+- [X] T016 [US2] 更新 `src/reasoning-reset/index.ts` 将事件监听从 `agent/request-error` 迁移至 `agent/request-finish` 并正确处理 `RequestFinishPayload` 与 `RequestFinishAction`
+- [X] T017 [US2] 更新 `src/compaction-config.ts`（及必要时的 `src/official-features/index.ts` / `src/client/compaction-config.tsx`）在配置 `retainRatio` 时写入 `retainTail: true` 并清理 `compactionRetries`
+- [X] T018 [US2] 更新 `src/lite-send-message/index.ts` 适配 `Agent` 对象类型与 `subagents.resolveName(caller, name, signal)` 必传 `AbortSignal`
 
 **Checkpoint**: 全部后端适配通过纯函数单测与 `pnpm check`。
 

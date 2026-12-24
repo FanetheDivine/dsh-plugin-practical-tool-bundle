@@ -46,7 +46,11 @@ export const PTC_SDK_SECTION = 'tools:sdk';
  */
 export function declaresSdkTool(text: string, toolName: string): boolean {
   const escaped = toolName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^[ \\t]{2}${escaped}(?:\\?)?\\s*:`, 'm').test(text);
+  const quoted = JSON.stringify(toolName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(
+    `(?:^[ \\t]{2}${escaped}(?:\\?)?\\s*:|^tools\\.${escaped}\\s*:|^tools\\[${quoted}\\]\\s*:)`,
+    'm',
+  ).test(text);
 }
 
 /** 插件名，与 cordis.patch.yml 的行 id 一致。 */

@@ -463,7 +463,7 @@ function makeShellShadowHost(options: { readonly presetModule?: string } = {}) {
     ctx: ReturnType<typeof makeCtx> & {
       tools: {
         get(name: string): MockShellTool | undefined;
-        registered(name: string): MockShellTool | undefined;
+        getRegistration(name: string): MockShellTool | undefined;
         register(def: MockShellTool): () => void;
       };
     };
@@ -477,7 +477,7 @@ function makeShellShadowHost(options: { readonly presetModule?: string } = {}) {
       if (isPtc) return undefined;
       return scope?.ownTools?.get(name) ?? baseTools.get(name);
     },
-    registered(name: string, scope?: { ownTools?: Map<string, MockShellTool> }) {
+    getRegistration(name: string, scope?: { ownTools?: Map<string, MockShellTool> }) {
       return scope?.ownTools?.get(name) ?? baseTools.get(name);
     },
     register(def: MockShellTool) {
@@ -544,7 +544,7 @@ function makeShellShadowHost(options: { readonly presetModule?: string } = {}) {
     const agentCtx = makeCtx();
     const scopedTools = {
       get: (name: string) => (isPtc ? undefined : (ownTools.get(name) ?? baseTools.get(name))),
-      registered: (name: string) => ownTools.get(name) ?? baseTools.get(name),
+      getRegistration: (name: string) => ownTools.get(name) ?? baseTools.get(name),
       register: (def: MockShellTool) => {
         if (ownTools.has(def.name)) {
           throw new Error(`tool "${def.name}" is already registered in this scope`);
@@ -622,7 +622,7 @@ describe('bash 与 pwsh 的 workdir 移除及多能力协调', () => {
 
     apply(ptcHost.ctx);
     applySlimToolSchema(ptcHost.ctx);
-    const ptcBash = ptcAgent.ctx.tools.registered('bash');
+    const ptcBash = ptcAgent.ctx.tools.getRegistration('bash');
     expect(ptcBash?.parameters.properties.workdir).toBeUndefined();
     expect(ptcBash?.parameters.properties.sandbox_permissions).toBeDefined();
     expect(ptcBash?.parameters.properties.description).toBeDefined();

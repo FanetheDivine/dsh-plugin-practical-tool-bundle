@@ -394,11 +394,15 @@ describe('apply', () => {
     const fake = makeHost();
     apply(fake.ctx);
     const session = sessionWithReasoning();
-    const emitted = await fake.emit('agent/request-error', {
+    const emitted = await fake.emit('agent/request-finish', {
       agent: { session },
       turn: 2,
       step: 3,
-      failure: { code: 'INVALID_REQUEST', message: 'Invalid `signature` in `thinking` block' },
+      config: { provider: 'anthropic' },
+      reason: {
+        kind: 'error',
+        failure: { code: 'INVALID_REQUEST', message: 'Invalid `signature` in `thinking` block' },
+      },
       signal: { aborted: false },
     });
     expect(emitted.result).toEqual({ kind: 'retry' });
@@ -417,34 +421,50 @@ describe('apply', () => {
       agent: { session: sessionWithReasoning() },
       turn: 2,
       step: 3,
-      failure: { code: 'invalid_encrypted_content', message: 'could not be decrypted' },
+      config: { provider: 'openai' },
+      reason: {
+        kind: 'error',
+        failure: { code: 'invalid_encrypted_content', message: 'could not be decrypted' },
+      },
     };
-    await fake.emit('agent/request-error', payload);
+    await fake.emit('agent/request-finish', payload);
     host.appendPluginRecord.mockClear();
-    const second = await fake.emit('agent/request-error', payload);
+    const second = await fake.emit('agent/request-finish', payload);
     expect(second.result).toBe('next');
     expect(second.next).toHaveBeenCalledTimes(1);
     expect(host.appendPluginRecord).not.toHaveBeenCalled();
   });
 
-  it('非目标错误直接 next', async () => {
+  it('非错误 finish reason（stop/tool-calls/aborted）或非目标错误直接 next', async () => {
     const fake = makeHost();
     apply(fake.ctx);
-    const emitted = await fake.emit('agent/request-error', {
-      agent: { session: sessionWithReasoning() },
-      turn: 1,
-      step: 1,
-      failure: { code: 'INVALID_REQUEST', message: 'bad request' },
-    });
-    expect(emitted.result).toBe('next');
-    expect(emitted.next).toHaveBeenCalledTimes(1);
+    for (const reason of [
+      { kind: 'stop' },
+      { kind: 'tool-calls' },
+      { kind: 'max-tokens' },
+      {
+        kind: 'aborted',
+        failure: { code: 'INVALID_REQUEST', message: 'Invalid `signature` in `thinking` block' },
+      },
+      { kind: 'error', failure: { code: 'INVALID_REQUEST', message: 'bad request' } },
+    ]) {
+      const emitted = await fake.emit('agent/request-finish', {
+        agent: { session: sessionWithReasoning() },
+        turn: 1,
+        step: 1,
+        config: { provider: 'anthropic' },
+        reason,
+      });
+      expect(emitted.result).toBe('next');
+      expect(emitted.next).toHaveBeenCalledTimes(1);
+    }
     expect(host.appendPluginRecord).not.toHaveBeenCalled();
   });
 
   it('没有带推理块的助手消息时直接 next', async () => {
     const fake = makeHost();
     apply(fake.ctx);
-    const emitted = await fake.emit('agent/request-error', {
+    const emitted = await fake.emit('agent/request-finish', {
       agent: {
         session: makeSession({
           nodes: [1],
@@ -453,7 +473,11 @@ describe('apply', () => {
       },
       turn: 1,
       step: 1,
-      failure: { code: 'INVALID_REQUEST', message: 'Invalid `signature` in `thinking` block' },
+      config: { provider: 'anthropic' },
+      reason: {
+        kind: 'error',
+        failure: { code: 'INVALID_REQUEST', message: 'Invalid `signature` in `thinking` block' },
+      },
     });
     expect(emitted.result).toBe('next');
     expect(host.appendPluginRecord).not.toHaveBeenCalled();
@@ -467,12 +491,16 @@ describe('apply', () => {
       agent,
       turn: 5,
       step: 6,
-      failure: { code: 'INVALID_REQUEST', message: 'Invalid `signature` in `thinking` block' },
+      config: { provider: 'anthropic' },
+      reason: {
+        kind: 'error',
+        failure: { code: 'INVALID_REQUEST', message: 'Invalid `signature` in `thinking` block' },
+      },
     };
-    const first = await fake.emit('agent/request-error', payload);
+    const first = await fake.emit('agent/request-finish', payload);
     expect(first.result).toEqual({ kind: 'retry' });
     await fake.emit('agent/status', { agent, status: 'idle' });
-    const second = await fake.emit('agent/request-error', payload);
+    const second = await fake.emit('agent/request-finish', payload);
     expect(second.result).toEqual({ kind: 'retry' });
     expect(host.appendPluginRecord).toHaveBeenCalledTimes(2);
   });

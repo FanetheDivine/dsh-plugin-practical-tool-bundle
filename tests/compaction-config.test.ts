@@ -179,10 +179,10 @@ describe('compaction-config 路由与持久化', () => {
     });
   });
 
-  it('POST 通过 configEditor 写入新值并保留 worktree 等其他配置字段', async () => {
+  it('POST 通过 configEditor 写入 retainTail: true 与新值，清理 compactionRetries 并保留其他配置字段', async () => {
     const { post, editCalls, getStoredConfig } = harness({
       initialConfig: {
-        compaction: { thresholdRatio: 0.4, retainRatio: 0.05 },
+        compaction: { thresholdRatio: 0.4, retainRatio: 0.05, compactionRetries: 3 },
         worktree: { directory: 'worktrees' },
       },
     });
@@ -197,12 +197,12 @@ describe('compaction-config 路由与持久化', () => {
     expect(body.config).toEqual({ thresholdRatio: 0.55, retainRatio: 0.1 });
     expect(editCalls).toEqual([
       {
-        compaction: { thresholdRatio: 0.55, retainRatio: 0.1 },
+        compaction: { retainTail: true, thresholdRatio: 0.55, retainRatio: 0.1 },
         worktree: { directory: 'worktrees' },
       },
     ]);
     expect(getStoredConfig()).toEqual({
-      compaction: { thresholdRatio: 0.55, retainRatio: 0.1 },
+      compaction: { retainTail: true, thresholdRatio: 0.55, retainRatio: 0.1 },
       worktree: { directory: 'worktrees' },
     });
   });
