@@ -77,6 +77,24 @@
 
 ---
 
+## Phase 5: User Story 4 - Windows 顶部路径栏分隔符一致性（Issue I-001） (Priority: P2)
+
+**Goal**: 在 `path-bar-edit.tsx` 归一化 Windows 盘符与 UNC 路径展示分隔符为 ``，消除文件预览打开期间顶部路径栏先 `/` 后 `` 的跳变。
+
+**Independent Test**: 运行 `pnpm test:code tests/client-path-bar-edit.test.ts` 验证 `normalizePathBarDisplayPath` 正常与边界输入输出；在运行中的隔离实机 GUI 中观测新开预览 Tab 全过程路径栏值无 `/` 跳变。
+
+### Tests for User Story 4
+
+- [ ] T012 [US4] 在 `tests/client-path-bar-edit.test.ts` 新增 `normalizePathBarDisplayPath` 单元测试，覆盖 Windows 盘符路径、混合分隔符、盘符根目录、UNC 路径、POSIX 路径、相对路径与空值边界
+
+### Implementation for User Story 4
+
+- [ ] T013 [US4] 在 `src/client/sidebar-file-tools/path-bar-edit.tsx` 实现 `normalizePathBarDisplayPath` 并在 `resolvePathBarLabelText` 中调用
+- [ ] T014 [US4] 更新 `docs/how-it-works.md` 中的路径栏展示归一化说明并标记 `specs/105-md-initial-line-highlight/issues.md` 中 `I-001` 为 `Resolved`
+- [ ] T015 [US4] 运行 `pnpm format && pnpm run full-check` 确认退出码为 0，并在运行中的隔离实机 DSH GUI（HMR 热更新后）验证打开新文件预览标签页期间顶部 `[data-dsh-sft-path-input]` 始终保持反斜杠无跳变
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1 (US1)**: 无前置依赖，完成后即解决核心跨会话 `tabId` 碰撞（MVP）。

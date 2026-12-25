@@ -34,3 +34,9 @@
 - **Decision**: 在 `MarkdownLineHighlighter` 的 `reveal` 分支先对空文档（`eof` 且 `resolveMarkdownLineTarget` 返回 `undefined`）直接结算，其余情况在双帧等待宿主滚动恢复后，以最多 30 帧的 `requestAnimationFrame` 窗口重试定位 `[data-document-markdown]` 与执行 `revealMarkdownRenderedLine`，仅在返回 `true` 时调用 `lineNavigationTracker.commit`。`EditableDocumentBody` 的草稿渲染预览分支同步采用返回值校验后再提交。
 - **Rationale**: 防止渲染正文晚一帧挂载时提前吞掉 `revision` 或静默放弃首次高亮，同时保持有界重试避免无限帧循环。
 - **Alternatives considered**: 延长固定延时 `setTimeout`——引入不稳定等待且在慢帧环境下仍可能失配。
+
+### Decision 4: 顶部路径栏对 Windows 盘符与 UNC 路径统一归一化为 `` 展示（Issue I-001）
+
+- **Decision**: 在 `src/client/sidebar-file-tools/path-bar-edit.tsx` 新增纯函数 `normalizePathBarDisplayPath(rawPath)` 并在 `resolvePathBarLabelText` 中调用，将 Windows 盘符路径与 UNC 路径内的 `/` 替换为 ``，其余 POSIX 路径、相对路径与空串保持不变。
+- **Rationale**: 宿主 `TextPreview.tsx` 在 `useResource<'file'>` 的 `stat` 完成前以 `file.path`（URI 解析出的 `/` 路径）渲染 `PathLabel`，`stat` 完成后再替换为 `meta.value.absolutePath`（Windows 原生 `` 路径）。在 `resolvePathBarLabelText` 入口完成展示归一化后，首次渲染值与 `stat` 返回值字符完全一致，消除斜杠跳变且避免多余重渲染。
+- **Alternatives considered**: 等待 `meta` 返回后再挂载路径输入框——会暴露宿主原 `PathLabel` 的 `/` 路径，反而出现更明显的闪烁。

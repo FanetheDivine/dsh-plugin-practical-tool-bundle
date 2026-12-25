@@ -54,6 +54,8 @@
 | `src/client/sidebar-file-tools/line-navigation.ts` | `resolveNavigationKey(tabId, resourceAddress)` | 双非空组合键；同 `tabId` 不同会话 `resourceAddress` 隔离；同 `resourceAddress` 不同 `tabId` 隔离；`tabId` 为空/空白/`undefined` 回退 `addr:`；`resourceAddress` 为空/空白回退 `tab:`；两端空白裁剪 |
 | `src/client/sidebar-file-tools/line-navigation.ts` | `LineNavigationTracker.bindSignal(key, signal)` | `signal` 为 `undefined` 安全跳过；`signal` 中止后自动清理 `handled` 与 `fallbackLine` 并允许 `revision: 1` 重新 `reveal`；已中止 `signal` 立即清理；同 `(key, signal)` 重复绑定幂等；同 `key` 换绑新 `signal` 解除旧监听并清空旧状态；`clear(key)` 与 `reset()` 后旧 `signal` 中止不再误删新写入记录 |
 
+| `src/client/sidebar-file-tools/path-bar-edit.tsx` | `normalizePathBarDisplayPath(rawPath)` | Windows 盘符路径（`/`、混合分隔符、盘符根目录）统一转为 ``；UNC 路径统一转为 ``；POSIX 绝对路径、相对路径、空串与纯空白保持原样 |
+
 ## Real-Device Isolation Scenarios
 
 在四重隔离实机 DSH `0.4.0-alpha.1` 中验证以下场景（详见 [quickstart.md](./quickstart.md)）：

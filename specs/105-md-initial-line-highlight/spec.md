@@ -56,6 +56,21 @@
 
 ---
 
+### User Story 4 - Windows 顶部路径栏打开文件与目录时直接展示原生反斜杠路径（Issue I-001） (Priority: P2)
+
+在 Windows 环境下，用户打开文档预览标签页或自定义目录浏览标签页时，右侧栏顶部常驻路径输入框自首次挂载起统一以反斜杠（``）展示 Windows 盘符路径与 UNC 路径，在宿主文件 `stat` 返回前后保持文本一致，消除先展示 `/` 后跳变为 `` 的视觉闪烁；POSIX 路径与相对路径保持 `/` 原样展示。
+
+**Why this priority**: 消除 Windows 下每次打开文件预览顶部路径栏肉眼可见的分隔符跳变，并统一文件预览与目录浏览的路径栏展示风格。
+
+**Independent Test**: 纯 Node 运行 `pnpm test:code tests/client-path-bar-edit.test.ts` 验证 `normalizePathBarDisplayPath` 对 Windows 盘符路径、UNC 路径、混合分隔符、POSIX 路径与相对路径的处理；在隔离实机 DSH 中监控打开文档预览标签页全过程，确认路径栏输入值从未出现 `/` 形式的 Windows 盘符路径。
+
+**Acceptance Scenarios**:
+
+1. **[Unit: Function I/O] Given** Windows 盘符路径（含 `/`、混合分隔符或驱动器根路径）与 UNC 路径，**When** 调用 `normalizePathBarDisplayPath`，**Then** 统一转换为反斜杠 ``；POSIX 绝对路径、相对路径与空字符串保持原样返回。
+2. **[Real-Device: DSH] Given** Windows 隔离实机 DSH 点击打开新的 Markdown 或代码文件预览标签页，**When** 从标签页首次渲染到文件 `stat` 返回完成期间持续观测顶部 `[data-dsh-sft-path-input]` 的 `value`，**Then** 每次观测值均以反斜杠 `` 分隔，不出现先 `/` 后 `` 的跳变。
+
+---
+
 ### Edge Cases
 
 - **空白或缺失 `tabId`**：`tabId` 为 `undefined` 或全空白字符串时，`resolveNavigationKey` 回退使用 `resourceAddress`，保持向后兼容。
@@ -74,7 +89,8 @@
 - **FR-003**: `MarkdownLineHighlighter` 与 `EditableDocumentBody` MUST 向 `useTabInfo()` 读取 `tab.id`、`tab.contentId` / `resourceAddress` 与 `tab.signal`，使用会话隔离的导航键并绑定生命周期清理。
 - **FR-004**: `MarkdownLineHighlighter` MUST 在目标渲染容器 `[data-document-markdown]` 就绪且 `revealMarkdownRenderedLine` 返回成功后才调用 `lineNavigationTracker.commit`，在容器尚未挂载时于有限动画帧内重试。
 - **FR-005**: 保持单会话内同 `revision` 切标签页重挂不重复高亮、重复点击同行号立即重启渐隐动画以及既有 Markdown 格式保留语义不变。
-- **FR-006**: 同步更新 `tests/client-sidebar-line-navigation.test.ts` 与 `docs/how-it-works.md` 中关于跨会话导航键隔离与生命周期清理的说明。
+- **FR-006**: 同步更新 `tests/client-sidebar-line-navigation.test.ts`、`tests/client-path-bar-edit.test.ts` 与 `docs/how-it-works.md` 中关于跨会话导航键隔离、生命周期清理与路径栏分隔符归一化的说明。
+- **FR-007**: `path-bar-edit.tsx` MUST 提供纯函数 `normalizePathBarDisplayPath(rawPath)` 并在 `resolvePathBarLabelText` 中调用，将 Windows 盘符路径与 UNC 路径的分隔符统一规范为 ``，POSIX 路径、相对路径与空字符串保持原样，消除宿主 `stat` 返回前后顶部路径栏的斜杠跳变。
 
 ### Key Entities
 
@@ -87,7 +103,8 @@
 
 - **SC-001**: 在隔离实机 DSH 中，先在会话 1 打开任意文件占用 `tab2`，再切至会话 2 首次点击 Markdown 第 60-70 行引用链接，首次点击即 100% 在渲染态展示、滚动至目标元素顶部并施加 2 秒渐隐高亮。
 - **SC-002**: 在隔离实机 DSH 中，跨会话首次点击代码文件行号引用、关闭后重开 Markdown 标签页点击行号引用均首次生效，同标签页切换重挂 0 次误触发高亮。
-- **SC-003**: `tests/client-sidebar-line-navigation.test.ts` 完整覆盖跨会话同 `tabId` 隔离、同文件多标签页隔离、缺省参数回退及 `AbortSignal` 生命周期清理边界，`pnpm format && pnpm run full-check` 退出码为 0。
+- **SC-003**: `tests/client-sidebar-line-navigation.test.ts` 与 `tests/client-path-bar-edit.test.ts` 完整覆盖全部新增纯函数正常与边界分支，`pnpm format && pnpm run full-check` 退出码为 0。
+- **SC-004**: 在 Windows 隔离实机 DSH 中打开文档预览标签页全过程，顶部路径输入框 `[data-dsh-sft-path-input]` 首次挂载即展示 `` 分隔的原生路径，0 次出现从 `/` 跳变为 ``。
 
 ## Assumptions
 
