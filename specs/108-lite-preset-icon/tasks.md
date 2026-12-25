@@ -23,9 +23,9 @@
 
 **Purpose**: 在四重隔离的真实 DSH 宿主中验证 Plugins 页图标渲染，完成测试合规审查与变更日志记录。
 
-- [ ] T003 执行 `.dsh/skills/real-device-test/SKILL.md` 四重隔离实机验证（`setup-env.sh`、`run-test.mjs`、`gui-up.sh`、`browser-test.mjs`、`gui-down.sh --clean`），核对 `E5 简洁模式与性能优化行显示不同图标` 与 `C4 控制台无 error` 通过，并人工审视实机截图 `e5-row-icons.png`
-- [ ] T004 按 `.specify/constitution.md` 原则 III 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次图标调整条目
-- [ ] T005 对照 `.specify/constitution.md` 原则 II、IV、V 复核变更与测试范围，并再次运行 `pnpm format && pnpm run full-check` 确认退出码为 0
+- [X] T003 执行 `.dsh/skills/real-device-test/SKILL.md` 四重隔离实机验证（`setup-env.sh`、`run-test.mjs`、`gui-up.sh`、`browser-test.mjs`、`gui-down.sh --clean`），核对 `E5 简洁模式与性能优化行显示不同图标` 与 `C4 控制台无 error` 通过，并人工审视实机截图 `e5-row-icons.png`
+- [X] T004 按 `.specify/constitution.md` 原则 III 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次图标调整条目
+- [X] T005 对照 `.specify/constitution.md` 原则 II、IV、V 复核变更与测试范围，并再次运行 `pnpm format && pnpm run full-check` 确认退出码为 0
 
 ---
 
