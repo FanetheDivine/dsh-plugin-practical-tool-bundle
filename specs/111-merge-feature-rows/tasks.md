@@ -93,6 +93,7 @@
 - [X] T024 审查本次新增与修改的全部测试文件与实机脚本是否符合宪章原则 II 与原则 VII，并运行 `pnpm format && pnpm run full-check` 确认退出码为 `0`
 - [X] T025 按 `.dsh/skills/real-device-test/SKILL.md` 执行隔离真实 DSH 宿主全量实机测试（`run-test.mjs` + `browser-test.mjs`），用 `read_image` 核验 Plugins 页展开列表与「体验优化」「小工具」新行配置页截图质量，完成后清理隔离 GUI 进程
 - [X] T026 [I-001] 更新 `rows/experience-optimization/locale/{zh,en}.json` 与 `rows/widgets/locale/{zh,en}.json` 描述文案并通过 `pnpm format && pnpm run full-check`
+- [X] T027 [I-002] 精简 `README.md` 中「体验优化」与「小工具」两节条目，仅保留冒号前的概述并通过 `pnpm format && pnpm run full-check`
 
 ---
 
