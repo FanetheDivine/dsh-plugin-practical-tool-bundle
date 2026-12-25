@@ -51,11 +51,11 @@ description: "Task list for syncing template v0.0.5 workflow and real-device-tes
 
 ### Implementation for User Story 2
 
-- [ ] T008 [P] [US2] 同步 `#!/usr/bin/env bash`、`--help`、`--profile` 与默认 `$PWD`，更新直调打印示例，并保留无根行 `config` 补丁、`src/sample.ts` 与 `export RDT_PRIMARY_REPO` 定制 in `.dsh/skills/real-device-test/scripts/setup-env.sh`
-- [ ] T009 [P] [US2] 同步 `#!/usr/bin/env bash`、`--help`、默认 `RDT_PROFILE` 与内部直调 `gui-down.sh`，并保留 `DSH_PRACTICAL_TOOLS_PROBE=1` 注入定制 in `.dsh/skills/real-device-test/scripts/gui-up.sh`
-- [ ] T010 [P] [US2] 同步 `#!/usr/bin/env bash`、`--help`、默认 `RDT_PROFILE`、`--clean` 隔离不变量校验与删除逻辑，并补齐 Git `100755` 可执行位 in `.dsh/skills/real-device-test/scripts/gui-down.sh`
-- [ ] T011 [P] [US2] 更新第 19 行 `RDT_GUI_URL` 错误提示为直接调用路径并保留组合包全部浏览器用例 in `.dsh/skills/real-device-test/scripts/browser-test.mjs`
-- [ ] T012 [US2] 验证 `setup-env.sh --help`、`gui-up.sh --help`、`gui-down.sh --help` 与 `gui-down.sh --clean` 正常清理及安全拦截行为（依赖 T008–T011）
+- [X] T008 [P] [US2] 同步 `#!/usr/bin/env bash`、`--help`、`--profile` 与默认 `$PWD`，更新直调打印示例，并保留无根行 `config` 补丁、`src/sample.ts` 与 `export RDT_PRIMARY_REPO` 定制 in `.dsh/skills/real-device-test/scripts/setup-env.sh`
+- [X] T009 [P] [US2] 同步 `#!/usr/bin/env bash`、`--help`、默认 `RDT_PROFILE` 与内部直调 `gui-down.sh`，并保留 `DSH_PRACTICAL_TOOLS_PROBE=1` 注入定制 in `.dsh/skills/real-device-test/scripts/gui-up.sh`
+- [X] T010 [P] [US2] 同步 `#!/usr/bin/env bash`、`--help`、默认 `RDT_PROFILE`、`--clean` 隔离不变量校验与删除逻辑，并补齐 Git `100755` 可执行位 in `.dsh/skills/real-device-test/scripts/gui-down.sh`
+- [X] T011 [P] [US2] 更新第 19 行 `RDT_GUI_URL` 错误提示为直接调用路径并保留组合包全部浏览器用例 in `.dsh/skills/real-device-test/scripts/browser-test.mjs`
+- [X] T012 [US2] 验证 `setup-env.sh --help`、`gui-up.sh --help`、`gui-down.sh --help` 与 `gui-down.sh --clean` 正常清理及安全拦截行为（依赖 T008–T011）
 
 **Checkpoint**: 实机测试脚本直接调用、安全清理与组合包定制全部验证通过。
 
