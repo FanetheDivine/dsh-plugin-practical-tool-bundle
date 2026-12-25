@@ -12,9 +12,9 @@
 
 ### Implementation for User Story 1
 
-- [ ] T001 [P] [US1] 更新英文行元数据：`rows/agent-optimization/locale/en.json`、`rows/claude-skills/locale/en.json`、`rows/official-features/locale/en.json`、`rows/perf-optimization/locale/en.json`、`rows/sidebar-file-tools/locale/en.json` 与 `rows/sweeper/locale/en.json` 对齐 `spec.md` FR-001 约定的标题与精简单句描述
-- [ ] T002 [P] [US1] 同步用户文档与实机定位：更新 `README.md` 章节标题为 `## Agent 优化` 与 `## Claude Skill`，并更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 第 1103 行按钮定位为 `'配置 Agent 优化'`
-- [ ] T003 [US1] 运行 `pnpm format && pnpm run full-check` 验证类型检查、Biome lint、源码单测、构建与 `tests/package-pack.test.ts` 打包回归全部以退出码 `0` 通过（依赖 T001、T002）
+- [X] T001 [P] [US1] 更新英文行元数据：`rows/agent-optimization/locale/en.json`、`rows/claude-skills/locale/en.json`、`rows/official-features/locale/en.json`、`rows/perf-optimization/locale/en.json`、`rows/sidebar-file-tools/locale/en.json` 与 `rows/sweeper/locale/en.json` 对齐 `spec.md` FR-001 约定的标题与精简单句描述
+- [X] T002 [P] [US1] 同步用户文档与实机定位：更新 `README.md` 章节标题为 `## Agent 优化` 与 `## Claude Skill`，并更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 第 1103 行按钮定位为 `'配置 Agent 优化'`
+- [X] T003 [US1] 运行 `pnpm format && pnpm run full-check` 验证类型检查、Biome lint、源码单测、构建与 `tests/package-pack.test.ts` 打包回归全部以退出码 `0` 通过（依赖 T001、T002）
 
 **Checkpoint**: 全部功能行中英文元数据对齐完成，源码、构建与打包全量门禁通过。
 

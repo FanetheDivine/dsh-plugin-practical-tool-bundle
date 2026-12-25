@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Performance optimization",
-    "description": "Disables fade and transition animations when toggling the left and right sidebars and keeps terminal tabs connected across tab switches to reduce layout reflows and reconnects."
+    "description": "Optimizes DSH speed and memory usage."
   }
 }

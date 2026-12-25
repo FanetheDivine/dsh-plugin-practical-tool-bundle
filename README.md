@@ -8,7 +8,7 @@
 
 可视化地配置和关闭官方插件。
 
-## Agent优化
+## Agent 优化
 
 - 修剪工具 Schema
 - 用 Git Bash 替代 pwsh
@@ -31,7 +31,7 @@
 
 关闭左右侧边栏开关渐变与过渡动画，并保持终端标签页连接。
 
-## 加载项目 Claude 技能
+## Claude Skill
 
 自动读取项目 `.claude/skills` 目录中的技能。
 
