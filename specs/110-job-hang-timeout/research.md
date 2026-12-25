@@ -15,3 +15,17 @@
 - 后台任务等待能力归属 `agent-optimization` 功能行（`src/agent-optimization/index.ts`，选项 `jobBackgroundWait`，默认开启），机制说明位于 `docs/how-it-works.md`，界面文案位于 `src/client/locales.ts` 与 `rows/agent-optimization/locale/`。
 - `tests/job-background-wait.test.ts` 已按 `.specify/constitution.md` 原则 II 覆盖 `replaceJobRule`、可见性判定、`job_output` 裁剪与停用回退行为，不含对提示词原文的逐字断言。
 - 全仓库排查确认 `src/codex-behavior/prompts.ts` 与 `src/bash-instead-of-pwsh/` 不包含 `## Background jobs` 规则段。
+
+## Technical Decisions
+
+### Decision 1: 提示词改动范围与文本结构
+
+- **Decision**: 仅更新 `src/job-background-wait/rule.ts` 的 `JOB_WAIT_RULE` 常量及文件注释，保持 `HOST_SECTION_NAME`、`JOB_TOOL_NAMES`、`JOB_OUTPUT_TOOL_NAME`、`REMOVED_JOB_OUTPUT_PARAMETERS`、`JOB_OUTPUT_DESCRIPTION`、`src/job-background-wait/index.ts` 与 `src/job-background-wait/shadow.ts` 不变。
+- **Rationale**: 宿主 `tool:jobs` 段落注入、可见性判定、`job_output` 参数裁剪与停用回退逻辑均已稳定运行，只更新 `JOB_WAIT_RULE` 即可以最小改动满足用户确定的六条规则顺序与防卡死要求。
+- **Alternatives considered**: 同步改写 `JOB_OUTPUT_DESCRIPTION` 或 `bash`/`pwsh` 工具描述；规则职责已在 `JOB_WAIT_RULE` 与工具描述间分离，重复写入工具描述会增加提示词冗余，因此不采纳。
+
+### Decision 2: 单元测试与实机验证边界
+
+- **Decision**: 保持 `tests/job-background-wait.test.ts` 的纯函数行为验证（替换生效、段落位置与唯一性、原生与 PTC 可见性判定、不可见会话豁免、`job_output` 裁剪与停用回退），不新增违反宪章原则 II 的提示词原文静态断言，也不触发非必要的隔离实机测试。
+- **Rationale**: 本次变更仅涉及后端静态字符串常量，不改动前端 UI、DOM、宿主装载契约或前后端 HTTP 通信；`pnpm format && pnpm run full-check` 可完整覆盖类型检查、lint、源码单测、构建与产物打包校验。
+- **Alternatives considered**: 在单测中逐字断言 `JOB_WAIT_RULE` 英文全文，或新增隔离实机浏览器会话；前者直接违反宪章原则 II，后者无新增装载或通信逻辑，留作按需复核。
