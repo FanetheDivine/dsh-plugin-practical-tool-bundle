@@ -161,19 +161,21 @@ describe('startRowWatch', () => {
       sweeper: true,
       restart: true,
       officialFeatures: true,
-      perfOptimization: true,
+      disableTransitions: true,
+      keepTerminalMounted: true,
     });
     vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
       installSweeper: () => undefined,
       installRestart: () => undefined,
       installOfficialFeatures: () => undefined,
-      installPerfOptimization: () => undefined,
+      installDisableTransitions: () => undefined,
+      installKeepTerminalMounted: () => undefined,
     });
     const { ctx, mounted } = makeWatchCtx();
 
     const stop = startRowWatch(ctx, mock.env);
     await flushMicrotasks();
-    expect(mounted).toHaveLength(4);
+    expect(mounted).toHaveLength(5);
     expect(mounted.map((item) => item.name)).toContain(
       'dsh-plugin-practical-tool-bundle/officialFeatures',
     );
@@ -183,7 +185,7 @@ describe('startRowWatch', () => {
   });
 
   it('按需加载返回前若行状态已变为 false 则放弃挂载', async () => {
-    const mock = makeWatchEnv({ sweeper: true, restart: false, perfOptimization: false });
+    const mock = makeWatchEnv({ sweeper: true, restart: false, disableTransitions: false });
     let resolveLoad: ((val: { installSweeper: () => void }) => void) | undefined;
     vi.spyOn(chunkLoader, 'loadClientChunk').mockImplementation(
       () =>
@@ -197,7 +199,7 @@ describe('startRowWatch', () => {
     await flushMicrotasks();
     expect(resolveLoad).toBeDefined();
 
-    mock.setRows({ sweeper: false, restart: false, perfOptimization: false });
+    mock.setRows({ sweeper: false, restart: false, disableTransitions: false });
     mock.emit('focus');
     await flushMicrotasks();
 
@@ -207,11 +209,16 @@ describe('startRowWatch', () => {
     stop();
   });
 
-  it('按需装卸 agentOptimization 与 perfOptimization 分包', async () => {
-    const mock = makeWatchEnv({ agentOptimization: true, perfOptimization: true });
+  it('按需独立装卸 experienceOptimization、disableTransitions 与 keepTerminalMounted', async () => {
+    const mock = makeWatchEnv({
+      experienceOptimization: true,
+      disableTransitions: true,
+      keepTerminalMounted: true,
+    });
     const spy = vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
-      installAgentOptimization: () => undefined,
-      installPerfOptimization: () => undefined,
+      installExperienceOptimization: () => undefined,
+      installDisableTransitions: () => undefined,
+      installKeepTerminalMounted: () => undefined,
     });
     const { ctx, mounted } = makeWatchCtx();
 
@@ -219,13 +226,30 @@ describe('startRowWatch', () => {
     await flushMicrotasks();
 
     expect(mounted.map((item) => item.name)).toEqual([
-      'dsh-plugin-practical-tool-bundle/agentOptimization',
-      'dsh-plugin-practical-tool-bundle/perfOptimization',
+      'dsh-plugin-practical-tool-bundle/experienceOptimization',
+      'dsh-plugin-practical-tool-bundle/disableTransitions',
+      'dsh-plugin-practical-tool-bundle/keepTerminalMounted',
     ]);
-    expect(spy).toHaveBeenCalledWith('client.agent-optimization.js', expect.any(Function));
+    expect(spy).toHaveBeenCalledWith('client.experience-optimization.js', expect.any(Function));
     expect(spy).toHaveBeenCalledWith('client.perf-optimization.js', expect.any(Function));
 
-    mock.setRows({ agentOptimization: false, perfOptimization: false });
+    // 仅关闭 disableTransitions，keepTerminalMounted 与配置面板保持挂载。
+    mock.setRows({
+      experienceOptimization: true,
+      disableTransitions: false,
+      keepTerminalMounted: true,
+    });
+    mock.tick();
+    await flushMicrotasks();
+    expect(mounted[0]?.disposed).toBe(false);
+    expect(mounted[1]?.disposed).toBe(true);
+    expect(mounted[2]?.disposed).toBe(false);
+
+    mock.setRows({
+      experienceOptimization: false,
+      disableTransitions: false,
+      keepTerminalMounted: false,
+    });
     mock.tick();
     await flushMicrotasks();
     expect(mounted.every((item) => item.disposed)).toBe(true);

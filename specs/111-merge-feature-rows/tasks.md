@@ -32,14 +32,14 @@
 
 ### Tests for User Story 1
 
-- [ ] T007 [P] [US1] 新增 `tests/experience-optimization.test.ts`，测试 `resolveExperienceOptimizationConfig` 与 `apply` 的 5 项 `ExperienceOptimizationConfig` 开关默认值、`Volatile` 解包、单开关热切换、其余子插件不受影响与整行 dispose
-- [ ] T008 [P] [US1] 新增 `tests/client-experience-optimization.test.ts`，测试 `experienceOptimizationDraftFromConfig` 与 `experienceOptimizationConfigOps` 的缺省补齐、差异 `set` 操作与无变更空列表边界
+- [X] T007 [P] [US1] 新增 `tests/experience-optimization.test.ts`，测试 `resolveExperienceOptimizationConfig` 与 `apply` 的 5 项 `ExperienceOptimizationConfig` 开关默认值、`Volatile` 解包、单开关热切换、其余子插件不受影响与整行 dispose
+- [X] T008 [P] [US1] 新增 `tests/client-experience-optimization.test.ts`，测试 `experienceOptimizationDraftFromConfig` 与 `experienceOptimizationConfigOps` 的缺省补齐、差异 `set` 操作与无变更空列表边界
 
 ### Implementation for User Story 1
 
-- [ ] T009 [P] [US1] 创建 `src/experience-optimization/index.ts` 与 `src/experience-optimization.ts`，依据 `data-model.md` 实现 `ExperienceOptimizationConfig`（`ExperienceOptimizationConfig.sidebarFileTools`、`ExperienceOptimizationConfig.keepTerminalMounted`、`ExperienceOptimizationConfig.disableTransitions`、`ExperienceOptimizationConfig.claudeSkills`、`ExperienceOptimizationConfig.reasoningReset`）的 `Config` volatile schema、规范化函数与子插件热装卸
-- [ ] T010 [P] [US1] 更新 `src/client/perf-optimization.ts`，拆分并导出 `installDisableTransitions` 与 `installKeepTerminalMounted` 两个独立挂载器，各自管理 `<style id="dsh-perf-optimization-style">` 与 `retainTerminalTabs` 生命周期
-- [ ] T011 [P] [US1] 创建 `src/client/experience-optimization.tsx`，在 `plugins.row.config` 槽位注册 `${PLUGIN_NAME}#experience-optimization` 配置面板，使用 DSH 原生 `Switch`、`Button` 与 `props.form` 编辑 5 个开关，保存成功后触发 `ROW_STATUS_REFRESH_EVENT`
+- [X] T009 [P] [US1] 创建 `src/experience-optimization/index.ts` 与 `src/experience-optimization.ts`，依据 `data-model.md` 实现 `ExperienceOptimizationConfig`（`ExperienceOptimizationConfig.sidebarFileTools`、`ExperienceOptimizationConfig.keepTerminalMounted`、`ExperienceOptimizationConfig.disableTransitions`、`ExperienceOptimizationConfig.claudeSkills`、`ExperienceOptimizationConfig.reasoningReset`）的 `Config` volatile schema、规范化函数与子插件热装卸
+- [X] T010 [P] [US1] 更新 `src/client/perf-optimization.ts`，拆分并导出 `installDisableTransitions` 与 `installKeepTerminalMounted` 两个独立挂载器，各自管理 `<style id="dsh-perf-optimization-style">` 与 `retainTerminalTabs` 生命周期
+- [X] T011 [P] [US1] 创建 `src/client/experience-optimization.tsx`，在 `plugins.row.config` 槽位注册 `${PLUGIN_NAME}#experience-optimization` 配置面板，使用 DSH 原生 `Switch`、`Button` 与 `props.form` 编辑 5 个开关，保存成功后触发 `ROW_STATUS_REFRESH_EVENT`
 
 **Checkpoint**: 「体验优化」后端热切换、前端配置面板与拆分后的两项性能挂载器均可独立运行并通过单测。
 

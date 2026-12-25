@@ -48,14 +48,16 @@ interface StatusPayload {
   readonly rows?: Partial<Record<ChunkKey, Availability>>;
 }
 
-/** 六个界面块的键，与状态路由一致。 */
+/** 前端界面块的键，与状态路由一致。 */
 type ChunkKey =
   | 'sweeper'
   | 'restart'
   | 'officialFeatures'
   | 'agentOptimization'
+  | 'experienceOptimization'
   | 'sidebarFileTools'
-  | 'perfOptimization';
+  | 'disableTransitions'
+  | 'keepTerminalMounted';
 
 /** 单个界面块挂载器。 */
 type ChunkInstaller = (ctx: Context) => void;
@@ -119,6 +121,17 @@ const CHUNKS: readonly Chunk[] = [
       ).installAgentOptimization,
   },
   {
+    key: 'experienceOptimization',
+    file: 'client.experience-optimization.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installExperienceOptimization: ChunkInstaller }>(
+          'client.experience-optimization.js',
+          process.env.VITEST ? () => import('./experience-optimization.tsx') : undefined,
+        )
+      ).installExperienceOptimization,
+  },
+  {
     key: 'sidebarFileTools',
     file: 'client.sidebar-file-tools.js',
     load: async () =>
@@ -130,15 +143,26 @@ const CHUNKS: readonly Chunk[] = [
       ).installSidebarFileTools,
   },
   {
-    key: 'perfOptimization',
+    key: 'disableTransitions',
     file: 'client.perf-optimization.js',
     load: async () =>
       (
-        await loadClientChunk<{ installPerfOptimization: ChunkInstaller }>(
+        await loadClientChunk<{ installDisableTransitions: ChunkInstaller }>(
           'client.perf-optimization.js',
           process.env.VITEST ? () => import('./perf-optimization.ts') : undefined,
         )
-      ).installPerfOptimization,
+      ).installDisableTransitions,
+  },
+  {
+    key: 'keepTerminalMounted',
+    file: 'client.perf-optimization.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installKeepTerminalMounted: ChunkInstaller }>(
+          'client.perf-optimization.js',
+          process.env.VITEST ? () => import('./perf-optimization.ts') : undefined,
+        )
+      ).installKeepTerminalMounted,
   },
 ];
 

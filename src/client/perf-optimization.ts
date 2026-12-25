@@ -197,10 +197,10 @@ function installTerminalRetention(ctx: Context): void {
 }
 
 /**
- * 挂载性能优化样式与终端标签页保留逻辑，在子插件停用或卸载时自动清理。
+ * 挂载侧栏过渡与渐显动画禁用样式，在子插件停用或卸载时自动清理。
  * @param ctx - 子插件上下文。
  */
-export function installPerfOptimization(ctx: Context): void {
+export function installDisableTransitions(ctx: Context): void {
   ctx.effect(() => {
     if (typeof document === 'undefined' || document.head === null) return () => undefined;
     let style = document.getElementById(PERF_OPTIMIZATION_STYLE_ID);
@@ -215,6 +215,12 @@ export function installPerfOptimization(ctx: Context): void {
       style.remove();
     };
   }, 'dsh-plugin-practical-tool-bundle: perf optimization style');
+}
 
+/**
+ * 挂载终端标签页保持连接逻辑，在子插件停用或卸载时自动恢复原定义。
+ * @param ctx - 子插件上下文。
+ */
+export function installKeepTerminalMounted(ctx: Context): void {
   installTerminalRetention(ctx);
 }
