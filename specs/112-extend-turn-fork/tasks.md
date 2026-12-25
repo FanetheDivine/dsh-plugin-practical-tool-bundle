@@ -72,10 +72,10 @@
 
 **Purpose**: 同步文档与隔离实机测试脚本，执行全量门禁与四重隔离实机端到端验证。
 
-- [ ] T014 [P] 更新 `README.md` 与 `docs/how-it-works.md`，补充「体验优化」新增的第 6 项能力与分包数量说明
-- [ ] T015 [P] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 与 `.dsh/skills/real-device-test/references/cases.md`，更新状态路由 12 项键集与 E4 开关数（6 个），并新增 E7 用例验证非正常结束 Turn 尾部 Fork 按钮启用、点击创建打开子会话、位置不增删与关闭开关后恢复原生禁用态
-- [ ] T016 运行 `pnpm format && pnpm run full-check` 验证格式化、类型检查、lint、纯 Node 单测、构建与产物打包测试全部以退出码 `0` 通过
-- [ ] T017 按 `quickstart.md` 执行完整四重隔离真实 DSH 宿主实机测试（`setup-env.sh` → `run-test.mjs` → `gui-up.sh` → `browser-test.mjs` → `gui-down.sh --clean`），确认所有后端与浏览器用例（含 A3、E4、E7、C4 零报错）全部通过
+- [X] T014 [P] 更新 `README.md` 与 `docs/how-it-works.md`，补充「体验优化」新增的第 6 项能力与分包数量说明
+- [X] T015 [P] 更新 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 与 `.dsh/skills/real-device-test/references/cases.md`，更新状态路由 12 项键集与 E4 开关数（6 个），并新增 E7 用例验证非正常结束 Turn 尾部 Fork 按钮启用、点击创建打开子会话、位置不增删与关闭开关后恢复原生禁用态
+- [X] T016 运行 `pnpm format && pnpm run full-check` 验证格式化、类型检查、lint、纯 Node 单测、构建与产物打包测试全部以退出码 `0` 通过
+- [X] T017 按 `quickstart.md` 执行完整四重隔离真实 DSH 宿主实机测试（`setup-env.sh` → `run-test.mjs` → `gui-up.sh` → `browser-test.mjs` → `gui-down.sh --clean`），确认所有后端与浏览器用例（含 A3、E4、E7、C4 零报错）全部通过
 
 ---
 

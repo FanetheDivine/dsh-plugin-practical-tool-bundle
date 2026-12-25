@@ -9,13 +9,13 @@
 | `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由，并拥有浏览器半部 |
 | `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
 | `dist/agent-optimization.mjs` | `agent-optimization` | Agent 优化：精简工具 Schema、后台任务等待规范、pwsh 替换与 `change_workdir` 四个可配置能力 |
-| `dist/experience-optimization.mjs` | `experience-optimization` | 体验优化：侧栏能力增强、Shell 保持连接、禁止过渡动画、加载项目 Claude 技能与推理报错自动重试五个可配置能力 |
+| `dist/experience-optimization.mjs` | `experience-optimization` | 体验优化：侧栏能力增强、Shell 保持连接、禁止过渡动画、加载项目 Claude 技能、推理报错自动重试与非正常结束 Turn 允许 Fork 六个可配置能力 |
 | `dist/widgets.mjs` | `widgets` | 小工具：重启按钮与清理会话按钮两个可配置能力 |
 | `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、官方宿主功能开关 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
-| `dist/client.*.js` | 随根行 | 24 个浏览器按需分包：各功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
+| `dist/client.*.js` | 随根行 | 25 个浏览器按需分包：各功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，通过 `new URL('../assets/launcher.cjs', import.meta.url)` 定位，因此必须随包发布。
 
@@ -125,7 +125,7 @@
 - `FiberState` 在 cordis 中是 `const enum`，运行时没有值，代码按序号 2 比较。
 - loader 不可用时全部状态字段回答 `null`；前端对 `null` 保持当前界面。
 - 前端每 10 秒轮询一次，且只在页面可见时轮询；`visibilitychange`、`focus` 与配置面板保存成功后的 `dsh-practical-tools:refresh-status` 自定义事件会立即补一次。
-- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,perf-optimization,official-features,agent-optimization,experience-optimization,widgets,sidebar-file-tools}.js`，其中 `client.perf-optimization.js` 导出 `installDisableTransitions` 与 `installKeepTerminalMounted` 两个独立挂载器按各自开关控制 fiber；停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
+- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,perf-optimization,extend-turn-fork,official-features,agent-optimization,experience-optimization,widgets,sidebar-file-tools}.js`，其中 `client.perf-optimization.js` 导出 `installDisableTransitions` 与 `installKeepTerminalMounted` 两个独立挂载器按各自开关控制 fiber，`client.extend-turn-fork.js` 包装 `conversation.chat.node` 槽位 `turn-tail` 条目组件解锁全部已渲染 Fork 按钮；停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册、包装与样式随 fiber 回收，不需要刷新页面。
 - 重型视图继续向下拆分：配置详情页按需拉取 `client.official-config.js`，目录浏览与草稿富预览按需拉取 `client.sft-dir-browser.js` / `client.sft-draft-preview.js`，正文编辑器与 Diff 视图按需拉取 `client.editor.js` 与单例核心 `client.cm-core.js`；10 个 CodeMirror 语言包拆为独立 `client.lang-*.js` 分包，编辑器以纯文本先挂载立即可交互，再异步热注入语法高亮并在加载失败时保持纯文本可用。
 
 ## 官方插件配置
@@ -201,6 +201,13 @@
 - 停用或卸载时移除 `<style id="dsh-perf-optimization-style">`，恢复宿主默认渐变与过渡。
 - 通过 `ctx.inject(['sidebarRightTabs'], ...)` 读取宿主可选注册表，为 `terminal` 标签页定义写入可配置的 `keepMounted: true`，并订阅注册表变化为晚注册或热重载的定义补写；宿主已设为 `true` 时保持原值。
 - 停用「性能优化」行或卸载插件时取消订阅并将修改过的定义恢复为原属性描述符；注册表接口缺失、定义不可扩展或属性不可写时跳过并输出警告日志。
+
+### 非正常结束 Turn 允许 Fork
+
+- 前端分包 `client.extend-turn-fork.js` 通过 `ctx.slots.subscribe('conversation.chat.node', ...)` 定位 `options.key === 'turn-tail'` 的宿主条目并可逆包装其 `component`，保留宿主原有 `renderSlot` 子槽位（`conversation.chat.turnTail`、`conversation.chat.assistant-actions`）、用量面板、8 语言字典与显隐规则，不新增或删减任何 Fork 入口位置。
+- 包装层清除 `node.data.branchUnavailable` 标记，并通过 `WeakMap` 缓存的 `ChatSnapshot` 投影仅将 `nodes.get()` 返回节点的 `anchorSeq` 置为 `-Infinity`，解除 `hasLaterChatNode` 导致的按钮置灰禁用限制。
+- 对 `reason.kind === 'interrupted'` 的 Turn，优先以 `turn/end.seq` 调用 `uiWorkspace.forkSession`；若冷读合成事件未落盘导致失败，跳过末尾合成 `turn/end`、`step/end` 与 `interrupted-tool-result-*` 并以最后一个真实已落盘事件序号重试分叉并打开子会话。
+- 关闭「体验优化」中 `extendTurnFork` 开关或停用整行时，还原宿主原组件并刷新槽位版本，立即恢复 DSH 原生禁用行为。
 
 ### 侧栏能力增强
 
