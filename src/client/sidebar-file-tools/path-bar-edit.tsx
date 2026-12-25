@@ -338,14 +338,22 @@ export function PathBarEditor({ currentPath, t, onSubmit }: PathBarEditorProps) 
   );
 }
 
+/** 统一规范顶部路径栏展示分隔符：Windows 盘符与 UNC 路径使用反斜杠，其余路径保持原样。 */
+export function normalizePathBarDisplayPath(rawPath: string): string {
+  if (/^[A-Za-z]:[/\\]/.test(rawPath) || /^(\\\\|\/\/[^/])/.test(rawPath)) {
+    return rawPath.replaceAll('/', '\\');
+  }
+  return rawPath;
+}
+
 /** 从原路径标签节点读取当前规范展示路径。 */
 export function resolvePathBarLabelText(labelEl: Element): string {
-  return (
+  const raw =
     labelEl.getAttribute('title') ??
     labelEl.closest?.('[data-dsh-sft-dir-root]')?.getAttribute('data-dsh-sft-dir-root') ??
     labelEl.textContent?.trim() ??
-    ''
-  );
+    '';
+  return normalizePathBarDisplayPath(raw);
 }
 
 /** 读取路径标签所属的会话 ID（优先使用右侧栏 DOM 属性，缺失时回退宿主快照）。 */

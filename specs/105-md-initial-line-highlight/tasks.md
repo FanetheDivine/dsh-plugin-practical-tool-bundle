@@ -85,13 +85,13 @@
 
 ### Tests for User Story 4
 
-- [ ] T012 [US4] 在 `tests/client-path-bar-edit.test.ts` 新增 `normalizePathBarDisplayPath` 单元测试，覆盖 Windows 盘符路径、混合分隔符、盘符根目录、UNC 路径、POSIX 路径、相对路径与空值边界
+- [X] T012 [US4] 在 `tests/client-path-bar-edit.test.ts` 新增 `normalizePathBarDisplayPath` 单元测试，覆盖 Windows 盘符路径、混合分隔符、盘符根目录、UNC 路径、POSIX 路径、相对路径与空值边界
 
 ### Implementation for User Story 4
 
-- [ ] T013 [US4] 在 `src/client/sidebar-file-tools/path-bar-edit.tsx` 实现 `normalizePathBarDisplayPath` 并在 `resolvePathBarLabelText` 中调用
-- [ ] T014 [US4] 更新 `docs/how-it-works.md` 中的路径栏展示归一化说明并标记 `specs/105-md-initial-line-highlight/issues.md` 中 `I-001` 为 `Resolved`
-- [ ] T015 [US4] 运行 `pnpm format && pnpm run full-check` 确认退出码为 0，并在运行中的隔离实机 DSH GUI（HMR 热更新后）验证打开新文件预览标签页期间顶部 `[data-dsh-sft-path-input]` 始终保持反斜杠无跳变
+- [X] T013 [US4] 在 `src/client/sidebar-file-tools/path-bar-edit.tsx` 实现 `normalizePathBarDisplayPath` 并在 `resolvePathBarLabelText` 中调用
+- [X] T014 [US4] 更新 `docs/how-it-works.md` 中的路径栏展示归一化说明并标记 `specs/105-md-initial-line-highlight/issues.md` 中 `I-001` 为 `Resolved`
+- [X] T015 [US4] 运行 `pnpm format && pnpm run full-check` 确认退出码为 0，并在运行中的隔离实机 DSH GUI（HMR 热更新后）验证打开新文件预览标签页期间顶部 `[data-dsh-sft-path-input]` 始终保持反斜杠无跳变
 
 ---
 
