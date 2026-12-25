@@ -53,8 +53,8 @@ description: "Task list for updating background job wait prompt to single-wakeup
 
 **Purpose**: 质量门禁、测试合规复核与公开引用核查。
 
-- [ ] T004 复核 `src/job-background-wait/rule.ts`、`tests/job-background-wait.test.ts` 与 `specs/107-job-wait-prompt/` 是否满足宪章原则 II、III、V（无静态文案原文测试、注释简洁准确、仅含仓库相对路径）
-- [ ] T005 运行 `pnpm format && pnpm run full-check`，确认类型检查、lint、源码单元测试、构建与产物打包测试全部通过且退出码为 0
+- [X] T004 复核 `src/job-background-wait/rule.ts`、`tests/job-background-wait.test.ts` 与 `specs/107-job-wait-prompt/` 是否满足宪章原则 II、III、V（无静态文案原文测试、注释简洁准确、仅含仓库相对路径）
+- [X] T005 运行 `pnpm format && pnpm run full-check`，确认类型检查、lint、源码单元测试、构建与产物打包测试全部通过且退出码为 0
 
 ---
 
