@@ -50,7 +50,7 @@ description: "Task list for updating Background jobs system prompt to avoid inde
 
 ### Tests for User Story 2
 
-- [ ] T004 [US2] 运行 `tests/job-background-wait.test.ts`，验证不可见工具会话豁免、`job_output` 原生/PTC 影子同步与参数剥离、热替换重同步及停用回退用例全部通过
+- [X] T004 [US2] 运行 `tests/job-background-wait.test.ts`，验证不可见工具会话豁免、`job_output` 原生/PTC 影子同步与参数剥离、热替换重同步及停用回退用例全部通过
 
 **Checkpoint**: 全部后台任务等待行为回归通过。
 
