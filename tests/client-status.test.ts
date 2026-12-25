@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as chunkLoader from '../src/client/chunk-loader.ts';
 import { type RowWatchEnv, startRowWatch, WATCH_INTERVAL } from '../src/client/status.ts';
+import { ROW_STATUS_REFRESH_EVENT } from '../src/rows.ts';
 import type { Context } from '../src/types.ts';
 
 /** 记录启动与卸载的插件。 */
@@ -160,19 +161,21 @@ describe('startRowWatch', () => {
       sweeper: true,
       restart: true,
       officialFeatures: true,
-      perfOptimization: true,
+      disableTransitions: true,
+      keepTerminalMounted: true,
     });
     vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
       installSweeper: () => undefined,
       installRestart: () => undefined,
       installOfficialFeatures: () => undefined,
-      installPerfOptimization: () => undefined,
+      installDisableTransitions: () => undefined,
+      installKeepTerminalMounted: () => undefined,
     });
     const { ctx, mounted } = makeWatchCtx();
 
     const stop = startRowWatch(ctx, mock.env);
     await flushMicrotasks();
-    expect(mounted).toHaveLength(4);
+    expect(mounted).toHaveLength(5);
     expect(mounted.map((item) => item.name)).toContain(
       'dsh-plugin-practical-tool-bundle/officialFeatures',
     );
@@ -182,7 +185,7 @@ describe('startRowWatch', () => {
   });
 
   it('按需加载返回前若行状态已变为 false 则放弃挂载', async () => {
-    const mock = makeWatchEnv({ sweeper: true, restart: false, perfOptimization: false });
+    const mock = makeWatchEnv({ sweeper: true, restart: false, disableTransitions: false });
     let resolveLoad: ((val: { installSweeper: () => void }) => void) | undefined;
     vi.spyOn(chunkLoader, 'loadClientChunk').mockImplementation(
       () =>
@@ -196,7 +199,7 @@ describe('startRowWatch', () => {
     await flushMicrotasks();
     expect(resolveLoad).toBeDefined();
 
-    mock.setRows({ sweeper: false, restart: false, perfOptimization: false });
+    mock.setRows({ sweeper: false, restart: false, disableTransitions: false });
     mock.emit('focus');
     await flushMicrotasks();
 
@@ -206,11 +209,16 @@ describe('startRowWatch', () => {
     stop();
   });
 
-  it('按需装卸 agentOptimization 与 perfOptimization 分包', async () => {
-    const mock = makeWatchEnv({ agentOptimization: true, perfOptimization: true });
+  it('按需独立装卸 experienceOptimization、disableTransitions 与 keepTerminalMounted', async () => {
+    const mock = makeWatchEnv({
+      experienceOptimization: true,
+      disableTransitions: true,
+      keepTerminalMounted: true,
+    });
     const spy = vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
-      installAgentOptimization: () => undefined,
-      installPerfOptimization: () => undefined,
+      installExperienceOptimization: () => undefined,
+      installDisableTransitions: () => undefined,
+      installKeepTerminalMounted: () => undefined,
     });
     const { ctx, mounted } = makeWatchCtx();
 
@@ -218,16 +226,80 @@ describe('startRowWatch', () => {
     await flushMicrotasks();
 
     expect(mounted.map((item) => item.name)).toEqual([
-      'dsh-plugin-practical-tool-bundle/agentOptimization',
-      'dsh-plugin-practical-tool-bundle/perfOptimization',
+      'dsh-plugin-practical-tool-bundle/experienceOptimization',
+      'dsh-plugin-practical-tool-bundle/disableTransitions',
+      'dsh-plugin-practical-tool-bundle/keepTerminalMounted',
     ]);
-    expect(spy).toHaveBeenCalledWith('client.agent-optimization.js', expect.any(Function));
+    expect(spy).toHaveBeenCalledWith('client.experience-optimization.js', expect.any(Function));
     expect(spy).toHaveBeenCalledWith('client.perf-optimization.js', expect.any(Function));
 
-    mock.setRows({ agentOptimization: false, perfOptimization: false });
+    // 仅关闭 disableTransitions，keepTerminalMounted 与配置面板保持挂载。
+    mock.setRows({
+      experienceOptimization: true,
+      disableTransitions: false,
+      keepTerminalMounted: true,
+    });
+    mock.tick();
+    await flushMicrotasks();
+    expect(mounted[0]?.disposed).toBe(false);
+    expect(mounted[1]?.disposed).toBe(true);
+    expect(mounted[2]?.disposed).toBe(false);
+
+    mock.setRows({
+      experienceOptimization: false,
+      disableTransitions: false,
+      keepTerminalMounted: false,
+    });
     mock.tick();
     await flushMicrotasks();
     expect(mounted.every((item) => item.disposed)).toBe(true);
     stop();
+  });
+
+  it('按需独立装卸 widgets 配置面板与 restart/sweeper 按钮分包', async () => {
+    const mock = makeWatchEnv({ widgets: true, restart: true, sweeper: true });
+    const spy = vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
+      installWidgets: () => undefined,
+      installRestart: () => undefined,
+      installSweeper: () => undefined,
+    });
+    const { ctx, mounted } = makeWatchCtx();
+
+    const stop = startRowWatch(ctx, mock.env);
+    await flushMicrotasks();
+
+    expect(mounted.map((item) => item.name)).toEqual([
+      'dsh-plugin-practical-tool-bundle/sweeper',
+      'dsh-plugin-practical-tool-bundle/restart',
+      'dsh-plugin-practical-tool-bundle/widgets',
+    ]);
+    expect(spy).toHaveBeenCalledWith('client.widgets.js', expect.any(Function));
+
+    mock.setRows({ widgets: true, restart: false, sweeper: true });
+    mock.emit(ROW_STATUS_REFRESH_EVENT);
+    await flushMicrotasks();
+    expect(mounted[0]?.disposed).toBe(false);
+    expect(mounted[1]?.disposed).toBe(true);
+    expect(mounted[2]?.disposed).toBe(false);
+    stop();
+  });
+
+  it('收到 ROW_STATUS_REFRESH_EVENT 时立即刷新状态，并在卸载时移除监听', async () => {
+    const mock = makeWatchEnv({ sweeper: true });
+    vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({ installSweeper: () => undefined });
+    const { ctx, mounted } = makeWatchCtx();
+
+    const stop = startRowWatch(ctx, mock.env);
+    await flushMicrotasks();
+    expect(mounted).toHaveLength(1);
+    expect(mock.listenerCount(ROW_STATUS_REFRESH_EVENT)).toBe(1);
+
+    mock.setRows({ sweeper: false });
+    mock.emit(ROW_STATUS_REFRESH_EVENT);
+    await flushMicrotasks();
+    expect(mounted[0]?.disposed).toBe(true);
+
+    stop();
+    expect(mock.listenerCount(ROW_STATUS_REFRESH_EVENT)).toBe(0);
   });
 });

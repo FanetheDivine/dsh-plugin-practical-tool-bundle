@@ -14,7 +14,12 @@ interface Registration {
 /** 造一个只提供 connection 的宿主 ctx。 */
 function makeWebCtx(
   options: {
-    loaderEntries?: Array<{ id: string; disabled: boolean; fiber?: { state: number } }>;
+    loaderEntries?: Array<{
+      id: string;
+      disabled: boolean;
+      options?: { config?: unknown };
+      fiber?: { state: number; effectiveConfig?: unknown };
+    }>;
     withLoader?: boolean;
   } = {},
 ) {
@@ -54,12 +59,22 @@ function makeWebCtx(
 }
 
 describe('状态路由', () => {
-  it('注册 GET /status 并回答各功能行状态', async () => {
+  it('注册 GET /status 并回答合并功能行与子能力状态', async () => {
     const { ctx, registrations } = makeWebCtx({
       loaderEntries: [
-        { id: 'session-sweeper', disabled: false, fiber: { state: 2 } },
-        { id: 'restart-button', disabled: true, fiber: { state: 2 } },
-        { id: 'perf-optimization', disabled: false },
+        {
+          id: 'widgets',
+          disabled: false,
+          options: { config: { restart: false, sweeper: true } },
+          fiber: { state: 2 },
+        },
+        {
+          id: 'experience-optimization',
+          disabled: false,
+          options: { config: { disableTransitions: false } },
+          fiber: { state: 2 },
+        },
+        { id: 'official-features', disabled: true, fiber: { state: 2 } },
       ],
     });
     apply(ctx as never);
@@ -74,14 +89,17 @@ describe('状态路由', () => {
     const body = (await response?.json()) as { ok: boolean; rows: Record<string, unknown> };
     expect(body.ok).toBe(true);
     expect(body.rows).toEqual({
-      sweeper: true,
-      reasoningReset: false,
-      claudeSkills: false,
-      restart: false,
       officialFeatures: false,
       agentOptimization: false,
-      sidebarFileTools: false,
-      perfOptimization: false,
+      experienceOptimization: true,
+      widgets: true,
+      sidebarFileTools: true,
+      keepTerminalMounted: true,
+      disableTransitions: false,
+      claudeSkills: true,
+      reasoningReset: true,
+      restart: false,
+      sweeper: true,
     });
   });
 
@@ -106,14 +124,17 @@ describe('状态路由', () => {
     const response = await statusRoute?.fetch();
     const body = (await response?.json()) as { rows: Record<string, unknown> };
     expect(body.rows).toEqual({
-      sweeper: null,
-      reasoningReset: null,
-      claudeSkills: null,
-      restart: null,
       officialFeatures: null,
       agentOptimization: null,
+      experienceOptimization: null,
+      widgets: null,
       sidebarFileTools: null,
-      perfOptimization: null,
+      keepTerminalMounted: null,
+      disableTransitions: null,
+      claudeSkills: null,
+      reasoningReset: null,
+      restart: null,
+      sweeper: null,
     });
   });
 });

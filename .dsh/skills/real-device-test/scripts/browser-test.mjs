@@ -485,27 +485,24 @@ try {
   const dismissed = await dismissWelcome(page);
   console.log('GUI 已加载', JSON.stringify({ welcome: dismissed }));
 
-  await check('A3 状态路由报告八行可用', async () => {
+  await check('A3 状态路由报告合并行与全部子能力可用', async () => {
     const answer = await api('/api/dsh-practical-tools/status');
     assert.equal(answer.status, 200, `状态路由返回 HTTP ${answer.status}`);
     const rows = answer.body?.rows ?? {};
-    assert.equal(rows.sweeper, true, `rows.sweeper 为 ${JSON.stringify(rows.sweeper)}`);
-    assert.equal(
-      rows.agentOptimization,
-      true,
-      `rows.agentOptimization 为 ${JSON.stringify(rows.agentOptimization)}`,
-    );
     const KEYS = [
-      'sweeper',
-      'reasoningReset',
-      'claudeSkills',
-      'restart',
       'officialFeatures',
       'agentOptimization',
+      'experienceOptimization',
+      'widgets',
       'sidebarFileTools',
-      'perfOptimization',
+      'keepTerminalMounted',
+      'disableTransitions',
+      'claudeSkills',
+      'reasoningReset',
+      'restart',
+      'sweeper',
     ];
-    for (const key of KEYS) assert.equal(typeof rows[key], 'boolean', `rows.${key} 应为布尔值`);
+    for (const key of KEYS) assert.equal(rows[key], true, `rows.${key} 应为 true`);
     assert.deepEqual(
       Object.keys(rows).sort(),
       [...KEYS].sort(),
@@ -1181,7 +1178,7 @@ try {
     };
   });
 
-  await check('E4 停用并恢复性能优化时侧边栏渐变同步卸载和恢复', async () => {
+  await check('E4 体验优化配置页展示五项开关并即时切换过渡动画', async () => {
     const back = page.getByRole('button', { name: 'DSH 实用工具组合包' }).first();
     if (await back.isVisible().catch(() => false)) {
       await back.click();
@@ -1191,27 +1188,46 @@ try {
       await bundle.waitFor({ state: 'visible', timeout: 20000 });
       await bundle.click();
     }
-    const perfSwitch = page
-      .locator('[data-plugin-row$="perf-optimization"] [role="switch"]')
-      .first();
-    await perfSwitch.waitFor({ state: 'visible', timeout: 15000 });
-    assert.equal(await perfSwitch.getAttribute('aria-checked'), 'true', '性能优化初始未开启');
+    await page.waitForTimeout(800);
+    await page.getByRole('button', { name: '配置 体验优化' }).click();
+    const panel = page.locator('[data-experience-optimization-config="true"]');
+    await panel.waitFor({ state: 'visible', timeout: 20000 });
+    const switches = panel.locator('[role="switch"]');
+    assert.equal(await switches.count(), 5, '体验优化配置面板开关数量不是 5');
+    for (const label of [
+      '侧栏能力增强',
+      'Shell 保持连接',
+      '禁止过渡动画',
+      '加载项目 Claude 技能',
+      '推理报错自动重试',
+    ]) {
+      const control = page.getByRole('switch', { name: label });
+      assert.equal(await control.count(), 1, `缺少开关 ${label}`);
+      assert.equal(await control.getAttribute('aria-checked'), 'true', `开关 ${label} 默认未开启`);
+    }
+    await page.screenshot({
+      path: join(shots, 'experience-optimization-config.png'),
+      fullPage: true,
+    });
 
-    await perfSwitch.click();
-    await page.waitForFunction(
-      () =>
-        document
-          .querySelector('[data-plugin-row$="perf-optimization"] [role="switch"]')
-          ?.getAttribute('aria-checked') === 'false',
-      undefined,
-      { timeout: 15000 },
-    );
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.getByRole('switch', { name: '禁止过渡动画' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await panel
+      .getByText('已保存并生效。', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10000 });
     await page.waitForFunction(
       () => document.getElementById('dsh-perf-optimization-style') === null,
       undefined,
       { timeout: 15000 },
     );
+    const statusOff = await api('/api/dsh-practical-tools/status');
+    assert.equal(statusOff.body?.rows?.disableTransitions, false, '状态路由未反映禁止过渡动画关闭');
+    assert.equal(
+      statusOff.body?.rows?.keepTerminalMounted,
+      true,
+      '关闭过渡动画影响了 Shell 保持连接',
+    );
+    assert.equal(statusOff.body?.rows?.sidebarFileTools, true, '关闭过渡动画影响了侧栏能力增强');
     const afterOff = await page.evaluate(() => {
       const wideEl = document.querySelector(
         'div:has(> [data-rightbar-col]) > div:has([data-sidebar-toggle]) [class*="wide"]',
@@ -1224,16 +1240,11 @@ try {
     assert.equal(afterOff.stylePresent, false, '停用后性能样式表未卸载');
     assert.notEqual(afterOff.wideAnimation, 'none', '停用后左侧边栏渐显动画未恢复');
 
-    await perfSwitch.click();
-    await page.waitForFunction(
-      () =>
-        document
-          .querySelector('[data-plugin-row$="perf-optimization"] [role="switch"]')
-          ?.getAttribute('aria-checked') === 'true',
-      undefined,
-      { timeout: 15000 },
-    );
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.getByRole('switch', { name: '禁止过渡动画' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await panel
+      .getByText('已保存并生效。', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10000 });
     await page.waitForFunction(
       () => document.getElementById('dsh-perf-optimization-style') !== null,
       undefined,
@@ -1249,44 +1260,106 @@ try {
     return { restoredAnimation: afterOff.wideAnimation, reenabledAnimation: afterOn };
   });
 
-  await check('E5 简洁模式与性能优化行显示不同图标', async () => {
-    const readRowIcon = async (suffix) =>
-      page.evaluate((rowSuffix) => {
-        const row = document.querySelector(`[data-plugin-row$="${rowSuffix}"]`);
-        const img = row?.querySelector('img');
-        return img
-          ? {
-              src: img.getAttribute('src'),
-              complete: img.complete,
-              naturalWidth: img.naturalWidth,
-              width: img.getBoundingClientRect().width,
-              height: img.getBoundingClientRect().height,
-            }
-          : null;
-      }, suffix);
-    const lite = await readRowIcon('preset-lite');
-    const perf = await readRowIcon('perf-optimization');
-    assert(lite !== null, '未找到简洁模式行的图标');
-    assert(perf !== null, '未找到性能优化行的图标');
-    assert(lite.complete && lite.naturalWidth > 0, '简洁模式行图标未成功加载');
-    assert(perf.complete && perf.naturalWidth > 0, '性能优化行图标未成功加载');
-    assert.notEqual(lite.src, perf.src, '简洁模式与性能优化两行图标相同');
-    assert.equal(lite.width, perf.width, '简洁模式与性能优化两行图标渲染宽度不一致');
-    await page.locator('[data-plugin-rows]').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: join(shots, 'e5-row-icons-page.png'), fullPage: true });
-    const liteBox = await page.locator('[data-plugin-row$="preset-lite"]').boundingBox();
-    const perfBox = await page.locator('[data-plugin-row$="perf-optimization"]').boundingBox();
-    if (liteBox !== null && perfBox !== null) {
-      const x = Math.min(liteBox.x, perfBox.x) - 8;
-      const y = Math.min(liteBox.y, perfBox.y) - 8;
-      const width = Math.max(liteBox.x + liteBox.width, perfBox.x + perfBox.width) - x + 8;
-      const height = Math.max(liteBox.y + liteBox.height, perfBox.y + perfBox.height) - y + 8;
-      await page.screenshot({
-        path: join(shots, 'e5-row-icons.png'),
-        clip: { x, y, width, height },
-      });
+  await check('E6 小工具配置页展示两项按钮开关并即时启停重启按钮', async () => {
+    const back = page.getByRole('button', { name: 'DSH 实用工具组合包' }).first();
+    await back.click();
+    await page.waitForTimeout(800);
+    await page.getByRole('button', { name: '配置 小工具' }).click();
+    const panel = page.locator('[data-widgets-config="true"]');
+    await panel.waitFor({ state: 'visible', timeout: 20000 });
+    const switches = panel.locator('[role="switch"]');
+    assert.equal(await switches.count(), 2, '小工具配置面板开关数量不是 2');
+    for (const label of ['重启按钮', '清理会话按钮']) {
+      const control = page.getByRole('switch', { name: label });
+      assert.equal(await control.count(), 1, `缺少开关 ${label}`);
+      assert.equal(await control.getAttribute('aria-checked'), 'true', `开关 ${label} 默认未开启`);
     }
-    return { liteWidth: lite.width, perfWidth: perf.width };
+    await page.screenshot({ path: join(shots, 'widgets-config.png'), fullPage: true });
+
+    await page.getByRole('switch', { name: '重启按钮' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await panel
+      .getByText('已保存并生效。', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForFunction(
+      () => document.querySelector('button[aria-label="重启 DSH"]') === null,
+      undefined,
+      { timeout: 15000 },
+    );
+    const statusOff = await api('/api/dsh-practical-tools/status');
+    assert.equal(
+      statusOff.body?.rows?.restart,
+      false,
+      '关闭重启按钮后状态路由应报告 restart=false',
+    );
+    assert.equal(statusOff.body?.rows?.sweeper, true, '关闭重启按钮不应影响 sweeper 状态');
+    assert.equal(
+      await page.locator('button[aria-label="清理会话"]').count(),
+      1,
+      '关闭重启按钮不应影响清理会话按钮',
+    );
+
+    await page.getByRole('switch', { name: '重启按钮' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await panel
+      .getByText('已保存并生效。', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForFunction(
+      () => document.querySelector('button[aria-label="重启 DSH"]') !== null,
+      undefined,
+      { timeout: 15000 },
+    );
+    const restartOn = await api('/api/dsh-practical-tools/restart/info');
+    assert.equal(restartOn.status, 200, '恢复重启按钮后 /restart/info 应返回 200');
+    return { restartOff: statusOff.body?.rows?.restart, onStatus: restartOn.status };
+  });
+
+  await check('E5 插件明细页按目标顺序展示五行且图标互不重复', async () => {
+    const back = page.getByRole('button', { name: 'DSH 实用工具组合包' }).first();
+    await back.click();
+    await page.locator('[data-plugin-rows]').waitFor({ state: 'visible', timeout: 15000 });
+    await page.waitForTimeout(600);
+    const expectedFeatureOrder = [
+      'preset-lite',
+      'agent-optimization',
+      'experience-optimization',
+      'widgets',
+      'official-features',
+    ];
+    const allRows = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-plugin-row]')].map((row) => {
+        const id = row.getAttribute('data-plugin-row') ?? '';
+        const img = row.querySelector('img');
+        return {
+          id,
+          suffix: id.split(':').at(-1) ?? id,
+          src: img?.getAttribute('src') ?? null,
+          complete: img?.complete ?? false,
+          naturalWidth: img?.naturalWidth ?? 0,
+          width: img?.getBoundingClientRect().width ?? 0,
+        };
+      }),
+    );
+    const rowData = allRows.filter((item) => item.suffix !== 'dsh-plugin-practical-tool-bundle');
+    assert.deepEqual(
+      rowData.map((item) => item.suffix),
+      expectedFeatureOrder,
+      `功能行顺序不符：${JSON.stringify(rowData.map((item) => item.suffix))}`,
+    );
+    for (const item of rowData) {
+      assert(
+        item.src !== null && item.complete && item.naturalWidth > 0,
+        `${item.suffix} 图标未加载`,
+      );
+    }
+    assert.equal(
+      new Set(rowData.map((item) => item.src)).size,
+      expectedFeatureOrder.length,
+      '存在重复的功能行图标',
+    );
+    await page.locator('[data-plugin-rows]').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shots, 'plugin-rows-list.png'), fullPage: true });
+    return { order: rowData.map((item) => item.suffix), count: rowData.length };
   });
 
   await check('C4 控制台无 error', async () => {

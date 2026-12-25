@@ -71,7 +71,7 @@ node .dsh/skills/real-device-test/scripts/browser-test.mjs
 
 | 用例 | 操作 | 断言 |
 | --- | --- | --- |
-| A3 状态路由 | 页面内 `fetch('/api/dsh-practical-tools/status')` | `rows.sweeper === true` 与 `rows.agentOptimization === true`，八行均为布尔值 |
+| A3 状态路由 | 页面内 `fetch('/api/dsh-practical-tools/status')` | 返回合并行与子能力全部 11 项布尔值且均为 `true` |
 | A4 探针读取 | `GET /api/dsh-practical-tools/agent-optimization/probe` | `available:true`，活跃监听、事件、批次与功能计数齐全，错误为 0 |
 | C1 侧栏按钮 | 查看侧栏底部 | 存在 `button[aria-label="清理会话"]` 与 `button[aria-label="重启 DSH"]` |
 | C2 悬停一致 | 分别悬停两个按钮 | 背景 alpha 均为 12%，静止时为透明 |
@@ -83,8 +83,9 @@ node .dsh/skills/real-device-test/scripts/browser-test.mjs
 | E1 探针与压力 | 新建会话、发送 mock 消息，重置后执行 100 轮压力 | 影子计数增长；压力单批刷新，四项能力各同步 1 次，`toolsChangeEvents >= 200`，`suppressedEvents > 0`，错误 0 |
 | E2 权限切换 | 切到完全权限发送并等待挂载，再切回工作区内修改 | 探针挂载与卸载计数增长；请求包含 `change_workdir`；完全权限只含 `bash` 且无 `workdir`，切回后只含 `pwsh` 且无 `workdir` |
 | E3 配置面板 | 打开Agent优化配置，关闭再开启精简工具 Schema 并保存 | 四个开关与路径输入；活跃监听数变化后恢复，profile 持久化 |
-| E4 性能优化启停 | 在插件明细页关闭再开启「性能优化」开关 | 停用后样式卸载且 `wide` 渐显恢复；重新开启后样式重新注入且 `wide` 渐显关闭 |
-| E5 行图标区分 | 读取插件明细页「简洁模式」与「性能优化」两行图标 | 两行图标均加载成功且地址不同 |
+| E4 体验优化配置 | 打开「体验优化」配置面板，关闭再开启「禁止过渡动画」并保存 | 5 个开关均存在且默认开启；关闭后动画样式即时卸载且同行其余开关不受影响；重新开启后恢复并截图留存 |
+| E6 小工具配置 | 打开「小工具」配置面板，关闭再开启「重启按钮」并保存 | 2 个开关均存在且默认开启；关闭后重启按钮即时消失且 `/restart/info` 返回 404；重新开启后恢复并截图留存 |
+| E5 行顺序与图标 | 读取插件明细页功能行顺序与全部图标 | 按「简洁模式、Agent 优化、体验优化、小工具、官方插件配置」顺序展示，5 行图标均加载成功且互不重复并截图留存 |
 | C4 控制台零报错 | 全程收集 `console.error` 与 `pageerror` | 报错条数为 0 |
 | B1–B8 路由用例 | 页面内同源请求各功能与已移除路由 | 清理会话校验、重启 info、已移除 `/mobile.css` 返回 404、官方功能、压缩配置与 `/worktree-config` 404 均符合契约 |
 

@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Claude Skill",
-    "description": "自动读取项目 .claude/skills 目录中的技能。"
-  }
-}
