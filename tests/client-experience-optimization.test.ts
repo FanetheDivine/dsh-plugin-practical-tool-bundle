@@ -22,6 +22,7 @@ describe('体验优化配置草稿与差异写入', () => {
         disableTransitions: false,
         claudeSkills: 'invalid',
         reasoningReset: false,
+        extendTurnFork: false,
       }),
     ).toEqual({
       sidebarFileTools: false,
@@ -29,6 +30,7 @@ describe('体验优化配置草稿与差异写入', () => {
       disableTransitions: false,
       claudeSkills: true,
       reasoningReset: false,
+      extendTurnFork: false,
     });
   });
 
@@ -39,6 +41,7 @@ describe('体验优化配置草稿与差异写入', () => {
       disableTransitions: true,
       claudeSkills: true,
       reasoningReset: true,
+      extendTurnFork: true,
     });
     expect(experienceOptimizationConfigOps(baseline, baseline)).toEqual([]);
     expect(
@@ -49,6 +52,7 @@ describe('体验优化配置草稿与差异写入', () => {
           disableTransitions: false,
           claudeSkills: true,
           reasoningReset: false,
+          extendTurnFork: false,
         },
         baseline,
       ),
@@ -56,6 +60,7 @@ describe('体验优化配置草稿与差异写入', () => {
       { op: 'set', path: ['sidebarFileTools'], value: false },
       { op: 'set', path: ['disableTransitions'], value: false },
       { op: 'set', path: ['reasoningReset'], value: false },
+      { op: 'set', path: ['extendTurnFork'], value: false },
     ]);
   });
 });

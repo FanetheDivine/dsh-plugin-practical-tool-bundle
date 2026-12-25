@@ -1,6 +1,6 @@
 # 项目说明
 
-DSH 插件 `dsh-plugin-practical-tool-bundle`（中文标题「DSH实用工具组合包」）。一个包内按顺序包含 5 个功能行：简洁模式（15 工具，`read` 上限 300 行，含五段通用行为约束提示词）、Agent 优化（精简工具 Schema、后台任务等待规范、pwsh 替换为 bash、`change_workdir`）、体验优化（侧栏能力增强、Shell 保持连接、禁止过渡动画、加载项目 Claude 技能、推理报错自动重试）、小工具（重启按钮、清理会话按钮）、官方插件配置。
+DSH 插件 `dsh-plugin-practical-tool-bundle`（中文标题「DSH实用工具组合包」）。一个包内按顺序包含 5 个功能行：简洁模式（15 工具，`read` 上限 300 行，含五段通用行为约束提示词）、Agent 优化（精简工具 Schema、后台任务等待规范、pwsh 替换为 bash、`change_workdir`）、体验优化（侧栏能力增强、Shell 保持连接、禁止过渡动画、加载项目 Claude 技能、推理报错自动重试、非正常结束 Turn 允许 Fork）、小工具（重启按钮、清理会话按钮）、官方插件配置。
 
 - 常用 pnpm 脚本：`dev`、`build`、`check`、`full-check`、`release`、`test:code`、`test:dist`、`lint`、`lint:fix`、`format`。
 - 命令说明见 [development.md](./docs/development.md#命令)。

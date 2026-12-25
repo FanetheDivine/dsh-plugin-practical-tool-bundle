@@ -280,7 +280,7 @@ export const zh = {
   'agentOptimization.saved': '已保存并生效。',
   'agentOptimization.saveFailed': '保存失败，请稍后重试。',
   'experienceOptimization.summary':
-    '配置侧栏能力增强、Shell 保持连接、禁止过渡动画、Claude 技能与推理报错自动重试',
+    '配置侧栏能力增强、Shell 保持连接、禁止过渡动画、Claude 技能、推理报错自动重试与 Turn Fork 解锁',
   'experienceOptimization.loading': '正在读取配置…',
   'experienceOptimization.unavailable': '当前环境未提供该行配置。',
   'experienceOptimization.readOnly': '当前环境仅支持查看配置。',
@@ -297,6 +297,9 @@ export const zh = {
   'experienceOptimization.reasoningReset.label': '推理报错自动重试',
   'experienceOptimization.reasoningReset.hint':
     '历史推理块导致模型报错时自动去除推理块并重试当前请求。',
+  'experienceOptimization.extendTurnFork.label': '非正常结束 Turn 允许 Fork',
+  'experienceOptimization.extendTurnFork.hint':
+    '让已渲染但被禁用的 Turn 尾部 Fork 按钮均保持可用。',
   'experienceOptimization.save': '保存',
   'experienceOptimization.saving': '保存中…',
   'experienceOptimization.saved': '已保存并生效。',
@@ -611,7 +614,7 @@ export const en: Record<PracticalToolKey, string> = {
   'agentOptimization.saved': 'Saved and applied.',
   'agentOptimization.saveFailed': 'Save failed. Try again later.',
   'experienceOptimization.summary':
-    'Configure sidebar tools, persistent shell tabs, transition disabling, Claude skills, and reasoning retry',
+    'Configure sidebar tools, persistent shell tabs, transition disabling, Claude skills, reasoning retry, and unlocked turn fork',
   'experienceOptimization.loading': 'Loading settings…',
   'experienceOptimization.unavailable': 'This row configuration is not available here.',
   'experienceOptimization.readOnly': 'This environment only allows viewing settings.',
@@ -630,6 +633,9 @@ export const en: Record<PracticalToolKey, string> = {
   'experienceOptimization.reasoningReset.label': 'Retry on reasoning errors',
   'experienceOptimization.reasoningReset.hint':
     'Drops rejected past reasoning blocks and retries the current request automatically.',
+  'experienceOptimization.extendTurnFork.label': 'Allow fork on any ended turn',
+  'experienceOptimization.extendTurnFork.hint':
+    'Enables all rendered fork buttons at turn tails regardless of how the turn ended.',
   'experienceOptimization.save': 'Save',
   'experienceOptimization.saving': 'Saving…',
   'experienceOptimization.saved': 'Saved and applied.',

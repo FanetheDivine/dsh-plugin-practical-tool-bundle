@@ -64,13 +64,14 @@ describe('experience-optimization', () => {
     expect(Config).toBeDefined();
   });
 
-  it('resolveExperienceOptimizationConfig 默认开启全部 5 项并解包 Volatile 与非法值', () => {
+  it('resolveExperienceOptimizationConfig 默认开启全部 6 项并解包 Volatile 与非法值', () => {
     expect(resolveExperienceOptimizationConfig(undefined)).toEqual({
       sidebarFileTools: true,
       keepTerminalMounted: true,
       disableTransitions: true,
       claudeSkills: true,
       reasoningReset: true,
+      extendTurnFork: true,
     });
     expect(resolveExperienceOptimizationConfig('not-an-object')).toEqual({
       sidebarFileTools: true,
@@ -78,6 +79,7 @@ describe('experience-optimization', () => {
       disableTransitions: true,
       claudeSkills: true,
       reasoningReset: true,
+      extendTurnFork: true,
     });
     expect(
       resolveExperienceOptimizationConfig({
@@ -90,6 +92,7 @@ describe('experience-optimization', () => {
             throw new Error('broken');
           },
         },
+        extendTurnFork: makeVolatile(false),
       }),
     ).toEqual({
       sidebarFileTools: false,
@@ -97,6 +100,7 @@ describe('experience-optimization', () => {
       disableTransitions: true,
       claudeSkills: true,
       reasoningReset: true,
+      extendTurnFork: false,
     });
   });
 

@@ -499,6 +499,7 @@ try {
       'disableTransitions',
       'claudeSkills',
       'reasoningReset',
+      'extendTurnFork',
       'restart',
       'sweeper',
     ];
@@ -1178,7 +1179,7 @@ try {
     };
   });
 
-  await check('E4 体验优化配置页展示五项开关并即时切换过渡动画', async () => {
+  await check('E4 体验优化配置页展示六项开关并即时切换过渡动画', async () => {
     const back = page.getByRole('button', { name: 'DSH 实用工具组合包' }).first();
     if (await back.isVisible().catch(() => false)) {
       await back.click();
@@ -1193,13 +1194,14 @@ try {
     const panel = page.locator('[data-experience-optimization-config="true"]');
     await panel.waitFor({ state: 'visible', timeout: 20000 });
     const switches = panel.locator('[role="switch"]');
-    assert.equal(await switches.count(), 5, '体验优化配置面板开关数量不是 5');
+    assert.equal(await switches.count(), 6, '体验优化配置面板开关数量不是 6');
     for (const label of [
       '侧栏能力增强',
       'Shell 保持连接',
       '禁止过渡动画',
       '加载项目 Claude 技能',
       '推理报错自动重试',
+      '非正常结束 Turn 允许 Fork',
     ]) {
       const control = page.getByRole('switch', { name: label });
       assert.equal(await control.count(), 1, `缺少开关 ${label}`);
@@ -1360,6 +1362,140 @@ try {
     await page.locator('[data-plugin-rows]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(shots, 'plugin-rows-list.png'), fullPage: true });
     return { order: rowData.map((item) => item.suffix), count: rowData.length };
+  });
+
+  await check('E7 拓展 Turn Fork 解锁非正常结束 Turn 且开关可热还原', async () => {
+    await selectWorkspaceDraft();
+    const composer = page.locator('[data-composer-input]');
+    const box = await composer.boundingBox();
+    if (box === null) throw new Error('输入框不可见');
+    await page.mouse.click(box.x + box.width - 12, box.y + box.height / 2);
+    await page.keyboard.type('[RDT_FORCE_TURN_ERROR] trigger error turn');
+    await page.getByRole('button', { name: '发送消息' }).click();
+    await page
+      .getByText('mock：第一段回复后出错', { exact: true })
+      .last()
+      .waitFor({ state: 'visible', timeout: 20000 });
+    await page
+      .locator('[data-chat-flow-kind="turn-error"]')
+      .last()
+      .waitFor({ state: 'visible', timeout: 20000 });
+    const forkButton = page.locator('[data-turn-tail] button[aria-label="在新对话中分支"]').last();
+    await forkButton.waitFor({ state: 'visible', timeout: 15000 });
+    assert.equal(
+      await forkButton.getAttribute('data-unavailable'),
+      null,
+      '开启 extendTurnFork 时报错 Turn 的 Fork 按钮仍处于 data-unavailable',
+    );
+    assert.equal(
+      await forkButton.getAttribute('aria-disabled'),
+      null,
+      '开启 extendTurnFork 时报错 Turn 的 Fork 按钮仍处于 aria-disabled',
+    );
+    assert.equal(
+      await page
+        .locator('[data-chat-flow-kind="user"] button[aria-label="在新对话中分支"]')
+        .count(),
+      0,
+      '不应在用户消息行额外新增 Fork 按钮',
+    );
+    const errorRowKey = await page.evaluate(() => {
+      const active = document.querySelector(
+        '[data-row-key^="session:"][aria-current="true"], [data-row-key^="session:"][data-active="true"]',
+      );
+      const first = active ?? document.querySelector('[data-row-key^="session:"]');
+      return first?.getAttribute('data-row-key') ?? null;
+    });
+    assert(errorRowKey !== null, '找不到当前报错会话的侧栏条目');
+
+    // 在「体验优化」关闭开关，确认按钮即时恢复 DSH 原生禁用态。
+    await page.getByRole('button', { name: '插件', exact: true }).click();
+    const bundle = page.getByRole('button', { name: 'DSH 实用工具组合包', exact: true }).first();
+    await bundle.waitFor({ state: 'visible', timeout: 20000 });
+    await bundle.click();
+    await page.waitForTimeout(600);
+    await page.getByRole('button', { name: '配置 体验优化' }).click();
+    const panel = page.locator('[data-experience-optimization-config="true"]');
+    await panel.waitFor({ state: 'visible', timeout: 20000 });
+    await page.getByRole('switch', { name: '非正常结束 Turn 允许 Fork' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await panel
+      .getByText('已保存并生效。', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForFunction(
+      async () => {
+        const res = await fetch('/api/dsh-practical-tools/status', { credentials: 'same-origin' });
+        const json = await res.json();
+        return json?.rows?.extendTurnFork === false;
+      },
+      undefined,
+      { timeout: 15000 },
+    );
+
+    await page.locator(`[data-row-key="${errorRowKey}"]`).first().click();
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-turn-tail] button[aria-label="在新对话中分支"]')
+          ?.getAttribute('data-unavailable') === 'true',
+      undefined,
+      { timeout: 15000 },
+    );
+    const offUnavailable = await forkButton.getAttribute('data-unavailable');
+    const offAriaDisabled = await forkButton.getAttribute('aria-disabled');
+    assert.equal(offUnavailable, 'true', '关闭开关后未恢复 data-unavailable');
+    assert.equal(offAriaDisabled, 'true', '关闭开关后未恢复 aria-disabled');
+
+    // 重新开启开关并验证 Fork 按钮恢复可用且可实际分叉打开子会话。
+    await page.getByRole('button', { name: '插件', exact: true }).click();
+    await bundle.waitFor({ state: 'visible', timeout: 20000 });
+    await bundle.click();
+    await page.waitForTimeout(600);
+    await page.getByRole('button', { name: '配置 体验优化' }).click();
+    await panel.waitFor({ state: 'visible', timeout: 20000 });
+    await page.getByRole('switch', { name: '非正常结束 Turn 允许 Fork' }).click();
+    await page.getByRole('button', { name: '保存', exact: true }).click();
+    await panel
+      .getByText('已保存并生效。', { exact: true })
+      .waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForFunction(
+      async () => {
+        const res = await fetch('/api/dsh-practical-tools/status', { credentials: 'same-origin' });
+        const json = await res.json();
+        return json?.rows?.extendTurnFork === true;
+      },
+      undefined,
+      { timeout: 15000 },
+    );
+
+    await page.locator(`[data-row-key="${errorRowKey}"]`).first().click();
+    await page.waitForFunction(
+      () => {
+        const btn = document.querySelector('[data-turn-tail] button[aria-label="在新对话中分支"]');
+        return btn !== null && btn.getAttribute('data-unavailable') === null;
+      },
+      undefined,
+      { timeout: 15000 },
+    );
+    const sessionCountBefore = await page.locator('[data-row-key^="session:"]').count();
+    await forkButton.click();
+    await page.waitForFunction(
+      (before) => document.querySelectorAll('[data-row-key^="session:"]').length > before,
+      sessionCountBefore,
+      { timeout: 20000 },
+    );
+    await page
+      .getByText('mock：第一段回复后出错', { exact: true })
+      .last()
+      .waitFor({ state: 'visible', timeout: 15000 });
+    const sessionCountAfter = await page.locator('[data-row-key^="session:"]').count();
+    await page.screenshot({ path: join(shots, 'e7-extend-turn-fork.png'), fullPage: true });
+    return {
+      offUnavailable,
+      offAriaDisabled,
+      sessionCountBefore,
+      sessionCountAfter,
+    };
   });
 
   await check('C4 控制台无 error', async () => {

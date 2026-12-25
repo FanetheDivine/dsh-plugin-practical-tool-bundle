@@ -302,4 +302,32 @@ describe('startRowWatch', () => {
     stop();
     expect(mock.listenerCount(ROW_STATUS_REFRESH_EVENT)).toBe(0);
   });
+
+  it('按需装卸 extendTurnFork 分包并在重新开启后恢复挂载', async () => {
+    const mock = makeWatchEnv({ extendTurnFork: true });
+    const spy = vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
+      installExtendTurnFork: () => undefined,
+    });
+    const { ctx, mounted } = makeWatchCtx();
+
+    const stop = startRowWatch(ctx, mock.env);
+    await flushMicrotasks();
+
+    expect(mounted.map((item) => item.name)).toEqual([
+      'dsh-plugin-practical-tool-bundle/extendTurnFork',
+    ]);
+    expect(spy).toHaveBeenCalledWith('client.extend-turn-fork.js', expect.any(Function));
+
+    mock.setRows({ extendTurnFork: false });
+    mock.emit(ROW_STATUS_REFRESH_EVENT);
+    await flushMicrotasks();
+    expect(mounted[0]?.disposed).toBe(true);
+
+    mock.setRows({ extendTurnFork: true });
+    mock.emit(ROW_STATUS_REFRESH_EVENT);
+    await flushMicrotasks();
+    expect(mounted).toHaveLength(2);
+    expect(mounted[1]?.disposed).toBe(false);
+    stop();
+  });
 });

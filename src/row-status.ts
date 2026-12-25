@@ -80,6 +80,7 @@ export function readRowStatus(loader: LoaderLike | undefined): RowStatus {
       disableTransitions: null,
       claudeSkills: null,
       reasoningReset: null,
+      extendTurnFork: null,
       restart: null,
       sweeper: null,
     };
@@ -110,6 +111,7 @@ export function readRowStatus(loader: LoaderLike | undefined): RowStatus {
     disableTransitions: readSwitch(experienceEntry, 'disableTransitions'),
     claudeSkills: readSwitch(experienceEntry, 'claudeSkills'),
     reasoningReset: readSwitch(experienceEntry, 'reasoningReset'),
+    extendTurnFork: readSwitch(experienceEntry, 'extendTurnFork'),
     restart: readSwitch(widgetsEntry, 'restart'),
     sweeper: readSwitch(widgetsEntry, 'sweeper'),
   };

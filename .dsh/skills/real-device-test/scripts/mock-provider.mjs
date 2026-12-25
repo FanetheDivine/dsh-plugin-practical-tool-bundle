@@ -56,6 +56,46 @@ export function apply(ctx) {
       } catch {
         // 记录失败不影响响应
       }
+      const messages = o.messages ?? [];
+      let triggerIndex = -1;
+      for (let idx = messages.length - 1; idx >= 0; idx -= 1) {
+        if (
+          messages[idx]?.role === 'user' &&
+          textOf([messages[idx]]).includes('[RDT_FORCE_TURN_ERROR]')
+        ) {
+          triggerIndex = idx;
+          break;
+        }
+      }
+      if (triggerIndex >= 0) {
+        const hasToolAfterTrigger = messages
+          .slice(triggerIndex + 1)
+          .some((message) => message?.role === 'tool');
+        if (hasToolAfterTrigger) {
+          yield {
+            type: 'finish',
+            reason: { kind: 'error', failure: { message: 'mock forced error', code: 'INTERNAL' } },
+          };
+          return;
+        }
+        yield {
+          type: 'block-end',
+          index: 0,
+          block: { type: 'text', text: 'mock：第一段回复后出错' },
+        };
+        yield {
+          type: 'block-end',
+          index: 1,
+          block: {
+            type: 'tool-call',
+            id: 'rdt-call-1',
+            name: 'read',
+            arguments: JSON.stringify({ file_path: 'README.md' }),
+          },
+        };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
       const text = 'mock：已收到';
       yield { type: 'block-end', index: 0, block: { type: 'text', text } };
       yield {

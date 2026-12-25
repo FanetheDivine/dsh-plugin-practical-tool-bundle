@@ -1,5 +1,5 @@
 /**
- * 「体验优化」行：按配置装配侧栏能力增强、Shell 保持连接、禁止过渡动画、加载项目 Claude 技能与推理报错自动重试。
+ * 「体验优化」行：按配置装配侧栏能力增强、Shell 保持连接、禁止过渡动画、加载项目 Claude 技能、推理报错自动重试与拓展 Turn Fork。
  * 导出配置 schema、配置规范化与热切换装配入口，供宿主行与测试使用。
  */
 import z from '@deepseek-ai/schemastery';
@@ -26,6 +26,8 @@ export interface ExperienceOptimizationConfig {
   readonly claudeSkills?: boolean;
   /** 历史推理块报错时自动去除并重试，默认开启。 */
   readonly reasoningReset?: boolean;
+  /** 让全部已渲染的 Turn 尾部 Fork 按钮均保持可用，默认开启。 */
+  readonly extendTurnFork?: boolean;
 }
 
 /** 宿主配置表单只展示 volatile 字段；保存后通过 `loader/volatile-update` 实时生效。 */
@@ -35,6 +37,7 @@ export const Config = z.object({
   disableTransitions: z.boolean().default(true).volatile(),
   claudeSkills: z.boolean().default(true).volatile(),
   reasoningReset: z.boolean().default(true).volatile(),
+  extendTurnFork: z.boolean().default(true).volatile(),
 });
 
 /** 规范化后的配置。 */
@@ -44,6 +47,7 @@ export interface ResolvedExperienceOptimizationConfig {
   readonly disableTransitions: boolean;
   readonly claudeSkills: boolean;
   readonly reasoningReset: boolean;
+  readonly extendTurnFork: boolean;
 }
 
 /** 后端三个子能力的装配入口集合，测试可替换。 */
@@ -82,7 +86,7 @@ function booleanOption(value: unknown): boolean {
 }
 
 /**
- * 规范化原始行配置：五项开关均默认开启。
+ * 规范化原始行配置：六项开关均默认开启。
  * @param raw - 宿主传入的原始配置。
  * @returns 规范化后的配置。
  */
@@ -96,6 +100,7 @@ export function resolveExperienceOptimizationConfig(
     disableTransitions: booleanOption(record.disableTransitions),
     claudeSkills: booleanOption(record.claudeSkills),
     reasoningReset: booleanOption(record.reasoningReset),
+    extendTurnFork: booleanOption(record.extendTurnFork),
   };
 }
 

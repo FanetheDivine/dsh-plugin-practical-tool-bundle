@@ -286,6 +286,10 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
     entry: 'src/client/perf-optimization.ts',
   },
   {
+    fileName: 'client.extend-turn-fork.js',
+    entry: 'src/client/extend-turn-fork.tsx',
+  },
+  {
     fileName: 'client.official-features.js',
     entry: 'src/client/official-features.tsx',
   },
