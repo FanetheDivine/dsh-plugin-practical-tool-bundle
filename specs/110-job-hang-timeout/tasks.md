@@ -20,7 +20,7 @@ description: "Task list for updating Background jobs system prompt to avoid inde
 
 **Purpose**: Ensure worktree dependencies are ready for Vitest and `full-check`.
 
-- [ ] T001 Install or verify workspace dependencies in `package.json` (`pnpm install` if `node_modules` is absent in worktree)
+- [X] T001 Install or verify workspace dependencies in `package.json` (`pnpm install` if `node_modules` is absent in worktree)
 
 ---
 
