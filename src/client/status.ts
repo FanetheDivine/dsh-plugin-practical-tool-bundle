@@ -55,6 +55,7 @@ type ChunkKey =
   | 'officialFeatures'
   | 'agentOptimization'
   | 'experienceOptimization'
+  | 'widgets'
   | 'sidebarFileTools'
   | 'disableTransitions'
   | 'keepTerminalMounted';
@@ -130,6 +131,17 @@ const CHUNKS: readonly Chunk[] = [
           process.env.VITEST ? () => import('./experience-optimization.tsx') : undefined,
         )
       ).installExperienceOptimization,
+  },
+  {
+    key: 'widgets',
+    file: 'client.widgets.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installWidgets: ChunkInstaller }>(
+          'client.widgets.js',
+          process.env.VITEST ? () => import('./widgets.tsx') : undefined,
+        )
+      ).installWidgets,
   },
   {
     key: 'sidebarFileTools',

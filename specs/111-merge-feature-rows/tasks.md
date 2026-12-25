@@ -53,13 +53,13 @@
 
 ### Tests for User Story 2
 
-- [ ] T012 [P] [US2] 新增 `tests/widgets.test.ts`，测试 `resolveWidgetsConfig` 与 `apply` 的 2 项 `WidgetsConfig` 开关默认值、`Volatile` 解包、单按钮热切换与整行 dispose
-- [ ] T013 [P] [US2] 新增 `tests/client-widgets.test.ts`，测试 `widgetsDraftFromConfig` 与 `widgetsConfigOps` 的缺省补齐、差异 `set` 操作与无变更空列表边界
+- [X] T012 [P] [US2] 新增 `tests/widgets.test.ts`，测试 `resolveWidgetsConfig` 与 `apply` 的 2 项 `WidgetsConfig` 开关默认值、`Volatile` 解包、单按钮热切换与整行 dispose
+- [X] T013 [P] [US2] 新增 `tests/client-widgets.test.ts`，测试 `widgetsDraftFromConfig` 与 `widgetsConfigOps` 的缺省补齐、差异 `set` 操作与无变更空列表边界
 
 ### Implementation for User Story 2
 
-- [ ] T014 [P] [US2] 创建 `src/widgets/index.ts` 与 `src/widgets.ts`，依据 `data-model.md` 实现 `WidgetsConfig`（`WidgetsConfig.restart`、`WidgetsConfig.sweeper`）的 `Config` volatile schema、规范化函数与重启/清理子插件热装卸
-- [ ] T015 [P] [US2] 创建 `src/client/widgets.tsx`，在 `plugins.row.config` 槽位注册 `${PLUGIN_NAME}#widgets` 配置面板，使用 DSH 原生 `Switch`、`Button` 与 `props.form` 编辑 2 个开关，保存成功后触发 `ROW_STATUS_REFRESH_EVENT`
+- [X] T014 [P] [US2] 创建 `src/widgets/index.ts` 与 `src/widgets.ts`，依据 `data-model.md` 实现 `WidgetsConfig`（`WidgetsConfig.restart`、`WidgetsConfig.sweeper`）的 `Config` volatile schema、规范化函数与重启/清理子插件热装卸
+- [X] T015 [P] [US2] 创建 `src/client/widgets.tsx`，在 `plugins.row.config` 槽位注册 `${PLUGIN_NAME}#widgets` 配置面板，使用 DSH 原生 `Switch`、`Button` 与 `props.form` 编辑 2 个开关，保存成功后触发 `ROW_STATUS_REFRESH_EVENT`
 
 **Checkpoint**: 「小工具」后端路由热切换与前端配置面板均可独立运行并通过单测。
 

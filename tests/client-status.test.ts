@@ -256,6 +256,34 @@ describe('startRowWatch', () => {
     stop();
   });
 
+  it('按需独立装卸 widgets 配置面板与 restart/sweeper 按钮分包', async () => {
+    const mock = makeWatchEnv({ widgets: true, restart: true, sweeper: true });
+    const spy = vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({
+      installWidgets: () => undefined,
+      installRestart: () => undefined,
+      installSweeper: () => undefined,
+    });
+    const { ctx, mounted } = makeWatchCtx();
+
+    const stop = startRowWatch(ctx, mock.env);
+    await flushMicrotasks();
+
+    expect(mounted.map((item) => item.name)).toEqual([
+      'dsh-plugin-practical-tool-bundle/sweeper',
+      'dsh-plugin-practical-tool-bundle/restart',
+      'dsh-plugin-practical-tool-bundle/widgets',
+    ]);
+    expect(spy).toHaveBeenCalledWith('client.widgets.js', expect.any(Function));
+
+    mock.setRows({ widgets: true, restart: false, sweeper: true });
+    mock.emit(ROW_STATUS_REFRESH_EVENT);
+    await flushMicrotasks();
+    expect(mounted[0]?.disposed).toBe(false);
+    expect(mounted[1]?.disposed).toBe(true);
+    expect(mounted[2]?.disposed).toBe(false);
+    stop();
+  });
+
   it('收到 ROW_STATUS_REFRESH_EVENT 时立即刷新状态，并在卸载时移除监听', async () => {
     const mock = makeWatchEnv({ sweeper: true });
     vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({ installSweeper: () => undefined });
