@@ -37,12 +37,12 @@
 
 ### Tests for User Story 1
 
-- [ ] T007 [P] [US1] 新增 `tests/extend-turn-fork.test.ts`，覆盖 `patchTurnTailNode`（`TurnTailNodeLike.data.branchUnavailable` 置 `false` 与幂等引用）、`wrapChatSnapshotForTurnTail`（`nodes.get()` 仅将 `anchorSeq` 置为 `-Infinity` 且保留 `timeline`/`blocks` 与缓存身份）、`resolveInterruptedFallbackSeq`（跳过合成 `turn/end`、`step/end` 与 `interrupted-tool-result-*`）、`executeTurnFork`（常规直接透传 `forkAt`、`interrupted` 优先原 `seq` 成功不回退、失败时按回退 `seq` 重试并打开子会话）与 `installTurnTailPatch`（缺失/延迟声明槽位、卸载精确还原原 `component` 并触发刷新）
+- [X] T007 [P] [US1] 新增 `tests/extend-turn-fork.test.ts`，覆盖 `patchTurnTailNode`（`TurnTailNodeLike.data.branchUnavailable` 置 `false` 与幂等引用）、`wrapChatSnapshotForTurnTail`（`nodes.get()` 仅将 `anchorSeq` 置为 `-Infinity` 且保留 `timeline`/`blocks` 与缓存身份）、`resolveInterruptedFallbackSeq`（跳过合成 `turn/end`、`step/end` 与 `interrupted-tool-result-*`）、`executeTurnFork`（常规直接透传 `forkAt`、`interrupted` 优先原 `seq` 成功不回退、失败时按回退 `seq` 重试并打开子会话）与 `installTurnTailPatch`（缺失/延迟声明槽位、卸载精确还原原 `component` 并触发刷新）
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] 新增 `src/client/extend-turn-fork.tsx`，依据 `data-model.md` 实现 `patchTurnTailNode`、`wrapChatSnapshotForTurnTail`、`resolveInterruptedFallbackSeq`、`executeTurnFork`、`installTurnTailPatch` 与入口 `installExtendTurnFork(ctx)`
-- [ ] T009 [US1] 更新 `tsdown.config.ts`，在 `CLIENT_CHUNKS` 中新增 `{ fileName: 'client.extend-turn-fork.js', entry: 'src/client/extend-turn-fork.tsx' }`
+- [X] T008 [US1] 新增 `src/client/extend-turn-fork.tsx`，依据 `data-model.md` 实现 `patchTurnTailNode`、`wrapChatSnapshotForTurnTail`、`resolveInterruptedFallbackSeq`、`executeTurnFork`、`installTurnTailPatch` 与入口 `installExtendTurnFork(ctx)`
+- [X] T009 [US1] 更新 `tsdown.config.ts`，在 `CLIENT_CHUNKS` 中新增 `{ fileName: 'client.extend-turn-fork.js', entry: 'src/client/extend-turn-fork.tsx' }`
 
 **Checkpoint**: `client.extend-turn-fork.js` 源码与构建分包配置完成，核心纯函数与槽位包装单测全部通过。
 
