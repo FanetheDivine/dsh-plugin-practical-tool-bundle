@@ -71,9 +71,9 @@
 
 **Purpose**: 同步机制文档、审查测试合规性、运行全量质量门禁并执行四重隔离实机测试。
 
-- [ ] T009 更新侧栏能力增强行号导航复合键隔离与 `tab.signal` 生命周期清理机制说明 in `docs/how-it-works.md`
-- [ ] T010 对照 `.specify/constitution.md` 原则 II 与原则 V 审查变更与测试合规性，并运行 `pnpm format && pnpm run full-check` 确认退出码为 0
-- [ ] T011 按 `specs/105-md-initial-line-highlight/quickstart.md` 在四重隔离实机 DSH `0.4.0-alpha.1` 执行 `run-test.mjs`、`browser-test.mjs` 与跨会话首次 Markdown/代码行号点击、关闭重开、切 Tab 重挂专项验证（保留运行中 GUI 供用户实测）
+- [X] T009 更新侧栏能力增强行号导航复合键隔离与 `tab.signal` 生命周期清理机制说明 in `docs/how-it-works.md`
+- [X] T010 对照 `.specify/constitution.md` 原则 II 与原则 V 审查变更与测试合规性，并运行 `pnpm format && pnpm run full-check` 确认退出码为 0
+- [X] T011 按 `specs/105-md-initial-line-highlight/quickstart.md` 在四重隔离实机 DSH `0.4.0-alpha.1` 执行 `run-test.mjs`、`browser-test.mjs` 与跨会话首次 Markdown/代码行号点击、关闭重开、切 Tab 重挂专项验证（保留运行中 GUI 供用户实测）
 
 ---
 
