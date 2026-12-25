@@ -60,8 +60,8 @@
 
 ### Implementation for User Story 3
 
-- [ ] T007 [P] [US3] 加固 `MarkdownLineHighlighter` 的 `reveal` 分支：空文档直接结算、双帧后在有限帧窗口内等待 `[data-document-markdown]` 挂载并仅在 `revealMarkdownRenderedLine` 返回 `true` 时提交 `revision` in `src/client/sidebar-file-tools/markdown-line-highlight.tsx`
-- [ ] T008 [P] [US3] 加固 `EditableDocumentBody` 的 `tryRevealDraft` 分支：仅在 `revealMarkdownRenderedLine` 返回 `true` 时提交 `revision`，否则在剩余帧数内继续重试 in `src/client/sidebar-file-tools/editable-document.tsx`
+- [X] T007 [P] [US3] 加固 `MarkdownLineHighlighter` 的 `reveal` 分支：空文档直接结算、双帧后在有限帧窗口内等待 `[data-document-markdown]` 挂载并仅在 `revealMarkdownRenderedLine` 返回 `true` 时提交 `revision` in `src/client/sidebar-file-tools/markdown-line-highlight.tsx`
+- [X] T008 [P] [US3] 加固 `EditableDocumentBody` 的 `tryRevealDraft` 分支：仅在 `revealMarkdownRenderedLine` 返回 `true` 时提交 `revision`，否则在剩余帧数内继续重试 in `src/client/sidebar-file-tools/editable-document.tsx`
 
 **Checkpoint**: Markdown 宿主渲染态与草稿渲染预览态在首次挂载时序抖动下均不提前吞掉导航。
 

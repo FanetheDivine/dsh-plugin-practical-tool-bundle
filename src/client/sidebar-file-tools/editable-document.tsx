@@ -1143,14 +1143,16 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
             );
             const mdContainer = previewHost?.querySelector('[data-document-markdown]');
             if (mdContainer !== null && mdContainer !== undefined) {
-              revealMarkdownRenderedLine({
+              const revealed = revealMarkdownRenderedLine({
                 markdownContainer: mdContainer,
                 scrollport: previewHost ?? null,
                 source: draft.draftText,
                 line: action.line,
               });
-              lineNavigationTracker.commit(navKey, action.revision, action.line);
-              return;
+              if (revealed) {
+                lineNavigationTracker.commit(navKey, action.revision, action.line);
+                return;
+              }
             }
             if (attemptsLeft > 0) {
               raf2 = requestAnimationFrame(() => tryRevealDraft(attemptsLeft - 1));

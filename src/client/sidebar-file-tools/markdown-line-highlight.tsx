@@ -26,6 +26,9 @@ const MD_MARK_FADE_MS = 2000;
 /** 滚动至视口顶部时保留的顶部呼吸间距（像素）。 */
 const TOP_SCROLL_PADDING_PX = 12;
 
+/** 等待宿主 Markdown 正文完成 DOM 挂载的最大动画帧重试次数。 */
+const MD_REVEAL_MAX_ATTEMPTS = 30;
+
 const activeMarkTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 const activeMarkPhases = new WeakMap<Element, 'a' | 'b'>();
 
@@ -224,33 +227,45 @@ export function MarkdownLineHighlighter(props: MarkdownActionSlotProps) {
       return;
     }
 
-    let raf1 = 0;
-    let raf2 = 0;
+    // 空 Markdown 文档在 EOF 后不存在可高亮块，直接结算避免无意义帧等待
+    if (eof && resolveMarkdownLineTarget(text, action.line) === undefined) {
+      lineNavigationTracker.commit(navKey, action.revision, action.line);
+      return;
+    }
+
+    let rafId = 0;
     let cancelled = false;
-    // 双帧等待宿主 TextPreview 完成 navigated 后的滚动恢复，再精确滚动至视口顶部并高亮
-    raf1 = requestAnimationFrame(() => {
+    const tryReveal = (attemptsLeft: number): void => {
       if (cancelled) return;
-      raf2 = requestAnimationFrame(() => {
-        if (cancelled) return;
-        const latestFrame = anchorRef.current?.closest('[data-textpreview-url]');
-        const mdContainer = latestFrame?.querySelector('[data-document-markdown]');
-        const latestScrollport =
-          latestFrame?.querySelector<HTMLElement>('[data-textpreview-body]') ?? null;
-        if (mdContainer === null || mdContainer === undefined) return;
-        revealMarkdownRenderedLine({
+      const latestFrame = anchorRef.current?.closest('[data-textpreview-url]');
+      const mdContainer = latestFrame?.querySelector('[data-document-markdown]');
+      const latestScrollport =
+        latestFrame?.querySelector<HTMLElement>('[data-textpreview-body]') ?? null;
+      if (mdContainer !== null && mdContainer !== undefined) {
+        const revealed = revealMarkdownRenderedLine({
           markdownContainer: mdContainer,
           scrollport: latestScrollport,
           source: text,
           line: action.line,
         });
-        lineNavigationTracker.commit(navKey, action.revision, action.line);
-      });
+        if (revealed) {
+          lineNavigationTracker.commit(navKey, action.revision, action.line);
+          return;
+        }
+      }
+      if (attemptsLeft > 0) {
+        rafId = requestAnimationFrame(() => tryReveal(attemptsLeft - 1));
+      }
+    };
+    // 双帧等待宿主 TextPreview 完成 navigated 后的滚动恢复，再在有限帧窗口内等待正文就绪并高亮
+    rafId = requestAnimationFrame(() => {
+      if (cancelled) return;
+      rafId = requestAnimationFrame(() => tryReveal(MD_REVEAL_MAX_ATTEMPTS));
     });
 
     return () => {
       cancelled = true;
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
+      cancelAnimationFrame(rafId);
     };
   }, [contentKind, eof, navKey, navRevision, tabSignal, targetLineRaw, text]);
 
