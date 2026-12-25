@@ -68,5 +68,6 @@ export type RowName =
   | 'disableTransitions'
   | 'claudeSkills'
   | 'reasoningReset'
+  | 'extendTurnFork'
   | 'restart'
   | 'sweeper';

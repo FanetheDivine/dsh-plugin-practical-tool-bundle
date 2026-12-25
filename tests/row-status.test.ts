@@ -60,6 +60,7 @@ describe('readRowStatus', () => {
       disableTransitions: true,
       claudeSkills: true,
       reasoningReset: true,
+      extendTurnFork: true,
       restart: true,
       sweeper: true,
     });
@@ -76,10 +77,12 @@ describe('readRowStatus', () => {
             disableTransitions: volatile(false),
             claudeSkills: volatile(true),
             reasoningReset: volatile(false),
+            extendTurnFork: volatile(false),
           },
           rawConfig: {
             sidebarFileTools: true,
             disableTransitions: true,
+            extendTurnFork: true,
           },
         }),
         entry('widgets', {
@@ -97,6 +100,7 @@ describe('readRowStatus', () => {
     expect(status.disableTransitions).toBe(false);
     expect(status.claudeSkills).toBe(true);
     expect(status.reasoningReset).toBe(false);
+    expect(status.extendTurnFork).toBe(false);
     expect(status.widgets).toBe(true);
     expect(status.restart).toBe(false);
     expect(status.sweeper).toBe(true);
@@ -127,6 +131,7 @@ describe('readRowStatus', () => {
     expect(status.disableTransitions).toBe(true);
     expect(status.claudeSkills).toBe(true);
     expect(status.reasoningReset).toBe(true);
+    expect(status.extendTurnFork).toBe(true);
     expect(status.restart).toBe(true);
     expect(status.sweeper).toBe(false);
   });
@@ -177,6 +182,7 @@ describe('readRowStatus', () => {
       disableTransitions: false,
       claudeSkills: false,
       reasoningReset: false,
+      extendTurnFork: false,
       restart: false,
       sweeper: false,
     });
@@ -193,6 +199,7 @@ describe('readRowStatus', () => {
       disableTransitions: null,
       claudeSkills: null,
       reasoningReset: null,
+      extendTurnFork: null,
       restart: null,
       sweeper: null,
     });

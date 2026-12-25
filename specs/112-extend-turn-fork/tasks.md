@@ -15,15 +15,15 @@
 
 ### Tests for Foundational
 
-- [ ] T001 [P] 更新 `tests/experience-optimization.test.ts`，覆盖 `data-model.md` 中 `ExperienceOptimizationConfig.extendTurnFork` 的默认 `true` 解析、缺失/非布尔值回落、`Volatile` 解包及热更新不中断其余子插件
-- [ ] T002 [P] 更新 `tests/row-status.test.ts` 与 `tests/status-route.test.ts`，覆盖 `data-model.md` 中 `RowStatus.extendTurnFork` 在激活/关闭/整行停用/`loader` 缺失时的返回值与完整 12 项状态键集
+- [X] T001 [P] 更新 `tests/experience-optimization.test.ts`，覆盖 `data-model.md` 中 `ExperienceOptimizationConfig.extendTurnFork` 的默认 `true` 解析、缺失/非布尔值回落、`Volatile` 解包及热更新不中断其余子插件
+- [X] T002 [P] 更新 `tests/row-status.test.ts` 与 `tests/status-route.test.ts`，覆盖 `data-model.md` 中 `RowStatus.extendTurnFork` 在激活/关闭/整行停用/`loader` 缺失时的返回值与完整 12 项状态键集
 
 ### Implementation for Foundational
 
-- [ ] T003 [P] 更新 `src/rows.ts`，在 `RowName` 联合类型中新增 `'extendTurnFork'`
-- [ ] T004 [P] 更新 `src/experience-optimization/index.ts`，依据 `data-model.md` 为 `Config`、`ExperienceOptimizationConfig` 与 `resolveExperienceOptimizationConfig` 新增 `ExperienceOptimizationConfig.extendTurnFork`（默认 `true`、`.volatile()`）
-- [ ] T005 更新 `src/row-status.ts`，依据 `data-model.md` 在 `readRowStatus` 中补充 `RowStatus.extendTurnFork` 读取（`loader` 缺失返回 `null`，行激活时解包 `effectiveConfig`/`options.config` 默认 `true`）
-- [ ] T006 [P] 更新 `src/client/locales.ts`，新增 `experienceOptimization.extendTurnFork.label` 与 `experienceOptimization.extendTurnFork.hint` 中英文文案，并同步更新 `experienceOptimization.summary`
+- [X] T003 [P] 更新 `src/rows.ts`，在 `RowName` 联合类型中新增 `'extendTurnFork'`
+- [X] T004 [P] 更新 `src/experience-optimization/index.ts`，依据 `data-model.md` 为 `Config`、`ExperienceOptimizationConfig` 与 `resolveExperienceOptimizationConfig` 新增 `ExperienceOptimizationConfig.extendTurnFork`（默认 `true`、`.volatile()`）
+- [X] T005 更新 `src/row-status.ts`，依据 `data-model.md` 在 `readRowStatus` 中补充 `RowStatus.extendTurnFork` 读取（`loader` 缺失返回 `null`，行激活时解包 `effectiveConfig`/`options.config` 默认 `true`）
+- [X] T006 [P] 更新 `src/client/locales.ts`，新增 `experienceOptimization.extendTurnFork.label` 与 `experienceOptimization.extendTurnFork.hint` 中英文文案，并同步更新 `experienceOptimization.summary`
 
 **Checkpoint**: 后端配置解析、状态路由与双语字典准备就绪，可推进 US1 与 US2。
 

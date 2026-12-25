@@ -98,6 +98,7 @@ describe('状态路由', () => {
       disableTransitions: false,
       claudeSkills: true,
       reasoningReset: true,
+      extendTurnFork: true,
       restart: false,
       sweeper: true,
     });
@@ -133,6 +134,7 @@ describe('状态路由', () => {
       disableTransitions: null,
       claudeSkills: null,
       reasoningReset: null,
+      extendTurnFork: null,
       restart: null,
       sweeper: null,
     });
