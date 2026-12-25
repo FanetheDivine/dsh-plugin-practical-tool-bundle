@@ -79,6 +79,7 @@ export interface DocumentBodySlotProps {
   readonly useTabInfo?: () => {
     readonly tab?: {
       readonly id?: string;
+      readonly signal?: AbortSignal;
       readonly navigation?: {
         readonly revision?: number;
         readonly params?: Record<string, unknown>;
@@ -793,6 +794,7 @@ export function SelectionInfoBadge({
 export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const { t } = props;
   const tabInfo = props.useTabInfo?.();
+  const tabSignal = tabInfo?.tab?.signal;
   const navKey = resolveNavigationKey(tabInfo?.tab?.id, props.resourceAddress);
   const navRevision = tabInfo?.tab?.navigation?.revision;
   const targetLineRaw = tabInfo?.tab?.navigation?.params?.line;
@@ -1108,6 +1110,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     const contentFailed = draft.errorCode !== undefined && !fallbackTextReady;
 
     const editor = editorRef.current;
+    lineNavigationTracker.bindSignal(navKey, tabSignal);
     const action = lineNavigationTracker.plan({
       key: navKey,
       revision: navRevision,
@@ -1140,14 +1143,16 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
             );
             const mdContainer = previewHost?.querySelector('[data-document-markdown]');
             if (mdContainer !== null && mdContainer !== undefined) {
-              revealMarkdownRenderedLine({
+              const revealed = revealMarkdownRenderedLine({
                 markdownContainer: mdContainer,
                 scrollport: previewHost ?? null,
                 source: draft.draftText,
                 line: action.line,
               });
-              lineNavigationTracker.commit(navKey, action.revision, action.line);
-              return;
+              if (revealed) {
+                lineNavigationTracker.commit(navKey, action.revision, action.line);
+                return;
+              }
             }
             if (attemptsLeft > 0) {
               raf2 = requestAnimationFrame(() => tryRevealDraft(attemptsLeft - 1));
@@ -1180,6 +1185,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     previewDraft,
     props.content.kind,
     props.resourceAddress,
+    tabSignal,
     targetLineRaw,
   ]);
 

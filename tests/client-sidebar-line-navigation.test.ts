@@ -36,9 +36,27 @@ describe('line-navigation 纯函数', () => {
     expect(clampLineNumber(5, -4)).toBe(1);
   });
 
-  it('优先使用有效 tabId 生成导航键并在缺省或空白时回退资源地址', () => {
-    expect(resolveNavigationKey('tab-1', 'dsh-resource://file/s/a.ts')).toBe('tab:tab-1');
-    expect(resolveNavigationKey('  tab-2  ', 'dsh-resource://file/s/a.ts')).toBe('tab:tab-2');
+  it('组合有效 tabId 与 resourceAddress 隔离跨会话同 tabId 及同文件副本标签页，缺省时回退可用标识', () => {
+    expect(resolveNavigationKey('tab-1', 'dsh-resource://file/session/s1/a.ts')).toBe(
+      'tab:tab-1::dsh-resource://file/session/s1/a.ts',
+    );
+    expect(resolveNavigationKey('  tab-2  ', '  dsh-resource://file/session/s1/a.ts  ')).toBe(
+      'tab:tab-2::dsh-resource://file/session/s1/a.ts',
+    );
+
+    // 跨会话同序号 tabId 必须生成不同导航键
+    const s1Key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s1/README.md');
+    const s2Key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s2/guide.md');
+    expect(s1Key).not.toBe(s2Key);
+
+    // 同会话同文件副本标签页必须生成不同导航键
+    const dup1 = resolveNavigationKey('tab2', 'dsh-resource://file/session/s1/guide.md');
+    const dup2 = resolveNavigationKey('tab3', 'dsh-resource://file/session/s1/guide.md');
+    expect(dup1).not.toBe(dup2);
+
+    // 任一字段缺失或空白时的回退行为
+    expect(resolveNavigationKey('tab-only', '')).toBe('tab:tab-only');
+    expect(resolveNavigationKey('tab-only', '   ')).toBe('tab:tab-only');
     expect(resolveNavigationKey('', 'dsh-resource://file/s/a.ts')).toBe(
       'addr:dsh-resource://file/s/a.ts',
     );
@@ -436,5 +454,159 @@ describe('LineNavigationTracker 状态机', () => {
         preservePreview: false,
       }),
     ).toEqual({ kind: 'exit-preview' });
+  });
+
+  it('不同会话共享相同 tabId 时，会话 1 提交 revision 1 不会吞掉会话 2 的首次行号导航', () => {
+    const tracker = new LineNavigationTracker();
+    const s1Key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s1/README.md');
+    const s2Key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s2/constitution.md');
+
+    const s1Action = tracker.plan({
+      key: s1Key,
+      revision: 1,
+      rawLine: undefined,
+      draftLoaded: true,
+      draftFailed: false,
+      editorReady: true,
+      previewDraft: false,
+    });
+    expect(s1Action).toEqual({ kind: 'settle', revision: 1 });
+    tracker.commit(s1Key, 1);
+
+    const s2Action = tracker.plan({
+      key: s2Key,
+      revision: 1,
+      rawLine: 60,
+      draftLoaded: true,
+      draftFailed: false,
+      editorReady: true,
+      previewDraft: false,
+    });
+    expect(s2Action).toEqual({ kind: 'reveal', line: 60, revision: 1 });
+  });
+
+  it('bindSignal 在标签页生命周期中止、换绑新信号或输入已中止信号时清理状态，且 clear/reset 后旧信号不再误删', () => {
+    const tracker = new LineNavigationTracker();
+    const key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s1/guide.md');
+
+    // undefined 信号安全跳过
+    tracker.bindSignal(key, undefined);
+    tracker.commit(key, 1, 60);
+
+    // 绑定活跃信号并重复绑定同一实例保持幂等
+    const c1 = new AbortController();
+    tracker.bindSignal(key, c1.signal);
+    tracker.bindSignal(key, c1.signal);
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    // 标签页关闭触发 abort 后清理已消费记录，允许同键恢复后重新触发 revision 1
+    c1.abort();
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 60, revision: 1 });
+
+    // 新生命周期提交后，若在旧信号中止前直接换绑新信号，同样清空旧状态并解除旧监听
+    const c2 = new AbortController();
+    tracker.bindSignal(key, c2.signal);
+    tracker.commit(key, 1, 60);
+
+    const c3 = new AbortController();
+    tracker.bindSignal(key, c3.signal);
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 60, revision: 1 });
+    tracker.commit(key, 1, 60);
+
+    // 旧信号 c2 延后中止不应影响 c3 对应的已提交状态
+    c2.abort();
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    // 传入已中止的 signal 立即清理该键状态
+    const alreadyAborted = new AbortController();
+    alreadyAborted.abort();
+    tracker.bindSignal(key, alreadyAborted.signal);
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 60, revision: 1 });
+
+    // clear 与 reset 解除监听，确保已解绑信号后续中止不误删新写入状态
+    const c4 = new AbortController();
+    tracker.bindSignal(key, c4.signal);
+    tracker.commit(key, 2, 70);
+    tracker.clear(key);
+    tracker.commit(key, 2, 70);
+    c4.abort();
+    expect(
+      tracker.plan({
+        key,
+        revision: 2,
+        rawLine: 70,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    const c5 = new AbortController();
+    tracker.bindSignal(key, c5.signal);
+    tracker.reset();
+    tracker.commit(key, 3, 80);
+    c5.abort();
+    expect(
+      tracker.plan({
+        key,
+        revision: 3,
+        rawLine: 80,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
   });
 });

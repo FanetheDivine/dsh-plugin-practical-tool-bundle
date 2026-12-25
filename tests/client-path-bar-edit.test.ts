@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   executePathBarSubmit,
   findOriginTab,
+  normalizePathBarDisplayPath,
   resolvePathBarBlurValue,
   resolvePathBarFocusValue,
 } from '../src/client/sidebar-file-tools/path-bar-edit.tsx';
@@ -120,5 +121,27 @@ describe('路径栏状态重置与提交纯逻辑', () => {
     expect(findOriginTab(sidebarRight, 's1', 'files', '/opt/docs', '/repo')?.id).toBe('t-dir');
     expect(findOriginTab(sidebarRight, 's1', 'files', '/repo', '/repo')?.id).toBe('t-files');
     expect(findOriginTab(undefined, 's1', 'files', '/repo', '/repo')).toBeUndefined();
+  });
+
+  it('normalizePathBarDisplayPath 统一规范 Windows 盘符与 UNC 路径为反斜杠并保留 POSIX 与相对路径', () => {
+    expect(normalizePathBarDisplayPath('C:/work/repo/.specify/constitution.md')).toBe(
+      'C:\\work\\repo\\.specify\\constitution.md',
+    );
+    expect(normalizePathBarDisplayPath('C:\\work\\repo/.specify\\constitution.md')).toBe(
+      'C:\\work\\repo\\.specify\\constitution.md',
+    );
+    expect(normalizePathBarDisplayPath('D:/')).toBe('D:\\');
+    expect(normalizePathBarDisplayPath('//server/share/sub/file.md')).toBe(
+      '\\\\server\\share\\sub\\file.md',
+    );
+    expect(normalizePathBarDisplayPath('\\\\server\\share/sub/file.md')).toBe(
+      '\\\\server\\share\\sub\\file.md',
+    );
+
+    // POSIX 绝对路径、相对路径与空字符串保持原样
+    expect(normalizePathBarDisplayPath('/opt/docs/guide.md')).toBe('/opt/docs/guide.md');
+    expect(normalizePathBarDisplayPath('src/app.ts')).toBe('src/app.ts');
+    expect(normalizePathBarDisplayPath('')).toBe('');
+    expect(normalizePathBarDisplayPath('   ')).toBe('   ');
   });
 });
