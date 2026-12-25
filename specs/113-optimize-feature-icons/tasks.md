@@ -53,9 +53,9 @@
 
 **Purpose**: 在四重隔离真实 DSH 宿主中验证 5 个功能行图标渲染效果，补充变更日志，复核宪章合规并通过全量门禁。
 
-- [ ] T007 按 `.dsh/skills/real-device-test/SKILL.md` 执行四重隔离实机测试，验证 `E5 插件明细页按目标顺序展示五行且图标互不重复` 与 `C4 控制台无 error` 通过，并审视实机截图 `plugin-rows-list.png`
-- [ ] T008 按 `.specify/constitution.md` 原则 III 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次功能行图标优化条目
-- [ ] T009 对照 `.specify/constitution.md` 原则 II、IV、V 复核变更与测试范围，并运行 `pnpm format && pnpm run full-check` 确认退出码为 0
+- [X] T007 按 `.dsh/skills/real-device-test/SKILL.md` 执行四重隔离实机测试，验证 `E5 插件明细页按目标顺序展示五行且图标互不重复` 与 `C4 控制台无 error` 通过，并审视实机截图 `plugin-rows-list.png`
+- [X] T008 按 `.specify/constitution.md` 原则 III 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次功能行图标优化条目
+- [X] T009 对照 `.specify/constitution.md` 原则 II、IV、V 复核变更与测试范围，并运行 `pnpm format && pnpm run full-check` 确认退出码为 0
 
 ---
 

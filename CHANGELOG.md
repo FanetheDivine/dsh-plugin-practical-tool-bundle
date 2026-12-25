@@ -4,6 +4,7 @@
 
 ### Changed
 
+- 功能行图标：等比放大「简洁模式」四色四角星至 33×33；将「Agent 优化」图标更新为暖橙精密齿轮搭配紫蓝 AI 四角星芒；将「体验优化」图标更新为蓝靛圆角底板三轨精密调节滑块
 - 功能行合并与重排：将「侧栏能力增强」「性能优化」「Claude Skill」「推理报错自动重试」合并为「体验优化」（`experience-optimization`，含 5 个独立热更新开关，拆分「Shell 保持连接」与「禁止过渡动画」）；将「重启按钮」「清理会话」合并为「小工具」（`widgets`，含 2 个独立热更新开关）；行顺序调整为「简洁模式 → Agent 优化 → 体验优化 → 小工具 → 官方插件配置」
 - 后台任务等待规范：调整 `## Background jobs` 提示词顺序，合并慢命令与 shell 条件后台等待，并提示为后台命令设置停止条件或用后台 `sleep` 唤起检查
 - 功能行元数据：精简 `agent-optimization`、`official-features`、`perf-optimization`、`sidebar-file-tools`、`sweeper` 等功能行的中英文描述并对齐 `Agent 优化`、`Claude Skill` 与 `清理会话` 标题
