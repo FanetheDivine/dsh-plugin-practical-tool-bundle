@@ -12,8 +12,8 @@
 
 ### Implementation for User Story 1
 
-- [ ] T001 [US1] 按 `specs/108-lite-preset-icon/data-model.md`（`简洁模式行图标` 的画布尺寸 `36×36`、可访问性 `role="img"` 与 `<title>Concise mode preset</title>`、主图形 `26×26` 居中四角星 `<clipPath id="lite-clip">`、颜色层 `lite-blue`/`lite-red`/`lite-green`/`lite-yellow` 纯渐变无 `<filter>`、体积 `< 256 KiB`）更新 `rows/lite-preset/icon.svg`
-- [ ] T002 [US1] 校验 `package.json` 的 `./lite-preset/icon` 导出与 `rows/lite-preset/locale/zh.json`、`rows/lite-preset/locale/en.json` 行元数据保持完整有效，运行 `pnpm format && pnpm run full-check` 验证打包回归测试 `tests/package-pack.test.ts` 通过
+- [X] T001 [US1] 按 `specs/108-lite-preset-icon/data-model.md`（`简洁模式行图标` 的画布尺寸 `36×36`、可访问性 `role="img"` 与 `<title>Concise mode preset</title>`、主图形 `26×26` 居中四角星 `<clipPath id="lite-clip">`、颜色层 `lite-blue`/`lite-red`/`lite-green`/`lite-yellow` 纯渐变无 `<filter>`、体积 `< 256 KiB`）更新 `rows/lite-preset/icon.svg`
+- [X] T002 [US1] 校验 `package.json` 的 `./lite-preset/icon` 导出与 `rows/lite-preset/locale/zh.json`、`rows/lite-preset/locale/en.json` 行元数据保持完整有效，运行 `pnpm format && pnpm run full-check` 验证打包回归测试 `tests/package-pack.test.ts` 通过
 
 **Checkpoint**: `rows/lite-preset/icon.svg` 已更新，源码、构建与打包全量门禁通过。
 
