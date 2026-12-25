@@ -60,8 +60,8 @@ description: "Task list for updating Background jobs system prompt to avoid inde
 
 **Purpose**: 宪章合规复核与全量质量门禁验证。
 
-- [ ] T005 复核 `src/job-background-wait/rule.ts`、`tests/job-background-wait.test.ts` 与 `specs/110-job-hang-timeout/` 是否满足宪章原则 II、III、V（无静态文案原文断言、注释准确、仅含仓库相对路径）
-- [ ] T006 运行 `pnpm format && pnpm run full-check`，确认类型检查、lint、源码单元测试、构建与产物打包测试全部通过且退出码为 0
+- [X] T005 复核 `src/job-background-wait/rule.ts`、`tests/job-background-wait.test.ts` 与 `specs/110-job-hang-timeout/` 是否满足宪章原则 II、III、V（无静态文案原文断言、注释准确、仅含仓库相对路径）
+- [X] T006 运行 `pnpm format && pnpm run full-check`，确认类型检查、lint、源码单元测试、构建与产物打包测试全部通过且退出码为 0
 
 **Checkpoint**: 全量质量门禁通过；提交收尾 commit。
 
