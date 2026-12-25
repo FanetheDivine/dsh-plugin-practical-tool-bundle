@@ -24,9 +24,9 @@
 
 **Purpose**: 在四重隔离真实 DSH 宿主中完成全量端到端验证，补充变更日志并执行最终交付检查。
 
-- [ ] T004 执行 `.dsh/skills/real-device-test/SKILL.md` 四重隔离实机验证（`setup-env.sh`、`run-test.mjs`、`gui-up.sh`、`browser-test.mjs`、`gui-down.sh --clean`），核对 `E3`（「配置 Agent 优化」）、`E5` 与 `C4`（控制台零报错）等全部用例通过并审视 `e5-row-icons-page.png` 实机截图
-- [ ] T005 按 `.specify/constitution.md` 原则 III 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次各功能行标题与描述精简条目
-- [ ] T006 对照 `.specify/constitution.md` 原则 II、IV、V 复核全部变更与测试范围，并再次运行 `pnpm format && pnpm run full-check` 确认退出码为 `0`
+- [X] T004 执行 `.dsh/skills/real-device-test/SKILL.md` 四重隔离实机验证（`setup-env.sh`、`run-test.mjs`、`gui-up.sh`、`browser-test.mjs`、`gui-down.sh --clean`），核对 `E3`（「配置 Agent 优化」）、`E5` 与 `C4`（控制台零报错）等全部用例通过并审视 `e5-row-icons-page.png` 实机截图
+- [X] T005 按 `.specify/constitution.md` 原则 III 在 `CHANGELOG.md` 的 `## Unreleased` 下补充本次各功能行标题与描述精简条目
+- [X] T006 对照 `.specify/constitution.md` 原则 II、IV、V 复核全部变更与测试范围，并再次运行 `pnpm format && pnpm run full-check` 确认退出码为 `0`
 
 ---
 
