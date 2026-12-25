@@ -58,7 +58,8 @@ type ChunkKey =
   | 'widgets'
   | 'sidebarFileTools'
   | 'disableTransitions'
-  | 'keepTerminalMounted';
+  | 'keepTerminalMounted'
+  | 'extendTurnFork';
 
 /** 单个界面块挂载器。 */
 type ChunkInstaller = (ctx: Context) => void;
@@ -175,6 +176,17 @@ const CHUNKS: readonly Chunk[] = [
           process.env.VITEST ? () => import('./perf-optimization.ts') : undefined,
         )
       ).installKeepTerminalMounted,
+  },
+  {
+    key: 'extendTurnFork',
+    file: 'client.extend-turn-fork.js',
+    load: async () =>
+      (
+        await loadClientChunk<{ installExtendTurnFork: ChunkInstaller }>(
+          'client.extend-turn-fork.js',
+          process.env.VITEST ? () => import('./extend-turn-fork.tsx') : undefined,
+        )
+      ).installExtendTurnFork,
   },
 ];
 

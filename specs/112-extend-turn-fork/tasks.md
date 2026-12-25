@@ -56,13 +56,13 @@
 
 ### Tests for User Story 2
 
-- [ ] T010 [P] [US2] 更新 `tests/client-experience-optimization.test.ts`，覆盖 `ExperienceOptimizationConfig.extendTurnFork` 的默认草稿补齐与差异 `set` 操作
-- [ ] T011 [P] [US2] 更新 `tests/client-status.test.ts`，覆盖 `extendTurnFork` 从 `true`→`false`→`true` 时的 `client.extend-turn-fork.js` 挂载、卸载与恢复调度
+- [X] T010 [P] [US2] 更新 `tests/client-experience-optimization.test.ts`，覆盖 `ExperienceOptimizationConfig.extendTurnFork` 的默认草稿补齐与差异 `set` 操作
+- [X] T011 [P] [US2] 更新 `tests/client-status.test.ts`，覆盖 `extendTurnFork` 从 `true`→`false`→`true` 时的 `client.extend-turn-fork.js` 挂载、卸载与恢复调度
 
 ### Implementation for User Story 2
 
-- [ ] T012 [P] [US2] 更新 `src/client/experience-optimization.tsx`，在 `SWITCH_FIELDS`、`DEFAULT_EXPERIENCE_OPTIMIZATION_DRAFT`、`experienceOptimizationDraftFromConfig` 与 `experienceOptimizationConfigOps` 中加入 `extendTurnFork`
-- [ ] T013 [P] [US2] 更新 `src/client/status.ts`，在 `ChunkKey` 与 `CHUNKS` 中新增 `extendTurnFork` 调度条目以按需加载与卸载 `client.extend-turn-fork.js`
+- [X] T012 [P] [US2] 更新 `src/client/experience-optimization.tsx`，在 `SWITCH_FIELDS`、`DEFAULT_EXPERIENCE_OPTIMIZATION_DRAFT`、`experienceOptimizationDraftFromConfig` 与 `experienceOptimizationConfigOps` 中加入 `extendTurnFork`
+- [X] T013 [P] [US2] 更新 `src/client/status.ts`，在 `ChunkKey` 与 `CHUNKS` 中新增 `extendTurnFork` 调度条目以按需加载与卸载 `client.extend-turn-fork.js`
 
 **Checkpoint**: 开关配置面板、状态轮询与 `client.extend-turn-fork.js` 热装卸链路全通，全部源码单测通过。
 
