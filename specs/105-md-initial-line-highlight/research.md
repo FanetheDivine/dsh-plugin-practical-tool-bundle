@@ -14,3 +14,23 @@
   - 原则 III：机制变化同步更新 `docs/how-it-works.md`。
   - 原则 IV：交付前通过 `pnpm format && pnpm run full-check`。
   - 原则 V：跟踪文件仅包含仓库内相对路径或公网 URL。
+
+## Technical Decisions
+
+### Decision 1: 复合导航键隔离跨会话与多副本标签页
+
+- **Decision**: 将 `resolveNavigationKey(tabId, resourceAddress)` 调整为同时纳入非空 `tabId` 与非空 `resourceAddress`，返回 `tab:<tabId>::<resourceAddress>`；任一为空时分别回退为 `tab:<tabId>` 或 `addr:<resourceAddress>`。
+- **Rationale**: 宿主工作区文件 `resourceAddress`（`tab.contentId`）形如 `dsh-resource://file/session/<sessionId>/<path>`，天然携带会话 ID 与文件路径；与 `tabId` 组合后，跨会话同序号 `tabId` 与同会话同文件副本标签页均互不碰撞，且同一标签页在宿主渲染态与源码编辑态之间切换时共享完全一致的导航键。
+- **Alternatives considered**: 仅改用 `resourceAddress` 作为键——同一会话打开同一文件的两个副本标签页会互相覆盖导航状态。
+
+### Decision 2: 通过 `tab.signal` 绑定标签页生命周期清理
+
+- **Decision**: 在 `LineNavigationTracker` 新增 `bindSignal(key, signal)`，监听宿主 `useTabInfo().tab.signal` 的 `abort` 事件自动清理 `handled` 与 `fallbackLine`；同一 `key` 绑定新的 `AbortSignal` 实例时立即解除旧监听并清空旧状态；`clear(key)` 与 `reset()` 同步解除已注册监听器。
+- **Rationale**: 宿主每次创建或撤销恢复标签页都会生成独立的 `AbortController` 与 `signal`，并在关闭时触发 `abort`。以原生 `AbortSignal` 驱动清理既彻底消除关闭后撤销恢复时的 `revision` 重置碰撞，又避免长期会话中 `Map` 条目泄漏，且在纯 Node 单元测试中无需 DOM 即可确定性验证。
+- **Alternatives considered**: 依赖 React 组件卸载 `useEffect` 清理——切换标签页时宿主可能卸载正文组件，若在卸载时清空会导致切回原标签页重复触发高亮。
+
+### Decision 3: `MarkdownLineHighlighter` 有限帧重试与成功后再提交
+
+- **Decision**: 在 `MarkdownLineHighlighter` 的 `reveal` 分支先对空文档（`eof` 且 `resolveMarkdownLineTarget` 返回 `undefined`）直接结算，其余情况在双帧等待宿主滚动恢复后，以最多 30 帧的 `requestAnimationFrame` 窗口重试定位 `[data-document-markdown]` 与执行 `revealMarkdownRenderedLine`，仅在返回 `true` 时调用 `lineNavigationTracker.commit`。`EditableDocumentBody` 的草稿渲染预览分支同步采用返回值校验后再提交。
+- **Rationale**: 防止渲染正文晚一帧挂载时提前吞掉 `revision` 或静默放弃首次高亮，同时保持有界重试避免无限帧循环。
+- **Alternatives considered**: 延长固定延时 `setTimeout`——引入不稳定等待且在慢帧环境下仍可能失配。
