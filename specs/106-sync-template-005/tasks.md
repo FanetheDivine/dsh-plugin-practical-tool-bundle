@@ -32,12 +32,12 @@ description: "Task list for syncing template v0.0.5 workflow and real-device-tes
 
 ### Implementation for User Story 1
 
-- [ ] T002 [P] [US1] 在推送远程占号前检查目标 worktree 目录存在性并在路径冲突时释放已声明占号 in `.specify/scripts/create-worktree.sh`
-- [ ] T003 [P] [US1] 校验已注册关联 worktree、启用 `core.longpaths=true` 与重试版 `rmSync` 回退，并将 `--merged` 远程分支删除延后至本地清理之后（失败记录警告并退出 `5`）in `.specify/scripts/finish-worktree.sh`
-- [ ] T004 [P] [US1] 为 `.specify/scripts/sync-baseline.sh` 补齐 Git `100755` 可执行位 in `.specify/scripts/sync-baseline.sh`
-- [ ] T005 [P] [US1] 合并每轮状态解析为单次 Node 调用并补齐 Git `100755` 可执行位 in `.specify/scripts/wait-pr-checks.sh`
-- [ ] T006 [P] [US1] 记录初始 `reviewDecision` 基线、过滤 bot 评论并合并每轮状态解析为单次 Node 调用，同时补齐 Git `100755` 可执行位 in `.specify/scripts/wait-pr-merge.sh`
-- [ ] T007 [P] [US1] 合并每轮状态解析为单次 Node 调用 in `.dsh/skills/release/scripts/wait-ci-run.sh`
+- [X] T002 [P] [US1] 在推送远程占号前检查目标 worktree 目录存在性并在路径冲突时释放已声明占号 in `.specify/scripts/create-worktree.sh`
+- [X] T003 [P] [US1] 校验已注册关联 worktree、启用 `core.longpaths=true` 与重试版 `rmSync` 回退，并将 `--merged` 远程分支删除延后至本地清理之后（失败记录警告并退出 `5`）in `.specify/scripts/finish-worktree.sh`
+- [X] T004 [P] [US1] 为 `.specify/scripts/sync-baseline.sh` 补齐 Git `100755` 可执行位 in `.specify/scripts/sync-baseline.sh`
+- [X] T005 [P] [US1] 合并每轮状态解析为单次 Node 调用并补齐 Git `100755` 可执行位 in `.specify/scripts/wait-pr-checks.sh`
+- [X] T006 [P] [US1] 记录初始 `reviewDecision` 基线、过滤 bot 评论并合并每轮状态解析为单次 Node 调用，同时补齐 Git `100755` 可执行位 in `.specify/scripts/wait-pr-merge.sh`
+- [X] T007 [P] [US1] 合并每轮状态解析为单次 Node 调用 in `.dsh/skills/release/scripts/wait-ci-run.sh`
 
 **Checkpoint**: 全部工作流与轮询脚本在临时仓库与模拟 `WORKTREE_GH` 下校验通过。
 
