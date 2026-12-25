@@ -69,10 +69,10 @@ description: "Task list for syncing template v0.0.5 workflow and real-device-tes
 
 ### Implementation for User Story 3
 
-- [ ] T013 [P] [US3] 更新阶段 1/3/4 命令块与 `--clean` 说明并保留组合包验证表及环境变量说明 in `.dsh/skills/real-device-test/SKILL.md`
-- [ ] T014 [P] [US3] 更新 `setup-env.sh --export` 命令示例移除冗余 `bash` 前缀与参数 in `.dsh/skills/real-device-test/references/pitfalls.md`
-- [ ] T015 [P] [US3] 在 `## Unreleased` 下补充同步模板 `v0.0.5` 工作流与实机脚本变更条目 in `CHANGELOG.md`
-- [ ] T016 [US3] 核对 `git ls-files -s -- '*.sh'` 全部模式为 `100755` 且 `.dsh/` 与 `.specify/` 无冗余 `bash` 引导调用（依赖 T002–T014）
+- [X] T013 [P] [US3] 更新阶段 1/3/4 命令块与 `--clean` 说明并保留组合包验证表及环境变量说明 in `.dsh/skills/real-device-test/SKILL.md`
+- [X] T014 [P] [US3] 更新 `setup-env.sh --export` 命令示例移除冗余 `bash` 前缀与参数 in `.dsh/skills/real-device-test/references/pitfalls.md`
+- [X] T015 [P] [US3] 在 `## Unreleased` 下补充同步模板 `v0.0.5` 工作流与实机脚本变更条目 in `CHANGELOG.md`
+- [X] T016 [US3] 核对 `git ls-files -s -- '*.sh'` 全部模式为 `100755` 且 `.dsh/` 与 `.specify/` 无冗余 `bash` 引导调用（依赖 T002–T014）
 
 **Checkpoint**: 文档示例、权限位与变更记录全部对齐。
 
