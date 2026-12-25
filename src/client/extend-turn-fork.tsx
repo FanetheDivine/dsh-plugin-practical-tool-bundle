@@ -161,7 +161,11 @@ export function patchTurnTailNode(node: TurnTailNodeLike): TurnTailNodeLike {
  * 从而屏蔽 `TurnTailNodeView` 的 `hasLaterChatNode` 禁用判定，同时保留 `timeline` 与 `blocks` 以确保显隐时机不变。
  */
 export function wrapChatSnapshotForTurnTail(snapshot: ChatSnapshotLike): ChatSnapshotLike {
-  if (typeof snapshot !== 'object' || snapshot === null || typeof snapshot.nodes?.get !== 'function') {
+  if (
+    typeof snapshot !== 'object' ||
+    snapshot === null ||
+    typeof snapshot.nodes?.get !== 'function'
+  ) {
     return snapshot;
   }
   const cached = wrappedSnapshotCache.get(snapshot);
@@ -259,7 +263,11 @@ export function resolveInterruptedFallbackSeq(
 
   while (index >= 0) {
     const item = entries[index];
-    if (item?.type === 'event' && typeof item.event.seq === 'number' && item.event.seq < turnEndSeq) {
+    if (
+      item?.type === 'event' &&
+      typeof item.event.seq === 'number' &&
+      item.event.seq < turnEndSeq
+    ) {
       return item.event.seq;
     }
     index -= 1;
@@ -299,7 +307,9 @@ export async function executeTurnFork(params: {
   }
 
   const entries = sessions?.binding(sessionId)?.eventSource?.getSnapshot()?.entries;
-  const fallbackSeq = Array.isArray(entries) ? resolveInterruptedFallbackSeq(entries, seq) : undefined;
+  const fallbackSeq = Array.isArray(entries)
+    ? resolveInterruptedFallbackSeq(entries, seq)
+    : undefined;
   if (fallbackSeq === undefined) return;
 
   try {
@@ -327,6 +337,14 @@ function readHostService<T>(ctx: Context, name: string): T | undefined {
   return host[name] as T | undefined;
 }
 
+/** 构造包装 `ChatSnapshot` 的 `useChat` 选择器适配函数。 */
+function createWrappedUseChat(selectFromChat: UseChatSelectorLike): UseChatSelectorLike {
+  return <Selected,>(
+    selector: (snapshot: ChatSnapshotLike) => Selected,
+    equal?: (left: Selected, right: Selected) => boolean,
+  ) => selectFromChat((snapshot) => selector(wrapChatSnapshotForTurnTail(snapshot)), equal);
+}
+
 /** 构造包装后的 `TurnTailNodeView` 组件，保留原组件全部样式、子槽位与用量面板。 */
 function createWrappedTurnTailComponent(
   ctx: Context,
@@ -336,15 +354,7 @@ function createWrappedTurnTailComponent(
 
   return memo(function ExtendedTurnTailNodeView(props: TurnTailWrappedProps) {
     const patchedNode = useMemo(() => patchTurnTailNode(props.node), [props.node]);
-    const wrappedUseChat = useMemo<UseChatSelectorLike>(
-      () =>
-        <Selected,>(
-          selector: (snapshot: ChatSnapshotLike) => Selected,
-          equal?: (left: Selected, right: Selected) => boolean,
-        ) =>
-          props.useChat((snapshot) => selector(wrapChatSnapshotForTurnTail(snapshot)), equal),
-      [props.useChat],
-    );
+    const wrappedUseChat = useMemo(() => createWrappedUseChat(props.useChat), [props.useChat]);
     const reasonKind = props.node.location?.turn?.end?.data?.reason?.kind;
     const wrappedForkAt = useCallback(
       (seq: number) => {
@@ -499,8 +509,7 @@ export function installTurnTailPatch(
 export function installExtendTurnFork(ctx: Context): void {
   const slots = readHostService<SlotsRegistryLike>(ctx, 'slots');
   ctx.effect(
-    () =>
-      installTurnTailPatch(slots, (original) => createWrappedTurnTailComponent(ctx, original)),
+    () => installTurnTailPatch(slots, (original) => createWrappedTurnTailComponent(ctx, original)),
     'dsh-plugin-practical-tool-bundle: extend turn fork',
   );
 }

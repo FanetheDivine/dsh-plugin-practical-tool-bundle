@@ -43,8 +43,7 @@ function makeTurnTailNode(
         end: {
           seq,
           data: {
-            reason:
-              overrides.reasonKind === undefined ? undefined : { kind: overrides.reasonKind },
+            reason: overrides.reasonKind === undefined ? undefined : { kind: overrides.reasonKind },
           },
         },
       },
@@ -117,7 +116,11 @@ describe('patchTurnTailNode', () => {
 
 describe('wrapChatSnapshotForTurnTail', () => {
   it('覆写 nodes.get() 返回节点的 anchorSeq 为 -Infinity 且按快照引用缓存', () => {
-    const rawNode = { kind: 'turn-error', anchorSeq: 15, data: { blocks: [{ kind: 'text', text: 'hi' }] } };
+    const rawNode = {
+      kind: 'turn-error',
+      anchorSeq: 15,
+      data: { blocks: [{ kind: 'text', text: 'hi' }] },
+    };
     const snapshot: ChatSnapshotLike = {
       timeline: { turnOrder: [1] },
       nodes: {
@@ -143,8 +146,14 @@ describe('resolveInterruptedFallbackSeq', () => {
   it('跳过冷读内存合成的 tool/result、step/end 与 interrupted turn/end，返回最后一个真实事件 seq', () => {
     const entries: SessionEventEntryLike[] = [
       { type: 'event', event: { type: 'turn/start', seq: 0, time: 100, data: { turn: 1 } } },
-      { type: 'event', event: { type: 'assistant/message', seq: 1, time: 110, data: { turn: 1, step: 1 } } },
-      { type: 'event', event: { type: 'tool/call', seq: 2, time: 120, data: { turn: 1, step: 1 } } },
+      {
+        type: 'event',
+        event: { type: 'assistant/message', seq: 1, time: 110, data: { turn: 1, step: 1 } },
+      },
+      {
+        type: 'event',
+        event: { type: 'tool/call', seq: 2, time: 120, data: { turn: 1, step: 1 } },
+      },
       { type: 'transient', event: { type: 'assistant/live-chunk', seq: 2.5, time: 125 } },
       {
         type: 'event',
@@ -173,11 +182,19 @@ describe('resolveInterruptedFallbackSeq', () => {
   it('无合成工具结果且仅合成 step/end 与 turn/end 时同样回到真实事件', () => {
     const entries: SessionEventEntryLike[] = [
       { type: 'event', event: { type: 'turn/start', seq: 0, time: 100, data: { turn: 1 } } },
-      { type: 'event', event: { type: 'step/start', seq: 1, time: 105, data: { turn: 1, step: 1 } } },
+      {
+        type: 'event',
+        event: { type: 'step/start', seq: 1, time: 105, data: { turn: 1, step: 1 } },
+      },
       { type: 'event', event: { type: 'step/end', seq: 2, time: 105, data: { turn: 1, step: 1 } } },
       {
         type: 'event',
-        event: { type: 'turn/end', seq: 3, time: 105, data: { turn: 1, reason: { kind: 'interrupted' } } },
+        event: {
+          type: 'turn/end',
+          seq: 3,
+          time: 105,
+          data: { turn: 1, reason: { kind: 'interrupted' } },
+        },
       },
     ];
 
@@ -198,11 +215,21 @@ describe('resolveInterruptedFallbackSeq', () => {
       },
       {
         type: 'event',
-        event: { type: 'turn/end', seq: 2, time: 120, data: { turn: 1, reason: { kind: 'interrupted' } } },
+        event: {
+          type: 'turn/end',
+          seq: 2,
+          time: 120,
+          data: { turn: 1, reason: { kind: 'interrupted' } },
+        },
       },
       {
         type: 'event',
-        event: { type: 'turn/end', seq: 3, time: 130, data: { turn: 2, reason: { kind: 'error' } } },
+        event: {
+          type: 'turn/end',
+          seq: 3,
+          time: 130,
+          data: { turn: 2, reason: { kind: 'error' } },
+        },
       },
     ];
 
@@ -265,8 +292,14 @@ describe('executeTurnFork', () => {
           eventSource: {
             getSnapshot: () => ({
               entries: [
-                { type: 'event', event: { type: 'turn/start', seq: 0, time: 10, data: { turn: 1 } } },
-                { type: 'event', event: { type: 'assistant/message', seq: 1, time: 20, data: { turn: 1 } } },
+                {
+                  type: 'event',
+                  event: { type: 'turn/start', seq: 0, time: 10, data: { turn: 1 } },
+                },
+                {
+                  type: 'event',
+                  event: { type: 'assistant/message', seq: 1, time: 20, data: { turn: 1 } },
+                },
                 {
                   type: 'event',
                   event: {
@@ -279,7 +312,12 @@ describe('executeTurnFork', () => {
                 { type: 'event', event: { type: 'step/end', seq: 3, time: 20, data: { turn: 1 } } },
                 {
                   type: 'event',
-                  event: { type: 'turn/end', seq: 4, time: 20, data: { turn: 1, reason: { kind: 'interrupted' } } },
+                  event: {
+                    type: 'turn/end',
+                    seq: 4,
+                    time: 20,
+                    data: { turn: 1, reason: { kind: 'interrupted' } },
+                  },
                 },
               ],
             }),
@@ -308,10 +346,14 @@ describe('installTurnTailPatch', () => {
     const slotHost = makeSlotRegistry([]);
     const warn = vi.fn();
 
-    const restore = installTurnTailPatch(slotHost.registry, (orig) => {
-      expect(orig).toBe(OriginalComp);
-      return WrappedComp;
-    }, warn);
+    const restore = installTurnTailPatch(
+      slotHost.registry,
+      (orig) => {
+        expect(orig).toBe(OriginalComp);
+        return WrappedComp;
+      },
+      warn,
+    );
     expect(slotHost.listenerCount).toBe(1);
     expect(slotHost.registerCalls).toBe(0);
 
