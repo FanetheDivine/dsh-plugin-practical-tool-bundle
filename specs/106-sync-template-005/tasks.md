@@ -20,7 +20,7 @@ description: "Task list for syncing template v0.0.5 workflow and real-device-tes
 
 **Purpose**: 核对目标脚本现状、Git 索引权限与本插件定制清单
 
-- [ ] T001 确认 `.specify/scripts/`、`.dsh/skills/release/scripts/wait-ci-run.sh`、`.dsh/skills/real-device-test/` 与 `CHANGELOG.md` 现状与 `specs/106-sync-template-005/research.md` 记录一致
+- [X] T001 确认 `.specify/scripts/`、`.dsh/skills/release/scripts/wait-ci-run.sh`、`.dsh/skills/real-device-test/` 与 `CHANGELOG.md` 现状与 `specs/106-sync-template-005/research.md` 记录一致
 
 ---
 
