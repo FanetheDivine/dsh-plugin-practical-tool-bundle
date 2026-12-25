@@ -58,9 +58,13 @@ describe('expectedBuildProducts', () => {
     const products = expectedBuildProducts();
     expect(products).toContain('dist/index.mjs');
     expect(products).toContain('dist/index.d.ts');
-    expect(products).toContain('dist/sweeper.mjs');
-    expect(products).toContain('dist/sweeper/index.d.ts');
+    expect(products).toContain('dist/experience-optimization.mjs');
+    expect(products).toContain('dist/experience-optimization.d.ts');
+    expect(products).toContain('dist/widgets.mjs');
+    expect(products).toContain('dist/widgets.d.ts');
     expect(products).toContain('dist/client.js');
+    expect(products).toContain('dist/client.experience-optimization.js');
+    expect(products).toContain('dist/client.widgets.js');
     expect(products).toContain('dist/client.cm-core.js');
     expect(products).toContain('dist/client/index.d.ts');
     expect(new Set(products).size).toBe(products.length);

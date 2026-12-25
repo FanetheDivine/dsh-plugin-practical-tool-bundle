@@ -31,42 +31,36 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs"
     },
-    "./sweeper": {
-      "types": "./dist/sweeper/index.d.ts",
-      "import": "./dist/sweeper.mjs"
+    "./lite-preset": {
+      "types": "./dist/lite-preset.d.ts",
+      "import": "./dist/lite-preset.mjs"
     },
-    "./sweeper/locale/*.json": "./rows/sweeper/locale/*.json",
-    "./sweeper/icon": "./rows/sweeper/icon.svg",
-    "./reasoning-reset": {
-      "types": "./dist/reasoning-reset/index.d.ts",
-      "import": "./dist/reasoning-reset.mjs"
-    },
-    "./reasoning-reset/locale/*.json": "./rows/reasoning-reset/locale/*.json",
-    "./reasoning-reset/icon": "./rows/reasoning-reset/icon.svg",
-    "./claude-skills": {
-      "types": "./dist/claude-skills/index.d.ts",
-      "import": "./dist/claude-skills.mjs"
-    },
-    "./claude-skills/locale/*.json": "./rows/claude-skills/locale/*.json",
-    "./claude-skills/icon": "./rows/claude-skills/icon.svg",
-    "./restart": {
-      "types": "./dist/restart/index.d.ts",
-      "import": "./dist/restart.mjs"
-    },
-    "./restart/locale/*.json": "./rows/restart/locale/*.json",
-    "./restart/icon": "./rows/restart/icon.svg",
-    "./official-features": {
-      "types": "./dist/official-features/index.d.ts",
-      "import": "./dist/official-features.mjs"
-    },
-    "./official-features/locale/*.json": "./rows/official-features/locale/*.json",
-    "./official-features/icon": "./rows/official-features/icon.svg",
+    "./lite-preset/locale/*.json": "./rows/lite-preset/locale/*.json",
+    "./lite-preset/icon": "./rows/lite-preset/icon.svg",
     "./agent-optimization": {
       "types": "./dist/agent-optimization.d.ts",
       "import": "./dist/agent-optimization.mjs"
     },
     "./agent-optimization/locale/*.json": "./rows/agent-optimization/locale/*.json",
     "./agent-optimization/icon": "./rows/agent-optimization/icon.svg",
+    "./experience-optimization": {
+      "types": "./dist/experience-optimization.d.ts",
+      "import": "./dist/experience-optimization.mjs"
+    },
+    "./experience-optimization/locale/*.json": "./rows/experience-optimization/locale/*.json",
+    "./experience-optimization/icon": "./rows/experience-optimization/icon.svg",
+    "./widgets": {
+      "types": "./dist/widgets.d.ts",
+      "import": "./dist/widgets.mjs"
+    },
+    "./widgets/locale/*.json": "./rows/widgets/locale/*.json",
+    "./widgets/icon": "./rows/widgets/icon.svg",
+    "./official-features": {
+      "types": "./dist/official-features/index.d.ts",
+      "import": "./dist/official-features.mjs"
+    },
+    "./official-features/locale/*.json": "./rows/official-features/locale/*.json",
+    "./official-features/icon": "./rows/official-features/icon.svg",
     "./codex-behavior": {
       "types": "./dist/codex-behavior/index.d.ts",
       "import": "./dist/codex-behavior.mjs"
@@ -75,24 +69,6 @@
       "types": "./dist/lite-send-message/index.d.ts",
       "import": "./dist/lite-send-message.mjs"
     },
-    "./lite-preset": {
-      "types": "./dist/lite-preset.d.ts",
-      "import": "./dist/lite-preset.mjs"
-    },
-    "./lite-preset/locale/*.json": "./rows/lite-preset/locale/*.json",
-    "./lite-preset/icon": "./rows/lite-preset/icon.svg",
-    "./sidebar-file-tools": {
-      "types": "./dist/sidebar-file-tools/index.d.ts",
-      "import": "./dist/sidebar-file-tools.mjs"
-    },
-    "./sidebar-file-tools/locale/*.json": "./rows/sidebar-file-tools/locale/*.json",
-    "./sidebar-file-tools/icon": "./rows/sidebar-file-tools/icon.svg",
-    "./perf-optimization": {
-      "types": "./dist/perf-optimization/index.d.ts",
-      "import": "./dist/perf-optimization.mjs"
-    },
-    "./perf-optimization/locale/*.json": "./rows/perf-optimization/locale/*.json",
-    "./perf-optimization/icon": "./rows/perf-optimization/icon.svg",
     "./client": {
       "types": "./dist/client/index.d.ts",
       "default": "./dist/client.js"

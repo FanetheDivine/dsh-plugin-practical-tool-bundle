@@ -298,6 +298,14 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
     entry: 'src/client/agent-optimization.tsx',
   },
   {
+    fileName: 'client.experience-optimization.js',
+    entry: 'src/client/experience-optimization.tsx',
+  },
+  {
+    fileName: 'client.widgets.js',
+    entry: 'src/client/widgets.tsx',
+  },
+  {
     fileName: 'client.sft-shared.js',
     entry: 'src/client/sidebar-file-tools/shared-entry.ts',
   },
@@ -400,17 +408,13 @@ const CLIENT_CHUNKS: readonly ClientChunkSpec[] = [
 /** 宿主入口清单：键名对应 `dist/<name>.mjs`，值为源码路径。 */
 export const HOST_ENTRIES = {
   index: 'src/index.ts',
-  sweeper: 'src/sweeper/index.ts',
-  'reasoning-reset': 'src/reasoning-reset/index.ts',
-  'claude-skills': 'src/claude-skills/index.ts',
-  restart: 'src/restart/index.ts',
+  'lite-preset': 'src/lite-preset.ts',
+  'agent-optimization': 'src/agent-optimization.ts',
+  'experience-optimization': 'src/experience-optimization.ts',
+  widgets: 'src/widgets.ts',
   'official-features': 'src/official-features/index.ts',
   'codex-behavior': 'src/codex-behavior/index.ts',
   'lite-send-message': 'src/lite-send-message/index.ts',
-  'lite-preset': 'src/lite-preset.ts',
-  'agent-optimization': 'src/agent-optimization.ts',
-  'sidebar-file-tools': 'src/sidebar-file-tools/index.ts',
-  'perf-optimization': 'src/perf-optimization/index.ts',
 } as const satisfies Record<string, string>;
 
 /** 全部浏览器构建产物文件名（入口与按需分包）。 */

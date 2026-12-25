@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Retry on reasoning errors",
-    "description": "Drops rejected past reasoning and retries the request automatically."
-  }
-}

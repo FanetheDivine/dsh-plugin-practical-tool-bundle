@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Claude Skill",
-    "description": "Loads skills from the project's .claude/skills directory automatically."
-  }
-}

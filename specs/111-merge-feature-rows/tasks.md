@@ -73,11 +73,11 @@
 
 ### Implementation for User Story 3
 
-- [ ] T016 [P] [US3] 新增 `rows/experience-optimization/locale/zh.json`、`rows/experience-optimization/locale/en.json` 与 `rows/experience-optimization/icon.svg`（36×36 SVG、英文 `<title>`、与其余行互不重复）
-- [ ] T017 [P] [US3] 新增 `rows/widgets/locale/zh.json`、`rows/widgets/locale/en.json` 与 `rows/widgets/icon.svg`（36×36 SVG、英文 `<title>`、与其余行互不重复）
-- [ ] T018 [US3] 更新 `cordis.patch.yml`，在根行之后按顺序声明 `preset-lite`、`agent-optimization`、`experience-optimization`、`widgets`、`official-features` 共 5 个功能行及默认配置
-- [ ] T019 [US3] 更新 `package.json` 的 `exports` 与 `tsdown.config.ts` 的 `HOST_ENTRIES` 与 `CLIENT_CHUNKS`，新增 `experience-optimization`、`widgets` 与对应浏览器配置分包，移除 6 个旧独立行导出与入口
-- [ ] T020 [US3] 删除原有 6 个独立行目录 `rows/sidebar-file-tools/`、`rows/perf-optimization/`、`rows/claude-skills/`、`rows/reasoning-reset/`、`rows/restart/`、`rows/sweeper/` 与冗余空壳入口 `src/perf-optimization/index.ts`
+- [X] T016 [P] [US3] 新增 `rows/experience-optimization/locale/zh.json`、`rows/experience-optimization/locale/en.json` 与 `rows/experience-optimization/icon.svg`（36×36 SVG、英文 `<title>`、与其余行互不重复）
+- [X] T017 [P] [US3] 新增 `rows/widgets/locale/zh.json`、`rows/widgets/locale/en.json` 与 `rows/widgets/icon.svg`（36×36 SVG、英文 `<title>`、与其余行互不重复）
+- [X] T018 [US3] 更新 `cordis.patch.yml`，在根行之后按顺序声明 `preset-lite`、`agent-optimization`、`experience-optimization`、`widgets`、`official-features` 共 5 个功能行及默认配置
+- [X] T019 [US3] 更新 `package.json` 的 `exports` 与 `tsdown.config.ts` 的 `HOST_ENTRIES` 与 `CLIENT_CHUNKS`，新增 `experience-optimization`、`widgets` 与对应浏览器配置分包，移除 6 个旧独立行导出与入口
+- [X] T020 [US3] 删除原有 6 个独立行目录 `rows/sidebar-file-tools/`、`rows/perf-optimization/`、`rows/claude-skills/`、`rows/reasoning-reset/`、`rows/restart/`、`rows/sweeper/` 与冗余空壳入口 `src/perf-optimization/index.ts`
 
 **Checkpoint**: 5 行声明、元数据、图标、导出与构建产物全部收敛一致，并通过 `full-check` 构建与打包回归。
 
