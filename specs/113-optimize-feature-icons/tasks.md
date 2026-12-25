@@ -42,8 +42,8 @@
 
 ### Implementation for User Story 3
 
-- [ ] T005 [US3] 按 `specs/113-optimize-feature-icons/data-model.md`（`ExperienceOptimizationIcon.filePath`、`ExperienceOptimizationIcon.canvas`、`ExperienceOptimizationIcon.accessibility`、`ExperienceOptimizationIcon.geometry`、`ExperienceOptimizationIcon.gradients`、`ExperienceOptimizationIcon.sizeLimit`）更新 `rows/experience-optimization/icon.svg` 为蓝靛圆角底板三轨纯白精密调节滑块
-- [ ] T006 [US3] 校验 `package.json` 的 `./experience-optimization/icon` 导出与 `rows/experience-optimization/locale/zh.json`、`rows/experience-optimization/locale/en.json` 行元数据有效，并运行 `pnpm run build` 验证 `tests/package-pack.test.ts` 通过
+- [X] T005 [US3] 按 `specs/113-optimize-feature-icons/data-model.md`（`ExperienceOptimizationIcon.filePath`、`ExperienceOptimizationIcon.canvas`、`ExperienceOptimizationIcon.accessibility`、`ExperienceOptimizationIcon.geometry`、`ExperienceOptimizationIcon.gradients`、`ExperienceOptimizationIcon.sizeLimit`）更新 `rows/experience-optimization/icon.svg` 为蓝靛圆角底板三轨纯白精密调节滑块
+- [X] T006 [US3] 校验 `package.json` 的 `./experience-optimization/icon` 导出与 `rows/experience-optimization/locale/zh.json`、`rows/experience-optimization/locale/en.json` 行元数据有效，并运行 `pnpm run build` 验证 `tests/package-pack.test.ts` 通过
 
 **Checkpoint**: 三个目标功能行图标均已更新，同时「小工具」与「官方插件配置」图标保持不变。
 
