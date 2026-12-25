@@ -82,8 +82,8 @@ description: "Task list for syncing template v0.0.5 workflow and real-device-tes
 
 **Purpose**: 宪章逐条核对与全量质量门禁
 
-- [ ] T017 对照 `.specify/constitution.md` 原则 II、III、IV、V、VII 审查本次全部改动与脚本输出契约
-- [ ] T018 运行 `pnpm format && pnpm run full-check` 并执行 `specs/106-sync-template-005/quickstart.md` 全部验收步骤
+- [X] T017 对照 `.specify/constitution.md` 原则 II、III、IV、V、VII 审查本次全部改动与脚本输出契约
+- [X] T018 运行 `pnpm format && pnpm run full-check` 并执行 `specs/106-sync-template-005/quickstart.md` 全部验收步骤
 
 ---
 
