@@ -1100,7 +1100,7 @@ try {
     await bundle.waitFor({ state: 'visible', timeout: 20000 });
     await bundle.click();
     await page.waitForTimeout(1200);
-    await page.getByRole('button', { name: '配置 Agent优化' }).click();
+    await page.getByRole('button', { name: '配置 Agent 优化' }).click();
     const panel = page.locator('[data-agent-optimization-config="true"]');
     await panel.waitFor({ state: 'visible', timeout: 20000 });
     const switches = page.locator('[data-agent-optimization-config="true"] [role="switch"]');

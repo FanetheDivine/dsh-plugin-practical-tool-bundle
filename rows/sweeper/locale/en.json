@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Sweep sessions",
-    "description": "Archive unpinned sessions and delete archived ones from the sidebar."
+    "description": "Batch-sweeps sessions from the bottom of the sidebar."
   }
 }
