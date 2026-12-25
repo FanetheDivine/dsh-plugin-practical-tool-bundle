@@ -32,11 +32,11 @@ description: "Task list for updating Background jobs system prompt to avoid inde
 
 ### Tests for User Story 1
 
-- [ ] T002 [US1] 审查并运行 `tests/job-background-wait.test.ts`，确认 `replaceJobRule`、`apply` 与 PTC `tools:sdk` 替换行为用例覆盖完整且不含提示词静态原文断言
+- [X] T002 [US1] 审查并运行 `tests/job-background-wait.test.ts`，确认 `replaceJobRule`、`apply` 与 PTC `tools:sdk` 替换行为用例覆盖完整且不含提示词静态原文断言
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] 更新 `src/job-background-wait/rule.ts` 中的 `JOB_WAIT_RULE` 常量与注释，按 `specs/110-job-hang-timeout/spec.md` FR-003 定稿重构前三条规则并保留后三条
+- [X] T003 [US1] 更新 `src/job-background-wait/rule.ts` 中的 `JOB_WAIT_RULE` 常量与注释，按 `specs/110-job-hang-timeout/spec.md` FR-003 定稿重构前三条规则并保留后三条
 
 **Checkpoint**: `JOB_WAIT_RULE` 已定稿且 User Story 1 单测通过；提交本阶段 commit。
 

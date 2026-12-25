@@ -6,9 +6,9 @@
 /** 等待规则，替换宿主 `tool:jobs` 段的文本。 */
 export const JOB_WAIT_RULE = `## Background jobs
 
-- When the next step depends on a slow command, start it in the background and end the turn.
 - For a fixed delay, run one background \`sleep\` for the full duration and end the turn.
-- When waiting on a condition checkable from the shell, run one background command that waits until the condition is met or reaches a terminal state and end the turn; use spaced background \`sleep\` turns only when checking requires non-shell tools.
+- When the next step depends on a slow command, or when waiting on a condition checkable from the shell, run one background command and end the turn.
+- A background command may never finish. Ensure it has a proper stop condition, or run a background \`sleep\` to wake the session and check on it.
 - Track every background job id you start. You are notified in-session when a job finishes — do not poll it, sleep in the foreground, or fetch its result early.
 - Keep working on independent steps, and do not duplicate a running job's work.
 - Before giving a final answer, collect every still-relevant job with \`job_output\` once notified, and \`job_kill\` jobs that stopped mattering.`;
