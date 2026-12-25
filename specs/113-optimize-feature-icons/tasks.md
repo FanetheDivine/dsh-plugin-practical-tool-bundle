@@ -12,8 +12,8 @@
 
 ### Implementation for User Story 1
 
-- [ ] T001 [US1] 按 `specs/113-optimize-feature-icons/data-model.md`（`LitePresetIcon.filePath`、`LitePresetIcon.canvas`、`LitePresetIcon.accessibility`、`LitePresetIcon.geometry`、`LitePresetIcon.gradients`、`LitePresetIcon.sizeLimit`）更新 `rows/lite-preset/icon.svg` 为 33×33 等比放大的无底板四色四角星
-- [ ] T002 [US1] 校验 `package.json` 的 `./lite-preset/icon` 导出与 `rows/lite-preset/locale/zh.json`、`rows/lite-preset/locale/en.json` 行元数据有效，并运行 `pnpm run build` 验证 `tests/package-pack.test.ts` 通过
+- [X] T001 [US1] 按 `specs/113-optimize-feature-icons/data-model.md`（`LitePresetIcon.filePath`、`LitePresetIcon.canvas`、`LitePresetIcon.accessibility`、`LitePresetIcon.geometry`、`LitePresetIcon.gradients`、`LitePresetIcon.sizeLimit`）更新 `rows/lite-preset/icon.svg` 为 33×33 等比放大的无底板四色四角星
+- [X] T002 [US1] 校验 `package.json` 的 `./lite-preset/icon` 导出与 `rows/lite-preset/locale/zh.json`、`rows/lite-preset/locale/en.json` 行元数据有效，并运行 `pnpm run build` 验证 `tests/package-pack.test.ts` 通过
 
 **Checkpoint**: 「简洁模式」功能行图标已更新并通过打包校验。
 
