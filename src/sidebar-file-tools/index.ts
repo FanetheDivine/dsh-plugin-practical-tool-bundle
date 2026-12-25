@@ -3,7 +3,7 @@
  * 导出 name 与 apply；行停用时路由随 effect 卸载。
  */
 import { installTerminalUtf8Bridge, type TerminalUtf8BridgeOptions } from '../git-bash-utf8.ts';
-import { ROW_IDS, SIDEBAR_FILE_TOOLS_FILE_PATH, SIDEBAR_FILE_TOOLS_OPS_PATHS } from '../rows.ts';
+import { SIDEBAR_FILE_TOOLS_FILE_PATH, SIDEBAR_FILE_TOOLS_OPS_PATHS } from '../rows.ts';
 import type { Context } from '../types.ts';
 import { jsonResponse } from '../utils.ts';
 import {
@@ -13,8 +13,8 @@ import {
 } from './file-io.ts';
 import { createSidebarFileOpsService, type FileOpsFailure } from './file-ops.ts';
 
-/** 功能行插件名，与 cordis.patch.yml 的 id 一致。 */
-export const name = ROW_IDS.sidebarFileTools;
+/** 子能力插件名。 */
+export const name = 'sidebar-file-tools';
 
 /** 宿主 `connection.fetch` 最小接口。 */
 interface ConnectionLike {

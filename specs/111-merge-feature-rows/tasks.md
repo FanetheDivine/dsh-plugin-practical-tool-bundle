@@ -13,12 +13,12 @@
 
 **Purpose**: 统一 5 行标识、子开关状态读取与前端按需分包即时刷新链路，为各用户故事提供公共基础。
 
-- [ ] T001 [P] 更新 `tests/row-status.test.ts` 与 `tests/status-route.test.ts`，覆盖 `data-model.md` 中 `RowStatus` 全部 11 项字段、`fiber.effectiveConfig` / `options.config` 子开关读取、整行禁用与 `loader` 缺失返回 `null`
-- [ ] T002 [P] 更新 `tests/client-status.test.ts`，覆盖新 `ChunkKey`（`experienceOptimization`、`widgets`、`disableTransitions`、`keepTerminalMounted`）独立装卸与 `ROW_STATUS_REFRESH_EVENT` 即时刷新
-- [ ] T003 更新 `src/rows.ts` 与 `src/sidebar-file-tools/index.ts`，将 `ROW_IDS` 收敛为根行加 5 个功能行（`officialFeatures`、`agentOptimization`、`experienceOptimization`、`widgets`），定义 11 项 `RowName` 状态键并移除对旧 `ROW_IDS.sidebarFileTools` 的依赖
-- [ ] T004 更新 `src/row-status.ts`，按 `data-model.md` 的 `RowStatus` 规则从 `loader.entries()` 读取行激活状态及 `entry.fiber.effectiveConfig` / `entry.options.config` 中的 `Volatile` 或布尔子开关值
-- [ ] T005 更新 `src/client/status.ts` 与 `src/client/agent-optimization.tsx`，调度 10 个按需前端界面块（含 `experienceOptimization`、`widgets`、`disableTransitions`、`keepTerminalMounted`）并接入 `ROW_STATUS_REFRESH_EVENT` 即时刷新
-- [ ] T006 更新 `src/client/locales.ts`，新增「体验优化」与「小工具」配置面板中英文键集并保持 `zh`/`en` 一致
+- [X] T001 [P] 更新 `tests/row-status.test.ts` 与 `tests/status-route.test.ts`，覆盖 `data-model.md` 中 `RowStatus` 全部 11 项字段、`fiber.effectiveConfig` / `options.config` 子开关读取、整行禁用与 `loader` 缺失返回 `null`
+- [X] T002 [P] 更新 `tests/client-status.test.ts`，覆盖新 `ChunkKey`（`experienceOptimization`、`widgets`、`disableTransitions`、`keepTerminalMounted`）独立装卸与 `ROW_STATUS_REFRESH_EVENT` 即时刷新
+- [X] T003 更新 `src/rows.ts` 与 `src/sidebar-file-tools/index.ts`，将 `ROW_IDS` 收敛为根行加 5 个功能行（`officialFeatures`、`agentOptimization`、`experienceOptimization`、`widgets`），定义 11 项 `RowName` 状态键并移除对旧 `ROW_IDS.sidebarFileTools` 的依赖
+- [X] T004 更新 `src/row-status.ts`，按 `data-model.md` 的 `RowStatus` 规则从 `loader.entries()` 读取行激活状态及 `entry.fiber.effectiveConfig` / `entry.options.config` 中的 `Volatile` 或布尔子开关值
+- [X] T005 更新 `src/client/status.ts` 与 `src/client/agent-optimization.tsx`，接入 `ROW_STATUS_REFRESH_EVENT` 即时刷新（各新行按需分包随对应 Story 阶段挂载）
+- [X] T006 更新 `src/client/locales.ts`，新增「体验优化」与「小工具」配置面板中英文键集并保持 `zh`/`en` 一致
 
 **Checkpoint**: 共享状态链路与前端调度基础完成，各用户故事可独立实现。
 

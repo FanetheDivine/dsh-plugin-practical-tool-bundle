@@ -3,6 +3,7 @@
  * 导出 startRowWatch；返回的函数在插件卸载时清掉定时器、取消加载中请求与已挂载的块。
  */
 import type { Context, Fiber } from '@deepseek-ai/cordis';
+import { ROW_STATUS_REFRESH_EVENT } from '../rows.ts';
 import { type ClientChunkFile, loadClientChunk } from './chunk-loader.ts';
 
 /** 状态路由，相对页面基路径。 */
@@ -267,8 +268,12 @@ export function startRowWatch(ctx: Context, envOverride?: Partial<RowWatchEnv>):
   const eager = (): void => {
     if (!env.isHidden()) void check();
   };
+  const refreshNow = (): void => {
+    void check();
+  };
   const offVisibility = env.addListener('document', 'visibilitychange', eager);
   const offFocus = env.addListener('window', 'focus', eager);
+  const offRefresh = env.addListener('window', ROW_STATUS_REFRESH_EVENT, refreshNow);
 
   void check();
 
@@ -278,6 +283,7 @@ export function startRowWatch(ctx: Context, envOverride?: Partial<RowWatchEnv>):
     env.clearInterval(timer);
     offVisibility();
     offFocus();
+    offRefresh();
     for (const pending of mounting.values()) pending.cancelled = true;
     mounting.clear();
     for (const fiber of mounted.values()) void fiber.dispose();

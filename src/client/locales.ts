@@ -279,6 +279,40 @@ export const zh = {
   'agentOptimization.saving': '保存中…',
   'agentOptimization.saved': '已保存并生效。',
   'agentOptimization.saveFailed': '保存失败，请稍后重试。',
+  'experienceOptimization.summary':
+    '配置侧栏能力增强、Shell 保持连接、禁止过渡动画、Claude 技能与推理报错自动重试',
+  'experienceOptimization.loading': '正在读取配置…',
+  'experienceOptimization.unavailable': '当前环境未提供该行配置。',
+  'experienceOptimization.readOnly': '当前环境仅支持查看配置。',
+  'experienceOptimization.sidebarFileTools.label': '侧栏能力增强',
+  'experienceOptimization.sidebarFileTools.hint':
+    '优化右侧文件栏与 Shell 标签页的使用体验，包含编辑、文件操作、引用与快捷键增强。',
+  'experienceOptimization.keepTerminalMounted.label': 'Shell 保持连接',
+  'experienceOptimization.keepTerminalMounted.hint':
+    '切换标签页或会话时保持终端实例挂载，避免连接中断。',
+  'experienceOptimization.disableTransitions.label': '禁止过渡动画',
+  'experienceOptimization.disableTransitions.hint': '关闭左右侧边栏展开与收起时的渐变与过渡动画。',
+  'experienceOptimization.claudeSkills.label': '加载项目 Claude 技能',
+  'experienceOptimization.claudeSkills.hint': '自动读取项目 .claude/skills 目录中的技能。',
+  'experienceOptimization.reasoningReset.label': '推理报错自动重试',
+  'experienceOptimization.reasoningReset.hint':
+    '历史推理块导致模型报错时自动去除推理块并重试当前请求。',
+  'experienceOptimization.save': '保存',
+  'experienceOptimization.saving': '保存中…',
+  'experienceOptimization.saved': '已保存并生效。',
+  'experienceOptimization.saveFailed': '保存失败，请稍后重试。',
+  'widgets.summary': '控制侧栏底部的重启按钮与清理会话按钮',
+  'widgets.loading': '正在读取配置…',
+  'widgets.unavailable': '当前环境未提供该行配置。',
+  'widgets.readOnly': '当前环境仅支持查看配置。',
+  'widgets.restart.label': '重启按钮',
+  'widgets.restart.hint': '在侧栏底部显示一键重启按钮。',
+  'widgets.sweeper.label': '清理会话按钮',
+  'widgets.sweeper.hint': '在侧栏底部显示批量归档与清理会话按钮。',
+  'widgets.save': '保存',
+  'widgets.saving': '保存中…',
+  'widgets.saved': '已保存并生效。',
+  'widgets.saveFailed': '保存失败，请稍后重试。',
 } as const;
 
 /** 英文字典，键集与中文一致。 */
@@ -576,6 +610,43 @@ export const en: Record<PracticalToolKey, string> = {
   'agentOptimization.saving': 'Saving…',
   'agentOptimization.saved': 'Saved and applied.',
   'agentOptimization.saveFailed': 'Save failed. Try again later.',
+  'experienceOptimization.summary':
+    'Configure sidebar tools, persistent shell tabs, transition disabling, Claude skills, and reasoning retry',
+  'experienceOptimization.loading': 'Loading settings…',
+  'experienceOptimization.unavailable': 'This row configuration is not available here.',
+  'experienceOptimization.readOnly': 'This environment only allows viewing settings.',
+  'experienceOptimization.sidebarFileTools.label': 'Sidebar tools',
+  'experienceOptimization.sidebarFileTools.hint':
+    'Improves file and shell tabs with inline editing, file operations, references, and shortcuts.',
+  'experienceOptimization.keepTerminalMounted.label': 'Keep shell connected',
+  'experienceOptimization.keepTerminalMounted.hint':
+    'Keeps terminal tabs mounted when switching tabs or sessions to avoid disconnects.',
+  'experienceOptimization.disableTransitions.label': 'Disable transition animations',
+  'experienceOptimization.disableTransitions.hint':
+    'Disables sidebar expand and collapse fade and transition animations.',
+  'experienceOptimization.claudeSkills.label': 'Load project Claude skills',
+  'experienceOptimization.claudeSkills.hint':
+    'Loads skills from the project .claude/skills directory automatically.',
+  'experienceOptimization.reasoningReset.label': 'Retry on reasoning errors',
+  'experienceOptimization.reasoningReset.hint':
+    'Drops rejected past reasoning blocks and retries the current request automatically.',
+  'experienceOptimization.save': 'Save',
+  'experienceOptimization.saving': 'Saving…',
+  'experienceOptimization.saved': 'Saved and applied.',
+  'experienceOptimization.saveFailed': 'Save failed. Try again later.',
+  'widgets.summary': 'Toggle the restart and session sweeper buttons at the bottom of the sidebar',
+  'widgets.loading': 'Loading settings…',
+  'widgets.unavailable': 'This row configuration is not available here.',
+  'widgets.readOnly': 'This environment only allows viewing settings.',
+  'widgets.restart.label': 'Restart button',
+  'widgets.restart.hint': 'Shows a one-click restart button at the bottom of the sidebar.',
+  'widgets.sweeper.label': 'Sweep sessions button',
+  'widgets.sweeper.hint':
+    'Shows a button at the bottom of the sidebar to archive and sweep sessions.',
+  'widgets.save': 'Save',
+  'widgets.saving': 'Saving…',
+  'widgets.saved': 'Saved and applied.',
+  'widgets.saveFailed': 'Save failed. Try again later.',
 };
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

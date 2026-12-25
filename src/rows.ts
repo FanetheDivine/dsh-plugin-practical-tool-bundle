@@ -11,6 +11,9 @@ export const API_BASE = '/api/dsh-practical-tools';
 /** 根行提供的状态路由。 */
 export const STATUS_PATH = `${API_BASE}/status`;
 
+/** 配置保存后通知前端立即刷新状态路由的窗口事件名。 */
+export const ROW_STATUS_REFRESH_EVENT = 'dsh-practical-tools:refresh-status';
+
 /** Agent优化行提供的探针路由。 */
 export const AGENT_OPTIMIZATION_PROBE_PATH = `${API_BASE}/agent-optimization/probe`;
 
@@ -48,35 +51,22 @@ export const SIDEBAR_FILE_TOOLS_OPS_PATHS = {
 /** profile 中各行的 id，与 cordis.patch.yml 一致。 */
 export const ROW_IDS = {
   root: PLUGIN_NAME,
-  sweeper: 'session-sweeper',
-  reasoningReset: 'reasoning-reset',
-  claudeSkills: 'claude-skills',
-  restart: 'restart-button',
   officialFeatures: 'official-features',
   agentOptimization: 'agent-optimization',
-  sidebarFileTools: 'sidebar-file-tools',
-  perfOptimization: 'perf-optimization',
+  experienceOptimization: 'experience-optimization',
+  widgets: 'widgets',
 } as const;
 
-/** 状态路由回答中使用的行名。 */
+/** 状态路由回答中使用的行与子能力状态键名。 */
 export type RowName =
-  | 'sweeper'
-  | 'reasoningReset'
-  | 'claudeSkills'
-  | 'restart'
   | 'officialFeatures'
   | 'agentOptimization'
+  | 'experienceOptimization'
+  | 'widgets'
   | 'sidebarFileTools'
-  | 'perfOptimization';
-
-/** 行名到 profile 行 id 的映射。 */
-export const ROW_NAME_TO_ID: Readonly<Record<RowName, string>> = {
-  sweeper: ROW_IDS.sweeper,
-  reasoningReset: ROW_IDS.reasoningReset,
-  claudeSkills: ROW_IDS.claudeSkills,
-  restart: ROW_IDS.restart,
-  officialFeatures: ROW_IDS.officialFeatures,
-  agentOptimization: ROW_IDS.agentOptimization,
-  sidebarFileTools: ROW_IDS.sidebarFileTools,
-  perfOptimization: ROW_IDS.perfOptimization,
-};
+  | 'keepTerminalMounted'
+  | 'disableTransitions'
+  | 'claudeSkills'
+  | 'reasoningReset'
+  | 'restart'
+  | 'sweeper';

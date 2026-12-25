@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots';
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 
-import { PLUGIN_NAME, ROW_IDS } from '../rows.ts';
+import { PLUGIN_NAME, ROW_IDS, ROW_STATUS_REFRESH_EVENT } from '../rows.ts';
 import { NS } from './locales.ts';
 
 /** 槽位键：本包 `agent-optimization` 行的配置页。 */
@@ -173,6 +173,9 @@ function AgentOptimizationConfigForm({ form, t }: AgentOptimizationConfigFormPro
           setDraft(next);
           setBaseline(next);
           setSaved(true);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event(ROW_STATUS_REFRESH_EVENT));
+          }
         } else {
           setFailed(true);
         }

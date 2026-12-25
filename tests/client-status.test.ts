@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as chunkLoader from '../src/client/chunk-loader.ts';
 import { type RowWatchEnv, startRowWatch, WATCH_INTERVAL } from '../src/client/status.ts';
+import { ROW_STATUS_REFRESH_EVENT } from '../src/rows.ts';
 import type { Context } from '../src/types.ts';
 
 /** 记录启动与卸载的插件。 */
@@ -229,5 +230,24 @@ describe('startRowWatch', () => {
     await flushMicrotasks();
     expect(mounted.every((item) => item.disposed)).toBe(true);
     stop();
+  });
+
+  it('收到 ROW_STATUS_REFRESH_EVENT 时立即刷新状态，并在卸载时移除监听', async () => {
+    const mock = makeWatchEnv({ sweeper: true });
+    vi.spyOn(chunkLoader, 'loadClientChunk').mockResolvedValue({ installSweeper: () => undefined });
+    const { ctx, mounted } = makeWatchCtx();
+
+    const stop = startRowWatch(ctx, mock.env);
+    await flushMicrotasks();
+    expect(mounted).toHaveLength(1);
+    expect(mock.listenerCount(ROW_STATUS_REFRESH_EVENT)).toBe(1);
+
+    mock.setRows({ sweeper: false });
+    mock.emit(ROW_STATUS_REFRESH_EVENT);
+    await flushMicrotasks();
+    expect(mounted[0]?.disposed).toBe(true);
+
+    stop();
+    expect(mock.listenerCount(ROW_STATUS_REFRESH_EVENT)).toBe(0);
   });
 });
