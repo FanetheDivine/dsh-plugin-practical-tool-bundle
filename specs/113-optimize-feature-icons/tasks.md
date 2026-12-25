@@ -27,8 +27,8 @@
 
 ### Implementation for User Story 2
 
-- [ ] T003 [US2] 按 `specs/113-optimize-feature-icons/data-model.md`（`AgentOptimizationIcon.filePath`、`AgentOptimizationIcon.canvas`、`AgentOptimizationIcon.accessibility`、`AgentOptimizationIcon.geometry`、`AgentOptimizationIcon.gradients`、`AgentOptimizationIcon.sizeLimit`）更新 `rows/agent-optimization/icon.svg` 为暖橙 8 齿精密齿轮搭配紫蓝 AI 四角星芒
-- [ ] T004 [US2] 校验 `package.json` 的 `./agent-optimization/icon` 导出与 `rows/agent-optimization/locale/zh.json`、`rows/agent-optimization/locale/en.json` 行元数据有效，并运行 `pnpm run build` 验证 `tests/package-pack.test.ts` 通过
+- [X] T003 [US2] 按 `specs/113-optimize-feature-icons/data-model.md`（`AgentOptimizationIcon.filePath`、`AgentOptimizationIcon.canvas`、`AgentOptimizationIcon.accessibility`、`AgentOptimizationIcon.geometry`、`AgentOptimizationIcon.gradients`、`AgentOptimizationIcon.sizeLimit`）更新 `rows/agent-optimization/icon.svg` 为暖橙 8 齿精密齿轮搭配紫蓝 AI 四角星芒
+- [X] T004 [US2] 校验 `package.json` 的 `./agent-optimization/icon` 导出与 `rows/agent-optimization/locale/zh.json`、`rows/agent-optimization/locale/en.json` 行元数据有效，并运行 `pnpm run build` 验证 `tests/package-pack.test.ts` 通过
 
 **Checkpoint**: 「Agent 优化」功能行图标已更新并通过打包校验。
 
