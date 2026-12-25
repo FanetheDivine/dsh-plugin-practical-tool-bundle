@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Widgets",
-    "description": "Provides handy sidebar buttons such as restart and session sweeper."
+    "description": "Adds small utility widgets to improve the experience."
   }
 }

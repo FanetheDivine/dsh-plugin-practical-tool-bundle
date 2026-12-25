@@ -106,7 +106,7 @@
   - `sweeper` 控制 `POST /api/dsh-practical-tools/sweep` 与清理会话按钮前端分包。
 - **FR-007**: 根行状态路由 `GET /api/dsh-practical-tools/status` MUST 准确反映全部功能行及其前端子能力的有效可用状态；行停用或对应子开关关闭时，对应前端能力状态报告 `false` 并驱动前端卸载相应分包，loader 不可用时报告 `null`。
 - **FR-008**: 「体验优化」与「小工具」行配置面板 MUST 使用 DSH 原生 `Switch` 与 `Button` 控件、宿主 `props.form` 提交变更，并在保存成功后触发前端状态立即刷新，使界面变更即时可见。
-- **FR-009**: 「体验优化」与「小工具」MUST 在 `rows/<row>/locale/{zh,en}.json` 提供中英文行元数据，在 `rows/<row>/icon.svg` 提供互不重复的 36×36 SVG 图标，并在 `src/client/locales.ts` 中提供完整且键集一致的中英文配置面板文案。
+- **FR-009**: 「体验优化」与「小工具」MUST 在 `rows/<row>/locale/{zh,en}.json` 提供中英文行元数据，在 `rows/<row>/icon.svg` 提供互不重复的 36×36 SVG 图标，并在 `src/client/locales.ts` 中提供完整且键集一致的中英文配置面板文案。「体验优化」中文描述为「对 DSH 的已有功能进行优化。」，英文描述为 `Optimizes existing DSH features.`；「小工具」中文描述为「增加一些改进体验的小工具。」，英文描述为 `Adds small utility widgets to improve the experience.`。
 - **FR-010**: 合并后原有各功能的既有 HTTP 路由路径、工具行为、快捷键交互、保护逻辑与重启流程 MUST 保持不变。
 - **FR-011**: `README.md`、`AGENTS.md`、`docs/how-it-works.md`、`docs/development.md` 与隔离实机测试脚本及用例清单 MUST 同步更新以反映合并后的 5 行结构与顺序。
 
