@@ -25,11 +25,11 @@ description: "Task list for updating background job wait prompt to single-wakeup
 
 ### Tests for User Story 1
 
-- [ ] T001 [US1] 更新 `tests/job-background-wait.test.ts`：移除逐字比对 `JOB_WAIT_RULE` 与 `JOB_OUTPUT_DESCRIPTION` 原文的静态文案断言用例，补充并确认 `replaceJobRule` 在原生与 PTC 场景下替换 `tool:jobs` 段、保持段名与顺序且清除宿主原文的行为覆盖
+- [X] T001 [US1] 更新 `tests/job-background-wait.test.ts`：移除逐字比对 `JOB_WAIT_RULE` 与 `JOB_OUTPUT_DESCRIPTION` 原文的静态文案断言用例，补充并确认 `replaceJobRule` 在原生与 PTC 场景下替换 `tool:jobs` 段、保持段名与顺序且清除宿主原文的行为覆盖
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] 更新 `src/job-background-wait/rule.ts`：将 `JOB_WAIT_RULE` 更新为 `spec.md` FR-003 定稿的 6 条单次唤醒原则英文规则，并同步更新文件顶与常量注释
+- [X] T002 [US1] 更新 `src/job-background-wait/rule.ts`：将 `JOB_WAIT_RULE` 更新为 `spec.md` FR-003 定稿的 6 条单次唤醒原则英文规则，并同步更新文件顶与常量注释
 
 **Checkpoint**: `JOB_WAIT_RULE` 已定稿且 `tests/job-background-wait.test.ts` 全部通过；提交本阶段 commit。
 

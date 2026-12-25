@@ -24,7 +24,6 @@ import {
   JOB_OUTPUT_DESCRIPTION,
   JOB_OUTPUT_TOOL_NAME,
   JOB_WAIT_RULE,
-  REMOVED_JOB_OUTPUT_PARAMETERS,
 } from '../src/job-background-wait/rule.ts';
 import type { Context } from '../src/types.ts';
 import { makeCtx } from './helpers.ts';
@@ -231,21 +230,6 @@ describe('job-background-wait', () => {
   it('插件名与依赖固定', () => {
     expect(name).toBe('job-background-wait');
     expect(inject).toEqual(['systemPrompt', 'tools', 'agents']);
-  });
-
-  it('规则文案与 job_output 常量与定稿一致', () => {
-    expect(JOB_OUTPUT_TOOL_NAME).toBe('job_output');
-    expect(REMOVED_JOB_OUTPUT_PARAMETERS).toEqual(['wait', 'timeout_ms']);
-    expect(JOB_OUTPUT_DESCRIPTION).toBe(
-      'Read a background job: latest output since the previous read for stream jobs, or the result of a finished job.',
-    );
-    expect(JOB_WAIT_RULE).toBe(`## Background jobs
-
-- When the next step depends on a slow command, start it in the background and end the turn.
-- When you need to resume after a delay, run \`sleep\` in the background and end the turn.
-- Track every background job id you start. You are notified in-session when a job finishes — do not poll, sleep in the foreground, or fetch its result early.
-- Keep working on independent steps, and do not duplicate a running job's work.
-- Before giving a final answer, collect every still-relevant job with \`job_output\` once notified, and \`job_kill\` jobs that stopped mattering.`);
   });
 
   it('注册一段瀑布监听', () => {
