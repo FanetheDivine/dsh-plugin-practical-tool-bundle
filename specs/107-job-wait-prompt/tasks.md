@@ -43,7 +43,7 @@ description: "Task list for updating background job wait prompt to single-wakeup
 
 ### Tests for User Story 2
 
-- [ ] T003 [US2] 审查并运行 `tests/job-background-wait.test.ts`，核对不可见后台任务工具会话、`job_output` 影子参数剥离、PTC 绑定与停用回退用例均符合宪章原则 II 且全部通过
+- [X] T003 [US2] 审查并运行 `tests/job-background-wait.test.ts`，核对不可见后台任务工具会话、`job_output` 影子参数剥离、PTC 绑定与停用回退用例均符合宪章原则 II 且全部通过
 
 **Checkpoint**: 全部后台任务等待行为回归通过。
 
