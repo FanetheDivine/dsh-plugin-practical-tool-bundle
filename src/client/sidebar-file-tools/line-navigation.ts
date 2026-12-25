@@ -50,6 +50,42 @@ export function resolveNavigationKey(tabId: string | undefined, resourceAddress:
 export class LineNavigationTracker {
   private readonly handled = new Map<string, number>();
   private readonly fallbackLine = new Map<string, number>();
+  private readonly signalCleanups = new Map<
+    string,
+    { readonly signal: AbortSignal; readonly dispose: () => void }
+  >();
+
+  /** 将导航键与标签页生命周期 `AbortSignal` 关联，信号中止或换绑新实例时自动清理旧状态。 */
+  bindSignal(key: string, signal: AbortSignal | undefined): void {
+    if (signal === undefined) return;
+    const existing = this.signalCleanups.get(key);
+    if (existing?.signal === signal) return;
+    if (existing !== undefined) {
+      existing.dispose();
+      this.signalCleanups.delete(key);
+      this.handled.delete(key);
+      this.fallbackLine.delete(key);
+    }
+    if (signal.aborted) {
+      this.handled.delete(key);
+      this.fallbackLine.delete(key);
+      return;
+    }
+    const onAbort = (): void => {
+      if (this.signalCleanups.get(key)?.signal === signal) {
+        this.signalCleanups.delete(key);
+        this.handled.delete(key);
+        this.fallbackLine.delete(key);
+      }
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    this.signalCleanups.set(key, {
+      signal,
+      dispose: () => {
+        signal.removeEventListener('abort', onAbort);
+      },
+    });
+  }
 
   /** 依据当前导航快照与正文/编辑器状态计算下一步动作。 */
   plan(input: LineNavigationInput): LineNavigationAction {
@@ -101,14 +137,23 @@ export class LineNavigationTracker {
     }
   }
 
-  /** 清除单个导航键的已消费状态。 */
+  /** 清除单个导航键的已消费状态并解除生命周期信号监听。 */
   clear(key: string): void {
+    const cleanup = this.signalCleanups.get(key);
+    if (cleanup !== undefined) {
+      cleanup.dispose();
+      this.signalCleanups.delete(key);
+    }
     this.handled.delete(key);
     this.fallbackLine.delete(key);
   }
 
-  /** 清空全部导航跟踪状态（用于插件卸载或测试重置）。 */
+  /** 清空全部导航跟踪状态并解除所有生命周期信号监听（用于插件卸载或测试重置）。 */
   reset(): void {
+    for (const cleanup of this.signalCleanups.values()) {
+      cleanup.dispose();
+    }
+    this.signalCleanups.clear();
     this.handled.clear();
     this.fallbackLine.clear();
   }

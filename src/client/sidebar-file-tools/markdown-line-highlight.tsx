@@ -40,6 +40,7 @@ export interface MarkdownActionSlotProps {
     readonly tab?: {
       readonly id?: string;
       readonly contentId?: string;
+      readonly signal?: AbortSignal;
       readonly navigation?: {
         readonly revision?: number;
         readonly params?: Record<string, unknown>;
@@ -183,6 +184,7 @@ export function MarkdownLineHighlighter(props: MarkdownActionSlotProps) {
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const tabInfo = props.useTabInfo?.();
   const contentId = tabInfo?.tab?.contentId ?? '';
+  const tabSignal = tabInfo?.tab?.signal;
   const navKey = resolveNavigationKey(tabInfo?.tab?.id, contentId);
   const navRevision = tabInfo?.tab?.navigation?.revision;
   const targetLineRaw = tabInfo?.tab?.navigation?.params?.line;
@@ -192,6 +194,7 @@ export function MarkdownLineHighlighter(props: MarkdownActionSlotProps) {
 
   useEffect(() => {
     if (contentKind !== 'text') return;
+    lineNavigationTracker.bindSignal(navKey, tabSignal);
     const loadedLines = text.length === 0 ? 0 : text.split(/\r?\n/).length;
     const action = lineNavigationTracker.plan({
       key: navKey,
@@ -249,7 +252,7 @@ export function MarkdownLineHighlighter(props: MarkdownActionSlotProps) {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
     };
-  }, [contentKind, eof, navKey, navRevision, targetLineRaw, text]);
+  }, [contentKind, eof, navKey, navRevision, tabSignal, targetLineRaw, text]);
 
   return <span ref={anchorRef} hidden data-dsh-sft-md-nav="true" />;
 }

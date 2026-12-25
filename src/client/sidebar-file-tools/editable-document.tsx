@@ -79,6 +79,7 @@ export interface DocumentBodySlotProps {
   readonly useTabInfo?: () => {
     readonly tab?: {
       readonly id?: string;
+      readonly signal?: AbortSignal;
       readonly navigation?: {
         readonly revision?: number;
         readonly params?: Record<string, unknown>;
@@ -793,6 +794,7 @@ export function SelectionInfoBadge({
 export function EditableDocumentBody(props: DocumentBodySlotProps) {
   const { t } = props;
   const tabInfo = props.useTabInfo?.();
+  const tabSignal = tabInfo?.tab?.signal;
   const navKey = resolveNavigationKey(tabInfo?.tab?.id, props.resourceAddress);
   const navRevision = tabInfo?.tab?.navigation?.revision;
   const targetLineRaw = tabInfo?.tab?.navigation?.params?.line;
@@ -1108,6 +1110,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     const contentFailed = draft.errorCode !== undefined && !fallbackTextReady;
 
     const editor = editorRef.current;
+    lineNavigationTracker.bindSignal(navKey, tabSignal);
     const action = lineNavigationTracker.plan({
       key: navKey,
       revision: navRevision,
@@ -1180,6 +1183,7 @@ export function EditableDocumentBody(props: DocumentBodySlotProps) {
     previewDraft,
     props.content.kind,
     props.resourceAddress,
+    tabSignal,
     targetLineRaw,
   ]);
 

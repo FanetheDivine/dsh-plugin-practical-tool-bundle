@@ -40,13 +40,13 @@
 
 ### Tests for User Story 2
 
-- [ ] T003 [US2] 补充 `LineNavigationTracker.bindSignal` 正常与边界单测（中止清理、已中止输入、重复绑定幂等、换绑新信号清空旧状态、`clear`/`reset` 解绑防误删）in `tests/client-sidebar-line-navigation.test.ts`
+- [X] T003 [US2] 补充 `LineNavigationTracker.bindSignal` 正常与边界单测（中止清理、已中止输入、重复绑定幂等、换绑新信号清空旧状态、`clear`/`reset` 解绑防误删）in `tests/client-sidebar-line-navigation.test.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T004 [US2] 在 `LineNavigationTracker` 实现 `bindSignal(key, signal)` 并在 `clear` 与 `reset` 中同步释放已注册监听 in `src/client/sidebar-file-tools/line-navigation.ts`
-- [ ] T005 [P] [US2] 在 `MarkdownActionSlotProps` 声明可选 `tab.signal` 并在 `MarkdownLineHighlighter` 的导航 `useEffect` 中调用 `lineNavigationTracker.bindSignal(navKey, tabSignal)` in `src/client/sidebar-file-tools/markdown-line-highlight.tsx`
-- [ ] T006 [P] [US2] 在 `DocumentBodySlotProps` 声明可选 `tab.signal` 并在 `EditableDocumentBody` 的导航 `useEffect` 中调用 `lineNavigationTracker.bindSignal(navKey, tabSignal)` in `src/client/sidebar-file-tools/editable-document.tsx`
+- [X] T004 [US2] 在 `LineNavigationTracker` 实现 `bindSignal(key, signal)` 并在 `clear` 与 `reset` 中同步释放已注册监听 in `src/client/sidebar-file-tools/line-navigation.ts`
+- [X] T005 [P] [US2] 在 `MarkdownActionSlotProps` 声明可选 `tab.signal` 并在 `MarkdownLineHighlighter` 的导航 `useEffect` 中调用 `lineNavigationTracker.bindSignal(navKey, tabSignal)` in `src/client/sidebar-file-tools/markdown-line-highlight.tsx`
+- [X] T006 [P] [US2] 在 `DocumentBodySlotProps` 声明可选 `tab.signal` 并在 `EditableDocumentBody` 的导航 `useEffect` 中调用 `lineNavigationTracker.bindSignal(navKey, tabSignal)` in `src/client/sidebar-file-tools/editable-document.tsx`
 
 **Checkpoint**: `MarkdownLineHighlighter` 与 `EditableDocumentBody` 均具备跨会话隔离与 `tab.signal` 生命周期清理，US1 与 US2 单测全通。
 

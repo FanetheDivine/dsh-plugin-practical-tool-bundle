@@ -484,4 +484,129 @@ describe('LineNavigationTracker 状态机', () => {
     });
     expect(s2Action).toEqual({ kind: 'reveal', line: 60, revision: 1 });
   });
+
+  it('bindSignal 在标签页生命周期中止、换绑新信号或输入已中止信号时清理状态，且 clear/reset 后旧信号不再误删', () => {
+    const tracker = new LineNavigationTracker();
+    const key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s1/guide.md');
+
+    // undefined 信号安全跳过
+    tracker.bindSignal(key, undefined);
+    tracker.commit(key, 1, 60);
+
+    // 绑定活跃信号并重复绑定同一实例保持幂等
+    const c1 = new AbortController();
+    tracker.bindSignal(key, c1.signal);
+    tracker.bindSignal(key, c1.signal);
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    // 标签页关闭触发 abort 后清理已消费记录，允许同键恢复后重新触发 revision 1
+    c1.abort();
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 60, revision: 1 });
+
+    // 新生命周期提交后，若在旧信号中止前直接换绑新信号，同样清空旧状态并解除旧监听
+    const c2 = new AbortController();
+    tracker.bindSignal(key, c2.signal);
+    tracker.commit(key, 1, 60);
+
+    const c3 = new AbortController();
+    tracker.bindSignal(key, c3.signal);
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 60, revision: 1 });
+    tracker.commit(key, 1, 60);
+
+    // 旧信号 c2 延后中止不应影响 c3 对应的已提交状态
+    c2.abort();
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    // 传入已中止的 signal 立即清理该键状态
+    const alreadyAborted = new AbortController();
+    alreadyAborted.abort();
+    tracker.bindSignal(key, alreadyAborted.signal);
+    expect(
+      tracker.plan({
+        key,
+        revision: 1,
+        rawLine: 60,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'reveal', line: 60, revision: 1 });
+
+    // clear 与 reset 解除监听，确保已解绑信号后续中止不误删新写入状态
+    const c4 = new AbortController();
+    tracker.bindSignal(key, c4.signal);
+    tracker.commit(key, 2, 70);
+    tracker.clear(key);
+    tracker.commit(key, 2, 70);
+    c4.abort();
+    expect(
+      tracker.plan({
+        key,
+        revision: 2,
+        rawLine: 70,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+
+    const c5 = new AbortController();
+    tracker.bindSignal(key, c5.signal);
+    tracker.reset();
+    tracker.commit(key, 3, 80);
+    c5.abort();
+    expect(
+      tracker.plan({
+        key,
+        revision: 3,
+        rawLine: 80,
+        draftLoaded: true,
+        draftFailed: false,
+        editorReady: true,
+        previewDraft: false,
+      }),
+    ).toEqual({ kind: 'noop' });
+  });
 });
