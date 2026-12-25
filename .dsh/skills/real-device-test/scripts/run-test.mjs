@@ -103,15 +103,15 @@ const FIBER_ACTIVE = 2;
 /** 根行与全部功能行：loader 行 id 与入口模块名。 */
 const ROWS = [
   { key: 'root', id: PLUGIN, name: PLUGIN },
-  { key: 'sweeper', id: 'session-sweeper', name: `${PLUGIN}/sweeper` },
-  { key: 'reasoningReset', id: 'reasoning-reset', name: `${PLUGIN}/reasoning-reset` },
-  { key: 'claudeSkills', id: 'claude-skills', name: `${PLUGIN}/claude-skills` },
-  { key: 'restart', id: 'restart-button', name: `${PLUGIN}/restart` },
-  { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
-  { key: 'sidebarFileTools', id: 'sidebar-file-tools', name: `${PLUGIN}/sidebar-file-tools` },
   { key: 'presetLite', id: 'preset-lite', name: `${PLUGIN}/lite-preset` },
   { key: 'agentOptimization', id: 'agent-optimization', name: `${PLUGIN}/agent-optimization` },
-  { key: 'perfOptimization', id: 'perf-optimization', name: `${PLUGIN}/perf-optimization` },
+  {
+    key: 'experienceOptimization',
+    id: 'experience-optimization',
+    name: `${PLUGIN}/experience-optimization`,
+  },
+  { key: 'widgets', id: 'widgets', name: `${PLUGIN}/widgets` },
+  { key: 'officialFeatures', id: 'official-features', name: `${PLUGIN}/official-features` },
 ];
 
 /** 已删除的行：loader 中不得出现。 */
@@ -123,6 +123,12 @@ const REMOVED_ROWS = [
   'job-background-wait',
   'bash-instead-of-pwsh',
   'mobile-touch-ui',
+  'sidebar-file-tools',
+  'perf-optimization',
+  'claude-skills',
+  'reasoning-reset',
+  'restart-button',
+  'session-sweeper',
 ];
 
 /** 运行一条用例并记录结果。 */

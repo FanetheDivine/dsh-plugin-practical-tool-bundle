@@ -7,19 +7,15 @@
 | 入口 | 行 id | 作用 |
 | --- | --- | --- |
 | `dist/index.mjs` | `dsh-plugin-practical-tool-bundle` | 根行：聚合状态路由，并拥有浏览器半部 |
-| `dist/sidebar-file-tools.mjs` | `sidebar-file-tools` | 任意文本文件全量读写与文件操作路由 |
-| `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、官方宿主功能开关 |
 | `dist/lite-preset.mjs` | `preset-lite` | 简洁模式预设注册 |
-| `dist/perf-optimization.mjs` | `perf-optimization` | 性能优化：启用时通过前端分包关闭左右侧边栏开关渐变与过渡动画，并保持终端标签页挂载 |
-| `dist/claude-skills.mjs` | `claude-skills` | 注册项目 `.claude/skills` 技能来源（有界并发读取） |
-| `dist/restart.mjs` | `restart-button` | 重启路由 |
-| `dist/sweeper.mjs` | `session-sweeper` | 归档并删除已归档会话的日志 |
-| `dist/reasoning-reset.mjs` | `reasoning-reset` | 去掉被拒绝的历史推理块并重试 |
-| `dist/agent-optimization.mjs` | `agent-optimization` | Agent优化：精简工具 Schema、后台任务等待规范、pwsh 替换与 `change_workdir` 四个可配置能力 |
+| `dist/agent-optimization.mjs` | `agent-optimization` | Agent 优化：精简工具 Schema、后台任务等待规范、pwsh 替换与 `change_workdir` 四个可配置能力 |
+| `dist/experience-optimization.mjs` | `experience-optimization` | 体验优化：侧栏能力增强、Shell 保持连接、禁止过渡动画、加载项目 Claude 技能与推理报错自动重试五个可配置能力 |
+| `dist/widgets.mjs` | `widgets` | 小工具：重启按钮与清理会话按钮两个可配置能力 |
+| `dist/official-features.mjs` | `official-features` | 官方插件配置：上下文压缩引擎挂载与配置、官方宿主功能开关 |
 | `dist/codex-behavior.mjs` | `codex-behavior`（预设子行） | 简洁模式的五段通用行为约束提示词 |
 | `dist/lite-send-message.mjs` | `lite-send-message`（预设子行） | 简洁模式的 `send_message` 工具与身份上下文 |
 | `dist/client.js` | 随根行 | 浏览器入口：字典注册、状态轮询与按需分包调度 |
-| `dist/client.*.js` | 随根行 | 22 个浏览器按需分包：六大界面功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
+| `dist/client.*.js` | 随根行 | 24 个浏览器按需分包：各功能与配置面板、文件栏工具、编辑内核与 10 种语言包 |
 
 `assets/launcher.cjs` 由重启行以 detached 进程启动，通过 `new URL('../assets/launcher.cjs', import.meta.url)` 定位，因此必须随包发布。
 
@@ -100,23 +96,23 @@
 | `GET /status` | 根行 | 各功能行是否可用 |
 | `GET /agent-optimization/probe` | 根行 | 读取Agent优化运行时探针快照 |
 | `POST /agent-optimization/probe` | 根行 | 环境变量开启时重置计数或执行真实工具写入压力动作 |
-| `POST /sweep` | `session-sweeper` | 归档未置顶会话并删除已归档日志 |
-| `GET /restart/info` | `restart-button` | 当前进程标识与运行形态 |
-| `POST /restart` | `restart-button` | 重启服务或应用 |
+| `POST /sweep` | `widgets` | 归档未置顶会话并删除已归档日志 |
+| `GET /restart/info` | `widgets` | 当前进程标识与运行形态 |
+| `POST /restart` | `widgets` | 重启服务或应用 |
 | `GET /official-features` | `official-features` | 六项官方宿主功能的状态、受管行明细与 `disabledRows` 汇总 |
 | `POST /official-features` | `official-features` | 写入 profile 停用或恢复一个官方宿主功能 |
 | `GET /compaction-config` | `official-features` | 读取上下文压缩当前阈值与默认值 |
 | `POST /compaction-config` | `official-features` | 通过宿主 `configEditor` 更新并热重载 `official-features` 行的压缩参数 |
-| `GET /sidebar-file-tools/file` | `sidebar-file-tools` | 读取任意宿主可读文本文件全量内容与版本标识 |
-| `POST /sidebar-file-tools/file` | `sidebar-file-tools` | 校验版本并原子写入手动保存后的文本内容 |
-| `POST /sidebar-file-tools/ops/rename` | `sidebar-file-tools` | 同目录重命名文件、文件夹或软链接，含工作区根保护与大小写重命名 |
-| `POST /sidebar-file-tools/ops/create` | `sidebar-file-tools` | 单级与 `/xx/xx` 多级路径原子新建文件或文件夹并补齐中间目录 |
-| `POST /sidebar-file-tools/ops/delete` | `sidebar-file-tools` | 永久删除文件、非空文件夹或软链接本身，保护工作区根目录 |
-| `POST /sidebar-file-tools/ops/resolve` | `sidebar-file-tools` | 解析相对路径、绝对路径与 Windows `/c/xx` 路径并识别文件或目录 |
-| `GET /sidebar-file-tools/ops/list` | `sidebar-file-tools` | 列出任意宿主可读目录（含工作区外目录）的直接子条目 |
-| `POST /sidebar-file-tools/ops/search` | `sidebar-file-tools` | 在任意宿主可读目录（含工作区外目录）内递归搜索文件名与相对路径，支持隐藏项、排除路径与 `.gitignore` |
-| `GET /sidebar-file-tools/ops/clipboard` | `sidebar-file-tools` | 读取宿主本机系统剪贴板中的文件与文件夹路径列表 |
-| `POST /sidebar-file-tools/ops/paste` | `sidebar-file-tools` | 复制文件与嵌套文件夹，自动生成不重名副本并拦截循环粘贴 |
+| `GET /sidebar-file-tools/file` | `experience-optimization` | 读取任意宿主可读文本文件全量内容与版本标识 |
+| `POST /sidebar-file-tools/file` | `experience-optimization` | 校验版本并原子写入手动保存后的文本内容 |
+| `POST /sidebar-file-tools/ops/rename` | `experience-optimization` | 同目录重命名文件、文件夹或软链接，含工作区根保护与大小写重命名 |
+| `POST /sidebar-file-tools/ops/create` | `experience-optimization` | 单级与 `/xx/xx` 多级路径原子新建文件或文件夹并补齐中间目录 |
+| `POST /sidebar-file-tools/ops/delete` | `experience-optimization` | 永久删除文件、非空文件夹或软链接本身，保护工作区根目录 |
+| `POST /sidebar-file-tools/ops/resolve` | `experience-optimization` | 解析相对路径、绝对路径与 Windows `/c/xx` 路径并识别文件或目录 |
+| `GET /sidebar-file-tools/ops/list` | `experience-optimization` | 列出任意宿主可读目录（含工作区外目录）的直接子条目 |
+| `POST /sidebar-file-tools/ops/search` | `experience-optimization` | 在任意宿主可读目录（含工作区外目录）内递归搜索文件名与相对路径，支持隐藏项、排除路径与 `.gitignore` |
+| `GET /sidebar-file-tools/ops/clipboard` | `experience-optimization` | 读取宿主本机系统剪贴板中的文件与文件夹路径列表 |
+| `POST /sidebar-file-tools/ops/paste` | `experience-optimization` | 复制文件与嵌套文件夹，自动生成不重名副本并拦截循环粘贴 |
 
 路由注册用 `ctx.inject(['connection'], ...)` 加 `ctx.effect`，行被停用时注册随 fiber 释放。启动器与代次判断另需 `webServer`。
 
@@ -124,12 +120,12 @@
 
 前端产物属于根行：根行停用即整份浏览器半部下线，也不会再发出状态请求。
 
-- `GET /status` 每次请求读取 `ctx.get('loader')`，用 `loader.entries()` 按行 id 找到条目，判断 `disabled` 与 fiber 是否处于 ACTIVE。
+- `GET /status` 每次请求读取 `ctx.get('loader')`，用 `loader.entries()` 按行 id 找到条目，判断 `disabled`、fiber 是否处于 ACTIVE 以及合并行 `fiber.effectiveConfig` / `options.config` 中的子开关状态。
 - 运行时条目 id 带组路径前缀，bundle 行是 `include:<行 id>`；查找先按完整 id，再按最后一段匹配。
 - `FiberState` 在 cordis 中是 `const enum`，运行时没有值，代码按序号 2 比较。
 - loader 不可用时全部状态字段回答 `null`；前端对 `null` 保持当前界面。
-- 前端每 10 秒轮询一次，且只在页面可见时轮询；`visibilitychange` 与 `focus` 会立即补一次。
-- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,perf-optimization,official-features,agent-optimization,sidebar-file-tools}.js`，停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
+- 前端每 10 秒轮询一次，且只在页面可见时轮询；`visibilitychange`、`focus` 与配置面板保存成功后的 `dsh-practical-tools:refresh-status` 自定义事件会立即补一次。
+- 浏览器端采用分级按需分包：首屏仅加载 `dist/client.js`；各界面块启用时通过宿主 `require.async('./client.<name>.js')` 拉取 `client.{sweeper,restart,perf-optimization,official-features,agent-optimization,experience-optimization,widgets,sidebar-file-tools}.js`，其中 `client.perf-optimization.js` 导出 `installDisableTransitions` 与 `installKeepTerminalMounted` 两个独立挂载器按各自开关控制 fiber；停用时取消在途挂载并经 `fiber.dispose()` 卸载，槽位注册与样式随 fiber 回收，不需要刷新页面。
 - 重型视图继续向下拆分：配置详情页按需拉取 `client.official-config.js`，目录浏览与草稿富预览按需拉取 `client.sft-dir-browser.js` / `client.sft-draft-preview.js`，正文编辑器与 Diff 视图按需拉取 `client.editor.js` 与单例核心 `client.cm-core.js`；10 个 CodeMirror 语言包拆为独立 `client.lang-*.js` 分包，编辑器以纯文本先挂载立即可交互，再异步热注入语法高亮并在加载失败时保持纯文本可用。
 
 ## 官方插件配置
@@ -227,7 +223,7 @@
 | 宿主提供 | `devDependencies` 与 `peerDependencies` | `tsdown.config.ts` 的 `neverBundle` 保持 external |
 | 插件自备 | `dependencies` | 列入 `alwaysBundle`，打进对应入口 |
 
-`yaml` 属于插件自备，打进 `dist/claude-skills.mjs` 与 `dist/official-features.mjs`。
+`yaml` 属于插件自备，打进 `dist/experience-optimization.mjs` 与 `dist/official-features.mjs`。
 
 ## 打包与发布
 

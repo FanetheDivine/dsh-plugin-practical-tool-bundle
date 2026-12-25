@@ -87,11 +87,11 @@
 
 **Purpose**: 同步用户与技术文档、更新实机测试脚本、审查测试合规性、运行全量门禁并完成隔离真实 DSH 宿主实机验证与配置页截图。
 
-- [ ] T021 [P] 更新 `README.md` 与 `AGENTS.md`，同步合并后的 5 个功能行结构与顺序
-- [ ] T022 [P] 更新 `docs/how-it-works.md` 与 `docs/development.md`，同步包结构表、合并行机制、状态路由字段、前端分包数与测试清单
-- [ ] T023 [P] 更新 `.dsh/skills/real-device-test/scripts/run-test.mjs`、`.dsh/skills/real-device-test/scripts/browser-test.mjs` 与 `.dsh/skills/real-device-test/references/cases.md`，对齐 5 个功能行装载校验、行展示顺序校验、独立图标校验、「体验优化」与「小工具」配置页热切换校验与三组配置页截图保存
-- [ ] T024 审查本次新增与修改的全部测试文件与实机脚本是否符合宪章原则 II 与原则 VII，并运行 `pnpm format && pnpm run full-check` 确认退出码为 `0`
-- [ ] T025 按 `.dsh/skills/real-device-test/SKILL.md` 执行隔离真实 DSH 宿主全量实机测试（`run-test.mjs` + `browser-test.mjs`），用 `read_image` 核验 Plugins 页展开列表与「体验优化」「小工具」新行配置页截图质量，完成后清理隔离 GUI 进程
+- [X] T021 [P] 更新 `README.md` 与 `AGENTS.md`，同步合并后的 5 个功能行结构与顺序
+- [X] T022 [P] 更新 `docs/how-it-works.md` 与 `docs/development.md`，同步包结构表、合并行机制、状态路由字段、前端分包数与测试清单
+- [X] T023 [P] 更新 `.dsh/skills/real-device-test/scripts/run-test.mjs`、`.dsh/skills/real-device-test/scripts/browser-test.mjs` 与 `.dsh/skills/real-device-test/references/cases.md`，对齐 5 个功能行装载校验、行展示顺序校验、独立图标校验、「体验优化」与「小工具」配置页热切换校验与三组配置页截图保存
+- [X] T024 审查本次新增与修改的全部测试文件与实机脚本是否符合宪章原则 II 与原则 VII，并运行 `pnpm format && pnpm run full-check` 确认退出码为 `0`
+- [X] T025 按 `.dsh/skills/real-device-test/SKILL.md` 执行隔离真实 DSH 宿主全量实机测试（`run-test.mjs` + `browser-test.mjs`），用 `read_image` 核验 Plugins 页展开列表与「体验优化」「小工具」新行配置页截图质量，完成后清理隔离 GUI 进程
 
 ---
 
