@@ -16,7 +16,10 @@ const DSH_HOME = process.env.DSH_HOME;
 const REPO = process.env.RDT_REPO;
 const WORKSPACE = process.env.RDT_WORKSPACE;
 const dshPkg = process.env.RDT_DSH_PKG;
-if (!url) throw new Error('RDT_GUI_URL 必填：先 eval "$(bash gui-up.sh <profile名>)"');
+if (!url)
+  throw new Error(
+    'RDT_GUI_URL 必填：先 eval "$(.dsh/skills/real-device-test/scripts/gui-up.sh <profile名>)"',
+  );
 if (!DSH_HOME || !REPO || !WORKSPACE || !dshPkg) {
   throw new Error(
     'DSH_HOME、RDT_REPO、RDT_WORKSPACE、RDT_DSH_PKG 必填：先由 setup-env.sh --export 导出',
