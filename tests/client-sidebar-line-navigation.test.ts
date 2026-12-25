@@ -36,9 +36,27 @@ describe('line-navigation 纯函数', () => {
     expect(clampLineNumber(5, -4)).toBe(1);
   });
 
-  it('优先使用有效 tabId 生成导航键并在缺省或空白时回退资源地址', () => {
-    expect(resolveNavigationKey('tab-1', 'dsh-resource://file/s/a.ts')).toBe('tab:tab-1');
-    expect(resolveNavigationKey('  tab-2  ', 'dsh-resource://file/s/a.ts')).toBe('tab:tab-2');
+  it('组合有效 tabId 与 resourceAddress 隔离跨会话同 tabId 及同文件副本标签页，缺省时回退可用标识', () => {
+    expect(resolveNavigationKey('tab-1', 'dsh-resource://file/session/s1/a.ts')).toBe(
+      'tab:tab-1::dsh-resource://file/session/s1/a.ts',
+    );
+    expect(resolveNavigationKey('  tab-2  ', '  dsh-resource://file/session/s1/a.ts  ')).toBe(
+      'tab:tab-2::dsh-resource://file/session/s1/a.ts',
+    );
+
+    // 跨会话同序号 tabId 必须生成不同导航键
+    const s1Key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s1/README.md');
+    const s2Key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s2/guide.md');
+    expect(s1Key).not.toBe(s2Key);
+
+    // 同会话同文件副本标签页必须生成不同导航键
+    const dup1 = resolveNavigationKey('tab2', 'dsh-resource://file/session/s1/guide.md');
+    const dup2 = resolveNavigationKey('tab3', 'dsh-resource://file/session/s1/guide.md');
+    expect(dup1).not.toBe(dup2);
+
+    // 任一字段缺失或空白时的回退行为
+    expect(resolveNavigationKey('tab-only', '')).toBe('tab:tab-only');
+    expect(resolveNavigationKey('tab-only', '   ')).toBe('tab:tab-only');
     expect(resolveNavigationKey('', 'dsh-resource://file/s/a.ts')).toBe(
       'addr:dsh-resource://file/s/a.ts',
     );
@@ -436,5 +454,34 @@ describe('LineNavigationTracker 状态机', () => {
         preservePreview: false,
       }),
     ).toEqual({ kind: 'exit-preview' });
+  });
+
+  it('不同会话共享相同 tabId 时，会话 1 提交 revision 1 不会吞掉会话 2 的首次行号导航', () => {
+    const tracker = new LineNavigationTracker();
+    const s1Key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s1/README.md');
+    const s2Key = resolveNavigationKey('tab2', 'dsh-resource://file/session/s2/constitution.md');
+
+    const s1Action = tracker.plan({
+      key: s1Key,
+      revision: 1,
+      rawLine: undefined,
+      draftLoaded: true,
+      draftFailed: false,
+      editorReady: true,
+      previewDraft: false,
+    });
+    expect(s1Action).toEqual({ kind: 'settle', revision: 1 });
+    tracker.commit(s1Key, 1);
+
+    const s2Action = tracker.plan({
+      key: s2Key,
+      revision: 1,
+      rawLine: 60,
+      draftLoaded: true,
+      draftFailed: false,
+      editorReady: true,
+      previewDraft: false,
+    });
+    expect(s2Action).toEqual({ kind: 'reveal', line: 60, revision: 1 });
   });
 });

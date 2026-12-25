@@ -22,11 +22,11 @@
 
 ### Tests for User Story 1
 
-- [ ] T001 [US1] 更新并补充 `resolveNavigationKey` 复合键与跨会话同 `tabId` 隔离、同文件副本标签页隔离及空值/空白回退单测 in `tests/client-sidebar-line-navigation.test.ts`
+- [X] T001 [US1] 更新并补充 `resolveNavigationKey` 复合键与跨会话同 `tabId` 隔离、同文件副本标签页隔离及空值/空白回退单测 in `tests/client-sidebar-line-navigation.test.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] 更新 `resolveNavigationKey(tabId, resourceAddress)` 返回 `tab:<tabId>::<resourceAddress>` 复合键并保留任一为空时的回退语义 in `src/client/sidebar-file-tools/line-navigation.ts`
+- [X] T002 [US1] 更新 `resolveNavigationKey(tabId, resourceAddress)` 返回 `tab:<tabId>::<resourceAddress>` 复合键并保留任一为空时的回退语义 in `src/client/sidebar-file-tools/line-navigation.ts`
 
 **Checkpoint**: 跨会话同 `tabId` 与多副本标签页的导航键完全隔离，US1 单测全通。
 

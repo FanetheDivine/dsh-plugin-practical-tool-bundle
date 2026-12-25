@@ -37,11 +37,13 @@ export function clampLineNumber(line: number, totalLines: number): number {
   return Math.max(1, Math.min(maxLine, normalized));
 }
 
-/** 优先按非空 `tabId` 生成导航键，缺省时回退资源地址。 */
+/** 组合非空 `tabId` 与 `resourceAddress` 生成跨会话且区分同文件副本的导航键，任一为空时回退另一标识。 */
 export function resolveNavigationKey(tabId: string | undefined, resourceAddress: string): string {
-  const trimmed = tabId?.trim();
-  if (trimmed !== undefined && trimmed !== '') return `tab:${trimmed}`;
-  return `addr:${resourceAddress}`;
+  const trimmedTab = tabId?.trim() ?? '';
+  const trimmedAddr = resourceAddress.trim();
+  if (trimmedTab !== '' && trimmedAddr !== '') return `tab:${trimmedTab}::${trimmedAddr}`;
+  if (trimmedTab !== '') return `tab:${trimmedTab}`;
+  return `addr:${trimmedAddr}`;
 }
 
 /** 跟踪每个 Tab 最近一次已消费的导航版本，区分新导航与普通重挂。 */
