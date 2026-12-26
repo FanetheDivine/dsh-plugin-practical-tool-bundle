@@ -51,14 +51,14 @@
 
 ### Tests for User Story 3
 
-- [ ] T011 [P] [US3] 重写 `tests/sweeper.test.ts` 用例：验证直接调用 `deleteSession` 且不调用 `archiveSession`、`workspace/session-activity` 活动会话跳过、`keepIds` 保留、后代去重、`WorkspaceUnknownSessionError` / `WorkspaceSessionDeleteOriginError` / `SessionAlreadyOwnedError` / 失败错误分类与 `503` 守卫
-- [ ] T012 [P] [US3] 更新 `tests/client-sweeper.test.ts` 用例：验证 `SweepResponse.deleted`、`SweepResponse.skipped`、`SweepResponse.deferred`、`SweepResponse.failed` 解析与结果文案展示
+- [X] T011 [P] [US3] 重写 `tests/sweeper.test.ts` 用例：验证直接调用 `deleteSession` 且不调用 `archiveSession`、`workspace/session-activity` 活动会话跳过、`keepIds` 保留、后代去重、`WorkspaceUnknownSessionError` / `WorkspaceSessionDeleteOriginError` / `SessionAlreadyOwnedError` / 失败错误分类与 `503` 守卫
+- [X] T012 [P] [US3] 更新 `tests/client-sweeper.test.ts` 用例：验证 `SweepResponse.deleted`、`SweepResponse.skipped`、`SweepResponse.deferred`、`SweepResponse.failed` 解析与结果文案展示
 
 ### Implementation for User Story 3
 
-- [ ] T013 [US3] 重写 `src/sweeper/index.ts` 的 `createSweepHandler`：移除 `archiveSession`、手工目录扫描与 `@deepseek-ai/dsh-home-paths`，前置 `workspace/session-activity` 检查并直接调用 `registry.deleteSession(id)`，按 `data-model.md` 输出 `SweepResponse.ok`、`SweepResponse.deleted`、`SweepResponse.skipped`、`SweepResponse.deferred`、`SweepResponse.failed`、`SweepResponse.reasons`、`SweepResponse.deletedIds`、`SweepResponse.skippedIds`、`SweepResponse.deferredIds`、`SweepResponse.failedIds`
-- [ ] T014 [P] [US3] 更新 `src/client/locales.ts`：更新清理提示与结果字典，移除 `result.archived`
-- [ ] T015 [US3] 更新 `src/client/sweeper.tsx`：移除 `SweepOutcome`/`SweepPayload` 中的 `archived` 分支并同步结果展示
+- [X] T013 [US3] 重写 `src/sweeper/index.ts` 的 `createSweepHandler`：移除 `archiveSession`、手工目录扫描与 `@deepseek-ai/dsh-home-paths`，前置 `workspace/session-activity` 检查并直接调用 `registry.deleteSession(id)`，按 `data-model.md` 输出 `SweepResponse.ok`、`SweepResponse.deleted`、`SweepResponse.skipped`、`SweepResponse.deferred`、`SweepResponse.failed`、`SweepResponse.reasons`、`SweepResponse.deletedIds`、`SweepResponse.skippedIds`、`SweepResponse.deferredIds`、`SweepResponse.failedIds`
+- [X] T014 [P] [US3] 更新 `src/client/locales.ts`：更新清理提示与结果字典，移除 `result.archived`
+- [X] T015 [US3] 更新 `src/client/sweeper.tsx`：移除 `SweepOutcome`/`SweepPayload` 中的 `archived` 分支并同步结果展示
 
 **Checkpoint**: `session-sweeper` 使用官方 `deleteSession` 直接删除会话且全量单测通过
 

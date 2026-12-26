@@ -1,8 +1,5 @@
-// 清理会话宿主逻辑测试：两阶段归档与删除、keepIds、非法 id、registry 缺失与延后删除。
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// 清理会话宿主逻辑测试：官方 deleteSession 直接删除、活动检查、keepIds、后代去重、错误分类与 503 守卫。
+import { describe, expect, it } from 'vitest';
 
 import { createSweepHandler } from '../src/sweeper/index.ts';
 import type { Context } from '../src/types.ts';
@@ -10,18 +7,31 @@ import type { Context } from '../src/types.ts';
 /** 可编程的 Workspace registry 假实现。 */
 class FakeRegistry {
   readonly archived = new Set<string>();
-  readonly active = new Set<string>();
-  /** 归档成功后调用，用来模拟前端收到通知后释放会话。 */
-  onArchive?: (id: string) => void;
+  readonly known = new Set<string>();
+  readonly children = new Map<string, readonly string[]>();
+  readonly deleteCalls: string[] = [];
+  readonly archiveCalls: string[] = [];
+  readonly errors = new Map<string, Error>();
 
   async archiveSession(id: string): Promise<void> {
-    if (this.active.has(id)) {
-      const error = new Error('running');
-      error.name = 'WorkspaceActiveSessionError';
+    this.archiveCalls.push(id);
+  }
+
+  async deleteSession(id: string): Promise<readonly string[]> {
+    this.deleteCalls.push(id);
+    const customError = this.errors.get(id);
+    if (customError !== undefined) throw customError;
+    if (!this.known.has(id) && !this.archived.has(id)) {
+      const error = new Error(`cannot delete session '${id}': unknown`);
+      error.name = 'WorkspaceUnknownSessionError';
       throw error;
     }
-    this.archived.add(id);
-    this.onArchive?.(id);
+    const removed = [id, ...(this.children.get(id) ?? [])];
+    for (const gone of removed) {
+      this.known.delete(gone);
+      this.archived.delete(gone);
+    }
+    return removed;
   }
 
   get archivedSessionIds(): Iterable<string> {
@@ -29,16 +39,21 @@ class FakeRegistry {
   }
 }
 
-/** 构造只实现 get 的宿主上下文。 */
+/** 构造带 workspaceRegistry 与可选 waterfall 的宿主上下文。 */
 function hostCtx(options: {
-  registry?: FakeRegistry;
-  sessions?: { get?(id: string): unknown };
+  registry?: unknown;
+  activities?: Readonly<Record<string, readonly { readonly kind: string }[]>>;
 }): Context {
   return {
     get(name: string) {
       if (name === 'workspaceRegistry') return options.registry;
-      if (name === 'sessions') return options.sessions;
       return undefined;
+    },
+    async waterfall(event: string, arg: { readonly sessionId?: string }) {
+      if (event === 'workspace/session-activity' && arg.sessionId !== undefined) {
+        return options.activities?.[arg.sessionId] ?? [];
+      }
+      return [];
     },
   } as unknown as Context;
 }
@@ -64,179 +79,166 @@ async function sweep(
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-/** 建立一个会话日志目录，返回目录路径。 */
-async function makeLog(sessionsRoot: string, bucket: string, id: string): Promise<string> {
-  const dir = join(sessionsRoot, bucket, id);
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, 'log.jsonl'), '{}\n');
-  return dir;
-}
-
-/** 目录是否存在。 */
-async function exists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
+/** 构造带 name 与可选 code 的测试错误。 */
+function namedError(name: string, message: string, code?: string): Error {
+  const error = new Error(message) as Error & { code?: string };
+  error.name = name;
+  if (code !== undefined) error.code = code;
+  return error;
 }
 
 describe('清理会话路由', () => {
-  let sessionsRoot: string;
-
-  beforeEach(async () => {
-    sessionsRoot = await mkdtemp(join(tmpdir(), 'dsh-sweeper-'));
-  });
-
-  afterEach(async () => {
-    await rm(sessionsRoot, { recursive: true, force: true });
-  });
-
-  it('归档未置顶会话后删除它的日志目录', async () => {
+  it('直接调用 deleteSession 删除未置顶与已归档会话，不先归档', async () => {
     const registry = new FakeRegistry();
-    const target = await makeLog(sessionsRoot, 'cwd-a', 'session-1');
-    const other = await makeLog(sessionsRoot, 'cwd-a', 'session-2');
-    const handler = createSweepHandler(hostCtx({ registry }), sessionsRoot);
+    registry.known.add('session-1');
+    registry.known.add('session-2');
+    registry.archived.add('archived-1');
+    const handler = createSweepHandler(hostCtx({ registry }));
 
     const { status, body } = await sweep(handler, { ids: ['session-1'] });
 
     expect(status).toBe(200);
     expect(body).toMatchObject({
       ok: true,
-      archived: 1,
-      deleted: 1,
+      deleted: 2,
       skipped: 0,
       deferred: 0,
       failed: 0,
     });
-    expect(body.archivedIds).toEqual(['session-1']);
-    expect(body.deletedIds).toEqual(['session-1']);
-    expect(registry.archived.has('session-1')).toBe(true);
-    expect(await exists(target)).toBe(false);
-    expect(await exists(other)).toBe(true);
+    expect(body.deletedIds).toEqual(['session-1', 'archived-1']);
+    expect(registry.archiveCalls).toEqual([]);
+    expect(registry.deleteCalls).toEqual(['session-1', 'archived-1']);
+    expect(registry.known.has('session-2')).toBe(true);
+    expect(registry.archived.size).toBe(0);
   });
 
-  it('keepIds 中的会话跳过归档，日志目录保留', async () => {
+  it('keepIds 中的会话（含已归档）跳过删除', async () => {
     const registry = new FakeRegistry();
-    const kept = await makeLog(sessionsRoot, 'cwd-a', 'session-1');
-    const handler = createSweepHandler(hostCtx({ registry }), sessionsRoot);
+    registry.known.add('session-1');
+    registry.archived.add('archived-keep');
+    const handler = createSweepHandler(hostCtx({ registry }));
 
     const { status, body } = await sweep(handler, {
       ids: ['session-1'],
-      keepIds: ['session-1'],
+      keepIds: ['session-1', 'archived-keep'],
     });
 
     expect(status).toBe(200);
-    expect(body).toMatchObject({ archived: 0, deleted: 0, skipped: 1, failed: 0 });
-    expect(body.skippedIds).toEqual(['session-1']);
-    expect(registry.archived.size).toBe(0);
-    expect(await exists(kept)).toBe(true);
+    expect(body).toMatchObject({ deleted: 0, skipped: 2, deferred: 0, failed: 0 });
+    expect(body.skippedIds).toEqual(['session-1', 'archived-keep']);
+    expect(registry.deleteCalls).toEqual([]);
+    expect(registry.known.has('session-1')).toBe(true);
+    expect(registry.archived.has('archived-keep')).toBe(true);
   });
 
   it('非法 id 计入 failed，非字符串按字符串记录', async () => {
     const registry = new FakeRegistry();
-    const handler = createSweepHandler(hostCtx({ registry }), sessionsRoot);
+    const handler = createSweepHandler(hostCtx({ registry }));
 
     const { body } = await sweep(handler, {
       ids: ['../escape', 'bad id', '', 42],
     });
 
-    expect(body).toMatchObject({ archived: 0, deleted: 0, failed: 4 });
+    expect(body).toMatchObject({ deleted: 0, skipped: 0, deferred: 0, failed: 4 });
     expect(body.failedIds).toEqual(['../escape', 'bad id', '', '42']);
-    expect(body.archivedIds).toEqual([]);
+    expect(registry.deleteCalls).toEqual([]);
   });
 
-  it('registry 未就绪时返回 503', async () => {
-    const handler = createSweepHandler(hostCtx({}), sessionsRoot);
+  it('registry 未就绪或缺少 deleteSession 时返回 503', async () => {
+    const missing = await sweep(createSweepHandler(hostCtx({})), { ids: ['session-1'] });
+    expect(missing.status).toBe(503);
+    expect(missing.body.ok).toBe(false);
 
-    const { status, body } = await sweep(handler, { ids: ['session-1'] });
-
-    expect(status).toBe(503);
-    expect(body.ok).toBe(false);
-    expect(body.error).toContain('registry');
+    const legacy = await sweep(
+      createSweepHandler(hostCtx({ registry: { archiveSession: async () => {}, archivedSessionIds: [] } })),
+      { ids: ['session-1'] },
+    );
+    expect(legacy.status).toBe(503);
+    expect(legacy.body.ok).toBe(false);
   });
 
-  it('Session store 仍持有已归档会话时计入 deferred，日志保留', async () => {
+  it('workspace/session-activity 返回活动状态时跳过删除', async () => {
     const registry = new FakeRegistry();
-    registry.archived.add('session-1');
-    const log = await makeLog(sessionsRoot, 'cwd-a', 'session-1');
+    registry.known.add('busy-1');
+    registry.known.add('idle-1');
     const handler = createSweepHandler(
       hostCtx({
         registry,
-        sessions: { get: (id) => (id === 'session-1' ? {} : undefined) },
+        activities: { 'busy-1': [{ kind: 'turn' }] },
       }),
-      sessionsRoot,
     );
 
-    const { body } = await sweep(handler, { ids: [] });
+    const { status, body } = await sweep(handler, { ids: ['busy-1', 'idle-1'] });
 
-    expect(body).toMatchObject({ archived: 0, deleted: 0, skipped: 0, deferred: 1, failed: 0 });
-    expect(await exists(log)).toBe(true);
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ deleted: 1, skipped: 1, deferred: 0, failed: 0 });
+    expect(body.skippedIds).toEqual(['busy-1']);
+    expect(body.deletedIds).toEqual(['idle-1']);
+    expect(registry.deleteCalls).toEqual(['idle-1']);
+    const reasons = body.reasons as Record<string, string>;
+    expect(reasons['busy-1']).toMatch(/^active: /);
   });
 
-  it('空 ids 返回全零计数与空数组', async () => {
+  it('批内已被父会话连带删除的后代不再重复调用 deleteSession', async () => {
     const registry = new FakeRegistry();
-    const handler = createSweepHandler(hostCtx({ registry }), sessionsRoot);
+    registry.known.add('parent');
+    registry.archived.add('child-sub');
+    registry.children.set('parent', ['child-sub']);
+    const handler = createSweepHandler(hostCtx({ registry }));
+
+    const { body } = await sweep(handler, { ids: ['parent'] });
+
+    expect(body).toMatchObject({ deleted: 1, skipped: 0, deferred: 0, failed: 0 });
+    expect(body.deletedIds).toEqual(['parent']);
+    expect(registry.deleteCalls).toEqual(['parent']);
+  });
+
+  it('按错误类型准确分类未知会话、孤立子代理、他进程锁占用与删除失败', async () => {
+    const registry = new FakeRegistry();
+    registry.known.add('sub-orphan');
+    registry.known.add('locked-1');
+    registry.known.add('broken-1');
+    registry.errors.set('sub-orphan', namedError('WorkspaceSessionDeleteOriginError', 'subagent'));
+    registry.errors.set(
+      'locked-1',
+      namedError('SessionAlreadyOwnedError', 'held by another process', 'session/already-owned'),
+    );
+    registry.errors.set('broken-1', namedError('WorkspaceSessionDeleteFailedError', 'io error'));
+    const handler = createSweepHandler(hostCtx({ registry }));
+
+    const { status, body } = await sweep(handler, {
+      ids: ['ghost-1', 'sub-orphan', 'locked-1', 'broken-1'],
+    });
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ deleted: 0, skipped: 1, deferred: 1, failed: 1 });
+    expect(body.skippedIds).toEqual(['sub-orphan']);
+    expect(body.deferredIds).toEqual(['locked-1']);
+    expect(body.failedIds).toEqual(['broken-1']);
+    const reasons = body.reasons as Record<string, string>;
+    expect(reasons['sub-orphan']).toMatch(/^subagent: /);
+    expect(reasons['locked-1']).toMatch(/^locked: /);
+    expect(reasons['broken-1']).toMatch(/^failed: /);
+  });
+
+  it('空 ids 且无已归档会话时返回全零计数与空数组', async () => {
+    const registry = new FakeRegistry();
+    const handler = createSweepHandler(hostCtx({ registry }));
 
     const { status, body } = await sweep(handler, { ids: [] });
 
     expect(status).toBe(200);
-    expect(body).toMatchObject({
+    expect(body).toEqual({
       ok: true,
-      archived: 0,
       deleted: 0,
       skipped: 0,
       deferred: 0,
       failed: 0,
       reasons: {},
+      deletedIds: [],
+      skippedIds: [],
+      deferredIds: [],
+      failedIds: [],
     });
-    expect(body.archivedIds).toEqual([]);
-    expect(body.deletedIds).toEqual([]);
-    expect(body.skippedIds).toEqual([]);
-    expect(body.failedIds).toEqual([]);
-  });
-
-  it('归档后会话从内存消失时，同一次请求仍计入延后并保留日志', async () => {
-    // 归档通知前端释放会话，删除阶段再查内存已经查不到；请求发起时的状态必须生效。
-    const registry = new FakeRegistry();
-    const live = new Set(['session-1']);
-    const log = await makeLog(sessionsRoot, 'cwd-a', 'session-1');
-    registry.onArchive = (id) => live.delete(id);
-    const handler = createSweepHandler(
-      hostCtx({ registry, sessions: { get: (id: string) => (live.has(id) ? { id } : undefined) } }),
-      sessionsRoot,
-    );
-
-    const { body } = await sweep(handler, { ids: ['session-1'] });
-
-    expect(body).toMatchObject({ archived: 1, deleted: 0, deferred: 1, failed: 0 });
-    expect(await exists(log)).toBe(true);
-  });
-
-  it('ids 为空也会删除之前已归档会话的日志', async () => {
-    const registry = new FakeRegistry();
-    registry.archived.add('session-1');
-    const log = await makeLog(sessionsRoot, 'cwd-a', 'session-1');
-    const handler = createSweepHandler(hostCtx({ registry }), sessionsRoot);
-
-    const { body } = await sweep(handler, { ids: [] });
-
-    expect(body).toMatchObject({ archived: 0, deleted: 1, deferred: 0, failed: 0 });
-    expect(body.deletedIds).toEqual(['session-1']);
-    expect(await exists(log)).toBe(false);
-  });
-
-  it('活跃会话由 registry 拒绝时计入 skipped', async () => {
-    const registry = new FakeRegistry();
-    registry.active.add('session-1');
-    const handler = createSweepHandler(hostCtx({ registry }), sessionsRoot);
-
-    const { body } = await sweep(handler, { ids: ['session-1'] });
-
-    expect(body).toMatchObject({ archived: 0, deleted: 0, skipped: 1, failed: 0 });
-    expect(body.skippedIds).toEqual(['session-1']);
-    const reasons = body.reasons as Record<string, string>;
-    expect(reasons['session-1']).toMatch(/^active: /);
   });
 });
