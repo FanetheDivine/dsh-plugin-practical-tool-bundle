@@ -12,12 +12,38 @@ export const MAX_EDITABLE_BYTES = 4 * 1024 * 1024;
 /** 文本不得包含 NUL 字节。 */
 const NUL = String.fromCharCode(0);
 
+/** 宿主 `WorkspaceFileScope.roots` 单条绑定最小结构。 */
+export interface WorkspaceRootBindingLike {
+  readonly host?: { readonly kind?: string };
+  readonly rootDir?: string;
+}
+
+/** 宿主 `ctx.workspaceFiles.scopeOf` 返回的最小作用域结构。 */
+export interface WorkspaceFileScopeDataLike {
+  readonly sessionId?: string;
+  readonly roots?: readonly WorkspaceRootBindingLike[];
+}
+
+/** 从 `WorkspaceFileScope.roots` 提取本地工作区根目录；无本地绑定时返回 `undefined`。 */
+export function resolveLocalWorkspaceRoot(
+  scope: WorkspaceFileScopeDataLike | undefined,
+): string | undefined {
+  if (!Array.isArray(scope?.roots)) return undefined;
+  for (const binding of scope.roots) {
+    if (binding?.host?.kind !== 'local') continue;
+    if (typeof binding.rootDir === 'string' && binding.rootDir.trim() !== '') {
+      return binding.rootDir;
+    }
+  }
+  return undefined;
+}
+
 /** 宿主 `ctx.workspaceFiles` 的最小作用域解析接口。 */
 export interface WorkspaceFilesScopeLike {
   scopeOf(
     sessionId: string,
     signal?: AbortSignal,
-  ): Promise<{ readonly workspaceRoot: string } | undefined>;
+  ): Promise<WorkspaceFileScopeDataLike | undefined>;
 }
 
 /** 宿主 `ctx.fs` 返回的目标句柄最小结构。 */
@@ -233,7 +259,7 @@ export function createSidebarFileIoService(deps: SidebarFileIoDeps): SidebarFile
     if (wf === undefined) return undefined;
     try {
       const scope = await wf.scopeOf(sessionId, signal);
-      return scope?.workspaceRoot;
+      return resolveLocalWorkspaceRoot(scope);
     } catch {
       return undefined;
     }

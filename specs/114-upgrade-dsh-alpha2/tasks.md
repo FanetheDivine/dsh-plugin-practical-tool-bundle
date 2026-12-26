@@ -29,15 +29,15 @@
 
 ### Tests for User Story 2
 
-- [ ] T005 [P] [US2] 更新并补充 `tests/sidebar-file-tools-host.test.ts` 用例：覆盖 `WorkspaceFileScope.roots`（`host.kind === 'local'`）、空 `roots` 与纯 `exec-host` 绑定下的相对路径读取与写入
-- [ ] T006 [P] [US2] 更新并补充 `tests/sidebar-file-ops-host.test.ts` 用例：覆盖 `WorkspaceFileScope.roots` 下的 `/ops/resolve`、`rename`/`delete` 工作区根目录保护与纯 `exec-host` 回退
-- [ ] T007 [P] [US2] 在 `tests/client-sidebar-file-ops.test.ts` 增加 `hostId` 远程目标过滤测试：验证携带 `hostId` 时不返回本地右键菜单项
+- [X] T005 [P] [US2] 更新并补充 `tests/sidebar-file-tools-host.test.ts` 用例：覆盖 `WorkspaceFileScope.roots`（`host.kind === 'local'`）、空 `roots` 与纯 `exec-host` 绑定下的相对路径读取与写入
+- [X] T006 [P] [US2] 更新并补充 `tests/sidebar-file-ops-host.test.ts` 用例：覆盖 `WorkspaceFileScope.roots` 下的 `/ops/resolve`、`rename`/`delete` 工作区根目录保护与纯 `exec-host` 回退
+- [X] T007 [P] [US2] 在 `tests/client-sidebar-file-ops.test.ts` 增加 `hostId` 远程目标过滤测试：验证携带 `hostId` 时不返回本地右键菜单项
 
 ### Implementation for User Story 2
 
-- [ ] T008 [P] [US2] 在 `src/sidebar-file-tools/file-io.ts` 按 `data-model.md` 的 `WorkspaceFileScope.roots`、`WorkspaceFileScope.roots[].host.kind`、`WorkspaceFileScope.roots[].rootDir` 提取本地 `rootDir`
-- [ ] T009 [P] [US2] 在 `src/sidebar-file-tools/file-ops.ts` 按 `data-model.md` 的 `WorkspaceFileScope.roots`、`WorkspaceFileScope.roots[].host.kind`、`WorkspaceFileScope.roots[].rootDir` 提取本地 `rootDir`
-- [ ] T010 [P] [US2] 在 `src/client/sidebar-file-tools/context-menu.tsx` 拦截带 `hostId` 的远程文件树目标
+- [X] T008 [P] [US2] 在 `src/sidebar-file-tools/file-io.ts` 按 `data-model.md` 的 `WorkspaceFileScope.roots`、`WorkspaceFileScope.roots[].host.kind`、`WorkspaceFileScope.roots[].rootDir` 提取本地 `rootDir`
+- [X] T009 [P] [US2] 在 `src/sidebar-file-tools/file-ops.ts` 按 `data-model.md` 的 `WorkspaceFileScope.roots`、`WorkspaceFileScope.roots[].host.kind`、`WorkspaceFileScope.roots[].rootDir` 提取本地 `rootDir`
+- [X] T010 [P] [US2] 在 `src/client/sidebar-file-tools/context-menu.tsx` 拦截带 `hostId` 的远程文件树目标
 
 **Checkpoint**: `sidebar-file-tools` 兼容 DSH `0.4.0-alpha.2` `WorkspaceFileScope.roots`
 

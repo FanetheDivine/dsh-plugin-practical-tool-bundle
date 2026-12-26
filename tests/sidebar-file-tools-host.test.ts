@@ -89,7 +89,12 @@ function makeHostHarness(
         ? undefined
         : {
             async scopeOf(sessionId: string) {
-              return sessionId === 'sess-1' ? { workspaceRoot: options.workspaceRoot! } : undefined;
+              return sessionId === 'sess-1'
+                ? {
+                    sessionId,
+                    roots: [{ host: { kind: 'local' as const }, rootDir: options.workspaceRoot! }],
+                  }
+                : undefined;
             },
           },
   };
@@ -298,6 +303,71 @@ describe('sidebar-file-tools 文本文件读写与冲突保护', () => {
     const bigWrite = await io.write({ path: bigFile, content: 'b'.repeat(100) });
     expect(bigWrite.ok).toBe(false);
     if (!bigWrite.ok) expect(bigWrite.status).toBe(413);
+  });
+
+  it('仅从 WorkspaceFileScope.roots 的 local 绑定提取工作区根，忽略远程 exec-host 绑定', async () => {
+    const dir = await createTempDir();
+    const targetFile = path.join(dir, 'local.txt');
+    await writeFile(targetFile, 'hello', 'utf8');
+
+    const resolveCalls: Array<string | undefined> = [];
+    const writeRoots: Array<string | undefined> = [];
+    const fakeFs: HostFsLike = {
+      async resolve(targetPath, opts) {
+        resolveCalls.push(opts?.cwd);
+        const resolved = path.isAbsolute(targetPath) ? targetPath : path.join(dir, targetPath);
+        return { targetKey: resolved, displayPath: resolved };
+      },
+      processPath: (t) => t.targetKey,
+      async stat() {
+        return { version: 'v1', type: 'file', size: 5 };
+      },
+      async readText() {
+        return 'hello';
+      },
+      async writeText(_target, _content, _expected, _signal, policy) {
+        writeRoots.push(policy?.workspaceRoot);
+        return { version: 'v2' };
+      },
+    };
+
+    const localRoot = path.join(dir, 'ws-local');
+    const ioLocal = createSidebarFileIoService({
+      fs: () => fakeFs,
+      workspaceFiles: () => ({
+        async scopeOf(sessionId) {
+          return {
+            sessionId,
+            roots: [
+              { host: { kind: 'exec-host', id: 'ssh-1' }, rootDir: '/remote/ws' },
+              { host: { kind: 'local' }, rootDir: localRoot },
+            ],
+          };
+        },
+      }),
+    });
+    await ioLocal.read('s1', 'local.txt');
+    await ioLocal.write({ sessionId: 's1', path: targetFile, content: 'v2' });
+    expect(resolveCalls).toEqual([localRoot, localRoot]);
+    expect(writeRoots).toEqual([localRoot]);
+
+    resolveCalls.length = 0;
+    writeRoots.length = 0;
+    const ioRemoteOnly = createSidebarFileIoService({
+      fs: () => fakeFs,
+      workspaceFiles: () => ({
+        async scopeOf(sessionId) {
+          return {
+            sessionId,
+            roots: [{ host: { kind: 'exec-host', id: 'ssh-1' }, rootDir: '/remote/ws' }],
+          };
+        },
+      }),
+    });
+    await ioRemoteOnly.read('s1', targetFile);
+    await ioRemoteOnly.write({ sessionId: 's1', path: targetFile, content: 'v3' });
+    expect(resolveCalls).toEqual([undefined, undefined]);
+    expect(writeRoots).toEqual([path.dirname(targetFile)]);
   });
 
   it('在 Windows 宿主挂载 subprocess.spawnTerminal UTF-8 桥接并在卸载时还原', () => {

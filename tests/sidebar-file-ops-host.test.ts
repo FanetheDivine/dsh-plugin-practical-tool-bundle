@@ -74,7 +74,7 @@ function makeOpsRouteHarness(workspaceRoot: string) {
   };
   base.workspaceFiles = {
     async scopeOf() {
-      return { workspaceRoot };
+      return { sessionId: 's1', roots: [{ host: { kind: 'local' as const }, rootDir: workspaceRoot }] };
     },
   };
   base.get = (key: string) => base[key];
@@ -151,7 +151,12 @@ describe('sidebar-file-tools host file ops service', () => {
     await writeFile(existFile, 'taken', 'utf8');
 
     const service = createSidebarFileOpsService({
-      workspaceFiles: () => ({ scopeOf: async () => ({ workspaceRoot: ws }) }),
+      workspaceFiles: () => ({
+        scopeOf: async () => ({
+          sessionId: 's1',
+          roots: [{ host: { kind: 'local' as const }, rootDir: ws }],
+        }),
+      }),
     });
 
     // 重名冲突拒绝
@@ -194,7 +199,12 @@ describe('sidebar-file-tools host file ops service', () => {
   it('支持单级与 /xx/xx 多级新建文件与文件夹且不覆盖已有文件', async () => {
     const ws = await createTempDir();
     const service = createSidebarFileOpsService({
-      workspaceFiles: () => ({ scopeOf: async () => ({ workspaceRoot: ws }) }),
+      workspaceFiles: () => ({
+        scopeOf: async () => ({
+          sessionId: 's1',
+          roots: [{ host: { kind: 'local' as const }, rootDir: ws }],
+        }),
+      }),
     });
 
     const createdFile = await service.create({
@@ -242,7 +252,12 @@ describe('sidebar-file-tools host file ops service', () => {
     await writeFile(path.join(outside, 'safe.txt'), 'preserve', 'utf8');
 
     const service = createSidebarFileOpsService({
-      workspaceFiles: () => ({ scopeOf: async () => ({ workspaceRoot: ws }) }),
+      workspaceFiles: () => ({
+        scopeOf: async () => ({
+          sessionId: 's1',
+          roots: [{ host: { kind: 'local' as const }, rootDir: ws }],
+        }),
+      }),
     });
 
     // 根目录禁止删除
@@ -272,7 +287,12 @@ describe('sidebar-file-tools host file ops service', () => {
     await writeFile(path.join(external, 'alpha.txt'), 'hi', 'utf8');
 
     const service = createSidebarFileOpsService({
-      workspaceFiles: () => ({ scopeOf: async () => ({ workspaceRoot: ws }) }),
+      workspaceFiles: () => ({
+        scopeOf: async () => ({
+          sessionId: 's1',
+          roots: [{ host: { kind: 'local' as const }, rootDir: ws }],
+        }),
+      }),
     });
 
     const resolved = await service.resolve({
@@ -293,6 +313,27 @@ describe('sidebar-file-tools host file ops service', () => {
       expect(listed.entries[0]?.type).toBe('directory');
       expect(listed.entries[1]?.hidden).toBe(true);
     }
+
+    const insideFile = path.join(ws, 'rel.txt');
+    await writeFile(insideFile, 'ok', 'utf8');
+    const resolvedRel = await service.resolve({ sessionId: 's1', input: 'rel.txt' });
+    expect(resolvedRel.ok).toBe(true);
+    if (resolvedRel.ok) {
+      expect(resolvedRel.insideWorkspace).toBe(true);
+      expect(resolvedRel.workspaceRoot).toBe(ws.replace(/\\/g, '/'));
+    }
+
+    const remoteOnly = createSidebarFileOpsService({
+      workspaceFiles: () => ({
+        scopeOf: async () => ({
+          sessionId: 's1',
+          roots: [{ host: { kind: 'exec-host' as const, id: 'ssh-1' }, rootDir: '/remote/ws' }],
+        }),
+      }),
+    });
+    const remoteRel = await remoteOnly.resolve({ sessionId: 's1', input: 'rel.txt' });
+    expect(remoteRel.ok).toBe(false);
+    if (!remoteRel.ok) expect(remoteRel.error).toBe('invalid-path');
   });
 
   it('支持复制粘贴文件和嵌套文件夹、自动生成不重名副本、拦截自身子目录循环与上传降级', async () => {
@@ -306,7 +347,12 @@ describe('sidebar-file-tools host file ops service', () => {
     await writeFile(path.join(nestedDir, 'b.txt'), 'content-b', 'utf8');
 
     const service = createSidebarFileOpsService({
-      workspaceFiles: () => ({ scopeOf: async () => ({ workspaceRoot: ws }) }),
+      workspaceFiles: () => ({
+        scopeOf: async () => ({
+          sessionId: 's1',
+          roots: [{ host: { kind: 'local' as const }, rootDir: ws }],
+        }),
+      }),
       readOsClipboard: async () => ({ paths: [path.join(srcDir, 'a.txt')], supported: true }),
     });
 
@@ -564,7 +610,12 @@ describe('sidebar-file-tools host file ops service', () => {
     const filePath = path.join(ws, 'only-file.txt');
     await writeFile(filePath, 'hi', 'utf8');
     const service = createSidebarFileOpsService({
-      workspaceFiles: () => ({ scopeOf: async () => ({ workspaceRoot: ws }) }),
+      workspaceFiles: () => ({
+        scopeOf: async () => ({
+          sessionId: 's1',
+          roots: [{ host: { kind: 'local' as const }, rootDir: ws }],
+        }),
+      }),
     });
 
     const badPayload = await service.search(null);
