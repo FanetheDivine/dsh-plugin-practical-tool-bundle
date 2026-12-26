@@ -3,9 +3,9 @@
 ## 宿主版本
 
 - `@deepseek-ai/dsh-*` 处于 prerelease 阶段，接口可能在版本间变化。
-- 插件在 `peerDependencies` 中把 5 个 `@deepseek-ai/dsh-*` 声明为 `>=0.4.0-alpha.1`；DSH 插件管理器按 `includePrerelease` 的 semver 范围检查，会接受 `0.4.0-alpha.1` 及更新版本。`devDependencies` 锁定 `0.4.0-alpha.1` 用于构建与测试。
+- 插件在 `peerDependencies` 中把 4 个 `@deepseek-ai/dsh-*` 声明为 `>=0.4.0-alpha.2`；DSH 插件管理器按 `includePrerelease` 的 semver 范围检查，会接受 `0.4.0-alpha.2` 及更新版本。`devDependencies` 锁定 `0.4.0-alpha.2` 用于构建与测试。
 - 版本范围只决定宿主是否接受插件，不保证宿主 API 兼容。升级 DSH 后可能因接口或行为变化出现插件装载失败、状态路由报错、界面不显示或功能异常；各功能行依赖的宿主接口见下文对应小节。
-- `@deepseek-ai/dsh` `0.4.0-alpha.1` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`；更新 DSH 后按对应版本检查 Node.js 要求。
+- `@deepseek-ai/dsh` `0.4.0-alpha.2` 要求宿主运行时为 Node.js `^24.22.3 || >=26.13.1`；更新 DSH 后按对应版本检查 Node.js 要求。
 - 升级 DSH 后按[实机验证](./development.md#实机验证)在目标版本宿主上验证装载与核心功能。
 - 实机测试按 `package.json` 锁定的 `@deepseek-ai/dsh-*` 版本在隔离临时缓存目录（`RDT_HOST_CACHE`）安装独立 `@deepseek-ai/dsh`，并使用独立 `DSH_HOME` 与独立 `test-workspace`，不触碰本机 `~/.dsh` 与项目仓库目录。
 
@@ -80,7 +80,7 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 - 原生文件 Tab 与插件文件夹 Tab 的 `Ctrl+F`（macOS `Cmd+F`）通过捕获阶段 `keydown` 驱动 `[data-files-search-toggle]` 与 `input[data-files-search]`，依赖 `[data-files-page]`、`[data-sidebar-right-panel]`、`.cm-editor`、`[data-code-preview]` 与 `.xterm` 作用域标识隔离其他区域。
 - 子文件夹在新 Tab 打开依赖目录行主操作按钮结构、`[data-sidebar-right-session]`、`sidebarRight.tabDomain.occurrence().navigation` 的目录参数、`sidebarRight.tabDomain` 与 `sidebarRight.focus`，并通过捕获阶段 `contextmenu`/`keydown` 区分目录行与路径标签；宿主调整行结构、导航记录或菜单触发方式时需同步核对。
 - 编辑态注释快捷键接管依赖宿主 `ctx.shortcuts` 服务的 `shortcuts.open` 命令对象、内部 `registry.commands` 映射与 `catalog` 有效绑定结构；宿主调整命令 id、命令对象可写性或注册表结构时自动降级为宿主默认快捷键分发，桌面端编辑器内可能重新弹出「快捷键」速查，需同步核对。
-- `/ops/*` 路由允许读写与浏览宿主进程可读写的任意路径，仅受操作系统权限约束并严格保护会话工作区根目录不被重命名或删除。
+- `/ops/*` 路由与本机文本编辑器允许读写与浏览宿主进程可读写的本机路径，通过 `WorkspaceFileScope.roots` 提取 `host.kind === 'local'` 绑定并严格保护本地会话工作区根目录不被重命名或删除；远程 `exec-host` 文件树右键不挂载本地文件操作菜单，且纯远程会话下 `sidebar-file-tools` 不会把远程工作区路径当作本机工作区根目录。
 - 本机系统剪贴板读取通过零依赖系统命令实现（Windows 使用 `powershell.exe`，macOS 使用 `osascript`，Linux 使用 `wl-paste`/`xclip`），依赖宿主与客户端位于同一本机；纯远程浏览器访问降级读取浏览器 `paste` 事件中的文件且单批上传上限为 `32 MiB`。
 - Shell 卡片粘贴后清除选中高亮依赖 `@xterm/xterm` 对空 `paste` 事件与括号粘贴模式的处理（启用模式时发送空括号帧，关闭时触发空 `onData` 且被宿主终端模型忽略）以及用 `ClipboardEvent.isTrusted` 区分原生与合成粘贴；宿主升级调整这些契约后可能重新出现粘贴高亮或产生额外输入，需重新执行隔离实机验证。
 - Shell 卡片连按撤销/重做通过 `TerminalUndoDispatcher` 基于预期命令快照顺序发送差分步骤，依赖 shell 按输入顺序处理 PTY 输入与控制序列；前台程序改变输入处理顺序或忽略控制序列时连续撤销结果可能偏离预期，需重新执行隔离实机验证。
@@ -95,11 +95,12 @@ pnpm 的 minimum release age 策略会拒绝发布时间过短的包，或将传
 
 ## 删除会话
 
-- 清理会永久删除会话日志目录，无法撤销。
-- 打开中的会话与运行中的会话会被跳过或延后。
-- 打开状态只覆盖当前客户端：同一会话在另一个浏览器窗口或客户端打开时仍会被清理。
-- 读不到界面持有信息时按无打开会话继续清理，打开中的会话可能被归档。
-- 已归档集合中仍有条目但日志已消失的会话不再出现在计数里。
+- 清理直接调用宿主 `workspaceRegistry.deleteSession` 永久删除会话、子代理/侧栏后代与持久化记录，无法撤销。
+- 打开中的会话（`keepIds`）、运行中的会话（`workspace/session-activity` 非空）与仍持有活跃写句柄的会话（`SessionAlreadyOwnedError`）会被跳过或延后。
+- DSH `0.4.0-alpha.2` 的 `session-controller` 尚未在 `workspace/session-stop` 释放已激活会话的写句柄；本轮启动后已创建或恢复的会话在直接清理时返回 `SessionAlreadyOwnedError` 并计入 `deferred`，重启 DSH 后转为冷会话即可直接删除。
+- 打开状态只覆盖当前客户端：同一会话在另一个浏览器窗口或客户端打开时仍会被删除。
+- 读不到界面持有信息时按无打开会话继续清理，打开中的会话可能被删除。
+- 已归档集合中仍有条目但持久层已无记录的会话会被宿主静默忽略。
 
 ## 重启
 

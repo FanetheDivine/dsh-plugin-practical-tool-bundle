@@ -1526,12 +1526,13 @@ try {
     });
     assert.equal(answer.status, 200, `清理路由返回 HTTP ${answer.status}`);
     assert.equal(answer.body?.ok, true, '清理路由应回答 ok:true');
-    for (const key of ['archived', 'deleted', 'skipped', 'deferred', 'failed'])
+    for (const key of ['deleted', 'skipped', 'deferred', 'failed'])
       assert.equal(typeof answer.body?.[key], 'number', `清理结果缺少 ${key}`);
+    assert.equal('archived' in answer.body, false, '直接删除清理不应返回 archived 字段');
     return {
-      archived: answer.body.archived,
       deleted: answer.body.deleted,
       skipped: answer.body.skipped,
+      deferred: answer.body.deferred,
     };
   });
 
@@ -1619,6 +1620,93 @@ try {
     );
     await page.screenshot({ path: join(shots, 'b8-official-config.png'), fullPage: true });
     return { worktreeStatus: answer.status, sections: 2 };
+  });
+
+  await check('B9 侧栏文件增强基于 WorkspaceFileScope.roots 解析并保护根目录', async () => {
+    const closeBtn = page.getByRole('button', { name: '关闭', exact: true }).first();
+    if (await closeBtn.isVisible().catch(() => false)) await closeBtn.click();
+    const sid = await page
+      .locator('[data-sidebar-right-session]')
+      .first()
+      .getAttribute('data-sidebar-right-session')
+      .catch(() => null);
+    const sessionId = sid && sid.trim() ? sid.trim() : undefined;
+    assert(sessionId, '缺少当前会话 id 以验证 WorkspaceFileScope.roots');
+
+    const readRes = await api(
+      `/api/dsh-practical-tools/sidebar-file-tools/file?sessionId=${encodeURIComponent(sessionId)}&path=${encodeURIComponent('README.md')}`,
+    );
+    assert.equal(readRes.status, 200, `相对路径读取失败：HTTP ${readRes.status}`);
+    assert.equal(readRes.body?.ok, true, '相对路径读取应返回 ok:true');
+
+    const resolveRes = await api('/api/dsh-practical-tools/sidebar-file-tools/ops/resolve', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId, input: 'README.md' }),
+    });
+    assert.equal(resolveRes.status, 200, `ops/resolve 返回 HTTP ${resolveRes.status}`);
+    assert.equal(resolveRes.body?.insideWorkspace, true, 'README.md 应识别为工作区内');
+    const wsRoot = resolveRes.body?.workspaceRoot;
+    assert.equal(typeof wsRoot, 'string', 'ops/resolve 缺少 workspaceRoot');
+
+    const delRoot = await api('/api/dsh-practical-tools/sidebar-file-tools/ops/delete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId, path: wsRoot }),
+    });
+    assert.equal(delRoot.body?.ok, false, '根目录删除必须拒绝');
+    assert.equal(
+      delRoot.body?.error,
+      'workspace-root-protected',
+      `根目录删除应返回 workspace-root-protected，实际 ${delRoot.body?.error}`,
+    );
+
+    const renRoot = await api('/api/dsh-practical-tools/sidebar-file-tools/ops/rename', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId, path: wsRoot, newName: 'renamed-ws' }),
+    });
+    assert.equal(renRoot.body?.ok, false, '根目录重命名必须拒绝');
+    assert.equal(
+      renRoot.body?.error,
+      'workspace-root-protected',
+      `根目录重命名应返回 workspace-root-protected，实际 ${renRoot.body?.error}`,
+    );
+
+    return { sessionId, workspaceRoot: wsRoot };
+  });
+
+  await check('B10 清理会话按钮直接永久删除空闲非保护会话', async () => {
+    const errsBefore = consoleErrors.length;
+    await sweepButton.click();
+    const menu = page.locator('[role="menu"][aria-label="清理会话"]');
+    await menu.waitFor({ state: 'visible', timeout: 10000 });
+    const countText = await menu.innerText();
+    const runBtn = menu.getByRole('menuitem');
+    const disabled = await runBtn.isDisabled();
+    assert.equal(disabled, false, `当前应存在前面用例生成的未置顶空闲会话可供清理：${countText}`);
+    await runBtn.click();
+    await menu
+      .getByRole('menuitem', { name: '再点一次确认' })
+      .waitFor({ state: 'visible', timeout: 5000 });
+    await runBtn.click();
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector('[role="menu"][aria-label="清理会话"]');
+        const text = el?.textContent ?? '';
+        return /已删除\s+\d+\s+个/.test(text) || /\d+\s+个正被占用，重启后可删/.test(text);
+      },
+      null,
+      { timeout: 15000 },
+    );
+    const resultText = await menu.innerText();
+    assert(!/\n已归档\s+\d+\s+个/.test(resultText), `直接删除不应出现归档结果：${resultText}`);
+    assert.equal(
+      consoleErrors.length,
+      errsBefore,
+      `B10 期间控制台新增了 ${consoleErrors.length - errsBefore} 条 error：${consoleErrors[errsBefore] ?? ''}`,
+    );
+    return { resultText: resultText.replace(/\s+/g, ' ').trim() };
   });
 } catch (e) {
   console.error(e);

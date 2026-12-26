@@ -96,7 +96,7 @@
 | `GET /status` | 根行 | 各功能行是否可用 |
 | `GET /agent-optimization/probe` | 根行 | 读取Agent优化运行时探针快照 |
 | `POST /agent-optimization/probe` | 根行 | 环境变量开启时重置计数或执行真实工具写入压力动作 |
-| `POST /sweep` | `widgets` | 归档未置顶会话并删除已归档日志 |
+| `POST /sweep` | `widgets` | 直接永久删除未置顶与已归档会话，跳过运行中与已打开会话 |
 | `GET /restart/info` | `widgets` | 当前进程标识与运行形态 |
 | `POST /restart` | `widgets` | 重启服务或应用 |
 | `GET /official-features` | `official-features` | 六项官方宿主功能的状态、受管行明细与 `disabledRows` 汇总 |
@@ -167,9 +167,9 @@
 
 - 面板从 Workspace 与会话列表读取数量：未置顶、未归档且未受保护的会话数，已归档且仍有日志的会话数。
 - 会话列表读自 `ctx.sessions.list`；`ctx.sessions` 是服务本身，列表挂在它的 `list` 上。
-- 清理分两阶段：`workspaceRegistry.archiveSession(id)` 逐个归档，然后遍历已归档集合并删除 `sessions/<cwd key>/<session id>` 目录。
+- 清理合并请求传入的 `ids` 与 `workspaceRegistry.archivedSessionIds`，跳过 `keepIds` 与 `workspace/session-activity` 瀑布返回活动项的运行中会话，随后直接调用宿主 `workspaceRegistry.deleteSession(id)` 永久删除会话、后代（子代理与侧栏分支）及持久化记录与注册表索引。
 - `keepIds` 是受保护的会话，主机侧永不处理：`retainedBy` 中 `mainView`、`sidebarChat`、`sidebarView` 任一大于 0 即为打开，再沿 `parentId` 并入全部祖先。
-- 归档会通知前端释放会话，所以宿主在归档前记录仍在内存的会话，删除阶段把这些会话计入 `deferred`。Session store 在删除时仍持有的会话同样计入 `deferred`，日志留到宿主释放后再删。
+- `deleteSession` 返回的已删除后代 id 在同批内自动去重；遇到 `SessionAlreadyOwnedError`（写句柄仍被占用）计入 `deferred`。
 - 删除是永久的，所以按钮需要两次点击确认。
 
 ### 清理推理块

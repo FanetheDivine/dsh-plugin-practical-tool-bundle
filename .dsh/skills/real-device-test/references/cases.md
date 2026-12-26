@@ -40,13 +40,15 @@
 | 编号 | 请求 | 断言 |
 | --- | --- | --- |
 | B1 | `POST /api/dsh-practical-tools/sweep`，体为 `{}` | HTTP 400，`ok:false` |
-| B2 | 同路由，体为 `{ "ids": [], "keepIds": [] }` | HTTP 200，`ok:true`，`archived/deleted/skipped/deferred/failed` 均为数字 |
+| B2 | 同路由，体为 `{ "ids": [], "keepIds": [] }` | HTTP 200，`ok:true`，`deleted/skipped/deferred/failed` 均为数字且不含 `archived` |
 | B3 | `GET /api/dsh-practical-tools/restart/info` | `pid`、`startedAt` 为数字，`runtime` 为 `web` 或 `desktop` |
 | B4 | `GET /api/dsh-practical-tools/mobile.css` | 状态 404 |
 | B5 | `GET /api/dsh-practical-tools/lark-super-agent/status` | 状态 404 |
 | B6 | `GET /api/dsh-practical-tools/official-features` | 状态 200，`ok:true`，六项功能明细与 `writable` 布尔值 |
 | B7 | `GET /api/dsh-practical-tools/compaction-config` | 状态 200，`ok:true`，`available:true`，含阈值与保留比例 |
 | B8 | `GET /api/dsh-practical-tools/worktree-config` 与官方插件配置页 | 路由状态 404；官方插件配置页仅含上下文压缩配置与关闭的插件配置两区块，无 Worktree 区块 |
+| B9 | `GET /sidebar-file-tools/file` 与 `POST /ops/resolve`、`/ops/rename`、`/ops/delete` | 基于 `WorkspaceFileScope.roots` 正确解析工作区内相对路径 `README.md`，返回 `insideWorkspace:true` 与 `workspaceRoot`，且重命名/删除根目录均返回 `workspace-root-protected` |
+| B10 | 侧栏点击「清理会话」二次确认触发直接删除 | 直接调用 `deleteSession` 处理非保护空闲会话并显示「已删除」或写句柄占用「重启后可删」，不输出归档计数 |
 
 B2 只提交空 id 列表。清理会永久删除已归档会话，实机只在一次性 profile 中执行；不要在真实 profile 上跑。
 

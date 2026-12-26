@@ -42,7 +42,6 @@ export type SweepOutcome =
   | { blocked: true }
   | { failed: -1 }
   | {
-      archived: number;
       deleted: number;
       skipped: number;
       deferred: number;
@@ -73,7 +72,6 @@ export interface SweepPanelProps {
 /** 宿主清理路由的回答。 */
 interface SweepPayload {
   ok?: boolean;
-  archived?: number;
   deleted?: number;
   skipped?: number;
   deferred?: number;
@@ -146,12 +144,14 @@ function listReady(snapshot: WorkspaceSnapshotLike): boolean {
 }
 
 /** 把清理结果或请求失败组合成一行文案。 */
-function describeResult(t: TranslateNS<typeof NS>, result: SweepOutcome | null): string | null {
+export function describeSweepResult(
+  t: TranslateNS<typeof NS>,
+  result: SweepOutcome | null,
+): string | null {
   if (result === null) return null;
   if ('blocked' in result) return t('result.notReady');
-  if (!('archived' in result)) return t('result.error');
+  if (!('deleted' in result)) return t('result.error');
   const parts: string[] = [];
-  if (result.archived > 0) parts.push(t('result.archived', { n: result.archived }));
   if (result.deleted > 0) parts.push(t('result.deleted', { n: result.deleted }));
   if (result.skipped > 0) parts.push(t('result.skipped', { n: result.skipped }));
   if (result.deferred > 0) parts.push(t('result.deferred', { n: result.deferred }));
@@ -357,7 +357,7 @@ export function SweepPanel({ t, api, anchor, onClose }: SweepPanelProps): ReactN
   };
 
   const nothing = data.unpinned === 0 && data.archived === 0;
-  const summary = describeResult(t, result);
+  const summary = describeSweepResult(t, result);
 
   return (
     <>
@@ -534,7 +534,7 @@ export function createSweepApi(ctx: Context): SweepApi {
       if (!listReady(snapshot)) return { blocked: true };
       const pinned = new Set(snapshot.pinnedSessionIds);
       const archived = new Set(snapshot.archivedSessionIds);
-      // 已归档的 id 不再提交：宿主会删除全部已归档日志，只差未归档的部分。
+      // 已归档的 id 仍由后端从 registry.archivedSessionIds 一并读取并直接删除。
       const keepIds = protectedIds();
       const keep = new Set(keepIds);
       const ids = ordinaryIds().filter(
@@ -551,7 +551,6 @@ export function createSweepApi(ctx: Context): SweepApi {
       if (!response.ok || payload === null || payload.ok !== true) return { failed: -1 };
       for (const id of payload.deletedIds ?? []) purged.add(id);
       return {
-        archived: payload.archived ?? 0,
         deleted: payload.deleted ?? 0,
         skipped: payload.skipped ?? 0,
         deferred: payload.deferred ?? 0,

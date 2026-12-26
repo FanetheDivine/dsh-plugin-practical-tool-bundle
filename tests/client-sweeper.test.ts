@@ -3,7 +3,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createSweepApi } from '../src/client/sweeper.tsx';
+import { zh } from '../src/client/locales.ts';
+import { createSweepApi, describeSweepResult } from '../src/client/sweeper.tsx';
 import type { Context } from '../src/types.ts';
 
 afterEach(() => {
@@ -64,7 +65,6 @@ describe('清理 API', () => {
         new Response(
           JSON.stringify({
             ok: status >= 200 && status < 300,
-            archived: 0,
             deleted: 0,
             skipped: 0,
             deferred: 0,
@@ -85,12 +85,12 @@ describe('清理 API', () => {
   }
 
   it('提交未置顶的普通会话，并保留主对话区打开的会话', async () => {
-    const fetchMock = sweepResponse({ archived: 1, deleted: 1, deletedIds: ['s2'] });
+    const fetchMock = sweepResponse({ deleted: 1, deletedIds: ['s2'] });
     const api = createSweepApi(readyCtx());
 
     const result = await api.sweep();
 
-    expect(result).toEqual({ archived: 1, deleted: 1, skipped: 0, deferred: 0, failed: 0 });
+    expect(result).toEqual({ deleted: 1, skipped: 0, deferred: 0, failed: 0 });
     expect(fetchMock.mock.calls[0]?.[0]).toBe('api/dsh-practical-tools/sweep');
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
       method: 'POST',
@@ -205,5 +205,25 @@ describe('清理 API', () => {
 
     expect(await api.sweep()).toEqual({ failed: -1 });
     expect(api.overview()).toEqual({ unpinned: 1, archived: 1, ready: true });
+  });
+
+  it('describeSweepResult 格式化直接删除、跳过、占用延后与失败摘要', () => {
+    const t = ((key: keyof typeof zh, params?: Record<string, string | number>) => {
+      let text = zh[key];
+      if (params !== undefined) {
+        for (const [k, v] of Object.entries(params)) text = text.replace(`{${k}}`, String(v));
+      }
+      return text;
+    }) as Parameters<typeof describeSweepResult>[0];
+
+    expect(describeSweepResult(t, null)).toBeNull();
+    expect(describeSweepResult(t, { blocked: true })).toBe(zh['result.notReady']);
+    expect(describeSweepResult(t, { failed: -1 })).toBe(zh['result.error']);
+    expect(describeSweepResult(t, { deleted: 0, skipped: 0, deferred: 0, failed: 0 })).toBe(
+      zh['result.empty'],
+    );
+    expect(describeSweepResult(t, { deleted: 2, skipped: 1, deferred: 1, failed: 0 })).toBe(
+      '已删除 2 个 · 跳过 1 个打开中的会话 · 1 个正被占用，重启后可删',
+    );
   });
 });

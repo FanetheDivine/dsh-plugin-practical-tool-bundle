@@ -66,7 +66,7 @@ describe('重命名菜单、草稿迁移与 Tab 同步', () => {
       id: string;
       target: 'file' | 'directory';
       resolve: (
-        target: { sessionId: string; path: string },
+        target: { sessionId: string; path: string; hostId?: string },
         signal: AbortSignal,
       ) => readonly ContextMenuActionLike[];
     }> = [];
@@ -118,6 +118,21 @@ describe('重命名菜单、草稿迁移与 Tab 同步', () => {
     expect(subActions.some((a) => a.id === 'rename')).toBe(true);
     expect(subActions.find((a) => a.id === 'delete')?.danger).toBe(true);
     expect(subActions.some((a) => a.id === 'cut')).toBe(false);
+
+    // 远程 exec-host 目标（带 hostId）不挂载本地文件操作菜单
+    const remoteDirActions =
+      dirContrib?.resolve(
+        { sessionId: 's1', path: 'D:/work/proj/src', hostId: 'ssh-1' },
+        ac.signal,
+      ) ?? [];
+    expect(remoteDirActions).toEqual([]);
+    currentSource = { kind: 'file-row', pathKey: pathCompareKey('D:/work/proj/a.ts') };
+    const remoteFileActions =
+      fileContrib?.resolve(
+        { sessionId: 's1', path: 'D:/work/proj/a.ts', hostId: 'ssh-1' },
+        ac.signal,
+      ) ?? [];
+    expect(remoteFileActions).toEqual([]);
 
     currentSource = { kind: 'file-row', pathKey: pathCompareKey('D:/work/proj/src/a.ts') };
     const fileActions =
@@ -682,7 +697,7 @@ describe('永久删除警告、剪贴板仲裁与文件夹新 Tab 打开', () =>
       id: string;
       target: 'file' | 'directory';
       resolve: (
-        target: { sessionId: string; path: string },
+        target: { sessionId: string; path: string; hostId?: string },
         signal: AbortSignal,
       ) => readonly ContextMenuActionLike[];
     }> = [];

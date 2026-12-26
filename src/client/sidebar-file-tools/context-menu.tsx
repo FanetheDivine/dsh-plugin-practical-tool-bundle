@@ -41,7 +41,7 @@ export interface ContextMenusLike {
     readonly target: 'file' | 'directory';
     readonly order: number;
     resolve(
-      target: { readonly sessionId: string; readonly path: string },
+      target: { readonly sessionId: string; readonly path: string; readonly hostId?: string },
       signal: AbortSignal,
     ): readonly ContextMenuActionLike[];
   }): () => void;
@@ -275,9 +275,12 @@ export function installFileOpsContextMenu(
   const readMenuSource = options?.getMenuSource ?? getActiveFileTreeMenuSource;
 
   const buildActions = (
-    target: { readonly sessionId: string; readonly path: string },
+    target: { readonly sessionId: string; readonly path: string; readonly hostId?: string },
     entryKind: 'file' | 'directory',
   ): readonly ContextMenuActionLike[] => {
+    if (typeof target.hostId === 'string' && target.hostId.trim() !== '') {
+      return [];
+    }
     const source = readMenuSource();
     if (!isFileTreeMenuSourceMatch(source, entryKind, target.path)) {
       return [];

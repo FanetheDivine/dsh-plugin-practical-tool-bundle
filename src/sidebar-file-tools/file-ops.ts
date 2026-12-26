@@ -27,7 +27,7 @@ import {
   MAX_SEARCH_QUERY_LENGTH,
   searchDirectory,
 } from './dir-search.ts';
-import type { WorkspaceFilesScopeLike } from './file-io.ts';
+import { resolveLocalWorkspaceRoot, type WorkspaceFilesScopeLike } from './file-io.ts';
 import { type OsClipboardReadResult, readOsClipboardPaths } from './os-clipboard.ts';
 
 /** 单层目录列表默认最多返回的条目数。 */
@@ -529,7 +529,7 @@ export function createSidebarFileOpsService(deps: SidebarFileOpsDeps): SidebarFi
     if (wf === undefined) return undefined;
     try {
       const scope = await wf.scopeOf(sessionId, signal);
-      return scope?.workspaceRoot;
+      return resolveLocalWorkspaceRoot(scope);
     } catch {
       return undefined;
     }

@@ -337,8 +337,9 @@ describe('语言注释语法与块注释切换', () => {
         commentLanguageData('App.tsx'),
       ],
     });
-    const initial = state.update({ selection: EditorSelection.range(5, 10) }).state;
-    ensureSyntaxTree(initial, initial.doc.length, 5000);
+    const selected = state.update({ selection: EditorSelection.range(5, 10) }).state;
+    ensureSyntaxTree(selected, selected.doc.length, 5000);
+    const initial = selected.update({}).state;
     const wrapped = runToggle(initial).state;
     expect(wrapped.doc.toString()).toBe('<div>{/* hello */}</div>');
     expect(runToggle(wrapped).state.doc.toString()).toBe('<div>hello</div>');
