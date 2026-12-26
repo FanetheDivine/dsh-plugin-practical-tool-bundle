@@ -5,7 +5,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 核对 `package.json`、`pnpm-workspace.yaml` 与目标 `@deepseek-ai/dsh@0.4.0-alpha.2` 传递 peer 版本列表（准备升级清单）
+- [X] T001 核对 `package.json`、`pnpm-workspace.yaml` 与目标 `@deepseek-ai/dsh@0.4.0-alpha.2` 传递 peer 版本列表（准备升级清单）
 
 ---
 
@@ -13,9 +13,9 @@
 
 **Purpose**: 将仓库依赖、锁文件与 pnpm 放行清单对齐到 DSH `0.4.0-alpha.2`
 
-- [ ] T002 [US1] 更新 `package.json`：`@deepseek-ai/dsh-*` 的 `devDependencies` 设为 `0.4.0-alpha.2`、`peerDependencies` 设为 `>=0.4.0-alpha.2`、移除 `@deepseek-ai/dsh-home-paths`，同步更新 `@deepseek-ai/cordis`（`~4.2.2-alpha.4`）、`@deepseek-ai/cordis-plugin-loader`（`~1.2.2-alpha.4`）与 `@deepseek-ai/schemastery`（`~3.20.2-alpha.4`）
-- [ ] T003 [US1] 更新 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`，列入 `0.4.0-alpha.2` 及配套传递 `@deepseek-ai/*` 版本并移除旧版本条目
-- [ ] T004 [US1] 运行 `pnpm install` 与 `pnpm peers check` 更新 `pnpm-lock.yaml` 并验证 `tests/dependency-versions.test.ts` 通过
+- [X] T002 [US1] 更新 `package.json`：`@deepseek-ai/dsh-*` 的 `devDependencies` 设为 `0.4.0-alpha.2`、`peerDependencies` 设为 `>=0.4.0-alpha.2`、移除 `@deepseek-ai/dsh-home-paths`，同步更新 `@deepseek-ai/cordis`（`~4.2.2-alpha.4`）、`@deepseek-ai/cordis-plugin-loader`（`~1.2.2-alpha.4`）与 `@deepseek-ai/schemastery`（`~3.20.2-alpha.4`）
+- [X] T003 [US1] 更新 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`，列入 `0.4.0-alpha.2` 及配套传递 `@deepseek-ai/*` 版本并移除旧版本条目
+- [X] T004 [US1] 运行 `pnpm install` 与 `pnpm peers check` 更新 `pnpm-lock.yaml` 并验证 `tests/dependency-versions.test.ts` 通过
 
 **Checkpoint**: DSH `0.4.0-alpha.2` 依赖锁文件与 peer 校验就绪
 
