@@ -150,7 +150,9 @@ describe('清理会话路由', () => {
     expect(missing.body.ok).toBe(false);
 
     const legacy = await sweep(
-      createSweepHandler(hostCtx({ registry: { archiveSession: async () => {}, archivedSessionIds: [] } })),
+      createSweepHandler(
+        hostCtx({ registry: { archiveSession: async () => {}, archivedSessionIds: [] } }),
+      ),
       { ids: ['session-1'] },
     );
     expect(legacy.status).toBe(503);

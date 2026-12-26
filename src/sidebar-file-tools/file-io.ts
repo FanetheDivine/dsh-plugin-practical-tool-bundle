@@ -40,10 +40,7 @@ export function resolveLocalWorkspaceRoot(
 
 /** 宿主 `ctx.workspaceFiles` 的最小作用域解析接口。 */
 export interface WorkspaceFilesScopeLike {
-  scopeOf(
-    sessionId: string,
-    signal?: AbortSignal,
-  ): Promise<WorkspaceFileScopeDataLike | undefined>;
+  scopeOf(sessionId: string, signal?: AbortSignal): Promise<WorkspaceFileScopeDataLike | undefined>;
 }
 
 /** 宿主 `ctx.fs` 返回的目标句柄最小结构。 */

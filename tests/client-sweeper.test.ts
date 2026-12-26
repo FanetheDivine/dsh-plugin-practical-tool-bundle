@@ -219,11 +219,11 @@ describe('清理 API', () => {
     expect(describeSweepResult(t, null)).toBeNull();
     expect(describeSweepResult(t, { blocked: true })).toBe(zh['result.notReady']);
     expect(describeSweepResult(t, { failed: -1 })).toBe(zh['result.error']);
-    expect(
-      describeSweepResult(t, { deleted: 0, skipped: 0, deferred: 0, failed: 0 }),
-    ).toBe(zh['result.empty']);
-    expect(
-      describeSweepResult(t, { deleted: 2, skipped: 1, deferred: 1, failed: 0 }),
-    ).toBe('已删除 2 个 · 跳过 1 个打开中的会话 · 1 个正被其他进程占用');
+    expect(describeSweepResult(t, { deleted: 0, skipped: 0, deferred: 0, failed: 0 })).toBe(
+      zh['result.empty'],
+    );
+    expect(describeSweepResult(t, { deleted: 2, skipped: 1, deferred: 1, failed: 0 })).toBe(
+      '已删除 2 个 · 跳过 1 个打开中的会话 · 1 个正被占用，重启后可删',
+    );
   });
 });

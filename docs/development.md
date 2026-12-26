@@ -96,7 +96,7 @@
 | --- | --- |
 | `tests/row-status.test.ts` | 行状态判定：启用、禁用、fiber 未 ACTIVE、loader 缺失 |
 | `tests/status-route.test.ts` | 状态路由的注册与响应形状 |
-| `tests/sweeper.test.ts` | 归档与删除、非法 id、`keepIds`、延后、失败计数 |
+| `tests/sweeper.test.ts` | `deleteSession` 直接删除、活动会话跳过、非法 id、`keepIds`、后代去重与错误分类 |
 | `tests/restart.test.ts` | 重启计划、端口推导、重复请求、响应形状 |
 | `tests/reasoning-reset.test.ts` | 失败分类、去推理块、投影、每步一次 |
 | `tests/claude-skills.test.ts` | 项目根查找、frontmatter、技能过滤、provider 注册 |

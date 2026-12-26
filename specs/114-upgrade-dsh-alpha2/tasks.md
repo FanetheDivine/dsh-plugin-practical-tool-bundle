@@ -66,10 +66,10 @@
 
 ## Phase 5: Polish, Real-Device Verification & Release Preparation
 
-- [ ] T016 [P] 同步更新 `docs/how-it-works.md` 与 `docs/known-risks.md`（清理会话机制、路由说明、宿主版本对齐 `0.4.0-alpha.2`）
-- [ ] T017 [P] 同步更新 `.dsh/skills/real-device-test/references/cases.md` 与 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 的 B2 响应断言，并补充直接删除会话与 `sidebar-file-tools` 作用域保护实机断言
-- [ ] T018 运行测试合规核查与 `pnpm format && pnpm run full-check`（退出码为 0）
-- [ ] T019 在隔离 `@deepseek-ai/dsh@0.4.0-alpha.2` 宿主上执行四重隔离 `real-device-test`（`setup-env.sh`、`run-test.mjs`、`gui-up.sh`、`browser-test.mjs`、`gui-down.sh --clean`）
+- [X] T016 [P] 同步更新 `docs/how-it-works.md` 与 `docs/known-risks.md`（清理会话机制、路由说明、宿主版本对齐 `0.4.0-alpha.2`）
+- [X] T017 [P] 同步更新 `.dsh/skills/real-device-test/references/cases.md` 与 `.dsh/skills/real-device-test/scripts/browser-test.mjs` 的 B2 响应断言，并补充直接删除会话与 `sidebar-file-tools` 作用域保护实机断言
+- [X] T018 运行测试合规核查与 `pnpm format && pnpm run full-check`（退出码为 0）
+- [X] T019 在隔离 `@deepseek-ai/dsh@0.4.0-alpha.2` 宿主上执行四重隔离 `real-device-test`（`setup-env.sh`、`run-test.mjs`、`gui-up.sh`、`browser-test.mjs`、`gui-down.sh --clean`）
 
 ---
 

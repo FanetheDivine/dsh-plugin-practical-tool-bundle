@@ -74,7 +74,10 @@ function makeOpsRouteHarness(workspaceRoot: string) {
   };
   base.workspaceFiles = {
     async scopeOf() {
-      return { sessionId: 's1', roots: [{ host: { kind: 'local' as const }, rootDir: workspaceRoot }] };
+      return {
+        sessionId: 's1',
+        roots: [{ host: { kind: 'local' as const }, rootDir: workspaceRoot }],
+      };
     },
   };
   base.get = (key: string) => base[key];
